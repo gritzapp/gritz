@@ -11,7 +11,8 @@ import { ArchivedBadge } from '@/components/archived-badge'
 import { ArchiveButton } from '@/components/archive-button'
 import { RelativeTime } from '@/components/relative-time'
 import { CommandBadge } from '@/components/command-badge'
-import { AgentBadge } from '@/components/agent-select'
+import { AgentMonogram } from '@/components/agent-overview'
+import { AgentRef, useAgent } from '@/components/agent-select'
 import { useOrgId } from '@/hooks/use-org-id'
 
 // TaskHeads is the ListTable header that goes with TaskRow. Pass archive to
@@ -19,10 +20,6 @@ import { useOrgId } from '@/hooks/use-org-id'
 export function TaskHeads({ archive = false }: { archive?: boolean }) {
   return (
     <>
-      {/* Below md the agent column is only the monogram, too narrow for a heading. */}
-      <ListHead>
-        <span className="hidden md:inline">Agent</span>
-      </ListHead>
       <ListHead>Task</ListHead>
       <ListHead>Status</ListHead>
       <ListHead className="hidden md:table-cell">Created</ListHead>
@@ -36,32 +33,44 @@ export function TaskHeads({ archive = false }: { archive?: boolean }) {
 // unarchived.
 export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => void }) {
   const orgId = useOrgId()
+  const agent = useAgent(task.agentId)
 
   return (
     <TableRow className={task.archived ? 'opacity-60' : undefined}>
-      <TableCell className="py-2.5 pl-4">
-        <AgentBadge agentId={task.agentId} detail={`${task.runner}/${task.workspace}`} />
-      </TableCell>
-      <TableCell className="w-2/3 max-w-0 py-2.5 md:w-1/2">
-        <Link
-          to="/tasks/$id"
-          search={{ org: orgId }}
-          params={{ id: String(task.id) }}
-          className="group block min-w-0"
-        >
-          <span
-            className={
-              task.name
-                ? 'block truncate font-medium group-hover:underline'
-                : 'text-muted-foreground block truncate group-hover:underline'
-            }
-          >
-            {task.name || 'Unnamed'}
-          </span>
-          <span className="text-muted-foreground block truncate font-mono text-xs">
-            #{String(task.id)}
-          </span>
-        </Link>
+      <TableCell className="w-2/3 max-w-0 py-2.5 pl-4 md:w-3/5">
+        <div className="flex min-w-0 items-center gap-3">
+          {agent ? (
+            <Link
+              to="/agents/$id"
+              params={{ id: String(agent.id) }}
+              search={{ org: orgId }}
+              aria-label={agent.name}
+              title={agent.name}
+            >
+              <AgentMonogram name={agent.name} />
+            </Link>
+          ) : (
+            <AgentMonogram name="" />
+          )}
+          <div className="min-w-0">
+            <Link
+              to="/tasks/$id"
+              search={{ org: orgId }}
+              params={{ id: String(task.id) }}
+              className={
+                task.name
+                  ? 'block truncate font-medium hover:underline'
+                  : 'text-muted-foreground block truncate hover:underline'
+              }
+            >
+              {task.name || 'Unnamed'}
+            </Link>
+            <AgentRef
+              agentId={task.agentId}
+              className="text-muted-foreground block truncate text-xs hover:underline"
+            />
+          </div>
+        </div>
       </TableCell>
       <TableCell className="py-2.5">
         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
