@@ -14,6 +14,7 @@ import { CommandBadge } from '@/components/command-badge'
 import { AgentMonogram } from '@/components/agent-overview'
 import { AgentRef, useAgent } from '@/components/agent-select'
 import { useOrgId } from '@/hooks/use-org-id'
+import { cn } from '@/lib/utils'
 
 // TaskHeads is the ListTable header that goes with TaskRow. Pass archive to
 // both or neither.
@@ -28,7 +29,9 @@ export function TaskHeads({ archive = false }: { archive?: boolean }) {
   )
 }
 
-// TaskRow is a task as a ListTable row, under TaskHeads. With onArchive it ends
+// TaskRow is a task as a ListTable row, under TaskHeads. The whole row opens
+// the task: the task name's link is stretched over it, and the row's other
+// controls sit above that. With onArchive it ends
 // with the archive button, and onArchive runs after the task is archived or
 // unarchived.
 export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => void }) {
@@ -36,7 +39,7 @@ export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => voi
   const agent = useAgent(task.agentId)
 
   return (
-    <TableRow className={task.archived ? 'opacity-60' : undefined}>
+    <TableRow className={cn('relative', task.archived && 'opacity-60')}>
       <TableCell className="w-2/3 max-w-0 py-2.5 pl-4 md:w-3/5">
         <div className="flex min-w-0 items-center gap-3">
           {agent ? (
@@ -46,6 +49,7 @@ export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => voi
               search={{ org: orgId }}
               aria-label={agent.name}
               title={agent.name}
+              className="relative z-10"
             >
               <AgentMonogram name={agent.name} />
             </Link>
@@ -59,15 +63,15 @@ export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => voi
               params={{ id: String(task.id) }}
               className={
                 task.name
-                  ? 'block truncate font-medium hover:underline'
-                  : 'text-muted-foreground block truncate hover:underline'
+                  ? 'block truncate font-medium after:absolute after:inset-0 hover:underline'
+                  : 'text-muted-foreground block truncate after:absolute after:inset-0 hover:underline'
               }
             >
               {task.name || 'Unnamed'}
             </Link>
             <AgentRef
               agentId={task.agentId}
-              className="text-muted-foreground block truncate text-xs hover:underline"
+              className="text-muted-foreground relative z-10 block w-fit max-w-full truncate text-xs hover:underline"
             />
           </div>
         </div>
@@ -80,7 +84,13 @@ export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => voi
         </span>
       </TableCell>
       <TableCell className="text-muted-foreground hidden py-2.5 md:table-cell">
-        {task.createdAt ? <RelativeTime date={timestampDate(task.createdAt)} /> : '-'}
+        {task.createdAt ? (
+          <span className="relative z-10">
+            <RelativeTime date={timestampDate(task.createdAt)} />
+          </span>
+        ) : (
+          '-'
+        )}
       </TableCell>
       {onArchive && <ArchiveCell task={task} onArchive={onArchive} />}
     </TableRow>
@@ -94,13 +104,15 @@ function ArchiveCell({ task, onArchive }: { task: Task; onArchive: () => void })
   return (
     <TableCell className="hidden py-2.5 pr-3 text-right md:table-cell">
       {(canArchiveTask(task) || canUnarchiveTask(task)) && (
-        <ArchiveButton
-          task={task}
-          onArchive={() => archiveMutation.mutate({ id: task.id })}
-          onUnarchive={() => unarchiveMutation.mutate({ id: task.id })}
-          pending={archiveMutation.isPending || unarchiveMutation.isPending}
-          compact
-        />
+        <span className="relative z-10 inline-block">
+          <ArchiveButton
+            task={task}
+            onArchive={() => archiveMutation.mutate({ id: task.id })}
+            onUnarchive={() => unarchiveMutation.mutate({ id: task.id })}
+            pending={archiveMutation.isPending || unarchiveMutation.isPending}
+            compact
+          />
+        </span>
       )}
     </TableCell>
   )
