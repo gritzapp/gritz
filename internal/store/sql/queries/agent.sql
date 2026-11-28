@@ -1,10 +1,10 @@
 -- name: CreateAgent :one
-INSERT INTO agents (org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, features, monogram_hue, monogram_emoji)
+INSERT INTO agents (org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, features, monogram_hue, monogram_text)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING id;
 
 -- name: GetAgent :one
-SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_emoji
+SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text
 FROM agents
 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL;
 
@@ -17,7 +17,7 @@ WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL
 FOR SHARE;
 
 -- name: ListAgents :many
-SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_emoji
+SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text
 FROM agents
 WHERE org_id = $1 AND deleted_at IS NULL
 ORDER BY name, id;
@@ -45,7 +45,7 @@ WITH event_orgs AS (
           WHERE m.org_id = o.id AND m.user_id = sqlc.arg(user_id)
       )
 )
-SELECT a.id, a.org_id, a.name, a.workspace, a.runner, a.prompt, a.auto_archive, a.variables, a.triggers, a.links, a.created_at, a.updated_at, a.deleted_at, a.features, a.monogram_hue, a.monogram_emoji, e.is_member
+SELECT a.id, a.org_id, a.name, a.workspace, a.runner, a.prompt, a.auto_archive, a.variables, a.triggers, a.links, a.created_at, a.updated_at, a.deleted_at, a.features, a.monogram_hue, a.monogram_text, e.is_member
 FROM agents a
 JOIN event_orgs e ON e.id = a.org_id
 WHERE a.deleted_at IS NULL
@@ -55,7 +55,7 @@ ORDER BY a.org_id, a.name, a.id;
 UPDATE agents
 SET name = $1, workspace = $2, runner = $3, prompt = $4, auto_archive = $5,
     variables = $6, triggers = $7, links = $8, features = $9,
-    monogram_hue = $10, monogram_emoji = $11, updated_at = now()
+    monogram_hue = $10, monogram_text = $11, updated_at = now()
 WHERE id = $12 AND org_id = $13 AND deleted_at IS NULL;
 
 -- name: LockAgentForDelete :one

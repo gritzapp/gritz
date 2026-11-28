@@ -13,7 +13,7 @@ const agent = create(AgentSchema, {
   variables: { BRANCH: 'main' },
   features: ['github', 'jira'],
   monogramHue: 205,
-  monogramEmoji: '🦊',
+  monogramText: '🦊',
   triggers: [
     {
       source: 'github',
@@ -68,7 +68,7 @@ describe('agentCloneValues', () => {
     expect(built.variables).toEqual(agent.variables)
     expect(built.autoArchive?.seconds).toBe(3600n)
     expect(built.monogramHue).toBe(205)
-    expect(built.monogramEmoji).toBe('🦊')
+    expect(built.monogramText).toBe('🦊')
   })
 })
 
@@ -78,6 +78,6 @@ describe('buildAgent', () => {
     expect(values.monogram).toEqual({ hue: undefined, emoji: '' })
     const built = buildAgent(values, 1n)
     expect(built.monogramHue).toBeUndefined()
-    expect(built.monogramEmoji).toBe('')
+    expect(built.monogramText).toBe('')
   })
 })

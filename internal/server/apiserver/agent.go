@@ -189,15 +189,15 @@ func (s *Server) DeleteAgent(ctx context.Context, req *gritzv1.DeleteAgentReques
 
 // validateAgent checks an agent before it is saved in tx, returning an
 // InvalidArgument error when it is rejected: against the built-in and the
-// org's custom event types, its template: a name, its monogram, a workspace
-// registered on its runner, and variables the workspace accepts, and its
-// schedules' cron expressions and timezones.
+// org's custom event types, its template: a name, a monogram hue from 0 to
+// 359, a workspace registered on its runner, and variables the workspace
+// accepts, and its schedules' cron expressions and timezones.
 func (s *Server) validateAgent(ctx context.Context, tx *sql.Tx, agent *model.Agent) error {
 	if agent.Name == "" {
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
 	}
-	if err := agent.ValidateMonogram(); err != nil {
-		return connect.NewError(connect.CodeInvalidArgument, err)
+	if h := agent.MonogramHue; h != nil && (*h < 0 || *h > 359) {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("monogram hue %d is not between 0 and 359", *h))
 	}
 	for i, sched := range agent.Schedules {
 		if err := sched.Validate(); err != nil {

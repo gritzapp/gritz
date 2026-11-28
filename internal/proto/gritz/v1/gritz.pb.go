@@ -7289,9 +7289,9 @@ type Agent struct {
 	// The hue of its monogram, in degrees from 0 to 359. Unset derives it from
 	// the name.
 	MonogramHue *int32 `protobuf:"varint,12,opt,name=monogram_hue,json=monogramHue,proto3,oneof" json:"monogram_hue,omitempty"`
-	// A single emoji its monogram shows in place of its initials. Empty shows
-	// the initials.
-	MonogramEmoji string `protobuf:"bytes,13,opt,name=monogram_emoji,json=monogramEmoji,proto3" json:"monogram_emoji,omitempty"`
+	// Shown by its monogram in place of its initials; empty shows the
+	// initials. The server stores it as is; the web UI sets an emoji.
+	MonogramText  string `protobuf:"bytes,13,opt,name=monogram_text,json=monogramText,proto3" json:"monogram_text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7410,9 +7410,9 @@ func (x *Agent) GetMonogramHue() int32 {
 	return 0
 }
 
-func (x *Agent) GetMonogramEmoji() string {
+func (x *Agent) GetMonogramText() string {
 	if x != nil {
-		return x.MonogramEmoji
+		return x.MonogramText
 	}
 	return ""
 }
@@ -8691,7 +8691,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x19CreateGitHubTokenResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xc5\x04\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xc3\x04\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -8705,8 +8705,8 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\bfeatures\x18\n" +
 	" \x03(\tR\bfeatures\x125\n" +
 	"\tschedules\x18\v \x03(\v2\x17.gritz.v1.AgentScheduleR\tschedules\x12&\n" +
-	"\fmonogram_hue\x18\f \x01(\x05H\x00R\vmonogramHue\x88\x01\x01\x12%\n" +
-	"\x0emonogram_emoji\x18\r \x01(\tR\rmonogramEmoji\x1a<\n" +
+	"\fmonogram_hue\x18\f \x01(\x05H\x00R\vmonogramHue\x88\x01\x01\x12#\n" +
+	"\rmonogram_text\x18\r \x01(\tR\fmonogramText\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +

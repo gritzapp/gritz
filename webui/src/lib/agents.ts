@@ -100,8 +100,8 @@ export interface MonogramStyle {
 }
 
 // agentMonogram is the AgentMonogram props that draw agent's monogram.
-export function agentMonogram(agent: Pick<Agent, 'name' | 'monogramHue' | 'monogramEmoji'>) {
-  return { name: agent.name, hue: agent.monogramHue, emoji: agent.monogramEmoji }
+export function agentMonogram(agent: Pick<Agent, 'name' | 'monogramHue' | 'monogramText'>) {
+  return { name: agent.name, hue: agent.monogramHue, emoji: agent.monogramText }
 }
 
 // AgentFormValues is the agent editor's draft. autoArchive is the auto-archive
@@ -178,7 +178,7 @@ export function agentFormValues(agent: Agent): AgentFormValues {
     autoArchive: autoArchiveSelectValue(agent.autoArchive),
     variables: { ...agent.variables },
     features: [...agent.features],
-    monogram: { hue: agent.monogramHue, emoji: agent.monogramEmoji },
+    monogram: { hue: agent.monogramHue, emoji: agent.monogramText },
     triggers: agent.triggers.map((t) => ({
       source: t.source,
       type: t.type,
@@ -247,7 +247,7 @@ export function buildAgent(values: AgentFormValues, id: bigint): Agent {
     variables: values.variables,
     features: values.features,
     monogramHue: values.monogram.hue,
-    monogramEmoji: values.monogram.emoji,
+    monogramText: values.monogram.emoji,
     triggers: values.triggers.map((t) => ({
       source: t.source,
       type: t.type,

@@ -24,13 +24,13 @@ func TestCreateAgent(t *testing.T) {
 	// Arrange
 	h := harness.New(t, nil)
 	agent := &gritzv1.Agent{
-		Name:          "implementer",
-		Workspace:     harness.DefaultWorkspace,
-		Runner:        harness.DefaultRunner,
-		Prompt:        "Implement the issue and open a pull request.",
-		AutoArchive:   durationpb.New(24 * time.Hour),
-		MonogramHue:   proto.Int32(205),
-		MonogramEmoji: "🦊",
+		Name:         "implementer",
+		Workspace:    harness.DefaultWorkspace,
+		Runner:       harness.DefaultRunner,
+		Prompt:       "Implement the issue and open a pull request.",
+		AutoArchive:  durationpb.New(24 * time.Hour),
+		MonogramHue:  proto.Int32(205),
+		MonogramText: "🦊",
 		Triggers: []*gritzv1.AgentTrigger{
 			{
 				Source:     "atlassian",
@@ -185,26 +185,6 @@ func TestCreateAgent_Invalid(t *testing.T) {
 				MonogramHue: proto.Int32(360),
 			},
 			want: `monogram hue 360 is not between 0 and 359`,
-		},
-		{
-			name: "monogram emoji that is text",
-			agent: &gritzv1.Agent{
-				Name:          "a",
-				Workspace:     "story",
-				Runner:        "runner-1",
-				MonogramEmoji: "AB",
-			},
-			want: `monogram emoji "AB" is not a single emoji`,
-		},
-		{
-			name: "monogram emoji of two emoji",
-			agent: &gritzv1.Agent{
-				Name:          "a",
-				Workspace:     "story",
-				Runner:        "runner-1",
-				MonogramEmoji: "🦊🦊",
-			},
-			want: `monogram emoji "🦊🦊" is not a single emoji`,
 		},
 		{
 			name: "trigger on an unknown event type",
@@ -391,17 +371,17 @@ func TestUpdateAgent(t *testing.T) {
 		Links:     []*gritzv1.AgentLink{{Type: "github.issue"}},
 	}})
 	agent := &gritzv1.Agent{
-		Id:            created.Id,
-		Name:          "story-writer",
-		Workspace:     "story",
-		Runner:        "runner-1",
-		Prompt:        "Write the story.",
-		AutoArchive:   durationpb.New(time.Hour),
-		Variables:     map[string]string{"JIRA_ISSUE": "APP-142"},
-		Features:      []string{"slack", "github"}, // not in declaration order
-		MonogramHue:   proto.Int32(0),              // set, unlike an unset hue
-		MonogramEmoji: "👩🏽‍💻",
-		Triggers:      []*gritzv1.AgentTrigger{{Source: "atlassian", Type: "issue_created"}},
+		Id:           created.Id,
+		Name:         "story-writer",
+		Workspace:    "story",
+		Runner:       "runner-1",
+		Prompt:       "Write the story.",
+		AutoArchive:  durationpb.New(time.Hour),
+		Variables:    map[string]string{"JIRA_ISSUE": "APP-142"},
+		Features:     []string{"slack", "github"}, // not in declaration order
+		MonogramHue:  proto.Int32(0),              // set, unlike an unset hue
+		MonogramText: "👩🏽‍💻",
+		Triggers:     []*gritzv1.AgentTrigger{{Source: "atlassian", Type: "issue_created"}},
 	}
 
 	// Act

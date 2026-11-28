@@ -39,7 +39,7 @@ CREATE TABLE public.agents (
     deleted_at timestamp with time zone,
     features jsonb DEFAULT '[]'::jsonb NOT NULL,
     monogram_hue integer,
-    monogram_emoji text DEFAULT ''::text NOT NULL
+    monogram_text text DEFAULT ''::text NOT NULL
 );
 
 
