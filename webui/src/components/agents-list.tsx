@@ -34,7 +34,9 @@ const RECENT_PAGE_SIZE = 100
 const MAX_RECENT = 8
 
 // AgentsList is the agents as a table: who the agent is, what starts its
-// tasks, and what those tasks follow.
+// tasks, and what those tasks follow. The whole row opens the agent: the agent
+// name's link is stretched over it, and what the other cells hold sits above
+// that, so their hover cards and controls still work.
 export function AgentsList({ agents, eventTypes, linkTypes }: AgentsViewProps) {
   // The newest page of unarchived tasks, which is also what the task switcher
   // loads. An agent whose tasks are all older than that page shows none.
@@ -67,18 +69,21 @@ export function AgentsList({ agents, eventTypes, linkTypes }: AgentsViewProps) {
     >
       <TableBody>
         {agents.map((agent) => (
-          <TableRow key={String(agent.id)}>
+          <TableRow key={String(agent.id)} className="relative">
             <TableCell className="w-[30%] py-3 pl-4">
-              <AgentName agent={agent} />
+              <AgentName agent={agent} stretched />
             </TableCell>
             <TableCell className="py-3 whitespace-normal">
-              <Starters agent={agent} eventTypes={eventTypes} max={MAX_STARTERS} />
+              <div className="relative z-10 w-fit">
+                <Starters agent={agent} eventTypes={eventTypes} max={MAX_STARTERS} />
+              </div>
             </TableCell>
             <TableCell className="hidden w-[18%] py-3 whitespace-normal lg:table-cell">
               {agent.links.length === 0 ? (
                 <span className="text-muted-foreground/70">Nothing</span>
               ) : agent.links.length === 1 ? (
                 <Overflow
+                  className="relative z-10"
                   layout="row"
                   max={1}
                   items={[
@@ -97,6 +102,7 @@ export function AgentsList({ agents, eventTypes, linkTypes }: AgentsViewProps) {
                 />
               ) : (
                 <Overflow
+                  className="relative z-10"
                   layout="stack"
                   max={MAX_LINKS}
                   items={agent.links.map((l, i) => ({
@@ -118,7 +124,9 @@ export function AgentsList({ agents, eventTypes, linkTypes }: AgentsViewProps) {
               <RecentTasks agent={agent} tasks={recent.get(agent.id) ?? []} />
             </TableCell>
             <TableCell className="w-px py-3 pr-3">
-              <AgentActions agent={agent} />
+              <div className="relative z-10">
+                <AgentActions agent={agent} />
+              </div>
             </TableCell>
           </TableRow>
         ))}
@@ -142,7 +150,7 @@ function RecentTasks({ agent, tasks }: { agent: Agent; tasks: Task[] }) {
         <Link
           to="/tasks"
           search={{ org: orgId, agent: String(agent.id) }}
-          className="hover:underline"
+          className="relative z-10 hover:underline"
         >
           {newest ? formatDistanceToNow(timestampDate(newest), { addSuffix: true }) : 'Tasks'}
         </Link>

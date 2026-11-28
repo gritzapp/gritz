@@ -178,8 +178,9 @@ export function AgentMonogram({ name, className }: { name: string; className?: s
 }
 
 // AgentName is the monogram, the name linking to the editor, and where the
-// agent's tasks run.
-export function AgentName({ agent }: { agent: Agent }) {
+// agent's tasks run. With stretched, the link covers the nearest positioned
+// ancestor, so a whole list row opens the agent.
+export function AgentName({ agent, stretched = false }: { agent: Agent; stretched?: boolean }) {
   const orgId = useOrgId()
   return (
     <div className="flex min-w-0 items-center gap-3">
@@ -189,7 +190,10 @@ export function AgentName({ agent }: { agent: Agent }) {
           to="/agents/$id"
           params={{ id: String(agent.id) }}
           search={{ org: orgId }}
-          className="block truncate font-medium hover:underline"
+          className={cn(
+            'block truncate font-medium hover:underline',
+            stretched && 'after:absolute after:inset-0',
+          )}
         >
           {agent.name}
         </Link>
