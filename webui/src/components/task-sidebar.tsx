@@ -59,7 +59,6 @@ import type { LucideIcon } from 'lucide-react'
 // the main view instead of squeezing it.
 export function TaskSidebar({
   task,
-  title,
   links,
   collapsed,
   onToggleCollapse,
@@ -80,7 +79,6 @@ export function TaskSidebar({
   resetPending,
 }: {
   task: Task
-  title: string
   links: TaskLink[]
   collapsed: boolean
   onToggleCollapse: () => void
@@ -124,9 +122,11 @@ export function TaskSidebar({
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
         {!collapsed && (
           <div className="space-y-1.5 px-4 pb-4">
-            <h1 className="text-[15px] font-semibold leading-snug text-pretty" title={title}>
-              {title}
-            </h1>
+            {task.name && (
+              <h1 className="text-[15px] font-semibold leading-snug text-pretty" title={task.name}>
+                {task.name}
+              </h1>
+            )}
             <div className="truncate font-mono text-xs text-muted-foreground">
               #{String(task.id)} · {task.runner}/{task.workspace}
             </div>

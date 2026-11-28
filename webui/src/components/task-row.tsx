@@ -46,13 +46,12 @@ export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => voi
               to="/tasks/$id"
               search={{ org: orgId }}
               params={{ id: String(task.id) }}
-              className={
-                task.name
-                  ? 'block truncate font-medium after:absolute after:inset-0 hover:underline'
-                  : 'text-muted-foreground block truncate after:absolute after:inset-0 hover:underline'
-              }
+              className="flex min-h-5 min-w-0 items-baseline gap-2 after:absolute after:inset-0 hover:underline"
             >
-              {task.name || 'Unnamed'}
+              {task.name && <span className="truncate font-medium">{task.name}</span>}
+              <span className="text-muted-foreground shrink-0 font-mono text-xs">
+                #{String(task.id)}
+              </span>
             </Link>
             <AgentRef
               agentId={task.agentId}

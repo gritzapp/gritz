@@ -143,7 +143,6 @@ function TaskDetail() {
     <div className="relative flex h-full min-h-0">
       <TaskSidebar
         task={task}
-        title={task.name || `Unnamed - ${id}`}
         links={links}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebar}
