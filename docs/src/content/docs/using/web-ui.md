@@ -86,7 +86,8 @@ diagram of which events reach which agents and link types.
 
 **+ Agent** creates an agent. Each row has a **Run** button, which opens a
 [new task](#tasks) of the agent with its prompt as the first instruction, and a
-**⋯** menu to **Edit** or **Delete** it; clicking the name also opens it.
+**⋯** menu to **Edit** or **Delete** it; clicking anywhere else on the row
+opens it.
 
 An agent's page is its form, with **Run**, **Test event** and **⋯** at the top.
 **⋯** holds **Delete** and **Clone**, which opens a new agent's form filled in
