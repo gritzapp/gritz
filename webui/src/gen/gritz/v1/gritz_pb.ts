@@ -3374,8 +3374,8 @@ export type Agent = Message<"gritz.v1.Agent"> & {
   schedules: AgentSchedule[];
 
   /**
-   * The hue of its monogram, in degrees from 0 to 359. Unset derives it from
-   * the name.
+   * The hue angle of its monogram, in degrees; the web UI offers values from
+   * 0 to 359, and any angle wraps. Unset derives it from the name.
    *
    * @generated from field: optional int32 monogram_hue = 12;
    */

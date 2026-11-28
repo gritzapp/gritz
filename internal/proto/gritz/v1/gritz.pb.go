@@ -7286,8 +7286,8 @@ type Agent struct {
 	Features []string `protobuf:"bytes,10,rep,name=features,proto3" json:"features,omitempty"`
 	// Create tasks of the agent on a cron schedule, in this order in the editor.
 	Schedules []*AgentSchedule `protobuf:"bytes,11,rep,name=schedules,proto3" json:"schedules,omitempty"`
-	// The hue of its monogram, in degrees from 0 to 359. Unset derives it from
-	// the name.
+	// The hue angle of its monogram, in degrees; the web UI offers values from
+	// 0 to 359, and any angle wraps. Unset derives it from the name.
 	MonogramHue *int32 `protobuf:"varint,12,opt,name=monogram_hue,json=monogramHue,proto3,oneof" json:"monogram_hue,omitempty"`
 	// Shown by its monogram in place of its initials; empty shows the
 	// initials. The server stores it as is; the web UI sets an emoji.

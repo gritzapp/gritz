@@ -177,16 +177,6 @@ func TestCreateAgent_Invalid(t *testing.T) {
 			want: `workspace "story": feature "jira": not declared by the workspace (declared: ["github"])`,
 		},
 		{
-			name: "monogram hue out of range",
-			agent: &gritzv1.Agent{
-				Name:        "a",
-				Workspace:   "story",
-				Runner:      "runner-1",
-				MonogramHue: proto.Int32(360),
-			},
-			want: `monogram hue 360 is not between 0 and 359`,
-		},
-		{
 			name: "trigger on an unknown event type",
 			agent: &gritzv1.Agent{
 				Name:      "a",

@@ -997,8 +997,8 @@ message Agent {
   repeated string features = 10;
   // Create tasks of the agent on a cron schedule, in this order in the editor.
   repeated AgentSchedule schedules = 11;
-  // The hue of its monogram, in degrees from 0 to 359. Unset derives it from
-  // the name.
+  // The hue angle of its monogram, in degrees; the web UI offers values from
+  // 0 to 359, and any angle wraps. Unset derives it from the name.
   optional int32 monogram_hue = 12;
   // Shown by its monogram in place of its initials; empty shows the
   // initials. The server stores it as is; the web UI sets an emoji.
