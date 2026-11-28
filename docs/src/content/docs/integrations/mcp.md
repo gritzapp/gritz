@@ -290,6 +290,8 @@ agent; `get_agent` takes an agent's `id` and returns it in full:
 | `triggers` | Each creates a task of the agent when an event matches it. The first trigger that matches wins. |
 | `links` | The kinds of subscribed link its tasks may create, and the events each delivers. |
 | `schedules` | Each creates a task of the agent whenever its cron expression matches. |
+| `monogram_hue` | The hue of the agent's monogram in the Web UI, an angle in degrees. Unset derives it from the name. |
+| `monogram_text` | Shown in the agent's monogram in place of its initials, such as an emoji. Empty shows the initials. |
 
 Each trigger has:
 
