@@ -60,7 +60,7 @@ export function AgentsList({ agents, eventTypes, linkTypes }: AgentsViewProps) {
       header={
         <>
           <ListHead>Agent</ListHead>
-          <ListHead>Starts on</ListHead>
+          <ListHead className="hidden md:table-cell">Starts on</ListHead>
           <ListHead className="hidden lg:table-cell">Follows</ListHead>
           <ListHead className="hidden md:table-cell">Recent</ListHead>
           <ListHead />
@@ -70,10 +70,10 @@ export function AgentsList({ agents, eventTypes, linkTypes }: AgentsViewProps) {
       <TableBody>
         {agents.map((agent) => (
           <TableRow key={String(agent.id)} className="relative">
-            <TableCell className="w-[30%] py-3 pl-4">
+            <TableCell className="max-w-0 w-full py-3 pl-4 md:w-[30%] md:max-w-none">
               <AgentName agent={agent} stretched />
             </TableCell>
-            <TableCell className="py-3 whitespace-normal">
+            <TableCell className="hidden py-3 whitespace-normal md:table-cell">
               <div className="relative z-10 w-fit">
                 <Starters agent={agent} eventTypes={eventTypes} max={MAX_STARTERS} />
               </div>
