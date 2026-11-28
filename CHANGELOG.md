@@ -1,5 +1,29 @@
 # Changelog
 
+## [5.5.0](https://github.com/gritzapp/gritz/compare/v5.4.0...v5.5.0) (2026-11-28)
+
+
+### Features
+
+* customise an agent's monogram colour and emoji ([#2466](https://github.com/gritzapp/gritz/issues/2466)) ([5c85abc](https://github.com/gritzapp/gritz/commit/5c85abc431ea2a4ec78275dd8c2241a99e5b3a05))
+* **webui:** make the whole agents list row open the agent ([d234ed5](https://github.com/gritzapp/gritz/commit/d234ed5d7e39898eacc1acbb046cfe94607de9c2))
+* **webui:** make the whole task row open the task ([9774bdd](https://github.com/gritzapp/gritz/commit/9774bdd3b261deec24d2e16bae217e4a15bdbb26))
+* **webui:** merge the task list's agent and task columns ([372bdb3](https://github.com/gritzapp/gritz/commit/372bdb30f784302a6b3480e7b0aa44ce4806b1f4))
+* **webui:** move the task's agent into the sidebar's top bar ([1b79597](https://github.com/gritzapp/gritz/commit/1b7959745c3f5f815f7166360eaa9608b6c6747a))
+* **webui:** show the task id in place of "Unnamed" ([93c3c6a](https://github.com/gritzapp/gritz/commit/93c3c6a41d23ffa8222b0096626cc9434d49c88b))
+
+
+### Bug Fixes
+
+* **webui:** hide the agents list's Starts on column on narrow screens ([b4a5a48](https://github.com/gritzapp/gritz/commit/b4a5a482d3dd823bc42d98ba00fdaaad8f11ef42))
+
+
+### Miscellaneous
+
+* catch up with v5.3.0 and v5.4.0 ([#2462](https://github.com/gritzapp/gritz/issues/2462)) ([d0be59f](https://github.com/gritzapp/gritz/commit/d0be59f210ccdcbb2de680607c426e6974130a71))
+* describe the task list's merged Task column ([#2464](https://github.com/gritzapp/gritz/issues/2464)) ([42e52ae](https://github.com/gritzapp/gritz/commit/42e52aea882d65ced106f369090b6bc294ef1715))
+* the whole agents list row opens the agent ([#2465](https://github.com/gritzapp/gritz/issues/2465)) ([dfff98f](https://github.com/gritzapp/gritz/commit/dfff98f97919f67939a83e84457f92886c8f9fd2))
+
 ## [5.4.0](https://github.com/gritzapp/gritz/compare/v5.3.0...v5.4.0) (2026-11-27)
 
 
