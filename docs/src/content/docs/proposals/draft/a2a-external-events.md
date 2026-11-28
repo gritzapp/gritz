@@ -22,9 +22,8 @@ state. It needs its own state, and the agent moves it.
 This is an experiment. The A2A code stays out of the main API. A2A messages
 arrive as external events, the way GitHub and Jira webhooks do, and reach
 tasks through the same agent triggers and link kinds. The only additions
-outside the new `a2aserver` package are one RPC, one agent tool, the workspace
-capability that gates them, and the agent validation rules for the new event
-types.
+outside the new `a2aserver` package are one RPC, one agent tool, and the
+workspace capability that gates them.
 
 ## Design
 
@@ -160,17 +159,19 @@ link instead of creating a second task. The cancel entry doesn't wake: a
 running agent gets the cancel mid-run, and a stopped one sees it in its next
 run's brief.
 
-`SchemaRegistry.ValidateAgent` gains three rules for source `a2a`:
+`ValidateAgent` doesn't change, and nothing checks that an agent is set up
+this way: a misconfigured agent just doesn't work, which is fine for an
+experiment. The integration page documents the setup and what each part is
+for:
 
-- **Public.** An `a2a` trigger, and an `a2a` event entry of a link kind, must
-  be `public`. `validateSelector`'s existing custom-must-be-public check
-  extends to `a2a` for triggers. A2A events route with no actor (see
-  [Requests](#requests)), so a member-only one would never fire.
-- **Messages only.** An `a2a` trigger must select `a2a:message`. A cancel is
-  only meaningful to the gritz task already holding the context link.
-- **One task per context.** An `a2a` trigger must name a `link` kind with a
-  non-empty `claim`, and list that claim in its `yield_to`. Without it, every
-  follow-up message to a context would create another gritz task.
+- **`public`** on the trigger and on both link-kind entries. A2A events route
+  with no actor (see [Requests](#requests)), so a member-only trigger or entry
+  never fires.
+- **`link` and `yield_to`** on the trigger, naming a kind and its claim.
+  Without them, every follow-up message to a context creates another gritz
+  task.
+- **`wake`** on the `message` entry. Without it, a follow-up message waits
+  until something else wakes the task.
 
 ### Requests
 
@@ -233,8 +234,8 @@ a `TaskID`.
   a2atask moves back to `working`.
 - **`GetTask`:** returns the a2atask (see [Failure](#failure)).
 - **`CancelTask`:** moves the a2atask to `canceled` and routes a `cancel` event
-  to its context. No trigger can match it (see the validation rules), so it
-  only reaches tasks through link kinds. The gritz task and its current run
+  to its context. `a2aserver` drops every trigger match of a cancel's plan, so
+  it only reaches tasks through link kinds. The gritz task and its current run
   carry on; whether a stopped gritz task wakes for the cancel is the link-kind
   entry's `wake`. A terminal a2atask returns `-32002` (TaskNotCancelableError).
 
@@ -433,11 +434,6 @@ package eventrouter // github.com/gritzapp/gritz/internal/server/eventrouter
 
 // SourceA2A is the event source of A2A messages and cancels.
 const SourceA2A = "a2a" // new
-
-// ValidateAgent checks an agent's link kinds and triggers against the
-// registry; a2a triggers and link-kind entries must be public, a2a triggers
-// must select a2a:message and yield to the claim of the link kind they name.
-func (r *SchemaRegistry) ValidateAgent(a *model.Agent) error // changed
 ```
 
 ```go
@@ -537,7 +533,7 @@ as it does a `customserver.Server`, and passes it as `server.Options.A2A`;
 handler checks the path org against `apiauth.MustCaller`, decodes the request,
 reads and writes `a2a_tasks` through the store, and routes events with its own
 `eventrouter.Router` through `Plan` and `Apply`, keeping only the path agent's
-trigger match. `a2aserver`'s `init` calls `RegisterSchemas` on the default
+trigger match (none, for a cancel). `a2aserver`'s `init` calls `RegisterSchemas` on the default
 registry, so the agent editor lists the new types and `ValidateAgent` and
 `CreateLink` resolve them. In the sandbox, `update_a2a_task` calls
 `UpdateA2ATask` with the task token; `apiserver` loads the task for its scope
@@ -558,11 +554,9 @@ JSON-RPC envelope. A2A 1.0's wire format is the ProtoJSON form of its
    model tests for `SetState`; store tests against Postgres, including
    `ListLinkedTaskStatuses` over archived tasks.
 2. **Event and link types.** Delivers: `a2aserver.RegisterSchemas` (the
-   `a2a.context` link type and its canonical form, the two event types) and
-   the three `ValidateAgent` rules. Depends on: nothing. Verifiable by:
-   validation tests (a non-public `a2a` trigger or link-kind entry, an
-   `a2a:cancel` trigger, a trigger without a link or not yielding to its
-   claim are rejected); `CreateLink` accepting a context URN for an
+   `a2a.context` link type and its canonical form, the two event types).
+   Depends on: nothing. Verifiable by: `ValidateAgent` accepting the example
+   agent; `CreateLink` accepting a context URN for an
    `a2a.context` kind and rejecting a malformed one; the types show in the
    agent editor.
 3. **A2A endpoint.** Delivers: `a2aserver` with the card, `SendMessage`,
@@ -584,8 +578,7 @@ JSON-RPC envelope. A2A 1.0's wire format is the ProtoJSON form of its
 6. **Docs.** Delivers: an `integrations/a2a` page (endpoint, card, auth, the
    agent setup, states, what's unsupported); the `a2a` capability in
    `operators/*`; `update_a2a_task` in `using/agent-tools`; the two event
-   types and the link type in `reference/event-types`; the `a2a` validation
-   rules in `concepts/agents`. Depends on: (4). Verifiable by: `pnpm build`;
+   types and the link type in `reference/event-types`. Depends on: (4). Verifiable by: `pnpm build`;
    pointing a real A2A client at the dev stack by following the page.
 
 ## Trade-offs
@@ -616,10 +609,11 @@ JSON-RPC envelope. A2A 1.0's wire format is the ProtoJSON form of its
   the cost of a URL that doesn't say what it serves; the card does. The public
   card reveals the name of a published agent to anyone who guesses its org and
   ID, which is no more than publishing it means.
-- **Validating the trigger's yield vs documenting it.** Without `yield_to` on
-  its own link kind's claim, an `a2a:message` trigger creates a task per
-  message, splitting a context across tasks. No other source has a setup
-  that is wrong in every case, so `a2a` gets a rule of its own.
+- **Documenting the agent setup vs validating it.** An `a2a` trigger that
+  isn't public, or doesn't yield to its own link kind's claim, never works or
+  splits a context across tasks. Rules in `ValidateAgent` would catch that,
+  but this is an experiment: a misconfigured agent just doesn't work, and the
+  integration page says how to set one up.
 - **Lazy failure on `GetTask` vs closing a2atasks on the gritz task's status
   change.** Closing eagerly needs hooks in `CancelTask` and `SubmitRunnerEvents`,
   the surface this experiment avoids. Lazy failure also leaves a failed task
@@ -647,9 +641,6 @@ JSON-RPC envelope. A2A 1.0's wire format is the ProtoJSON form of its
 - **Non-text parts.** Jira's remote-agent messages carry a `data` part
   (`invocationType`, among others). This proposal rejects them with `-32005`.
   Passing them through as JSON in `details` would let Jira work as a client.
-- **The one-task-per-context rule.** This proposal requires an `a2a` trigger to
-  yield to its own link kind's claim. Should that be a validation error, or a
-  documented convention, as `yield_to` is for GitHub triggers?
 - **Contexts shared across agents.** Claims are org-wide names. If agent B's
   task joins a context with `create_link` and a client then messages agent A
   in that context, B's task gets the message, and A's trigger creates a second
