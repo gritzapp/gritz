@@ -79,6 +79,26 @@ export function AgentRef({ agentId, className }: { agentId: bigint; className?: 
   )
 }
 
+// AgentMonogramLink is the agent's monogram, linking to its page. A deleted
+// agent's is blank and links nowhere.
+export function AgentMonogramLink({ agentId, className }: { agentId: bigint; className?: string }) {
+  const orgId = useOrgId()
+  const agent = useAgent(agentId)
+  if (!agent) return <AgentMonogram name="" />
+  return (
+    <Link
+      to="/agents/$id"
+      params={{ id: String(agentId) }}
+      search={{ org: orgId }}
+      aria-label={agent.name}
+      title={agent.name}
+      className={cn('shrink-0', className)}
+    >
+      <AgentMonogram name={agent.name} />
+    </Link>
+  )
+}
+
 // AgentBadge is AgentRef with the agent's monogram before its name.
 export function AgentBadge({ agentId, className }: { agentId: bigint; className?: string }) {
   const orgId = useOrgId()

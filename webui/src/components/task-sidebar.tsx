@@ -33,7 +33,7 @@ import { ArchivedBadge } from '@/components/archived-badge'
 import { CommandBadge } from '@/components/command-badge'
 import { RelativeTime } from '@/components/relative-time'
 import { TaskLinks } from '@/components/task-links'
-import { AgentBadge } from '@/components/agent-select'
+import { AgentBadge, AgentMonogramLink, AgentRef } from '@/components/agent-select'
 import { SectionLabel } from '@/components/agent-overview'
 import { useAutoArchiveCountdown } from '@/components/archive-button'
 import {
@@ -106,9 +106,11 @@ export function TaskSidebar({
       onToggleCollapse={onToggleCollapse}
       header={
         <>
-          <StatusBadge task={task} />
-          <CommandBadge task={task} />
-          <ArchivedBadge task={task} />
+          <AgentMonogramLink agentId={task.agentId} />
+          <AgentRef
+            agentId={task.agentId}
+            className="text-muted-foreground truncate text-sm hover:underline"
+          />
         </>
       }
     >
@@ -122,7 +124,6 @@ export function TaskSidebar({
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
         {!collapsed && (
           <div className="space-y-1.5 px-4 pb-4">
-            <AgentBadge agentId={task.agentId} className="text-xs text-muted-foreground" />
             <h1 className="text-[15px] font-semibold leading-snug text-pretty" title={title}>
               {title}
             </h1>
@@ -165,6 +166,13 @@ export function TaskSidebar({
 
             {/* details: a compact properties list, label left / value right */}
             <dl className="flex flex-col gap-2">
+              <Detail label="Status">
+                <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                  <CommandBadge task={task} />
+                  <ArchivedBadge task={task} />
+                  <StatusBadge task={task} />
+                </span>
+              </Detail>
               <Detail label="Created">
                 {task.createdAt ? <RelativeTime date={timestampDate(task.createdAt)} /> : '-'}
               </Detail>
@@ -343,7 +351,7 @@ function SidebarFrame({
           collapsed ? 'justify-center' : 'px-3.5',
         )}
       >
-        {!collapsed && <span className="flex items-center gap-1.5">{header}</span>}
+        {!collapsed && <span className="flex min-w-0 items-center gap-2.5">{header}</span>}
         <Button
           variant="outline"
           size="icon-sm"

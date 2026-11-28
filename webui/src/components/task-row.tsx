@@ -11,8 +11,7 @@ import { ArchivedBadge } from '@/components/archived-badge'
 import { ArchiveButton } from '@/components/archive-button'
 import { RelativeTime } from '@/components/relative-time'
 import { CommandBadge } from '@/components/command-badge'
-import { AgentMonogram } from '@/components/agent-overview'
-import { AgentRef, useAgent } from '@/components/agent-select'
+import { AgentMonogramLink, AgentRef } from '@/components/agent-select'
 import { useOrgId } from '@/hooks/use-org-id'
 import { cn } from '@/lib/utils'
 
@@ -36,26 +35,12 @@ export function TaskHeads({ archive = false }: { archive?: boolean }) {
 // unarchived.
 export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => void }) {
   const orgId = useOrgId()
-  const agent = useAgent(task.agentId)
 
   return (
     <TableRow className={cn('relative', task.archived && 'opacity-60')}>
       <TableCell className="w-2/3 max-w-0 py-2.5 pl-4 md:w-3/5">
         <div className="flex min-w-0 items-center gap-3">
-          {agent ? (
-            <Link
-              to="/agents/$id"
-              params={{ id: String(agent.id) }}
-              search={{ org: orgId }}
-              aria-label={agent.name}
-              title={agent.name}
-              className="relative z-10"
-            >
-              <AgentMonogram name={agent.name} />
-            </Link>
-          ) : (
-            <AgentMonogram name="" />
-          )}
+          <AgentMonogramLink agentId={task.agentId} className="relative z-10" />
           <div className="min-w-0">
             <Link
               to="/tasks/$id"
