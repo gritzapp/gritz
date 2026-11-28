@@ -7,16 +7,9 @@ import {
 } from '@/components/ui/emoji-picker'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import type { MonogramStyle } from '@/lib/agents'
 import { cn } from '@/lib/utils'
 import { Check } from 'lucide-react'
-
-// MonogramStyle is how an agent's monogram is customised. An undefined hue is
-// the colour derived from the agent's name, and an empty glyph its initials;
-// otherwise glyph is an emoji.
-export interface MonogramStyle {
-  hue: number | undefined
-  glyph: string
-}
 
 // The hues offered, evenly spaced round the colour wheel.
 const HUES = [25, 55, 85, 115, 145, 175, 205, 235, 265, 295, 325, 355]
@@ -42,13 +35,11 @@ export function AgentMonogramPicker({
         <AgentMonogram
           name={name}
           hue={value.hue}
-          glyph={value.glyph}
+          emoji={value.emoji}
           className="size-10 rounded-lg text-sm"
         />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 space-y-4">
-        <div className="text-muted-foreground text-xs">Preview only. Nothing here is saved.</div>
-
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label>Colour</Label>
@@ -85,10 +76,10 @@ export function AgentMonogramPicker({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label>Emoji</Label>
-            {value.glyph && (
+            {value.emoji && (
               <button
                 type="button"
-                onClick={() => onChange({ ...value, glyph: '' })}
+                onClick={() => onChange({ ...value, emoji: '' })}
                 className="text-muted-foreground hover:text-foreground text-xs hover:underline"
               >
                 Use initials
@@ -97,7 +88,7 @@ export function AgentMonogramPicker({
           </div>
           <EmojiPicker
             className="h-64 w-full rounded-md border"
-            onEmojiSelect={({ emoji }) => onChange({ ...value, glyph: emoji })}
+            onEmojiSelect={({ emoji }) => onChange({ ...value, emoji })}
           >
             <EmojiPickerSearch placeholder="Search emoji..." />
             <EmojiPickerContent />

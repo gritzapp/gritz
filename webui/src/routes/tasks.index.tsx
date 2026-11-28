@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@connectrpc/connect-query'
 import { keepPreviousData } from '@tanstack/react-query'
 import { listAgents, listTasks } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
+import { agentMonogram } from '@/lib/agents'
 import { AgentMonogram } from '@/components/agent-overview'
 import { ListTable } from '@/components/list-table'
 import { TaskHeads, TaskRow } from '@/components/task-row'
@@ -194,7 +195,7 @@ function TasksPage() {
                   onCheckedChange={(checked) => handleAgentToggle(String(a.id), checked)}
                   onSelect={(e) => e.preventDefault()}
                 >
-                  <AgentMonogram name={a.name} className="size-5 rounded text-[9px]" />
+                  <AgentMonogram {...agentMonogram(a)} className="size-5 rounded text-[9px]" />
                   <span className="truncate">{a.name}</span>
                 </DropdownMenuCheckboxItem>
               ))}

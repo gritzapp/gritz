@@ -32,6 +32,12 @@ type Agent struct {
 	// Schedules create tasks of the agent on a cron schedule, in order. Nil
 	// on agents loaded for routing.
 	Schedules []*Schedule
+	// MonogramHue is the hue of the agent's monogram in degrees; nil derives
+	// it from the name.
+	MonogramHue *int32
+	// MonogramEmoji is a single emoji the monogram shows in place of the
+	// agent's initials; empty shows the initials.
+	MonogramEmoji string
 }
 
 // Link returns the entry whose kind is kind, and false if the agent has none.
@@ -164,14 +170,16 @@ func (l AgentLink) Name() string {
 // Proto converts a to its protobuf representation.
 func (a *Agent) Proto() *gritzv1.Agent {
 	pb := &gritzv1.Agent{
-		Id:          a.ID,
-		Name:        a.Name,
-		Workspace:   a.Workspace,
-		Runner:      a.Runner,
-		Prompt:      a.Prompt,
-		AutoArchive: durationpb.New(a.AutoArchive),
-		Variables:   a.Variables,
-		Features:    a.Features,
+		Id:            a.ID,
+		Name:          a.Name,
+		Workspace:     a.Workspace,
+		Runner:        a.Runner,
+		Prompt:        a.Prompt,
+		AutoArchive:   durationpb.New(a.AutoArchive),
+		Variables:     a.Variables,
+		Features:      a.Features,
+		MonogramHue:   a.MonogramHue,
+		MonogramEmoji: a.MonogramEmoji,
 	}
 	for _, t := range a.Triggers {
 		pb.Triggers = append(pb.Triggers, &gritzv1.AgentTrigger{
@@ -210,15 +218,17 @@ func (a *Agent) Proto() *gritzv1.Agent {
 // AgentFromProto converts a protobuf Agent of org orgID to the model type.
 func AgentFromProto(orgID int64, pb *gritzv1.Agent) *Agent {
 	a := &Agent{
-		ID:          pb.GetId(),
-		OrgID:       orgID,
-		Name:        pb.GetName(),
-		Workspace:   pb.GetWorkspace(),
-		Runner:      pb.GetRunner(),
-		Prompt:      pb.GetPrompt(),
-		AutoArchive: pb.GetAutoArchive().AsDuration(),
-		Variables:   pb.GetVariables(),
-		Features:    pb.GetFeatures(),
+		ID:            pb.GetId(),
+		OrgID:         orgID,
+		Name:          pb.GetName(),
+		Workspace:     pb.GetWorkspace(),
+		Runner:        pb.GetRunner(),
+		Prompt:        pb.GetPrompt(),
+		AutoArchive:   pb.GetAutoArchive().AsDuration(),
+		Variables:     pb.GetVariables(),
+		Features:      pb.GetFeatures(),
+		MonogramHue:   pb.MonogramHue,
+		MonogramEmoji: pb.GetMonogramEmoji(),
 	}
 	for _, t := range pb.GetTriggers() {
 		a.Triggers = append(a.Triggers, AgentTrigger{

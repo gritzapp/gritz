@@ -92,6 +92,18 @@ export interface ScheduleDraft {
   prompt: string
 }
 
+// MonogramStyle is how an agent's monogram is customised. An undefined hue is
+// the colour derived from the agent's name, and an empty emoji its initials.
+export interface MonogramStyle {
+  hue: number | undefined
+  emoji: string
+}
+
+// agentMonogram is the AgentMonogram props that draw agent's monogram.
+export function agentMonogram(agent: Pick<Agent, 'name' | 'monogramHue' | 'monogramEmoji'>) {
+  return { name: agent.name, hue: agent.monogramHue, emoji: agent.monogramEmoji }
+}
+
 // AgentFormValues is the agent editor's draft. autoArchive is the auto-archive
 // Select value (see autoArchiveSelectValue).
 export interface AgentFormValues {
@@ -104,6 +116,7 @@ export interface AgentFormValues {
   // Feature names in the order they were checked, which is the order they
   // merge in: later wins.
   features: string[]
+  monogram: MonogramStyle
   triggers: TriggerDraft[]
   schedules: ScheduleDraft[]
   links: LinkKindDraft[]
@@ -118,6 +131,7 @@ export function emptyAgentValues(): AgentFormValues {
     autoArchive: autoArchiveSelectValue(undefined),
     variables: {},
     features: [],
+    monogram: { hue: undefined, emoji: '' },
     triggers: [],
     schedules: [],
     links: [],
@@ -164,6 +178,7 @@ export function agentFormValues(agent: Agent): AgentFormValues {
     autoArchive: autoArchiveSelectValue(agent.autoArchive),
     variables: { ...agent.variables },
     features: [...agent.features],
+    monogram: { hue: agent.monogramHue, emoji: agent.monogramEmoji },
     triggers: agent.triggers.map((t) => ({
       source: t.source,
       type: t.type,
@@ -231,6 +246,8 @@ export function buildAgent(values: AgentFormValues, id: bigint): Agent {
     autoArchive: durationFromAutoArchiveSelect(values.autoArchive),
     variables: values.variables,
     features: values.features,
+    monogramHue: values.monogram.hue,
+    monogramEmoji: values.monogram.emoji,
     triggers: values.triggers.map((t) => ({
       source: t.source,
       type: t.type,

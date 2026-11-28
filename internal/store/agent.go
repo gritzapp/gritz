@@ -19,16 +19,18 @@ func (s *Store) CreateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) err
 		return err
 	}
 	id, err := s.q(tx).CreateAgent(ctx, sqlc.CreateAgentParams{
-		OrgID:       a.OrgID,
-		Name:        a.Name,
-		Workspace:   a.Workspace,
-		Runner:      a.Runner,
-		Prompt:      a.Prompt,
-		AutoArchive: a.AutoArchive.Microseconds(),
-		Variables:   cols.variables,
-		Triggers:    cols.triggers,
-		Links:       cols.links,
-		Features:    cols.features,
+		OrgID:         a.OrgID,
+		Name:          a.Name,
+		Workspace:     a.Workspace,
+		Runner:        a.Runner,
+		Prompt:        a.Prompt,
+		AutoArchive:   a.AutoArchive.Microseconds(),
+		Variables:     cols.variables,
+		Triggers:      cols.triggers,
+		Links:         cols.links,
+		Features:      cols.features,
+		MonogramHue:   nullInt32(a.MonogramHue),
+		MonogramEmoji: a.MonogramEmoji,
 	})
 	if err != nil {
 		return err
@@ -137,20 +139,22 @@ func (s *Store) ListAgentsForEvent(ctx context.Context, tx *sql.Tx, userID strin
 	var agents []EventAgent
 	for _, row := range rows {
 		a, err := toModelAgent(sqlc.Agent{
-			ID:          row.ID,
-			OrgID:       row.OrgID,
-			Name:        row.Name,
-			Workspace:   row.Workspace,
-			Runner:      row.Runner,
-			Prompt:      row.Prompt,
-			AutoArchive: row.AutoArchive,
-			Variables:   row.Variables,
-			Triggers:    row.Triggers,
-			Links:       row.Links,
-			CreatedAt:   row.CreatedAt,
-			UpdatedAt:   row.UpdatedAt,
-			DeletedAt:   row.DeletedAt,
-			Features:    row.Features,
+			ID:            row.ID,
+			OrgID:         row.OrgID,
+			Name:          row.Name,
+			Workspace:     row.Workspace,
+			Runner:        row.Runner,
+			Prompt:        row.Prompt,
+			AutoArchive:   row.AutoArchive,
+			Variables:     row.Variables,
+			Triggers:      row.Triggers,
+			Links:         row.Links,
+			CreatedAt:     row.CreatedAt,
+			UpdatedAt:     row.UpdatedAt,
+			DeletedAt:     row.DeletedAt,
+			Features:      row.Features,
+			MonogramHue:   row.MonogramHue,
+			MonogramEmoji: row.MonogramEmoji,
 		})
 		if err != nil {
 			return nil, err
@@ -172,17 +176,19 @@ func (s *Store) UpdateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) err
 		return err
 	}
 	n, err := s.q(tx).UpdateAgent(ctx, sqlc.UpdateAgentParams{
-		Name:        a.Name,
-		Workspace:   a.Workspace,
-		Runner:      a.Runner,
-		Prompt:      a.Prompt,
-		AutoArchive: a.AutoArchive.Microseconds(),
-		Variables:   cols.variables,
-		Triggers:    cols.triggers,
-		Links:       cols.links,
-		Features:    cols.features,
-		ID:          a.ID,
-		OrgID:       a.OrgID,
+		Name:          a.Name,
+		Workspace:     a.Workspace,
+		Runner:        a.Runner,
+		Prompt:        a.Prompt,
+		AutoArchive:   a.AutoArchive.Microseconds(),
+		Variables:     cols.variables,
+		Triggers:      cols.triggers,
+		Links:         cols.links,
+		Features:      cols.features,
+		MonogramHue:   nullInt32(a.MonogramHue),
+		MonogramEmoji: a.MonogramEmoji,
+		ID:            a.ID,
+		OrgID:         a.OrgID,
 	})
 	if err != nil {
 		return err
@@ -335,13 +341,15 @@ func marshalAgent(a *model.Agent) (agentColumns, error) {
 
 func toModelAgent(row sqlc.Agent) (*model.Agent, error) {
 	a := &model.Agent{
-		ID:          row.ID,
-		OrgID:       row.OrgID,
-		Name:        row.Name,
-		Workspace:   row.Workspace,
-		Runner:      row.Runner,
-		Prompt:      row.Prompt,
-		AutoArchive: time.Duration(row.AutoArchive) * time.Microsecond,
+		ID:            row.ID,
+		OrgID:         row.OrgID,
+		Name:          row.Name,
+		Workspace:     row.Workspace,
+		Runner:        row.Runner,
+		Prompt:        row.Prompt,
+		AutoArchive:   time.Duration(row.AutoArchive) * time.Microsecond,
+		MonogramHue:   int32Ptr(row.MonogramHue),
+		MonogramEmoji: row.MonogramEmoji,
 	}
 	if err := json.Unmarshal(row.Variables, &a.Variables); err != nil {
 		return nil, fmt.Errorf("decode agent %d variables: %w", row.ID, err)

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AgentMonogramPicker, type MonogramStyle } from '@/components/agent-monogram-picker'
+import { AgentMonogramPicker } from '@/components/agent-monogram-picker'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@connectrpc/connect-query'
 import {
@@ -131,8 +131,6 @@ export function AgentForm({
 }: AgentFormProps) {
   const orgId = useOrgId()
   const [values, setValues] = useState<AgentFormValues>(initialValues)
-  // A prototype of monogram customisation: held here only, and not saved.
-  const [monogram, setMonogram] = useState<MonogramStyle>({ hue: undefined, glyph: '' })
   const [triggerKeys, setTriggerKeys] = useState(() => initialValues.triggers.map(newKey))
   const [scheduleKeys, setScheduleKeys] = useState(() => initialValues.schedules.map(newKey))
   const [linkKeys, setLinkKeys] = useState(() => initialValues.links.map(newKey))
@@ -259,7 +257,11 @@ export function AgentForm({
                 Agents
               </Link>
               <div className="flex flex-wrap items-center gap-3">
-                <AgentMonogramPicker name={title} value={monogram} onChange={setMonogram} />
+                <AgentMonogramPicker
+                  name={title}
+                  value={values.monogram}
+                  onChange={(monogram) => setValues((prev) => ({ ...prev, monogram }))}
+                />
                 <div className="min-w-0 flex-1">
                   <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
                   {values.runner && values.workspace && (

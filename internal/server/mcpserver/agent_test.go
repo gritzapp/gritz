@@ -111,11 +111,13 @@ func TestPutAgentCreates(t *testing.T) {
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name: "put_agent",
 		Arguments: map[string]any{"agent": map[string]any{
-			"name":         "responder",
-			"workspace":    "gritz",
-			"runner":       "main",
-			"auto_archive": "3600s",
-			"features":     []any{"jira", "codex"},
+			"name":           "responder",
+			"workspace":      "gritz",
+			"runner":         "main",
+			"auto_archive":   "3600s",
+			"features":       []any{"jira", "codex"},
+			"monogram_hue":   205,
+			"monogram_emoji": "🦊",
 			"triggers": []any{map[string]any{
 				"source":   "github",
 				"type":     "pull_request_comment",
@@ -130,11 +132,13 @@ func TestPutAgentCreates(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, !result.IsError)
 	assert.DeepEqual(t, got, &gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
-		Name:        "responder",
-		Workspace:   "gritz",
-		Runner:      "main",
-		AutoArchive: durationpb.New(3600e9),
-		Features:    []string{"jira", "codex"},
+		Name:          "responder",
+		Workspace:     "gritz",
+		Runner:        "main",
+		AutoArchive:   durationpb.New(3600e9),
+		Features:      []string{"jira", "codex"},
+		MonogramHue:   proto.Int32(205),
+		MonogramEmoji: "🦊",
 		Triggers: []*gritzv1.AgentTrigger{{
 			Source:  "github",
 			Type:    "pull_request_comment",

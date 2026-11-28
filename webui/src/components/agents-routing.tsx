@@ -10,6 +10,7 @@ import {
   type AgentsViewProps,
 } from '@/components/agent-overview'
 import { useOrgId } from '@/hooks/use-org-id'
+import { agentMonogram } from '@/lib/agents'
 import { eventTypeId } from '@/lib/event-types'
 import { cn } from '@/lib/utils'
 import { CalendarClock } from 'lucide-react'
@@ -173,7 +174,11 @@ export function AgentsRouting({ agents, eventTypes, linkTypes }: AgentsViewProps
               fill="none"
               vectorEffect="non-scaling-stroke"
               strokeWidth={lit ? 2 : 1.5}
-              stroke={lit ? `oklch(0.62 0.17 ${nameHue(agents[e.agent].name)})` : 'currentColor'}
+              stroke={
+                lit
+                  ? `oklch(0.62 0.17 ${agents[e.agent].monogramHue ?? nameHue(agents[e.agent].name)})`
+                  : 'currentColor'
+              }
               className={cn(
                 'transition-opacity',
                 !lit && (hover === null ? 'text-muted-foreground/40' : 'text-muted-foreground/15'),
@@ -217,7 +222,7 @@ export function AgentsRouting({ agents, eventTypes, linkTypes }: AgentsViewProps
                   !agentLit(i) && 'opacity-30',
                 )}
               >
-                <AgentMonogram name={agent.name} className="size-7" />
+                <AgentMonogram {...agentMonogram(agent)} className="size-7" />
                 <span className="truncate">{agent.name}</span>
                 {agent.triggers.length === 0 && agent.schedules.length === 0 && (
                   <span className="text-muted-foreground ml-auto pr-1 text-xs font-normal">

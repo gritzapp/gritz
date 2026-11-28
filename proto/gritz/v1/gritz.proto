@@ -997,6 +997,12 @@ message Agent {
   repeated string features = 10;
   // Create tasks of the agent on a cron schedule, in this order in the editor.
   repeated AgentSchedule schedules = 11;
+  // The hue of its monogram, in degrees from 0 to 359. Unset derives it from
+  // the name.
+  optional int32 monogram_hue = 12;
+  // A single emoji its monogram shows in place of its initials. Empty shows
+  // the initials.
+  string monogram_emoji = 13;
 }
 
 // AgentSchedule creates a task of its agent each time its cron expression

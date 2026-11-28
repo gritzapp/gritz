@@ -4,6 +4,7 @@ import { listAgents } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
 import type { Agent } from '@/gen/gritz/v1/gritz_pb'
 import { AgentMonogram } from '@/components/agent-overview'
 import { useOrgId } from '@/hooks/use-org-id'
+import { agentMonogram } from '@/lib/agents'
 import { cn } from '@/lib/utils'
 import { Combobox, type ComboboxOption } from '@/components/combobox'
 
@@ -49,7 +50,7 @@ export function agentOption(agent: Agent): ComboboxOption {
   return {
     value: String(agent.id),
     label: agent.name,
-    icon: <AgentMonogram name={agent.name} className="size-5 rounded text-[9px]" />,
+    icon: <AgentMonogram {...agentMonogram(agent)} className="size-5 rounded text-[9px]" />,
     description: `${agent.runner}/${agent.workspace}`,
   }
 }
@@ -94,7 +95,7 @@ export function AgentMonogramLink({ agentId, className }: { agentId: bigint; cla
       title={agent.name}
       className={cn('shrink-0', className)}
     >
-      <AgentMonogram name={agent.name} />
+      <AgentMonogram {...agentMonogram(agent)} />
     </Link>
   )
 }
@@ -113,7 +114,7 @@ export function AgentBadge({ agentId, className }: { agentId: bigint; className?
       search={{ org: orgId }}
       className={cn('group inline-flex max-w-full min-w-0 items-center gap-2', className)}
     >
-      <AgentMonogram name={agent.name} className="size-5 rounded text-[9px]" />
+      <AgentMonogram {...agentMonogram(agent)} className="size-5 rounded text-[9px]" />
       <span className="truncate group-hover:underline">{agent.name}</span>
     </Link>
   )

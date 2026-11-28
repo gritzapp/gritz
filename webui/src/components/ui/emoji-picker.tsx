@@ -11,6 +11,11 @@ import type * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
+// EMOJIBASE_URL is where the web UI serves the emojibase-data files (see the
+// emojibase-data plugin in vite.config.ts), in place of frimousse's default
+// third-party CDN.
+const EMOJIBASE_URL = `${import.meta.env.BASE_URL}emojibase`
+
 function EmojiPicker({
   className,
   ...props
@@ -22,6 +27,7 @@ function EmojiPicker({
         className,
       )}
       data-slot="emoji-picker"
+      emojibaseUrl={EMOJIBASE_URL}
       {...props}
     />
   )

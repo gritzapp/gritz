@@ -37,7 +37,9 @@ CREATE TABLE public.agents (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    features jsonb DEFAULT '[]'::jsonb NOT NULL
+    features jsonb DEFAULT '[]'::jsonb NOT NULL,
+    monogram_hue integer,
+    monogram_emoji text DEFAULT ''::text NOT NULL
 );
 
 
@@ -903,4 +905,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261203000001'),
     ('20261204000001'),
     ('20261205000001'),
-    ('20261206000001');
+    ('20261206000001'),
+    ('20261207000001');
