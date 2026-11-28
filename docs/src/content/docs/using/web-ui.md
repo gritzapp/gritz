@@ -92,7 +92,9 @@ opens it.
 An agent's page is its form, with **Run**, **Test event** and **⋯** at the top.
 **⋯** holds **Delete** and **Clone**, which opens a new agent's form filled in
 with a copy of this one, named `<name> (copy)`; the copy is created only when
-you save it. The form has three sections:
+you save it. Click the agent's monogram to pick its colour, and an emoji to
+show in place of its initials; every monogram of the agent shows them. The form
+has three sections:
 
 - **Template**: name, runner, workspace, variables,
   [features](/concepts/agents/#the-template), prompt and auto-archive delay.
