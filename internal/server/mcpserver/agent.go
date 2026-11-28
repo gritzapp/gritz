@@ -41,6 +41,7 @@ func (h *handlers) addAgentTools(server *mcp.Server) {
 			"claim stamped on its links, description (free text telling its tasks what the kind is for), and events [{type, conditions, public, wake}] it delivers to the task (event types that declare the link type, each with conditions as a trigger's, public to also deliver its events from non-members, and wake to start the task on delivery, which without it only gets the event added; with none it delivers nothing). " +
 			"schedules [{id, name, cron_expr, timezone, enabled, prompt}] each create a task of the agent named name, with prompt as a second instruction after the agent's prompt, whenever the 5-field cron expression matches in the IANA timezone (default UTC). " +
 			"Keep a schedule's id to keep its last run, leave it out to add one, and leave a schedule out to delete it; next_run_at, last_run_at and last_task_id are set by the server. " +
+			"monogram_hue, a hue angle in degrees, colours the agent's monogram in the web UI, which leaving it out derives from the name; monogram_text replaces the monogram's initials, which an empty one keeps (the web UI sets an emoji). " +
 			"Its tasks copy its variables and features when they are created, so replacing an agent doesn't change the tasks it already created. Returns the stored agent.",
 	}, h.putAgent)
 

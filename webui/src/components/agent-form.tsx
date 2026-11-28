@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { AgentMonogramPicker } from '@/components/agent-monogram-picker'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@connectrpc/connect-query'
 import {
@@ -32,7 +33,6 @@ import { Combobox } from '@/components/combobox'
 import { EventTypePicker, SOURCE_LABELS } from '@/components/event-type-picker'
 import { FieldLabel, Hint, SaveBar, SectionHeading } from '@/components/form-layout'
 import {
-  AgentMonogram,
   LinkKindItem,
   LinkTypeIcon,
   linkTypeName,
@@ -257,7 +257,11 @@ export function AgentForm({
                 Agents
               </Link>
               <div className="flex flex-wrap items-center gap-3">
-                <AgentMonogram name={title} className="size-10 rounded-lg text-sm" />
+                <AgentMonogramPicker
+                  name={title}
+                  value={values.monogram}
+                  onChange={(monogram) => setValues((prev) => ({ ...prev, monogram }))}
+                />
                 <div className="min-w-0 flex-1">
                   <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
                   {values.runner && values.workspace && (

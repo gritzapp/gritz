@@ -101,6 +101,22 @@ func nullInt64(v *int64) sql.NullInt64 {
 	return sql.NullInt64{Int64: *v, Valid: true}
 }
 
+// nullInt32 maps an optional value to a nullable integer column.
+func nullInt32(v *int32) sql.NullInt32 {
+	if v == nil {
+		return sql.NullInt32{}
+	}
+	return sql.NullInt32{Int32: *v, Valid: true}
+}
+
+// int32Ptr maps a nullable integer column back to an optional value.
+func int32Ptr(v sql.NullInt32) *int32 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int32
+}
+
 // int64Ptr maps a nullable bigint column back to an optional id.
 func int64Ptr(v sql.NullInt64) *int64 {
 	if !v.Valid {

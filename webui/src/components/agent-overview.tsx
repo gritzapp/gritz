@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useOrgId } from '@/hooks/use-org-id'
-import { findConditionOp } from '@/lib/agents'
+import { agentMonogram, findConditionOp } from '@/lib/agents'
 import { findEventType } from '@/lib/event-types'
 import { describeCron, nextRunLabel } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
@@ -157,14 +157,26 @@ export function nameHue(name: string): number {
   return h
 }
 
-// AgentMonogram is the agent's initials on a tile coloured from its name.
-export function AgentMonogram({ name, className }: { name: string; className?: string }) {
+// AgentMonogram is the initials of a name on a tile coloured from it. An
+// agent's monogram passes the agent's customisation (see agentMonogram): hue
+// replaces the colour, and an emoji the initials, drawn larger.
+export function AgentMonogram({
+  name,
+  className,
+  hue,
+  emoji,
+}: {
+  name: string
+  className?: string
+  hue?: number
+  emoji?: string
+}) {
   const words = name.trim().split(/\s+/)
   const initials = (words.length > 1 ? words[0][0] + words[1][0] : name.trim().slice(0, 2)) || '?'
   return (
     <span
       aria-hidden="true"
-      style={{ '--h': nameHue(name) } as React.CSSProperties}
+      style={{ '--h': hue ?? nameHue(name) } as React.CSSProperties}
       className={cn(
         'inline-flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-semibold uppercase',
         'bg-[oklch(0.94_0.05_var(--h))] text-[oklch(0.42_0.13_var(--h))]',
@@ -172,7 +184,7 @@ export function AgentMonogram({ name, className }: { name: string; className?: s
         className,
       )}
     >
-      {initials}
+      {emoji ? <span className="text-[1.5em] leading-none">{emoji}</span> : initials}
     </span>
   )
 }
@@ -184,7 +196,7 @@ export function AgentName({ agent, stretched = false }: { agent: Agent; stretche
   const orgId = useOrgId()
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <AgentMonogram name={agent.name} />
+      <AgentMonogram {...agentMonogram(agent)} />
       <div className="min-w-0">
         <Link
           to="/agents/$id"

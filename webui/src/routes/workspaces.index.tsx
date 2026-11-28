@@ -10,6 +10,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt'
 import { ListHead, ListTable } from '@/components/list-table'
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { Overflow } from '@/components/overflow'
+import { agentMonogram } from '@/lib/agents'
 import { AgentMonogram } from '@/components/agent-overview'
 import { AgentBadge } from '@/components/agent-select'
 import {
@@ -190,7 +191,9 @@ function WorkspacesPage() {
                         max={MAX_AGENTS}
                         items={users.map((a) => ({
                           key: String(a.id),
-                          node: <AgentMonogram name={a.name} className="size-7 text-[10px]" />,
+                          node: (
+                            <AgentMonogram {...agentMonogram(a)} className="size-7 text-[10px]" />
+                          ),
                           full: <AgentBadge agentId={a.id} />,
                         }))}
                       />

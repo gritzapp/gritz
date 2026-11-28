@@ -35,22 +35,24 @@ func (q *Queries) AgentInUse(ctx context.Context, arg AgentInUseParams) (bool, e
 }
 
 const createAgent = `-- name: CreateAgent :one
-INSERT INTO agents (org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, features)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO agents (org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, features, monogram_hue, monogram_text)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING id
 `
 
 type CreateAgentParams struct {
-	OrgID       int64           `json:"org_id"`
-	Name        string          `json:"name"`
-	Workspace   string          `json:"workspace"`
-	Runner      string          `json:"runner"`
-	Prompt      string          `json:"prompt"`
-	AutoArchive int64           `json:"auto_archive"`
-	Variables   json.RawMessage `json:"variables"`
-	Triggers    json.RawMessage `json:"triggers"`
-	Links       json.RawMessage `json:"links"`
-	Features    json.RawMessage `json:"features"`
+	OrgID        int64           `json:"org_id"`
+	Name         string          `json:"name"`
+	Workspace    string          `json:"workspace"`
+	Runner       string          `json:"runner"`
+	Prompt       string          `json:"prompt"`
+	AutoArchive  int64           `json:"auto_archive"`
+	Variables    json.RawMessage `json:"variables"`
+	Triggers     json.RawMessage `json:"triggers"`
+	Links        json.RawMessage `json:"links"`
+	Features     json.RawMessage `json:"features"`
+	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
+	MonogramText string          `json:"monogram_text"`
 }
 
 func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (int64, error) {
@@ -65,6 +67,8 @@ func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (int64
 		arg.Triggers,
 		arg.Links,
 		arg.Features,
+		arg.MonogramHue,
+		arg.MonogramText,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -88,7 +92,7 @@ func (q *Queries) DeleteAgent(ctx context.Context, arg DeleteAgentParams) error 
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features
+SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text
 FROM agents
 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -116,12 +120,14 @@ func (q *Queries) GetAgent(ctx context.Context, arg GetAgentParams) (Agent, erro
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.Features,
+		&i.MonogramHue,
+		&i.MonogramText,
 	)
 	return i, err
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features
+SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text
 FROM agents
 WHERE org_id = $1 AND deleted_at IS NULL
 ORDER BY name, id
@@ -151,6 +157,8 @@ func (q *Queries) ListAgents(ctx context.Context, orgID int64) ([]Agent, error) 
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.Features,
+			&i.MonogramHue,
+			&i.MonogramText,
 		); err != nil {
 			return nil, err
 		}
@@ -181,7 +189,7 @@ WITH event_orgs AS (
           WHERE m.org_id = o.id AND m.user_id = $1
       )
 )
-SELECT a.id, a.org_id, a.name, a.workspace, a.runner, a.prompt, a.auto_archive, a.variables, a.triggers, a.links, a.created_at, a.updated_at, a.deleted_at, a.features, e.is_member
+SELECT a.id, a.org_id, a.name, a.workspace, a.runner, a.prompt, a.auto_archive, a.variables, a.triggers, a.links, a.created_at, a.updated_at, a.deleted_at, a.features, a.monogram_hue, a.monogram_text, e.is_member
 FROM agents a
 JOIN event_orgs e ON e.id = a.org_id
 WHERE a.deleted_at IS NULL
@@ -194,21 +202,23 @@ type ListAgentsForEventParams struct {
 }
 
 type ListAgentsForEventRow struct {
-	ID          int64           `json:"id"`
-	OrgID       int64           `json:"org_id"`
-	Name        string          `json:"name"`
-	Workspace   string          `json:"workspace"`
-	Runner      string          `json:"runner"`
-	Prompt      string          `json:"prompt"`
-	AutoArchive int64           `json:"auto_archive"`
-	Variables   json.RawMessage `json:"variables"`
-	Triggers    json.RawMessage `json:"triggers"`
-	Links       json.RawMessage `json:"links"`
-	CreatedAt   time.Time       `json:"created_at"`
-	UpdatedAt   time.Time       `json:"updated_at"`
-	DeletedAt   sql.NullTime    `json:"deleted_at"`
-	Features    json.RawMessage `json:"features"`
-	IsMember    bool            `json:"is_member"`
+	ID           int64           `json:"id"`
+	OrgID        int64           `json:"org_id"`
+	Name         string          `json:"name"`
+	Workspace    string          `json:"workspace"`
+	Runner       string          `json:"runner"`
+	Prompt       string          `json:"prompt"`
+	AutoArchive  int64           `json:"auto_archive"`
+	Variables    json.RawMessage `json:"variables"`
+	Triggers     json.RawMessage `json:"triggers"`
+	Links        json.RawMessage `json:"links"`
+	CreatedAt    time.Time       `json:"created_at"`
+	UpdatedAt    time.Time       `json:"updated_at"`
+	DeletedAt    sql.NullTime    `json:"deleted_at"`
+	Features     json.RawMessage `json:"features"`
+	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
+	MonogramText string          `json:"monogram_text"`
+	IsMember     bool            `json:"is_member"`
 }
 
 // The live agents of every org an event routes in, with whether the actor is
@@ -242,6 +252,8 @@ func (q *Queries) ListAgentsForEvent(ctx context.Context, arg ListAgentsForEvent
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.Features,
+			&i.MonogramHue,
+			&i.MonogramText,
 			&i.IsMember,
 		); err != nil {
 			return nil, err
@@ -299,22 +311,25 @@ func (q *Queries) LockLiveAgent(ctx context.Context, arg LockLiveAgentParams) (i
 const updateAgent = `-- name: UpdateAgent :execrows
 UPDATE agents
 SET name = $1, workspace = $2, runner = $3, prompt = $4, auto_archive = $5,
-    variables = $6, triggers = $7, links = $8, features = $9, updated_at = now()
-WHERE id = $10 AND org_id = $11 AND deleted_at IS NULL
+    variables = $6, triggers = $7, links = $8, features = $9,
+    monogram_hue = $10, monogram_text = $11, updated_at = now()
+WHERE id = $12 AND org_id = $13 AND deleted_at IS NULL
 `
 
 type UpdateAgentParams struct {
-	Name        string          `json:"name"`
-	Workspace   string          `json:"workspace"`
-	Runner      string          `json:"runner"`
-	Prompt      string          `json:"prompt"`
-	AutoArchive int64           `json:"auto_archive"`
-	Variables   json.RawMessage `json:"variables"`
-	Triggers    json.RawMessage `json:"triggers"`
-	Links       json.RawMessage `json:"links"`
-	Features    json.RawMessage `json:"features"`
-	ID          int64           `json:"id"`
-	OrgID       int64           `json:"org_id"`
+	Name         string          `json:"name"`
+	Workspace    string          `json:"workspace"`
+	Runner       string          `json:"runner"`
+	Prompt       string          `json:"prompt"`
+	AutoArchive  int64           `json:"auto_archive"`
+	Variables    json.RawMessage `json:"variables"`
+	Triggers     json.RawMessage `json:"triggers"`
+	Links        json.RawMessage `json:"links"`
+	Features     json.RawMessage `json:"features"`
+	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
+	MonogramText string          `json:"monogram_text"`
+	ID           int64           `json:"id"`
+	OrgID        int64           `json:"org_id"`
 }
 
 func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (int64, error) {
@@ -328,6 +343,8 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (int64
 		arg.Triggers,
 		arg.Links,
 		arg.Features,
+		arg.MonogramHue,
+		arg.MonogramText,
 		arg.ID,
 		arg.OrgID,
 	)

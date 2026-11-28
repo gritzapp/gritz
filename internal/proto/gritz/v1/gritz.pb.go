@@ -7285,7 +7285,13 @@ type Agent struct {
 	// over an earlier one. Each must be declared by the workspace.
 	Features []string `protobuf:"bytes,10,rep,name=features,proto3" json:"features,omitempty"`
 	// Create tasks of the agent on a cron schedule, in this order in the editor.
-	Schedules     []*AgentSchedule `protobuf:"bytes,11,rep,name=schedules,proto3" json:"schedules,omitempty"`
+	Schedules []*AgentSchedule `protobuf:"bytes,11,rep,name=schedules,proto3" json:"schedules,omitempty"`
+	// The hue angle of its monogram, in degrees; the web UI offers values from
+	// 0 to 359, and any angle wraps. Unset derives it from the name.
+	MonogramHue *int32 `protobuf:"varint,12,opt,name=monogram_hue,json=monogramHue,proto3,oneof" json:"monogram_hue,omitempty"`
+	// Shown by its monogram in place of its initials; empty shows the
+	// initials. The server stores it as is; the web UI sets an emoji.
+	MonogramText  string `protobuf:"bytes,13,opt,name=monogram_text,json=monogramText,proto3" json:"monogram_text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7395,6 +7401,20 @@ func (x *Agent) GetSchedules() []*AgentSchedule {
 		return x.Schedules
 	}
 	return nil
+}
+
+func (x *Agent) GetMonogramHue() int32 {
+	if x != nil && x.MonogramHue != nil {
+		return *x.MonogramHue
+	}
+	return 0
+}
+
+func (x *Agent) GetMonogramText() string {
+	if x != nil {
+		return x.MonogramText
+	}
+	return ""
 }
 
 // AgentSchedule creates a task of its agent each time its cron expression
@@ -8671,7 +8691,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x19CreateGitHubTokenResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xe5\x03\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xc3\x04\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -8684,10 +8704,13 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x05links\x18\t \x03(\v2\x13.gritz.v1.AgentLinkR\x05links\x12\x1a\n" +
 	"\bfeatures\x18\n" +
 	" \x03(\tR\bfeatures\x125\n" +
-	"\tschedules\x18\v \x03(\v2\x17.gritz.v1.AgentScheduleR\tschedules\x1a<\n" +
+	"\tschedules\x18\v \x03(\v2\x17.gritz.v1.AgentScheduleR\tschedules\x12&\n" +
+	"\fmonogram_hue\x18\f \x01(\x05H\x00R\vmonogramHue\x88\x01\x01\x12#\n" +
+	"\rmonogram_text\x18\r \x01(\tR\fmonogramText\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb8\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +
+	"\r_monogram_hue\"\xb8\x02\n" +
 	"\rAgentSchedule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
@@ -9226,6 +9249,7 @@ func file_gritz_v1_gritz_proto_init() {
 		(*Event_Link)(nil),
 		(*Event_Command)(nil),
 	}
+	file_gritz_v1_gritz_proto_msgTypes[128].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
