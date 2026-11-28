@@ -16,11 +16,10 @@ light and dark theme toggle, the **Settings** gear and **Logout**. Press Ctrl+K
 
 ## Tasks
 
-**Tasks** lists the organisation's tasks, newest first: each one's
-[agent](/concepts/agents/) with the task's runner and workspace beneath it, its
-name and ID, its [status](/concepts/tasks/#statuses) and when it was created.
-On a narrow screen the agent shows only as its monogram. Click the agent to
-open its page. A `command:` badge next to the status is an action the runner
+**Tasks** lists the organisation's tasks, newest first: each one's name with its
+[agent](/concepts/agents/)'s monogram before it and the agent's name beneath
+it, its [status](/concepts/tasks/#statuses) and when it was created. Click the
+monogram or the agent's name to open the agent's page. A `command:` badge next to the status is an action the runner
 hasn't carried out yet. Check one or more agents in the agent filter to list
 only their tasks, or pick **All agents** for every task. Turn on **Show
 archived** to include archived tasks, and archive or unarchive a task from its
