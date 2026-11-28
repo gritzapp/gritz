@@ -157,14 +157,26 @@ export function nameHue(name: string): number {
   return h
 }
 
-// AgentMonogram is the agent's initials on a tile coloured from its name.
-export function AgentMonogram({ name, className }: { name: string; className?: string }) {
+// AgentMonogram is the agent's initials on a tile coloured from its name. hue
+// replaces the colour and glyph the initials; an emoji glyph is drawn larger.
+export function AgentMonogram({
+  name,
+  className,
+  hue,
+  glyph,
+}: {
+  name: string
+  className?: string
+  hue?: number
+  glyph?: string
+}) {
   const words = name.trim().split(/\s+/)
   const initials = (words.length > 1 ? words[0][0] + words[1][0] : name.trim().slice(0, 2)) || '?'
+  const emoji = glyph !== undefined && /\p{Extended_Pictographic}/u.test(glyph)
   return (
     <span
       aria-hidden="true"
-      style={{ '--h': nameHue(name) } as React.CSSProperties}
+      style={{ '--h': hue ?? nameHue(name) } as React.CSSProperties}
       className={cn(
         'inline-flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-semibold uppercase',
         'bg-[oklch(0.94_0.05_var(--h))] text-[oklch(0.42_0.13_var(--h))]',
@@ -172,7 +184,7 @@ export function AgentMonogram({ name, className }: { name: string; className?: s
         className,
       )}
     >
-      {initials}
+      {emoji ? <span className="text-[1.5em] leading-none">{glyph}</span> : glyph || initials}
     </span>
   )
 }

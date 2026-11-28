@@ -74,6 +74,9 @@ importers:
       date-fns:
         specifier: ^4.1.0
         version: 4.4.0
+      frimousse:
+        specifier: ^0.4.0
+        version: 0.4.0(@typescript/typescript6@6.0.1)(react@19.2.7)
       lucide-react:
         specifier: ^1.0.0
         version: 1.24.0(react@19.2.7)
@@ -2406,6 +2409,15 @@ packages:
 
   flatted@3.4.2:
     resolution: {integrity: sha512-PjDse7RzhcPkIJwy5t7KPWQSZ9cAbzQXcafsetQoD7sOJRQlGikNbx7yZp2OotDnJyrDcbyRq3Ttb18iYOqkxA==}
+
+  frimousse@0.4.0:
+    resolution: {integrity: sha512-wA/1Xt9UTk51wYNpy+EvHKPUA4jdm4NuEFzSNNZxqT0Nxrj4RFwYByjRMuaq4qSLOco/ikDCpLKesB8W1w2q+Q==}
+    peerDependencies:
+      react: ^18 || ^19
+      typescript: '>=5.1.0'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
@@ -5717,6 +5729,12 @@ snapshots:
       keyv: 4.5.4
 
   flatted@3.4.2: {}
+
+  frimousse@0.4.0(@typescript/typescript6@6.0.1)(react@19.2.7):
+    dependencies:
+      react: 19.2.7
+    optionalDependencies:
+      typescript: '@typescript/typescript6@6.0.1'
 
   fsevents@2.3.3:
     optional: true
