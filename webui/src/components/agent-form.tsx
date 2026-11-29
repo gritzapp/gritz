@@ -235,7 +235,15 @@ export function AgentForm({
     setLinkKeys((prev) => [...prev, newKey()])
   }
   const removeLink = (index: number) => {
-    setValues((prev) => ({ ...prev, links: prev.links.filter((_, i) => i !== index) }))
+    // Triggers that gave their task a link of the removed kind give it none.
+    setValues((prev) => {
+      const kind = linkKindName(prev.links[index])
+      return {
+        ...prev,
+        links: prev.links.filter((_, i) => i !== index),
+        triggers: prev.triggers.map((t) => (t.link === kind ? { ...t, link: '' } : t)),
+      }
+    })
     setLinkKeys((prev) => prev.filter((_, i) => i !== index))
   }
 
