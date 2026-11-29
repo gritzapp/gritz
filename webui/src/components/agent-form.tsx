@@ -73,6 +73,7 @@ import {
   emptySchedule,
   emptyTrigger,
   linkEventTypes,
+  linkKindName,
   splitClaims,
   triggerLinkKinds,
   type AgentFormValues,
@@ -90,6 +91,9 @@ import { timestampDate } from '@bufbuild/protobuf/wkt'
 
 // Radix Select can't hold an empty value, so "no link" gets a sentinel.
 const NO_LINK = '__none__'
+// Prefixes a link type in the trigger's link select: picking it adds a link
+// kind of that type.
+const CREATE_LINK = '__create__:'
 
 // Keys for the trigger, schedule and link kind cards, so a card's open state follows it
 // when the list is reordered or an entry is removed.
@@ -218,6 +222,16 @@ export function AgentForm({
     setValues((prev) => ({ ...prev, links: prev.links.map((l, i) => (i === index ? link : l)) }))
   const addLink = () => {
     setValues((prev) => ({ ...prev, links: [...prev.links, emptyLinkKind] }))
+    setLinkKeys((prev) => [...prev, newKey()])
+  }
+  // Adds a link kind of type under its default name, and points the trigger at
+  // it, so a trigger can be given a link before the agent follows anything.
+  const createTriggerLink = (index: number, type: string) => {
+    setValues((prev) => ({
+      ...prev,
+      links: [...prev.links, { ...emptyLinkKind, type }],
+      triggers: prev.triggers.map((t, i) => (i === index ? { ...t, link: type } : t)),
+    }))
     setLinkKeys((prev) => [...prev, newKey()])
   }
   const removeLink = (index: number) => {
@@ -414,39 +428,6 @@ export function AgentForm({
               </div>
             </section>
 
-            <section id="agent-links" className="scroll-mt-8 space-y-5">
-              <SectionHeading
-                title="Follows"
-                description="The link kinds this agent's tasks may subscribe with, and the events each one delivers."
-                hint="An event on a subscribed link's resource wakes the task when the link's kind lists the event's type and the event satisfies that type's conditions."
-                action={
-                  <Button type="button" variant="outline" size="sm" onClick={addLink}>
-                    <Plus className="h-4 w-4" />
-                    Add link kind
-                  </Button>
-                }
-              />
-              {values.links.length === 0 ? (
-                <EmptyState icon={Link2}>
-                  Nothing. Every link needs a kind, so this agent&apos;s tasks cannot create links.
-                </EmptyState>
-              ) : (
-                <div className="space-y-3">
-                  {values.links.map((link, index) => (
-                    <LinkKindEditor
-                      key={linkKeys[index]}
-                      index={index}
-                      link={link}
-                      eventTypes={eventTypes}
-                      linkTypes={linkTypes}
-                      onChange={(l) => setLink(index, l)}
-                      onRemove={() => removeLink(index)}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-
             <section id="agent-starts" className="scroll-mt-8 space-y-5">
               <SectionHeading
                 title="Starts on"
@@ -490,6 +471,7 @@ export function AgentForm({
                           eventTypes={eventTypes}
                           links={values.links}
                           knownClaims={knownClaims}
+                          onCreateLink={(type) => createTriggerLink(index, type)}
                           onChange={(t) => setTrigger(index, t)}
                           onMove={(by) => moveTrigger(index, by)}
                           onRemove={() => removeTrigger(index)}
@@ -518,6 +500,39 @@ export function AgentForm({
                       onChange={(s) => setSchedule(index, s)}
                       onMove={(by) => moveSchedule(index, by)}
                       onRemove={() => removeSchedule(index)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section id="agent-links" className="scroll-mt-8 space-y-5">
+              <SectionHeading
+                title="Follows"
+                description="The link kinds this agent's tasks may subscribe with, and the events each one delivers."
+                hint="An event on a subscribed link's resource wakes the task when the link's kind lists the event's type and the event satisfies that type's conditions."
+                action={
+                  <Button type="button" variant="outline" size="sm" onClick={addLink}>
+                    <Plus className="h-4 w-4" />
+                    Add link kind
+                  </Button>
+                }
+              />
+              {values.links.length === 0 ? (
+                <EmptyState icon={Link2}>
+                  Nothing. Every link needs a kind, so this agent&apos;s tasks cannot create links.
+                </EmptyState>
+              ) : (
+                <div className="space-y-3">
+                  {values.links.map((link, index) => (
+                    <LinkKindEditor
+                      key={linkKeys[index]}
+                      index={index}
+                      link={link}
+                      eventTypes={eventTypes}
+                      linkTypes={linkTypes}
+                      onChange={(l) => setLink(index, l)}
+                      onRemove={() => removeLink(index)}
                     />
                   ))}
                 </div>
@@ -838,6 +853,7 @@ function TriggerEditor({
   eventTypes,
   links,
   knownClaims,
+  onCreateLink,
   onChange,
   onMove,
   onRemove,
@@ -848,6 +864,8 @@ function TriggerEditor({
   eventTypes: EventTypeDef[]
   links: LinkKindDraft[]
   knownClaims: string[]
+  // Adds a link kind of the given link type and selects it for this trigger.
+  onCreateLink: (type: string) => void
   onChange: (trigger: TriggerDraft) => void
   onMove: (by: number) => void
   onRemove: () => void
@@ -857,6 +875,11 @@ function TriggerEditor({
   const eventType = findEventType(eventTypes, trigger.source, trigger.type)
   const attrs = eventType?.attrs ?? []
   const linkKinds = withCurrent(triggerLinkKinds(links, eventType), trigger.link)
+  // The event's link types no kind is named after yet: each can be added
+  // under its default name from the link select.
+  const creatable = (eventType?.linkTypes ?? []).filter(
+    (type) => !links.some((l) => linkKindName(l) === type),
+  )
   const yieldTo = splitClaims(trigger.yieldTo)
   const id = `trigger-${index}`
 
@@ -945,13 +968,19 @@ function TriggerEditor({
         <div className="space-y-2">
           <FieldLabel
             htmlFor={`${id}-link`}
-            hint="The created task gets a subscribed link of this kind to the event's resource, carrying the kind's claim. Only kinds whose link type the event can name are offered."
+            hint="The created task gets a subscribed link of this kind to the event's resource, carrying the kind's claim. Only kinds whose link type the event can name are offered, and a new kind can be added for each of those types."
           >
             Link
           </FieldLabel>
           <Select
             value={trigger.link || NO_LINK}
-            onValueChange={(v) => onChange({ ...trigger, link: v === NO_LINK ? '' : v })}
+            onValueChange={(v) => {
+              // Radix reports '' when the value it holds has no item, as it
+              // does for a moment after a kind is added.
+              if (!v) return
+              if (v.startsWith(CREATE_LINK)) onCreateLink(v.slice(CREATE_LINK.length))
+              else onChange({ ...trigger, link: v === NO_LINK ? '' : v })
+            }}
             disabled={!eventType}
           >
             <SelectTrigger id={`${id}-link`} className="w-full">
@@ -962,6 +991,12 @@ function TriggerEditor({
               {linkKinds.map((kind) => (
                 <SelectItem key={kind} value={kind}>
                   <span className="font-mono">{kind}</span>
+                </SelectItem>
+              ))}
+              {creatable.map((type) => (
+                <SelectItem key={type} value={CREATE_LINK + type}>
+                  <span className="font-mono">{type}</span>
+                  <Plus className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 </SelectItem>
               ))}
             </SelectContent>
