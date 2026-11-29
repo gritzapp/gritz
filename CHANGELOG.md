@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.6.0](https://github.com/gritzapp/gritz/compare/v5.5.0...v5.6.0) (2026-11-29)
+
+
+### Features
+
+* **webui:** create a link kind from a trigger's link select ([dd7427a](https://github.com/gritzapp/gritz/commit/dd7427a39278167295c4cac31137b00852e36b25))
+
+
+### Bug Fixes
+
+* **webui:** clear a trigger's link when its link kind is removed ([db7a6de](https://github.com/gritzapp/gritz/commit/db7a6de9a966c70c23aa010a830efbceee6c4824))
+
+
+### Miscellaneous
+
+* describe an agent's monogram colour and emoji ([#2467](https://github.com/gritzapp/gritz/issues/2467)) ([0b04eda](https://github.com/gritzapp/gritz/commit/0b04edaf917305af7f7e43b5023febcb093743f3))
+
 ## [5.5.0](https://github.com/gritzapp/gritz/compare/v5.4.0...v5.5.0) (2026-11-28)
 
 
