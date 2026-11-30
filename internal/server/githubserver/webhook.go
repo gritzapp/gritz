@@ -143,7 +143,7 @@ type GitHubMeta struct {
 	// pull_request_review_comment events, the review summary for
 	// pull_request_review events, and the issue/PR for issue_opened,
 	// issue_closed, issue_assigned, pull_request_assigned,
-	// pull_request_review_requested, issue_label_added and
+	// pull_request_review_requested, pull_request_push, issue_label_added and
 	// pull_request_label_added events. All reactions go through the GraphQL addReaction mutation, which
 	// accepts any reactable node uniformly, so this single ID is all react needs
 	// regardless of event type.
@@ -166,6 +166,7 @@ const (
 	EventTypePullRequestReviewRequested = "pull_request_review_requested"
 	EventTypePullRequestOpened          = "pull_request_opened"
 	EventTypePullRequestClosed          = "pull_request_closed"
+	EventTypePullRequestPush            = "pull_request_push"
 	EventTypeIssueLabelAdded            = "issue_label_added"
 	EventTypePullRequestLabelAdded      = "pull_request_label_added"
 	EventTypePush                       = "push"
@@ -504,6 +505,39 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
 				Attrs:       eventrouter.Attrs{"label": {label}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 				URL:         *event.PullRequest.HTMLURL,
+			}}, GitHubMeta{
+				AuthorID:       *event.Sender.ID,
+				AuthorLogin:    senderLogin,
+				InstallationID: event.GetInstallation().GetID(),
+				NodeID:         event.GetPullRequest().GetNodeID(),
+			}
+		case "synchronize":
+			if event.PullRequest == nil || event.PullRequest.HTMLURL == nil ||
+				event.PullRequest.Head == nil || event.PullRequest.Head.Ref == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
+				event.Sender == nil || event.Sender.ID == nil {
+				return nil, GitHubMeta{}
+			}
+			senderLogin := event.Sender.GetLogin()
+			number := event.PullRequest.GetNumber()
+			repo := *event.Repo.FullName
+			branch := *event.PullRequest.Head.Ref
+			return []eventrouter.InputEvent{{
+				Source:      "github",
+				Type:        EventTypePullRequestPush,
+				Description: fmt.Sprintf("%s pushed to PR #%d", senderLogin, number),
+				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
+				Attrs:       eventrouter.Attrs{"repo": {repo}, "branch": {branch}, "user": {senderLogin}},
+				// model.RoutingKey reduces this PR URL to the canonical /pull/N,
+				// matching the link the agent created when it opened the PR.
+				URL: *event.PullRequest.HTMLURL,
+				// The agent diffs before..after for what was pushed.
+				Details: map[string]string{
+					"repo":   repo,
+					"branch": branch,
+					"before": event.GetBefore(),
+					"after":  event.GetAfter(),
+				},
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
 				AuthorLogin:    senderLogin,

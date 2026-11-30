@@ -1034,7 +1034,7 @@ func TestToGithubInputEvent(t *testing.T) {
 			name: "PullRequestEvent_WrongAction",
 			event: &github.PullRequestEvent{
 				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
-				Action: github.Ptr("synchronize"),
+				Action: github.Ptr("edited"),
 				PullRequest: &github.PullRequest{
 					Number:  github.Ptr(12),
 					HTMLURL: github.Ptr("https://github.com/owner/repo/pull/12"),
@@ -1222,6 +1222,58 @@ func TestToGithubInputEvent(t *testing.T) {
 					Number:  github.Ptr(12),
 					HTMLURL: github.Ptr("https://github.com/owner/repo/pull/12"),
 					Merged:  github.Ptr(true),
+				},
+			},
+			expected: nil,
+		},
+		{
+			name: "PullRequestEvent_Synchronize",
+			event: &github.PullRequestEvent{
+				Action: github.Ptr("synchronize"),
+				Before: github.Ptr("1111111"),
+				After:  github.Ptr("2222222"),
+				PullRequest: &github.PullRequest{
+					Number:  github.Ptr(12),
+					NodeID:  github.Ptr("PR_node12"),
+					HTMLURL: github.Ptr("https://github.com/owner/repo/pull/12"),
+					Body:    github.Ptr("Fixes #7."),
+					Head:    &github.PullRequestBranch{Ref: github.Ptr("feature")},
+				},
+				Sender: &github.User{
+					ID:    github.Ptr[int64](42),
+					Login: github.Ptr("alice"),
+				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
+			},
+			expected: []eventrouter.InputEvent{{
+				Source:      "github",
+				Type:        "pull_request_push",
+				Description: "alice pushed to PR #12",
+				Data:        "Fixes #7.",
+				URL:         "https://github.com/owner/repo/pull/12",
+				Attrs:       eventrouter.Attrs{"repo": {"owner/repo"}, "branch": {"feature"}, "user": {"alice"}},
+				Details: map[string]string{
+					"repo":   "owner/repo",
+					"branch": "feature",
+					"before": "1111111",
+					"after":  "2222222",
+				},
+			}},
+			expectedMeta: GitHubMeta{
+				AuthorID:    42,
+				AuthorLogin: "alice",
+				NodeID:      "PR_node12",
+			},
+		},
+		{
+			name: "PullRequestEvent_Synchronize_NoSender",
+			event: &github.PullRequestEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
+				Action: github.Ptr("synchronize"),
+				PullRequest: &github.PullRequest{
+					Number:  github.Ptr(12),
+					HTMLURL: github.Ptr("https://github.com/owner/repo/pull/12"),
+					Head:    &github.PullRequestBranch{Ref: github.Ptr("feature")},
 				},
 			},
 			expected: nil,
