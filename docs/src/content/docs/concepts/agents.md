@@ -264,9 +264,10 @@ event belongs to the organisation:
 Make a trigger or a link kind's event type public to let people outside the
 organisation, such as outside contributors or a team without gritz accounts,
 reach it. A link kind can deliver failed checks from anyone, say, while
-keeping comments to members. Custom events have no author, so triggers for
-custom types must be public: gritz refuses to save an agent with one that
-isn't, and a link kind only delivers custom events of a type it marks public. See
+keeping comments to members. Custom events have no author, so a trigger or a
+link kind's event type that selects a custom type must be public: gritz refuses
+to save an agent with one that isn't, and the agent form keeps **Public** on for
+them. See
 [Why custom event triggers must be public](/integrations/custom-events/#why-custom-event-triggers-must-be-public).
 
 ## Testing with a test event

@@ -117,7 +117,7 @@ Open **Agents** and add an agent with **+ Agent**, with a runner, a workspace, a
 
 - **Link kinds**: add one with the link type **Custom: URL** and the claim
   `alert-owner`. Check `Alert` in its events, with no conditions, and turn on
-  its **Wake** and **Public**.
+  its **Wake**. Its **Public** is on and can't be turned off.
 - **Triggers**: add one with:
   - **Event type**: the type's label, here `Alert`.
   - **Conditions**: `severity` `equals` `critical`. A condition matches when
@@ -125,7 +125,7 @@ Open **Agents** and add an agent with **+ Agent**, with a runner, a workspace, a
     every condition does.
   - **Link**: `custom.url`, the link kind above.
   - **Yield to claims**: `alert-owner`.
-  - **Public**: on. Custom event triggers must be public; see below.
+  - **Public**: on, and can't be turned off for a custom type; see below.
 
 The task the trigger creates is subscribed to the event's `url`. The next event
 with the same `url` wakes that task, and the trigger yields to it instead of
@@ -137,9 +137,9 @@ A trigger or a link kind's event type that isn't public only acts on events
 whose actor is a member of the organisation, such as a GitHub comment by a
 member. A custom event has no actor: it belongs to the API key's organisation,
 and only that organisation's public triggers and link kinds' public event types
-are considered for it. A member-only trigger for a custom type could never fire,
-so gritz rejects it when you save the agent. A link kind never delivers a custom
-event type it doesn't mark public.
+are considered for it. A member-only trigger or link kind event type for a
+custom type could never act on one, so gritz rejects it when you save the
+agent.
 
 ### Follow-up events
 
