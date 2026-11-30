@@ -6411,9 +6411,13 @@ type EventTypeDef struct {
 	// The link types an event of this type's URL can name, such as "github.issue"
 	// and "github.pr" for a comment. Each is a link type of the same source; a
 	// custom event type may name "custom.url".
-	LinkTypes     []string `protobuf:"bytes,5,rep,name=link_types,json=linkTypes,proto3" json:"link_types,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	LinkTypes []string `protobuf:"bytes,5,rep,name=link_types,json=linkTypes,proto3" json:"link_types,omitempty"`
+	// Events of this type arrive without an actor, so a trigger or link kind
+	// event entry that selects it must be public. Every custom event type sets
+	// it, whatever SetCustomEventTypes is sent.
+	RequiresPublic bool `protobuf:"varint,6,opt,name=requires_public,json=requiresPublic,proto3" json:"requires_public,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *EventTypeDef) Reset() {
@@ -6479,6 +6483,13 @@ func (x *EventTypeDef) GetLinkTypes() []string {
 		return x.LinkTypes
 	}
 	return nil
+}
+
+func (x *EventTypeDef) GetRequiresPublic() bool {
+	if x != nil {
+		return x.RequiresPublic
+	}
+	return false
 }
 
 // LinkTypeDef is a kind of resource a link can name, such as a GitHub pull
@@ -7541,7 +7552,7 @@ type AgentTrigger struct {
 	Type       string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
 	Conditions []*RuleCondition       `protobuf:"bytes,3,rep,name=conditions,proto3" json:"conditions,omitempty"` // All must hold.
 	// Whether it also matches events from people who aren't members of the org.
-	// Custom event triggers must be public: custom events have no actor.
+	// Required when the event type requires_public.
 	Public bool `protobuf:"varint,4,opt,name=public,proto3" json:"public,omitempty"`
 	// Claim names: the trigger creates no task while an unarchived task holds a
 	// link with one of these claims on the event's resource.
@@ -7726,7 +7737,7 @@ type AgentLinkEvent struct {
 	// Validated as a trigger's conditions on the event type are.
 	Conditions []*RuleCondition `protobuf:"bytes,2,rep,name=conditions,proto3" json:"conditions,omitempty"` // All must hold.
 	// Whether it also delivers events of this type from people who aren't
-	// members of the org.
+	// members of the org. Required when the event type requires_public.
 	Public bool `protobuf:"varint,3,opt,name=public,proto3" json:"public,omitempty"`
 	// Whether delivering an event of this type starts the task. Without it, the
 	// event is added to the task and the task is left as it is.
@@ -8622,14 +8633,15 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +
 	"\x04help\x18\x03 \x01(\tR\x04help\x12 \n" +
-	"\vplaceholder\x18\x04 \x01(\tR\vplaceholder\"\x98\x01\n" +
+	"\vplaceholder\x18\x04 \x01(\tR\vplaceholder\"\xc1\x01\n" +
 	"\fEventTypeDef\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x14\n" +
 	"\x05label\x18\x03 \x01(\tR\x05label\x12'\n" +
 	"\x05attrs\x18\x04 \x03(\v2\x11.gritz.v1.AttrDefR\x05attrs\x12\x1d\n" +
 	"\n" +
-	"link_types\x18\x05 \x03(\tR\tlinkTypes\"O\n" +
+	"link_types\x18\x05 \x03(\tR\tlinkTypes\x12'\n" +
+	"\x0frequires_public\x18\x06 \x01(\bR\x0erequiresPublic\"O\n" +
 	"\vLinkTypeDef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x14\n" +

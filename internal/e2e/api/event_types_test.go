@@ -5,6 +5,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
 )
@@ -117,7 +118,9 @@ func TestGetEventTypes_IncludesOrgCustomTypes(t *testing.T) {
 	// Assert: the custom type follows the built-in ones.
 	assert.NilError(t, err)
 	assert.Assert(t, len(resp.EventTypes) > 1)
-	assert.DeepEqual(t, resp.EventTypes[len(resp.EventTypes)-1], problem, protocmp.Transform())
+	want := proto.CloneOf(problem)
+	want.RequiresPublic = true
+	assert.DeepEqual(t, resp.EventTypes[len(resp.EventTypes)-1], want, protocmp.Transform())
 
 	// Act
 	otherResp, err := other.Client.GetEventTypes(t.Context(), &gritzv1.GetEventTypesRequest{})

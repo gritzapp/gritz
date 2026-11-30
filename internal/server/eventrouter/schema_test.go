@@ -557,6 +557,8 @@ func TestSchemaRegistryValidateAgent_CustomTrigger(t *testing.T) {
 		Type:   "problem",
 		Label:  "Custom: Problem",
 		Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
+		// RequiresPublic, as every custom type is.
+		RequiresPublic: true,
 	})
 
 	tests := []struct {
@@ -596,7 +598,7 @@ func TestSchemaRegistryValidateAgent_CustomTrigger(t *testing.T) {
 				Type:       "problem",
 				Conditions: []model.Condition{{Attr: "severity", Op: "equals", Value: "critical"}},
 			},
-			wantErr: "custom event triggers must be public",
+			wantErr: `event type "custom"/"problem" requires public`,
 		},
 		{
 			name: "member-only trigger on built-in type",
@@ -762,10 +764,11 @@ func TestSchemaRegistryValidateAgent(t *testing.T) {
 		Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}},
 	})
 	reg := builtin.With(model.EventTypeDef{
-		Source:    SourceCustom,
-		Type:      "problem",
-		Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}},
-		LinkTypes: []string{"custom.url"},
+		Source:         SourceCustom,
+		Type:           "problem",
+		Attrs:          []model.AttrDef{{Key: "body"}, {Key: "url"}},
+		LinkTypes:      []string{"custom.url"},
+		RequiresPublic: true,
 	})
 
 	tests := []struct {
@@ -797,7 +800,7 @@ func TestSchemaRegistryValidateAgent(t *testing.T) {
 						Conditions: []model.Condition{{Attr: "body", Op: "glob", Value: "*LGTM*"}},
 					}}},
 					{Type: "test.issue"},
-					{Type: "custom.url", Events: []model.AgentLinkEvent{{Type: "problem"}}},
+					{Type: "custom.url", Events: []model.AgentLinkEvent{{Type: "problem", Public: true}}},
 				},
 			},
 		},
@@ -823,7 +826,14 @@ func TestSchemaRegistryValidateAgent(t *testing.T) {
 			agent: model.Agent{
 				Triggers: []model.AgentTrigger{{Source: SourceCustom, Type: "problem"}},
 			},
-			wantErr: "trigger 1: custom event triggers must be public: custom events have no actor, so a member-only trigger would never fire",
+			wantErr: `trigger 1: event type "custom"/"problem" requires public: its events have no actor, so a member-only selection never matches`,
+		},
+		{
+			name: "member-only custom link event",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "custom.url", Events: []model.AgentLinkEvent{{Type: "problem"}}}},
+			},
+			wantErr: `link kind "custom.url": event type "custom"/"problem" requires public: its events have no actor, so a member-only selection never matches`,
 		},
 		{
 			name: "trigger link to an unknown kind",
