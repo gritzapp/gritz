@@ -951,7 +951,7 @@ function TriggerEditor({
               ...trigger,
               source: target.source,
               type: target.type,
-              public: trigger.public || target.requiresPublic,
+              public: trigger.public || target.public,
               // Drop conditions on attrs the new type doesn't have, so the
               // trigger can't carry a condition that never matches.
               conditions: trigger.conditions.filter((c) =>
@@ -1053,7 +1053,7 @@ function TriggerEditor({
       <PublicSwitch
         id={`${id}-public`}
         checked={trigger.public}
-        required={eventType?.requiresPublic ?? false}
+        required={eventType?.public ?? false}
         onChange={(checked) => onChange({ ...trigger, public: checked })}
         description="Also match events from people who aren't members of the org."
       />
@@ -1295,7 +1295,7 @@ function LinkKindEditor({
     onChange({
       ...link,
       events: on
-        ? [...link.events, { type: t.type, conditions: [], public: t.requiresPublic, wake: true }]
+        ? [...link.events, { type: t.type, conditions: [], public: t.public, wake: true }]
         : link.events.filter((e) => e.type !== t.type),
     })
   const setEvent = (type: string, update: Partial<LinkEventDraft>) =>
@@ -1442,7 +1442,7 @@ function LinkKindEditor({
                       <PublicSwitch
                         id={`${cid}-public`}
                         checked={event.public}
-                        required={t.requiresPublic}
+                        required={t.public}
                         onChange={(checked) => setEvent(t.type, { public: checked })}
                         description="Also deliver events of this type from people who aren't members of the org."
                       />

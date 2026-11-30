@@ -21,7 +21,7 @@ var reCustomName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 // against r, the built-in registry, returning an error naming the first
 // offending def, attr or link type. Every def must have Source SourceCustom, a
 // Type matching reCustomName that is unique in defs, a non-empty Label, and
-// RequiresPublic: custom events have no actor.
+// Public set: custom events have no actor.
 // Every attr Key must match reCustomName and be unique within its def, and
 // each def must declare the derived "body" and "url" attrs (see
 // InputEvent.Attr); they are never added on its behalf. Its LinkTypes must be
@@ -42,8 +42,8 @@ func (r *SchemaRegistry) ValidateCustomEventTypes(defs []model.EventTypeDef) err
 		if def.Label == "" {
 			return fmt.Errorf("event type %q: empty label", def.Type)
 		}
-		if !def.RequiresPublic {
-			return fmt.Errorf("event type %q: must require public: custom events have no actor", def.Type)
+		if !def.Public {
+			return fmt.Errorf("event type %q: must be public: custom events have no actor", def.Type)
 		}
 		keys := map[string]bool{}
 		for _, attr := range def.Attrs {
@@ -189,8 +189,8 @@ func (r *SchemaRegistry) With(defs ...model.EventTypeDef) *SchemaRegistry {
 // sources — an empty Source is rejected too. Each condition's op must be
 // equals/prefix/contains/glob, a glob's value must be a well-formed pattern,
 // and its attr must be one of the selected event type's valid attrs (its Attrs
-// set, which includes the derived body/url), and a type that RequiresPublic
-// must be selected by a public trigger (see validatePublic).
+// set, which includes the derived body/url), and a Public type must be
+// selected by a public trigger (see validatePublic).
 func (r *SchemaRegistry) validateSelector(source, typ string, conds []model.Condition, public bool) (model.EventTypeDef, error) {
 	if typ == "" {
 		return model.EventTypeDef{}, errors.New("trigger must select an event type: empty type")
@@ -211,11 +211,10 @@ func (r *SchemaRegistry) validateSelector(source, typ string, conds []model.Cond
 	return def, nil
 }
 
-// validatePublic rejects a selection of def that isn't public when def
-// RequiresPublic: its events have no actor, so only public selections admit
-// them.
+// validatePublic rejects a selection of def that isn't public when def is
+// Public: its events have no actor, so only public selections admit them.
 func validatePublic(def model.EventTypeDef, public bool) error {
-	if def.RequiresPublic && !public {
+	if def.Public && !public {
 		return fmt.Errorf("event type %q/%q requires public: its events have no actor, so a member-only selection never matches", def.Source, def.Type)
 	}
 	return nil
@@ -247,8 +246,8 @@ func validateConditions(def model.EventTypeDef, conds []model.Condition) error {
 // entry's Type must be a registered link type, its kind (see
 // model.AgentLink.Name) unique in the agent, and each of its Events a distinct
 // event type of the link type's source that declares the link type, public
-// when the type RequiresPublic, with conditions checked as a trigger's are. Every trigger's selector is checked
-// by validateSelector, and its Link, when set,
+// when the type is Public, with conditions checked as a trigger's are. Every
+// trigger's selector is checked by validateSelector, and its Link, when set,
 // must be a kind of the agent whose type the trigger's event type declares.
 // Claims and YieldTo names aren't checked: they are free-form, org-wide names.
 func (r *SchemaRegistry) ValidateAgent(a *model.Agent) error {

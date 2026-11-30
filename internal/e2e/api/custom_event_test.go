@@ -21,10 +21,10 @@ func TestPostCustomEvent(t *testing.T) {
 	_, err := h.Org.Client.SetCustomEventTypes(t.Context(), &gritzv1.SetCustomEventTypesRequest{
 		EventTypes: []*gritzv1.EventTypeDef{
 			{
-				Source:         "custom",
-				Type:           "problem",
-				Label:          "Dynatrace Problem",
-				RequiresPublic: true,
+				Source: "custom",
+				Type:   "problem",
+				Label:  "Dynatrace Problem",
+				Public: true,
 				Attrs: []*gritzv1.AttrDef{
 					{Key: "body"},
 					{Key: "url"},
@@ -105,11 +105,11 @@ func TestPostCustomEventDescription(t *testing.T) {
 	_, err := h.Org.Client.SetCustomEventTypes(t.Context(), &gritzv1.SetCustomEventTypesRequest{
 		EventTypes: []*gritzv1.EventTypeDef{
 			{
-				Source:         "custom",
-				Type:           "problem",
-				Label:          "Dynatrace Problem",
-				RequiresPublic: true,
-				Attrs:          []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
+				Source: "custom",
+				Type:   "problem",
+				Label:  "Dynatrace Problem",
+				Public: true,
+				Attrs:  []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
 			},
 		},
 	})

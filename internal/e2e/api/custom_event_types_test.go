@@ -18,10 +18,10 @@ func TestSetAndGetCustomEventTypes(t *testing.T) {
 	h := harness.New(t, nil)
 	defs := []*gritzv1.EventTypeDef{
 		{
-			Source:         "custom",
-			Type:           "problem",
-			Label:          "Monitoring: Problem",
-			RequiresPublic: true,
+			Source: "custom",
+			Type:   "problem",
+			Label:  "Monitoring: Problem",
+			Public: true,
 			Attrs: []*gritzv1.AttrDef{
 				{Key: "body", Label: "Description"},
 				{Key: "url", Label: "Problem URL"},
@@ -60,11 +60,11 @@ func TestSetCustomEventTypes_RejectsMalformed(t *testing.T) {
 	_, err := h.Org.Client.SetCustomEventTypes(t.Context(), &gritzv1.SetCustomEventTypesRequest{
 		EventTypes: []*gritzv1.EventTypeDef{
 			{
-				Source:         "custom",
-				Type:           "problem",
-				Label:          "Problem",
-				RequiresPublic: true,
-				Attrs:          []*gritzv1.AttrDef{{Key: "body"}},
+				Source: "custom",
+				Type:   "problem",
+				Label:  "Problem",
+				Public: true,
+				Attrs:  []*gritzv1.AttrDef{{Key: "body"}},
 			},
 		},
 	})
@@ -82,10 +82,10 @@ func TestSetCustomEventTypes_RejectsDeletingTypeInUse(t *testing.T) {
 	// Arrange
 	h := harness.New(t, nil)
 	problem := &gritzv1.EventTypeDef{
-		Source:         "custom",
-		Type:           "problem",
-		Label:          "Problem",
-		RequiresPublic: true,
+		Source: "custom",
+		Type:   "problem",
+		Label:  "Problem",
+		Public: true,
 		Attrs: []*gritzv1.AttrDef{
 			{Key: "body"},
 			{Key: "url"},
@@ -131,10 +131,10 @@ func TestSetCustomEventTypes_RejectsRemovingAttrInUse(t *testing.T) {
 	// Arrange
 	h := harness.New(t, nil)
 	problem := &gritzv1.EventTypeDef{
-		Source:         "custom",
-		Type:           "problem",
-		Label:          "Problem",
-		RequiresPublic: true,
+		Source: "custom",
+		Type:   "problem",
+		Label:  "Problem",
+		Public: true,
 		Attrs: []*gritzv1.AttrDef{
 			{Key: "body"},
 			{Key: "url"},
@@ -168,11 +168,11 @@ func TestSetCustomEventTypes_RejectsRemovingAttrInUse(t *testing.T) {
 	_, err = h.Org.Client.SetCustomEventTypes(t.Context(), &gritzv1.SetCustomEventTypesRequest{
 		EventTypes: []*gritzv1.EventTypeDef{
 			{
-				Source:         "custom",
-				Type:           "problem",
-				Label:          "Problem",
-				RequiresPublic: true,
-				Attrs:          []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
+				Source: "custom",
+				Type:   "problem",
+				Label:  "Problem",
+				Public: true,
+				Attrs:  []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
 			},
 		},
 	})
@@ -190,12 +190,12 @@ func TestSetCustomEventTypes_LinkTypes(t *testing.T) {
 	// Arrange
 	h := harness.New(t, nil)
 	defs := []*gritzv1.EventTypeDef{{
-		Source:         "custom",
-		Type:           "problem",
-		Label:          "Problem",
-		RequiresPublic: true,
-		Attrs:          []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
-		LinkTypes:      []string{"custom.url"},
+		Source:    "custom",
+		Type:      "problem",
+		Label:     "Problem",
+		Public:    true,
+		Attrs:     []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
+		LinkTypes: []string{"custom.url"},
 	}}
 
 	// Act
@@ -216,12 +216,12 @@ func TestSetCustomEventTypes_RejectsBuiltInLinkType(t *testing.T) {
 	// Act
 	_, err := h.Org.Client.SetCustomEventTypes(t.Context(), &gritzv1.SetCustomEventTypesRequest{
 		EventTypes: []*gritzv1.EventTypeDef{{
-			Source:         "custom",
-			Type:           "problem",
-			Label:          "Problem",
-			RequiresPublic: true,
-			Attrs:          []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
-			LinkTypes:      []string{"github.pr"},
+			Source:    "custom",
+			Type:      "problem",
+			Label:     "Problem",
+			Public:    true,
+			Attrs:     []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
+			LinkTypes: []string{"github.pr"},
 		}},
 	})
 
@@ -235,12 +235,12 @@ func TestSetCustomEventTypes_RejectsRemovingLinkTypeInUse(t *testing.T) {
 	// Arrange
 	h := harness.New(t, nil)
 	problem := &gritzv1.EventTypeDef{
-		Source:         "custom",
-		Type:           "problem",
-		Label:          "Problem",
-		RequiresPublic: true,
-		Attrs:          []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
-		LinkTypes:      []string{"custom.url"},
+		Source:    "custom",
+		Type:      "problem",
+		Label:     "Problem",
+		Public:    true,
+		Attrs:     []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
+		LinkTypes: []string{"custom.url"},
 	}
 	_, err := h.Org.Client.SetCustomEventTypes(t.Context(), &gritzv1.SetCustomEventTypesRequest{
 		EventTypes: []*gritzv1.EventTypeDef{problem},

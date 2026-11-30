@@ -97,10 +97,10 @@ func TestGetEventTypes_IncludesOrgCustomTypes(t *testing.T) {
 	h := harness.New(t, nil)
 	other := h.Server.CreateOrg()
 	problem := &gritzv1.EventTypeDef{
-		Source:         "custom",
-		Type:           "problem",
-		Label:          "Monitoring: Problem",
-		RequiresPublic: true,
+		Source: "custom",
+		Type:   "problem",
+		Label:  "Monitoring: Problem",
+		Public: true,
 		Attrs: []*gritzv1.AttrDef{
 			{Key: "body", Label: "Description"},
 			{Key: "url", Label: "Problem URL"},

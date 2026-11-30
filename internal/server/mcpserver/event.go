@@ -157,11 +157,11 @@ func (h *handlers) putCustomEventType(ctx context.Context, req *mcp.CallToolRequ
 		return mcpx.ErrorResult("failed to get custom event types: %v", err), nil, nil
 	}
 	def := &gritzv1.EventTypeDef{
-		Source:         "custom",
-		Type:           input.Type,
-		Label:          input.Label,
-		LinkTypes:      input.LinkTypes,
-		RequiresPublic: true,
+		Source:    "custom",
+		Type:      input.Type,
+		Label:     input.Label,
+		LinkTypes: input.LinkTypes,
+		Public:    true,
 	}
 	for _, a := range input.Attrs {
 		def.Attrs = append(def.Attrs, &gritzv1.AttrDef{
