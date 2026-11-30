@@ -106,11 +106,12 @@ func TestCreateAgent_CustomEventType(t *testing.T) {
 	h := harness.New(t, nil)
 	_, err := h.Org.Client.SetCustomEventTypes(t.Context(), &gritzv1.SetCustomEventTypesRequest{
 		EventTypes: []*gritzv1.EventTypeDef{{
-			Source:    "custom",
-			Type:      "problem",
-			Label:     "Monitoring: Problem",
-			Attrs:     []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
-			LinkTypes: []string{"custom.url"},
+			Source:         "custom",
+			Type:           "problem",
+			Label:          "Monitoring: Problem",
+			RequiresPublic: true,
+			Attrs:          []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
+			LinkTypes:      []string{"custom.url"},
 		}},
 	})
 	assert.NilError(t, err)

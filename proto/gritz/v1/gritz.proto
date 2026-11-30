@@ -871,8 +871,8 @@ message EventTypeDef {
   // custom event type may name "custom.url".
   repeated string link_types = 5;
   // Events of this type arrive without an actor, so a trigger or link kind
-  // event entry that selects it must be public. Every custom event type sets
-  // it, whatever SetCustomEventTypes is sent.
+  // event entry that selects it must be public. Every custom event type must
+  // set it.
   bool requires_public = 6;
 }
 

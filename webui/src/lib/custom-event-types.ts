@@ -73,6 +73,8 @@ export function formValuesFromEventTypeDef(def: EventTypeDef): CustomEventTypeFo
 export function buildEventTypeDef(values: CustomEventTypeFormValues): EventTypeDef {
   return create(EventTypeDefSchema, {
     source: CUSTOM_SOURCE,
+    // Custom events have no actor, so only public selections match them.
+    requiresPublic: true,
     type: values.type.trim(),
     label: values.label.trim(),
     attrs: values.attrs.map((a) => ({

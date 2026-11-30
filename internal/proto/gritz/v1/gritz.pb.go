@@ -6413,8 +6413,8 @@ type EventTypeDef struct {
 	// custom event type may name "custom.url".
 	LinkTypes []string `protobuf:"bytes,5,rep,name=link_types,json=linkTypes,proto3" json:"link_types,omitempty"`
 	// Events of this type arrive without an actor, so a trigger or link kind
-	// event entry that selects it must be public. Every custom event type sets
-	// it, whatever SetCustomEventTypes is sent.
+	// event entry that selects it must be public. Every custom event type must
+	// set it.
 	RequiresPublic bool `protobuf:"varint,6,opt,name=requires_public,json=requiresPublic,proto3" json:"requires_public,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

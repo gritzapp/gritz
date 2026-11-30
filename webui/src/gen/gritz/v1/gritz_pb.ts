@@ -2893,8 +2893,8 @@ export type EventTypeDef = Message<"gritz.v1.EventTypeDef"> & {
 
   /**
    * Events of this type arrive without an actor, so a trigger or link kind
-   * event entry that selects it must be public. Every custom event type sets
-   * it, whatever SetCustomEventTypes is sent.
+   * event entry that selects it must be public. Every custom event type must
+   * set it.
    *
    * @generated from field: bool requires_public = 6;
    */

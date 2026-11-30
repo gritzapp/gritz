@@ -55,8 +55,7 @@ func (s *Server) GetCustomEventTypes(ctx context.Context, req *gritzv1.GetCustom
 // SetCustomEventTypes replaces the caller's org's custom event types. Every
 // agent of the org is re-validated against the new set under the org lock, so
 // deleting a type, or removing an attr or link type that an agent still uses,
-// is rejected rather than leaving a trigger that can never match. Every type
-// RequiresPublic, whatever the request says: custom events have no actor.
+// is rejected rather than leaving a trigger that can never match.
 func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustomEventTypesRequest) (*gritzv1.SetCustomEventTypesResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
@@ -65,7 +64,6 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 	defs := make([]model.EventTypeDef, len(req.EventTypes))
 	for i, pb := range req.EventTypes {
 		defs[i] = model.EventTypeDefFromProto(pb)
-		defs[i].RequiresPublic = true
 	}
 	if err := eventrouter.DefaultSchemaRegistry.ValidateCustomEventTypes(defs); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
