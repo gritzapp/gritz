@@ -51,7 +51,7 @@ Source `github`. GitHub usernames are given without the leading `@`.
 | `body` | Comment Body | The comment's text. |
 | `url` | Comment URL | The comment's URL, such as `https://github.com/owner/repo/issues/123#issuecomment-456`. |
 | `repo` | Repository | The repository of the commented issue, such as `owner/repo`. |
-| `mention` | Mention | Each username @-mentioned in the comment. |
+| `mention` | Mention | Each username @-mentioned in the comment, lowercased, such as `octocat` for `@Octocat`. |
 | `user` | User | The username of the commenter. |
 
 ### `pull_request_comment`
@@ -64,7 +64,7 @@ edited. Inline comments on the diff are `pull_request_review_comment`.
 | `body` | Comment Body | The comment's text. |
 | `url` | Comment URL | The comment's URL, such as `https://github.com/owner/repo/pull/123#issuecomment-456`. |
 | `repo` | Repository | The repository of the commented pull request, such as `owner/repo`. |
-| `mention` | Mention | Each username @-mentioned in the comment. |
+| `mention` | Mention | Each username @-mentioned in the comment, lowercased, such as `octocat` for `@Octocat`. |
 | `user` | User | The username of the commenter. |
 
 ### `pull_request_review_comment`
@@ -77,7 +77,7 @@ created or edited.
 | `body` | Review Comment Body | The review comment's text. |
 | `url` | Review Comment URL | The review comment's URL, such as `https://github.com/owner/repo/pull/123#discussion_r456`. |
 | `repo` | Repository | The repository of the reviewed pull request, such as `owner/repo`. |
-| `mention` | Mention | Each username @-mentioned in the review comment. |
+| `mention` | Mention | Each username @-mentioned in the review comment, lowercased, such as `octocat` for `@Octocat`. |
 | `user` | User | The username of the reviewer. |
 
 The event also carries, for the agent but not for conditions, the file and line
@@ -92,7 +92,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | `body` | Review Body | The review's summary. |
 | `url` | Review URL | The review's URL, such as `https://github.com/owner/repo/pull/123#pullrequestreview-456`. |
 | `repo` | Repository | The repository of the reviewed pull request, such as `owner/repo`. |
-| `mention` | Mention | Each username @-mentioned in the summary. |
+| `mention` | Mention | Each username @-mentioned in the summary, lowercased, such as `octocat` for `@Octocat`. |
 | `user` | User | The username of the reviewer. |
 
 ### `issue_opened`
