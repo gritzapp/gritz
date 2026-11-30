@@ -216,6 +216,7 @@ func TestSchemaLinkTypes(t *testing.T) {
 		EventTypePullRequestReviewRequested:   {LinkTypePullRequest},
 		EventTypePullRequestOpened:            {LinkTypePullRequest},
 		EventTypePullRequestClosed:            {LinkTypePullRequest},
+		EventTypePullRequestPush:              {LinkTypePullRequest},
 		EventTypeIssueLabelAdded:              {LinkTypeIssue},
 		EventTypePullRequestLabelAdded:        {LinkTypePullRequest},
 		EventTypePush:                         nil,

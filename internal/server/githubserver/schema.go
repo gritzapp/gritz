@@ -455,6 +455,44 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 	})
 	reg.MustRegister(model.EventTypeDef{
 		Source:    "github",
+		Type:      EventTypePullRequestPush,
+		Label:     "GitHub: PR Push",
+		LinkTypes: []string{LinkTypePullRequest},
+		Attrs: []model.AttrDef{
+			{
+				Key:         "body",
+				Label:       "PR Description",
+				Placeholder: "gritz:",
+				Help:        "Matched against the description of the pull request pushed to.",
+			},
+			{
+				Key:         "url",
+				Label:       "PR URL",
+				Placeholder: "https://github.com/owner/repo/pull/123",
+				Help:        "Matched against the URL of the pull request pushed to.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the pull request pushed to, as owner/name.",
+			},
+			{
+				Key:         "branch",
+				Label:       "Branch",
+				Placeholder: "feature",
+				Help:        "The pull request's head branch, which the commits were pushed to.",
+			},
+			{
+				Key:         "user",
+				Label:       "User",
+				Placeholder: "octocat",
+				Help:        "The GitHub username of the user who pushed (no leading @).",
+			},
+		},
+	})
+	reg.MustRegister(model.EventTypeDef{
+		Source:    "github",
 		Type:      EventTypeIssueLabelAdded,
 		Label:     "GitHub: Issue Label Added",
 		LinkTypes: []string{LinkTypeIssue},
