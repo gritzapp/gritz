@@ -75,7 +75,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "mention",
 				Label:       "Mention",
 				Placeholder: "octocat",
-				Help:        "GitHub username @-mentioned in the comment (no leading @).",
+				Help:        "GitHub username @-mentioned in the comment, lowercased (no leading @).",
 			},
 			{
 				Key:         "user",
@@ -113,7 +113,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "mention",
 				Label:       "Mention",
 				Placeholder: "octocat",
-				Help:        "GitHub username @-mentioned in the comment (no leading @).",
+				Help:        "GitHub username @-mentioned in the comment, lowercased (no leading @).",
 			},
 			{
 				Key:         "user",
@@ -151,7 +151,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "mention",
 				Label:       "Mention",
 				Placeholder: "octocat",
-				Help:        "GitHub username @-mentioned in the review comment (no leading @).",
+				Help:        "GitHub username @-mentioned in the review comment, lowercased (no leading @).",
 			},
 			{
 				Key:         "user",
@@ -189,7 +189,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "mention",
 				Label:       "Mention",
 				Placeholder: "octocat",
-				Help:        "GitHub username @-mentioned in the review (no leading @).",
+				Help:        "GitHub username @-mentioned in the review, lowercased (no leading @).",
 			},
 			{
 				Key:         "user",

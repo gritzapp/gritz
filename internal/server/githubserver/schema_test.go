@@ -40,7 +40,7 @@ func TestSchemaRegistration(t *testing.T) {
 			Key:         "mention",
 			Label:       "Mention",
 			Placeholder: "octocat",
-			Help:        "GitHub username @-mentioned in the comment (no leading @).",
+			Help:        "GitHub username @-mentioned in the comment, lowercased (no leading @).",
 		},
 		{
 			Key:         "user",
