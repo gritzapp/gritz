@@ -815,13 +815,37 @@ function ConditionsEditor({
                   ))}
                 </SelectContent>
               </Select>
-              <Input
-                className="min-w-40 flex-1 font-mono"
-                placeholder={attr?.placeholder ?? ''}
-                value={condition.value}
-                onChange={(e) => setCondition(i, { value: e.target.value })}
-                aria-label="Value"
-              />
+              {condition.op === 'equals' && attr?.values.length ? (
+                <Select
+                  value={condition.value}
+                  onValueChange={(value) => setCondition(i, { value })}
+                >
+                  <SelectTrigger className="min-w-40 flex-1 font-mono" aria-label="Value">
+                    <SelectValue placeholder="Select a value" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {attr.values.map((v) => (
+                      <SelectItem key={v} value={v} className="font-mono">
+                        {v}
+                      </SelectItem>
+                    ))}
+                    {/* Keep a value the attr doesn't list, so it saves unchanged. */}
+                    {condition.value && !attr.values.includes(condition.value) && (
+                      <SelectItem value={condition.value} className="font-mono">
+                        {condition.value}
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  className="min-w-40 flex-1 font-mono"
+                  placeholder={attr?.placeholder ?? ''}
+                  value={condition.value}
+                  onChange={(e) => setCondition(i, { value: e.target.value })}
+                  aria-label="Value"
+                />
+              )}
               <Button
                 type="button"
                 variant="ghost"

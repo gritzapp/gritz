@@ -39,39 +39,40 @@ func TestGetEventTypes(t *testing.T) {
 	assert.DeepEqual(t, issueComment.LinkTypes, []string{"github.issue"})
 
 	// One type asserted whole to prove the AttrDef -> proto conversion carries
-	// every display field (label/placeholder/help), not just the key.
-	labelAdded, ok := byKey["github:pull_request_label_added"]
-	assert.Assert(t, ok, "expected github/pull_request_label_added to be registered")
-	assert.DeepEqual(t, labelAdded.Attrs, []*gritzv1.AttrDef{
+	// every display field (label/placeholder/help/values), not just the key.
+	prClosed, ok := byKey["github:pull_request_closed"]
+	assert.Assert(t, ok, "expected github/pull_request_closed to be registered")
+	assert.DeepEqual(t, prClosed.Attrs, []*gritzv1.AttrDef{
 		{
 			Key:         "body",
-			Label:       "PR Body",
+			Label:       "PR Description",
 			Placeholder: "gritz:",
-			Help:        "Matched against the description of the labeled pull request.",
+			Help:        "Matched against the description of the closed pull request.",
 		},
 		{
 			Key:         "url",
 			Label:       "PR URL",
 			Placeholder: "https://github.com/owner/repo/pull/123",
-			Help:        "Matched against the labeled PR URL.",
+			Help:        "Matched against the closed PR URL.",
 		},
 		{
 			Key:         "repo",
 			Label:       "Repository",
 			Placeholder: "owner/repo",
-			Help:        "The repository of the labeled pull request, as owner/name.",
+			Help:        "The repository of the closed pull request, as owner/name.",
 		},
 		{
-			Key:         "label",
-			Label:       "Label",
-			Placeholder: "gritz",
-			Help:        "The label added to the pull request.",
+			Key:         "state",
+			Label:       "Merged or Closed",
+			Placeholder: "merged",
+			Help:        `"merged" if the PR was merged, "closed" if it was closed without merging.`,
+			Values:      []string{"merged", "closed"},
 		},
 		{
 			Key:         "user",
 			Label:       "User",
 			Placeholder: "octocat",
-			Help:        "The GitHub username of the user who added the label to the pull request (no leading @).",
+			Help:        "The GitHub username of the user who closed the pull request (no leading @).",
 		},
 	}, protocmp.Transform())
 

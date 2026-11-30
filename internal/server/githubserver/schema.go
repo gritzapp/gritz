@@ -260,6 +260,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Label:       "Close Reason",
 				Placeholder: "completed",
 				Help:        `Why the issue was closed, as GitHub reports it: "completed", "not_planned" or "duplicate".`,
+				Values:      []string{"completed", "not_planned", "duplicate"},
 			},
 			{
 				Key:         "user",
@@ -444,6 +445,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Label:       "Merged or Closed",
 				Placeholder: "merged",
 				Help:        `"merged" if the PR was merged, "closed" if it was closed without merging.`,
+				Values:      []string{"merged", "closed"},
 			},
 			{
 				Key:         "user",
@@ -646,6 +648,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Label:       "Conclusion",
 				Placeholder: "failure",
 				Help:        "How the check finished: success, failure, cancelled, timed_out, action_required, neutral, skipped, stale or startup_failure. Match several with glob, e.g. {failure,timed_out,startup_failure}.",
+				Values:      []string{"success", "failure", "cancelled", "timed_out", "action_required", "neutral", "skipped", "stale", "startup_failure"},
 			},
 			{
 				Key:         "check",
@@ -703,6 +706,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Label:       "Conclusion",
 				Placeholder: "failure",
 				Help:        "How the check finished: success, failure, cancelled, timed_out, action_required, neutral, skipped, stale or startup_failure. Match several with glob, e.g. {failure,timed_out,startup_failure}.",
+				Values:      []string{"success", "failure", "cancelled", "timed_out", "action_required", "neutral", "skipped", "stale", "startup_failure"},
 			},
 			{
 				Key:         "check",

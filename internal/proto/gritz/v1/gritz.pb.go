@@ -6333,11 +6333,15 @@ func (x *RuleCondition) GetNegate() bool {
 
 // AttrDef is an event attribute a trigger can have a condition on.
 type AttrDef struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`                 // The name a RuleCondition's attr refers to.
-	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`             // The attribute's name in the trigger editor.
-	Help          string                 `protobuf:"bytes,3,opt,name=help,proto3" json:"help,omitempty"`               // Help text for the attribute in the trigger editor.
-	Placeholder   string                 `protobuf:"bytes,4,opt,name=placeholder,proto3" json:"placeholder,omitempty"` // Placeholder for the attribute's value in the trigger editor.
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Key         string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`                 // The name a RuleCondition's attr refers to.
+	Label       string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`             // The attribute's name in the trigger editor.
+	Help        string                 `protobuf:"bytes,3,opt,name=help,proto3" json:"help,omitempty"`               // Help text for the attribute in the trigger editor.
+	Placeholder string                 `protobuf:"bytes,4,opt,name=placeholder,proto3" json:"placeholder,omitempty"` // Placeholder for the attribute's value in the trigger editor.
+	// The attribute's possible values, when they form a closed set, offered by
+	// the trigger editor for an equals condition. Empty when any value is
+	// possible. A condition may still name a value outside the list.
+	Values        []string `protobuf:"bytes,5,rep,name=values,proto3" json:"values,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6398,6 +6402,13 @@ func (x *AttrDef) GetPlaceholder() string {
 		return x.Placeholder
 	}
 	return ""
+}
+
+func (x *AttrDef) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
 }
 
 // EventTypeDef is an event type, identified by its source and type, and every
@@ -8628,12 +8639,13 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x04attr\x18\x01 \x01(\tR\x04attr\x12\x0e\n" +
 	"\x02op\x18\x02 \x01(\tR\x02op\x12\x14\n" +
 	"\x05value\x18\x03 \x01(\tR\x05value\x12\x16\n" +
-	"\x06negate\x18\x04 \x01(\bR\x06negate\"g\n" +
+	"\x06negate\x18\x04 \x01(\bR\x06negate\"\x7f\n" +
 	"\aAttrDef\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +
 	"\x04help\x18\x03 \x01(\tR\x04help\x12 \n" +
-	"\vplaceholder\x18\x04 \x01(\tR\vplaceholder\"\xb0\x01\n" +
+	"\vplaceholder\x18\x04 \x01(\tR\vplaceholder\x12\x16\n" +
+	"\x06values\x18\x05 \x03(\tR\x06values\"\xb0\x01\n" +
 	"\fEventTypeDef\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x14\n" +
