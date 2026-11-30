@@ -28,7 +28,13 @@ func TestSchemaRegistration(t *testing.T) {
 			Key:         "url",
 			Label:       "Comment URL",
 			Placeholder: "https://github.com/owner/repo/issues/",
-			Help:        "Matched against the comment's own URL (the issue URL followed by #issuecomment-…), e.g. to scope a rule to a single repo.",
+			Help:        "Matched against the comment's own URL (the issue URL followed by #issuecomment-…).",
+		},
+		{
+			Key:         "repo",
+			Label:       "Repository",
+			Placeholder: "owner/repo",
+			Help:        "The repository of the commented issue, as owner/name.",
 		},
 		{
 			Key:         "mention",

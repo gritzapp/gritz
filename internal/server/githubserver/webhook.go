@@ -187,7 +187,8 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		}
 		if event.Comment == nil || event.Issue == nil ||
 			event.Comment.Body == nil || event.Comment.HTMLURL == nil ||
-			event.Comment.User == nil || event.Comment.User.ID == nil {
+			event.Comment.User == nil || event.Comment.User.ID == nil ||
+			event.Repo == nil || event.Repo.FullName == nil {
 			return nil, GitHubMeta{}
 		}
 		body := strings.TrimSpace(*event.Comment.Body)
@@ -206,7 +207,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// The expressive trigger URL is the comment itself; the router
 			// derives the parent routing key from it via model.RoutingKey.
 			URL:   *event.Comment.HTMLURL,
-			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "user": {login}},
+			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
 		}}, GitHubMeta{
 			AuthorID:       *event.Comment.User.ID,
 			AuthorLogin:    login,
@@ -220,7 +221,8 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		}
 		if event.Comment == nil || event.PullRequest == nil ||
 			event.Comment.Body == nil || event.Comment.HTMLURL == nil ||
-			event.Comment.User == nil || event.Comment.User.ID == nil {
+			event.Comment.User == nil || event.Comment.User.ID == nil ||
+			event.Repo == nil || event.Repo.FullName == nil {
 			return nil, GitHubMeta{}
 		}
 		body := strings.TrimSpace(*event.Comment.Body)
@@ -266,7 +268,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// The expressive trigger URL is the review comment itself; the
 			// router derives the parent PR routing key via model.RoutingKey.
 			URL:   *event.Comment.HTMLURL,
-			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "user": {login}},
+			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
 		}}, GitHubMeta{
 			AuthorID:       *event.Comment.User.ID,
 			AuthorLogin:    login,
@@ -278,7 +280,8 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		if event.Action == nil || *event.Action != "submitted" ||
 			event.Review == nil || event.PullRequest == nil ||
 			event.Review.Body == nil || event.Review.HTMLURL == nil ||
-			event.Review.User == nil || event.Review.User.ID == nil {
+			event.Review.User == nil || event.Review.User.ID == nil ||
+			event.Repo == nil || event.Repo.FullName == nil {
 			return nil, GitHubMeta{}
 		}
 		body := strings.TrimSpace(*event.Review.Body)
@@ -292,7 +295,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// The expressive trigger URL is the review itself; the router
 			// derives the parent PR routing key via model.RoutingKey.
 			URL:   *event.Review.HTMLURL,
-			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "user": {login}},
+			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
 		}}, GitHubMeta{
 			AuthorID:       *event.Review.User.ID,
 			AuthorLogin:    login,
@@ -306,6 +309,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		switch event.GetAction() {
 		case "opened":
 			if event.Issue == nil || event.Issue.HTMLURL == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
 				event.Sender == nil || event.Sender.ID == nil {
 				return nil, GitHubMeta{}
 			}
@@ -317,7 +321,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Description: fmt.Sprintf("%s opened issue #%d", senderLogin, number),
 				Data:        strings.TrimSpace(event.Issue.GetBody()),
 				URL:         *event.Issue.HTMLURL,
-				Attrs:       eventrouter.Attrs{"user": {senderLogin}},
+				Attrs:       eventrouter.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}},
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
 				AuthorLogin:    senderLogin,
@@ -326,6 +330,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			}
 		case "closed":
 			if event.Issue == nil || event.Issue.HTMLURL == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
 				event.Sender == nil || event.Sender.ID == nil {
 				return nil, GitHubMeta{}
 			}
@@ -336,7 +341,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// target one outcome.
 			reason := event.Issue.GetStateReason()
 			description := fmt.Sprintf("%s closed issue #%d", senderLogin, number)
-			attrs := eventrouter.Attrs{"user": {senderLogin}}
+			attrs := eventrouter.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}}
 			if reason != "" {
 				description += " as " + strings.ReplaceAll(reason, "_", " ")
 				attrs["state"] = []string{reason}
@@ -357,6 +362,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		case "assigned":
 			if event.Issue == nil || event.Issue.HTMLURL == nil ||
 				event.Assignee == nil || event.Assignee.Login == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
 				event.Sender == nil || event.Sender.ID == nil {
 				return nil, GitHubMeta{}
 			}
@@ -369,7 +375,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Description: fmt.Sprintf("%s assigned issue #%d to @%s", senderLogin, number, assigneeLogin),
 				Data:        strings.TrimSpace(event.Issue.GetBody()),
 				URL:         *event.Issue.HTMLURL,
-				Attrs:       eventrouter.Attrs{"assignee": {assigneeLogin}, "user": {senderLogin}},
+				Attrs:       eventrouter.Attrs{"assignee": {assigneeLogin}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
 				AuthorLogin:    senderLogin,
@@ -379,6 +385,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		case "labeled":
 			if event.Issue == nil || event.Issue.HTMLURL == nil ||
 				event.Label == nil || event.Label.Name == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
 				event.Sender == nil || event.Sender.ID == nil {
 				return nil, GitHubMeta{}
 			}
@@ -392,7 +399,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Type:        EventTypeIssueLabelAdded,
 				Description: fmt.Sprintf("%s labeled issue #%d %q", senderLogin, number, label),
 				Data:        strings.TrimSpace(event.Issue.GetBody()),
-				Attrs:       eventrouter.Attrs{"label": {label}, "user": {senderLogin}},
+				Attrs:       eventrouter.Attrs{"label": {label}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 				URL:         *event.Issue.HTMLURL,
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
@@ -407,6 +414,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		switch event.GetAction() {
 		case "opened":
 			if event.PullRequest == nil || event.PullRequest.HTMLURL == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
 				event.Sender == nil || event.Sender.ID == nil {
 				return nil, GitHubMeta{}
 			}
@@ -417,7 +425,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Type:        EventTypePullRequestOpened,
 				Description: fmt.Sprintf("%s opened PR #%d", senderLogin, number),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
-				Attrs:       eventrouter.Attrs{"user": {senderLogin}},
+				Attrs:       eventrouter.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}},
 				// model.RoutingKey reduces this PR URL to the canonical /pull/N,
 				// matching the link the agent created when it opened the PR.
 				URL: *event.PullRequest.HTMLURL,
@@ -430,6 +438,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		case "assigned":
 			if event.PullRequest == nil || event.PullRequest.HTMLURL == nil ||
 				event.Assignee == nil || event.Assignee.Login == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
 				event.Sender == nil || event.Sender.ID == nil {
 				return nil, GitHubMeta{}
 			}
@@ -442,7 +451,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Description: fmt.Sprintf("%s assigned PR #%d to @%s", senderLogin, number, assigneeLogin),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
 				URL:         *event.PullRequest.HTMLURL,
-				Attrs:       eventrouter.Attrs{"assignee": {assigneeLogin}, "user": {senderLogin}},
+				Attrs:       eventrouter.Attrs{"assignee": {assigneeLogin}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
 				AuthorLogin:    senderLogin,
@@ -456,6 +465,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// it could match a trigger meant for a user of the same name.
 			if event.PullRequest == nil || event.PullRequest.HTMLURL == nil ||
 				event.RequestedReviewer == nil || event.RequestedReviewer.Login == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
 				event.Sender == nil || event.Sender.ID == nil {
 				return nil, GitHubMeta{}
 			}
@@ -468,7 +478,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Description: fmt.Sprintf("%s requested a review of PR #%d from @%s", senderLogin, number, reviewerLogin),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
 				URL:         *event.PullRequest.HTMLURL,
-				Attrs:       eventrouter.Attrs{"reviewer": {reviewerLogin}, "user": {senderLogin}},
+				Attrs:       eventrouter.Attrs{"reviewer": {reviewerLogin}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
 				AuthorLogin:    senderLogin,
@@ -478,6 +488,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		case "labeled":
 			if event.PullRequest == nil || event.PullRequest.HTMLURL == nil ||
 				event.Label == nil || event.Label.Name == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
 				event.Sender == nil || event.Sender.ID == nil {
 				return nil, GitHubMeta{}
 			}
@@ -491,7 +502,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Type:        EventTypePullRequestLabelAdded,
 				Description: fmt.Sprintf("%s labeled PR #%d %q", senderLogin, number, label),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
-				Attrs:       eventrouter.Attrs{"label": {label}, "user": {senderLogin}},
+				Attrs:       eventrouter.Attrs{"label": {label}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 				URL:         *event.PullRequest.HTMLURL,
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
@@ -501,6 +512,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			}
 		case "closed":
 			if event.PullRequest == nil || event.PullRequest.HTMLURL == nil ||
+				event.Repo == nil || event.Repo.FullName == nil ||
 				event.Sender == nil || event.Sender.ID == nil {
 				return nil, GitHubMeta{}
 			}
@@ -517,7 +529,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Type:        EventTypePullRequestClosed,
 				Description: fmt.Sprintf("%s %s PR #%d", senderLogin, state, number),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
-				Attrs:       eventrouter.Attrs{"state": {state}, "user": {senderLogin}},
+				Attrs:       eventrouter.Attrs{"state": {state}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 				// model.RoutingKey reduces this PR URL to the canonical /pull/N,
 				// matching the link the agent created when it opened the PR.
 				URL: *event.PullRequest.HTMLURL,

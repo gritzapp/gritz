@@ -43,10 +43,7 @@ func TestToGithubInputEvent(t *testing.T) {
 					Number:  github.Ptr(1),
 					HTMLURL: github.Ptr("https://github.com/owner/repo/issues/1"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			expected: []eventrouter.InputEvent{{
 				Source:      "github",
@@ -54,7 +51,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "testuser commented on issue #1",
 				Data:        "gritz: do something",
 				URL:         "https://github.com/owner/repo/issues/1#issuecomment-555",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"testuser"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"testuser"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:       123,
@@ -82,10 +79,7 @@ func TestToGithubInputEvent(t *testing.T) {
 					HTMLURL:          github.Ptr("https://github.com/owner/repo/pull/2"),
 					PullRequestLinks: &github.PullRequestLinks{},
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			expected: []eventrouter.InputEvent{{
 				Source:      "github",
@@ -93,7 +87,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "pruser commented on PR #2",
 				Data:        "gritz: review this",
 				URL:         "https://github.com/owner/repo/pull/2#issuecomment-556",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"pruser"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"pruser"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:    456,
@@ -104,6 +98,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssueComment_NoGritzPrefix",
 			event: &github.IssueCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("created"),
 				Comment: &github.IssueComment{
 					Body:    github.Ptr("just a regular comment"),
@@ -124,13 +119,14 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "testuser commented on issue #1",
 				Data:        "just a regular comment",
 				URL:         "https://github.com/owner/repo/issues/1#issuecomment-600",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"testuser"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"testuser"}},
 			}},
 			expectedMeta: GitHubMeta{AuthorID: 123, AuthorLogin: "testuser"},
 		},
 		{
 			name: "IssueComment_SingleMention",
 			event: &github.IssueCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("created"),
 				Comment: &github.IssueComment{
 					Body:    github.Ptr("hey @icholy-bot please take a look"),
@@ -151,13 +147,14 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "testuser commented on issue #1",
 				Data:        "hey @icholy-bot please take a look",
 				URL:         "https://github.com/owner/repo/issues/1#issuecomment-610",
-				Attrs:       eventrouter.Attrs{"mention": {"icholy-bot"}, "user": {"testuser"}},
+				Attrs:       eventrouter.Attrs{"mention": {"icholy-bot"}, "repo": {"owner/repo"}, "user": {"testuser"}},
 			}},
 			expectedMeta: GitHubMeta{AuthorID: 123, AuthorLogin: "testuser"},
 		},
 		{
 			name: "IssueComment_MultipleMentions",
 			event: &github.IssueCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("created"),
 				Comment: &github.IssueComment{
 					// Adjacent mentions and a punctuation-terminated one exercise the
@@ -183,6 +180,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				URL:         "https://github.com/owner/repo/issues/1#issuecomment-611",
 				Attrs: eventrouter.Attrs{
 					"mention": {"alice", "bob", "carol"},
+					"repo":    {"owner/repo"},
 					"user":    {"testuser"},
 				},
 			}},
@@ -196,6 +194,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssueComment_Edited",
 			event: &github.IssueCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("edited"),
 				Comment: &github.IssueComment{
 					Body:    github.Ptr("gritz: do something"),
@@ -216,13 +215,14 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "testuser commented on issue #1",
 				Data:        "gritz: do something",
 				URL:         "https://github.com/owner/repo/issues/1#issuecomment-601",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"testuser"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"testuser"}},
 			}},
 			expectedMeta: GitHubMeta{AuthorID: 123, AuthorLogin: "testuser"},
 		},
 		{
 			name: "IssueComment_Deleted",
 			event: &github.IssueCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("deleted"),
 				Comment: &github.IssueComment{
 					Body: github.Ptr("gritz: do something"),
@@ -264,10 +264,7 @@ func TestToGithubInputEvent(t *testing.T) {
 					Number:  github.Ptr(3),
 					HTMLURL: github.Ptr("https://github.com/owner/repo/pull/3"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			expected: []eventrouter.InputEvent{{
 				Source:      "github",
@@ -275,7 +272,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "reviewer reviewed PR #3 (internal/server/githubserver/webhook.go:202)",
 				Data:        "gritz: fix this",
 				URL:         "https://github.com/owner/repo/pull/3#discussion_r777",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"reviewer"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"reviewer"}},
 				Details: map[string]string{
 					"path":       "internal/server/githubserver/webhook.go",
 					"line":       "202",
@@ -295,6 +292,7 @@ func TestToGithubInputEvent(t *testing.T) {
 			// to original_line, and no start_line/side/diff_hunk are present.
 			name: "PullRequestReviewComment_NullLineFallsBackToOriginalLine",
 			event: &github.PullRequestReviewCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("created"),
 				Comment: &github.PullRequestComment{
 					ID:           github.Ptr[int64](778),
@@ -320,7 +318,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "reviewer reviewed PR #3 (main.go:42)",
 				Data:        "gritz: outdated",
 				URL:         "https://github.com/owner/repo/pull/3#discussion_r778",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"reviewer"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"reviewer"}},
 				Details: map[string]string{
 					"path": "main.go",
 					"line": "42",
@@ -335,6 +333,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestReviewComment_NoGritzPrefix",
 			event: &github.PullRequestReviewCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("created"),
 				Comment: &github.PullRequestComment{
 					Body:    github.Ptr("looks good"),
@@ -357,7 +356,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "reviewer reviewed PR #3 (main.go:10)",
 				Data:        "looks good",
 				URL:         "https://github.com/owner/repo/pull/3#discussion_r800",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"reviewer"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"reviewer"}},
 				Details: map[string]string{
 					"path": "main.go",
 					"line": "10",
@@ -373,6 +372,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestReviewComment_Edited",
 			event: &github.PullRequestReviewCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("edited"),
 				Comment: &github.PullRequestComment{
 					Body:    github.Ptr("gritz: fix this"),
@@ -395,7 +395,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "reviewer reviewed PR #3 (main.go:10)",
 				Data:        "gritz: fix this",
 				URL:         "https://github.com/owner/repo/pull/3#discussion_r801",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"reviewer"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"reviewer"}},
 				Details: map[string]string{
 					"path": "main.go",
 					"line": "10",
@@ -406,6 +406,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestReviewComment_Deleted",
 			event: &github.PullRequestReviewCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("deleted"),
 				Comment: &github.PullRequestComment{
 					Body: github.Ptr("gritz: fix this"),
@@ -438,10 +439,7 @@ func TestToGithubInputEvent(t *testing.T) {
 					Number:  github.Ptr(4),
 					HTMLURL: github.Ptr("https://github.com/owner/repo/pull/4"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			// The reactable target is the review summary, addressed by its
 			// GraphQL node ID.
@@ -451,13 +449,14 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "lead reviewed PR #4",
 				Data:        "gritz: please address comments",
 				URL:         "https://github.com/owner/repo/pull/4#pullrequestreview-123",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"lead"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"lead"}},
 			}},
 			expectedMeta: GitHubMeta{AuthorID: 101, AuthorLogin: "lead", NodeID: "PRR_node123"},
 		},
 		{
 			name: "PullRequestReview_NotSubmitted",
 			event: &github.PullRequestReviewEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("edited"),
 				Review: &github.PullRequestReview{
 					Body: github.Ptr("gritz: something"),
@@ -475,6 +474,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestReview_NoGritzPrefix",
 			event: &github.PullRequestReviewEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("submitted"),
 				Review: &github.PullRequestReview{
 					Body:    github.Ptr("approved"),
@@ -495,7 +495,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "lead reviewed PR #4",
 				Data:        "approved",
 				URL:         "https://github.com/owner/repo/pull/4#pullrequestreview-200",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"lead"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"lead"}},
 			}},
 			expectedMeta: GitHubMeta{AuthorID: 101, AuthorLogin: "lead"},
 		},
@@ -702,6 +702,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "WhitespacePrefix",
 			event: &github.IssueCommentEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("created"),
 				Comment: &github.IssueComment{
 					Body:    github.Ptr("  gritz: trimmed"),
@@ -722,7 +723,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "testuser commented on issue #1",
 				Data:        "gritz: trimmed",
 				URL:         "https://github.com/owner/repo/issues/1#issuecomment-602",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"testuser"}},
+				Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"testuser"}},
 			}},
 			expectedMeta: GitHubMeta{AuthorID: 123, AuthorLogin: "testuser"},
 		},
@@ -743,10 +744,7 @@ func TestToGithubInputEvent(t *testing.T) {
 					ID:    github.Ptr[int64](999),
 					Login: github.Ptr("octocat"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			// The reactable target is the issue itself, addressed by its GraphQL
 			// node ID.
@@ -756,7 +754,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "octocat assigned issue #7 to @icholy-bot",
 				Data:        "gritz: fix the flaky test",
 				URL:         "https://github.com/owner/repo/issues/7",
-				Attrs:       eventrouter.Attrs{"assignee": {"icholy-bot"}, "user": {"octocat"}},
+				Attrs:       eventrouter.Attrs{"assignee": {"icholy-bot"}, "repo": {"owner/repo"}, "user": {"octocat"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:    999,
@@ -767,6 +765,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssuesEvent_Opened",
 			event: &github.IssuesEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("opened"),
 				Issue: &github.Issue{
 					Number:  github.Ptr(7),
@@ -786,7 +785,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "octocat opened issue #7",
 				Data:        "gritz: fix the flaky test",
 				URL:         "https://github.com/owner/repo/issues/7",
-				Attrs:       eventrouter.Attrs{"user": {"octocat"}},
+				Attrs:       eventrouter.Attrs{"repo": {"owner/repo"}, "user": {"octocat"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:       999,
@@ -798,6 +797,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssuesEvent_Closed_Completed",
 			event: &github.IssuesEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("closed"),
 				Issue: &github.Issue{
 					Number:      github.Ptr(8),
@@ -819,7 +819,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "octocat closed issue #8 as completed",
 				Data:        "gritz: fix it",
 				URL:         "https://github.com/owner/repo/issues/8",
-				Attrs:       eventrouter.Attrs{"state": {"completed"}, "user": {"octocat"}},
+				Attrs:       eventrouter.Attrs{"state": {"completed"}, "repo": {"owner/repo"}, "user": {"octocat"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:       999,
@@ -831,6 +831,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssuesEvent_Closed_NotPlanned",
 			event: &github.IssuesEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("closed"),
 				Issue: &github.Issue{
 					Number:      github.Ptr(9),
@@ -852,7 +853,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "octocat closed issue #9 as not planned",
 				Data:        "gritz: fix it",
 				URL:         "https://github.com/owner/repo/issues/9",
-				Attrs:       eventrouter.Attrs{"state": {"not_planned"}, "user": {"octocat"}},
+				Attrs:       eventrouter.Attrs{"state": {"not_planned"}, "repo": {"owner/repo"}, "user": {"octocat"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:       999,
@@ -864,6 +865,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssuesEvent_Closed_Duplicate",
 			event: &github.IssuesEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("closed"),
 				Issue: &github.Issue{
 					Number:      github.Ptr(10),
@@ -885,7 +887,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "octocat closed issue #10 as duplicate",
 				Data:        "gritz: fix it",
 				URL:         "https://github.com/owner/repo/issues/10",
-				Attrs:       eventrouter.Attrs{"state": {"duplicate"}, "user": {"octocat"}},
+				Attrs:       eventrouter.Attrs{"state": {"duplicate"}, "repo": {"owner/repo"}, "user": {"octocat"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:       999,
@@ -897,6 +899,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssuesEvent_Closed_NoSender",
 			event: &github.IssuesEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("closed"),
 				Issue: &github.Issue{
 					Number:      github.Ptr(8),
@@ -909,6 +912,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssuesEvent_WrongAction",
 			event: &github.IssuesEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("reopened"),
 				Issue: &github.Issue{
 					Number:  github.Ptr(7),
@@ -925,6 +929,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssuesEvent_NoSender",
 			event: &github.IssuesEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("assigned"),
 				Issue: &github.Issue{
 					Number:  github.Ptr(7),
@@ -951,10 +956,7 @@ func TestToGithubInputEvent(t *testing.T) {
 					ID:    github.Ptr[int64](42),
 					Login: github.Ptr("alice"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			// The reactable target is the PR itself, addressed by its GraphQL
 			// node ID.
@@ -964,7 +966,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "alice assigned PR #12 to @icholy-bot",
 				Data:        "gritz: review this",
 				URL:         "https://github.com/owner/repo/pull/12",
-				Attrs:       eventrouter.Attrs{"assignee": {"icholy-bot"}, "user": {"alice"}},
+				Attrs:       eventrouter.Attrs{"assignee": {"icholy-bot"}, "repo": {"owner/repo"}, "user": {"alice"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:    42,
@@ -975,6 +977,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestEvent_ReviewRequested",
 			event: &github.PullRequestEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("review_requested"),
 				PullRequest: &github.PullRequest{
 					Number:  github.Ptr(12),
@@ -997,7 +1000,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "alice requested a review of PR #12 from @icholy-bot",
 				Data:        "gritz: review this",
 				URL:         "https://github.com/owner/repo/pull/12",
-				Attrs:       eventrouter.Attrs{"reviewer": {"icholy-bot"}, "user": {"alice"}},
+				Attrs:       eventrouter.Attrs{"reviewer": {"icholy-bot"}, "repo": {"owner/repo"}, "user": {"alice"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:       42,
@@ -1010,6 +1013,7 @@ func TestToGithubInputEvent(t *testing.T) {
 			// A team review request names no user to put in the reviewer attr.
 			name: "PullRequestEvent_ReviewRequested_Team",
 			event: &github.PullRequestEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("review_requested"),
 				PullRequest: &github.PullRequest{
 					Number:  github.Ptr(12),
@@ -1029,6 +1033,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestEvent_WrongAction",
 			event: &github.PullRequestEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("synchronize"),
 				PullRequest: &github.PullRequest{
 					Number:  github.Ptr(12),
@@ -1045,6 +1050,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestEvent_NoSender",
 			event: &github.PullRequestEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("assigned"),
 				PullRequest: &github.PullRequest{
 					Number:  github.Ptr(12),
@@ -1069,17 +1075,14 @@ func TestToGithubInputEvent(t *testing.T) {
 					ID:    github.Ptr[int64](999),
 					Login: github.Ptr("octocat"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			expected: []eventrouter.InputEvent{{
 				Source:      "github",
 				Type:        "issue_label_added",
 				Description: `octocat labeled issue #7 "gritz"`,
 				Data:        "gritz: triage",
-				Attrs:       eventrouter.Attrs{"label": {"gritz"}, "user": {"octocat"}},
+				Attrs:       eventrouter.Attrs{"label": {"gritz"}, "repo": {"owner/repo"}, "user": {"octocat"}},
 				URL:         "https://github.com/owner/repo/issues/7",
 			}},
 			expectedMeta: GitHubMeta{
@@ -1091,6 +1094,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "IssuesEvent_Labeled_NoLabel",
 			event: &github.IssuesEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("labeled"),
 				Issue: &github.Issue{
 					Number:  github.Ptr(7),
@@ -1118,17 +1122,14 @@ func TestToGithubInputEvent(t *testing.T) {
 					ID:    github.Ptr[int64](42),
 					Login: github.Ptr("alice"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			expected: []eventrouter.InputEvent{{
 				Source:      "github",
 				Type:        "pull_request_label_added",
 				Description: `alice labeled PR #12 "needs-review"`,
 				Data:        "Adds the thing.",
-				Attrs:       eventrouter.Attrs{"label": {"needs-review"}, "user": {"alice"}},
+				Attrs:       eventrouter.Attrs{"label": {"needs-review"}, "repo": {"owner/repo"}, "user": {"alice"}},
 				URL:         "https://github.com/owner/repo/pull/12",
 			}},
 			expectedMeta: GitHubMeta{
@@ -1140,6 +1141,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestEvent_Labeled_NoSender",
 			event: &github.PullRequestEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("labeled"),
 				PullRequest: &github.PullRequest{
 					Number:  github.Ptr(12),
@@ -1164,17 +1166,14 @@ func TestToGithubInputEvent(t *testing.T) {
 					ID:    github.Ptr[int64](42),
 					Login: github.Ptr("alice"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			expected: []eventrouter.InputEvent{{
 				Source:      "github",
 				Type:        "pull_request_closed",
 				Description: "alice merged PR #12",
 				Data:        "Fixes #7.",
-				Attrs:       eventrouter.Attrs{"state": {"merged"}, "user": {"alice"}},
+				Attrs:       eventrouter.Attrs{"state": {"merged"}, "repo": {"owner/repo"}, "user": {"alice"}},
 				URL:         "https://github.com/owner/repo/pull/12",
 			}},
 			expectedMeta: GitHubMeta{
@@ -1198,17 +1197,14 @@ func TestToGithubInputEvent(t *testing.T) {
 					ID:    github.Ptr[int64](42),
 					Login: github.Ptr("alice"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			expected: []eventrouter.InputEvent{{
 				Source:      "github",
 				Type:        "pull_request_closed",
 				Description: "alice closed PR #12",
 				Data:        "Fixes #7.",
-				Attrs:       eventrouter.Attrs{"state": {"closed"}, "user": {"alice"}},
+				Attrs:       eventrouter.Attrs{"state": {"closed"}, "repo": {"owner/repo"}, "user": {"alice"}},
 				URL:         "https://github.com/owner/repo/pull/12",
 			}},
 			expectedMeta: GitHubMeta{
@@ -1220,6 +1216,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestEvent_Closed_NoSender",
 			event: &github.PullRequestEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("closed"),
 				PullRequest: &github.PullRequest{
 					Number:  github.Ptr(12),
@@ -1243,10 +1240,7 @@ func TestToGithubInputEvent(t *testing.T) {
 					ID:    github.Ptr[int64](42),
 					Login: github.Ptr("alice"),
 				},
-				Repo: &github.Repository{
-					Name:  github.Ptr("repo"),
-					Owner: &github.User{Login: github.Ptr("owner")},
-				},
+				Repo: &github.Repository{FullName: github.Ptr("owner/repo")},
 			},
 			expected: []eventrouter.InputEvent{{
 				Source:      "github",
@@ -1254,7 +1248,7 @@ func TestToGithubInputEvent(t *testing.T) {
 				Description: "alice opened PR #12",
 				Data:        "Fixes #7.",
 				URL:         "https://github.com/owner/repo/pull/12",
-				Attrs:       eventrouter.Attrs{"user": {"alice"}},
+				Attrs:       eventrouter.Attrs{"repo": {"owner/repo"}, "user": {"alice"}},
 			}},
 			expectedMeta: GitHubMeta{
 				AuthorID:    42,
@@ -1265,6 +1259,7 @@ func TestToGithubInputEvent(t *testing.T) {
 		{
 			name: "PullRequestEvent_Opened_NoSender",
 			event: &github.PullRequestEvent{
+				Repo:   &github.Repository{FullName: github.Ptr("owner/repo")},
 				Action: github.Ptr("opened"),
 				PullRequest: &github.PullRequest{
 					Number:  github.Ptr(12),
@@ -1325,6 +1320,7 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 	h := &WebhookHandler{Router: router, Store: store}
 
 	payload := github.IssueCommentEvent{
+		Repo:         &github.Repository{FullName: github.Ptr("owner/repo")},
 		Action:       github.Ptr("created"),
 		Installation: &github.Installation{ID: github.Ptr(installationID)},
 		Comment: &github.IssueComment{
@@ -1354,7 +1350,7 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 		Description: "testuser commented on PR #10",
 		Data:        "gritz: please fix the tests",
 		URL:         "https://github.com/owner/repo/pull/10#issuecomment-1000",
-		Attrs:       eventrouter.Attrs{"mention": nil, "user": {"testuser"}},
+		Attrs:       eventrouter.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"testuser"}},
 		UserID:      "user-1",
 		Orgs:        []int64{7},
 		Meta: GitHubMeta{
@@ -1728,6 +1724,7 @@ func TestHandleGitHubWebhookUnlinkedActorRoutesViaInstallationOrgs(t *testing.T)
 	h := &WebhookHandler{Router: router, Store: store}
 
 	payload := github.IssueCommentEvent{
+		Repo:         &github.Repository{FullName: github.Ptr("owner/repo")},
 		Action:       github.Ptr("created"),
 		Installation: &github.Installation{ID: github.Ptr(installationID)},
 		Comment: &github.IssueComment{

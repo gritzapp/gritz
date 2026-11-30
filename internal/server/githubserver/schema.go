@@ -63,7 +63,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Comment URL",
 				Placeholder: "https://github.com/owner/repo/issues/",
-				Help:        "Matched against the comment's own URL (the issue URL followed by #issuecomment-…), e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the comment's own URL (the issue URL followed by #issuecomment-…).",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the commented issue, as owner/name.",
 			},
 			{
 				Key:         "mention",
@@ -95,7 +101,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Comment URL",
 				Placeholder: "https://github.com/owner/repo/pull/",
-				Help:        "Matched against the comment's own URL (the PR URL followed by #issuecomment-…), e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the comment's own URL (the PR URL followed by #issuecomment-…).",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the commented pull request, as owner/name.",
 			},
 			{
 				Key:         "mention",
@@ -127,7 +139,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Review Comment URL",
 				Placeholder: "https://github.com/owner/repo/",
-				Help:        "Matched against the review comment's own URL (the PR URL followed by #discussion_r…), e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the review comment's own URL (the PR URL followed by #discussion_r…).",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the reviewed pull request, as owner/name.",
 			},
 			{
 				Key:         "mention",
@@ -159,7 +177,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Review URL",
 				Placeholder: "https://github.com/owner/repo/",
-				Help:        "Matched against the review's own URL (the PR URL followed by #pullrequestreview-…), e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the review's own URL (the PR URL followed by #pullrequestreview-…).",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the reviewed pull request, as owner/name.",
 			},
 			{
 				Key:         "mention",
@@ -191,7 +215,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Issue URL",
 				Placeholder: "https://github.com/owner/repo/issues/123",
-				Help:        "Matched against the opened issue URL, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the opened issue URL.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository the issue was opened in, as owner/name.",
 			},
 			{
 				Key:         "user",
@@ -217,7 +247,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Issue URL",
 				Placeholder: "https://github.com/owner/repo/issues/123",
-				Help:        "Matched against the closed issue URL, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the closed issue URL.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the closed issue, as owner/name.",
 			},
 			{
 				Key:         "state",
@@ -249,7 +285,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Issue URL",
 				Placeholder: "https://github.com/owner/repo/issues/123",
-				Help:        "Matched against the assigned issue URL, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the assigned issue URL.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the assigned issue, as owner/name.",
 			},
 			{
 				Key:         "assignee",
@@ -281,7 +323,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "PR URL",
 				Placeholder: "https://github.com/owner/repo/pull/123",
-				Help:        "Matched against the assigned PR URL, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the assigned PR URL.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the assigned pull request, as owner/name.",
 			},
 			{
 				Key:         "assignee",
@@ -313,7 +361,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "PR URL",
 				Placeholder: "https://github.com/owner/repo/pull/123",
-				Help:        "Matched against the URL of the PR the review is requested on, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the URL of the PR the review is requested on.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the pull request the review is requested on, as owner/name.",
 			},
 			{
 				Key:         "reviewer",
@@ -345,7 +399,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "PR URL",
 				Placeholder: "https://github.com/owner/repo/pull/123",
-				Help:        "Matched against the opened PR URL, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the opened PR URL.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository the pull request was opened in, as owner/name.",
 			},
 			{
 				Key:         "user",
@@ -371,7 +431,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "PR URL",
 				Placeholder: "https://github.com/owner/repo/pull/123",
-				Help:        "Matched against the closed PR URL, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the closed PR URL.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the closed pull request, as owner/name.",
 			},
 			{
 				Key:         "state",
@@ -403,7 +469,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Issue URL",
 				Placeholder: "https://github.com/owner/repo/issues/123",
-				Help:        "Matched against the labeled issue URL, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the labeled issue URL.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the labeled issue, as owner/name.",
 			},
 			{
 				Key:         "label",
@@ -435,7 +507,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "PR URL",
 				Placeholder: "https://github.com/owner/repo/pull/123",
-				Help:        "Matched against the labeled PR URL, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the labeled PR URL.",
+			},
+			{
+				Key:         "repo",
+				Label:       "Repository",
+				Placeholder: "owner/repo",
+				Help:        "The repository of the labeled pull request, as owner/name.",
 			},
 			{
 				Key:         "label",
@@ -466,7 +544,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Head Commit URL",
 				Placeholder: "https://github.com/owner/repo/commit/",
-				Help:        "Matched against the URL of the push's newest commit, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the URL of the push's newest commit.",
 			},
 			{
 				Key:         "repo",
@@ -510,7 +588,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "Check Run URL",
 				Placeholder: "https://github.com/owner/repo/actions/runs/",
-				Help:        "Matched against the check run's URL (for GitHub Actions, the job), e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the check run's URL (for GitHub Actions, the job).",
 			},
 			{
 				Key:         "repo",
@@ -566,7 +644,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "url",
 				Label:       "PR URL",
 				Placeholder: "https://github.com/owner/repo/pull/",
-				Help:        "Matched against the URL of the pull request the check ran for, e.g. to scope a rule to a single repo.",
+				Help:        "Matched against the URL of the pull request the check ran for.",
 			},
 			{
 				Key:         "repo",

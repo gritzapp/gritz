@@ -35,7 +35,7 @@ func TestGetEventTypes(t *testing.T) {
 	for _, a := range issueComment.Attrs {
 		keys = append(keys, a.Key)
 	}
-	assert.DeepEqual(t, keys, []string{"body", "url", "mention", "user"})
+	assert.DeepEqual(t, keys, []string{"body", "url", "repo", "mention", "user"})
 	assert.DeepEqual(t, issueComment.LinkTypes, []string{"github.issue"})
 
 	// One type asserted whole to prove the AttrDef -> proto conversion carries
@@ -53,7 +53,13 @@ func TestGetEventTypes(t *testing.T) {
 			Key:         "url",
 			Label:       "PR URL",
 			Placeholder: "https://github.com/owner/repo/pull/123",
-			Help:        "Matched against the labeled PR URL, e.g. to scope a rule to a single repo.",
+			Help:        "Matched against the labeled PR URL.",
+		},
+		{
+			Key:         "repo",
+			Label:       "Repository",
+			Placeholder: "owner/repo",
+			Help:        "The repository of the labeled pull request, as owner/name.",
 		},
 		{
 			Key:         "label",
