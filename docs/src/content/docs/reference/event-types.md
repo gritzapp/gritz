@@ -50,6 +50,7 @@ Source `github`. GitHub usernames are given without the leading `@`.
 | --- | --- | --- |
 | `body` | Comment Body | The comment's text. |
 | `url` | Comment URL | The comment's URL, such as `https://github.com/owner/repo/issues/123#issuecomment-456`. |
+| `repo` | Repository | The repository of the commented issue, such as `owner/repo`. |
 | `mention` | Mention | Each username @-mentioned in the comment. |
 | `user` | User | The username of the commenter. |
 
@@ -62,6 +63,7 @@ edited. Inline comments on the diff are `pull_request_review_comment`.
 | --- | --- | --- |
 | `body` | Comment Body | The comment's text. |
 | `url` | Comment URL | The comment's URL, such as `https://github.com/owner/repo/pull/123#issuecomment-456`. |
+| `repo` | Repository | The repository of the commented pull request, such as `owner/repo`. |
 | `mention` | Mention | Each username @-mentioned in the comment. |
 | `user` | User | The username of the commenter. |
 
@@ -74,6 +76,7 @@ created or edited.
 | --- | --- | --- |
 | `body` | Review Comment Body | The review comment's text. |
 | `url` | Review Comment URL | The review comment's URL, such as `https://github.com/owner/repo/pull/123#discussion_r456`. |
+| `repo` | Repository | The repository of the reviewed pull request, such as `owner/repo`. |
 | `mention` | Mention | Each username @-mentioned in the review comment. |
 | `user` | User | The username of the reviewer. |
 
@@ -88,6 +91,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | Review Body | The review's summary. |
 | `url` | Review URL | The review's URL, such as `https://github.com/owner/repo/pull/123#pullrequestreview-456`. |
+| `repo` | Repository | The repository of the reviewed pull request, such as `owner/repo`. |
 | `mention` | Mention | Each username @-mentioned in the summary. |
 | `user` | User | The username of the reviewer. |
 
@@ -99,6 +103,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | Issue Body | The issue's description. |
 | `url` | Issue URL | The issue's URL, such as `https://github.com/owner/repo/issues/123`. |
+| `repo` | Repository | The repository the issue was opened in, such as `owner/repo`. |
 | `user` | User | The username of who opened it. |
 
 ### `issue_closed`
@@ -109,6 +114,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | Issue Body | The issue's description. |
 | `url` | Issue URL | The issue's URL. |
+| `repo` | Repository | The repository of the closed issue, such as `owner/repo`. |
 | `state` | Close Reason | Why it was closed, as GitHub reports it: `completed`, `not_planned` or `duplicate`. Absent when GitHub gives no reason. |
 | `user` | User | The username of who closed it. |
 
@@ -120,6 +126,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | Issue Body | The issue's description. |
 | `url` | Issue URL | The issue's URL, such as `https://github.com/owner/repo/issues/123`. |
+| `repo` | Repository | The repository of the assigned issue, such as `owner/repo`. |
 | `assignee` | Assignee | The username newly assigned. |
 | `user` | User | The username of who assigned it. |
 
@@ -131,6 +138,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | PR Body | The pull request's description. |
 | `url` | PR URL | The pull request's URL, such as `https://github.com/owner/repo/pull/123`. |
+| `repo` | Repository | The repository of the assigned pull request, such as `owner/repo`. |
 | `assignee` | Assignee | The username newly assigned. |
 | `user` | User | The username of who assigned it. |
 
@@ -144,6 +152,7 @@ from a team sends no event.
 | --- | --- | --- |
 | `body` | PR Body | The pull request's description. |
 | `url` | PR URL | The pull request's URL, such as `https://github.com/owner/repo/pull/123`. |
+| `repo` | Repository | The repository of the pull request, such as `owner/repo`. |
 | `reviewer` | Reviewer | The username whose review is requested. |
 | `user` | User | The username of who requested it. |
 
@@ -155,6 +164,7 @@ from a team sends no event.
 | --- | --- | --- |
 | `body` | PR Description | The pull request's description. |
 | `url` | PR URL | The pull request's URL. |
+| `repo` | Repository | The repository the pull request was opened in, such as `owner/repo`. |
 | `user` | User | The username of who opened it. |
 
 ### `pull_request_closed`
@@ -165,6 +175,7 @@ from a team sends no event.
 | --- | --- | --- |
 | `body` | PR Description | The pull request's description. |
 | `url` | PR URL | The pull request's URL. |
+| `repo` | Repository | The repository of the closed pull request, such as `owner/repo`. |
 | `state` | Merged or Closed | `merged` if it was merged, otherwise `closed`. |
 | `user` | User | The username of who closed or merged it. |
 
@@ -177,6 +188,7 @@ labels sends one event per label.
 | --- | --- | --- |
 | `body` | Issue Body | The issue's description. |
 | `url` | Issue URL | The issue's URL, such as `https://github.com/owner/repo/issues/123`. |
+| `repo` | Repository | The repository of the labelled issue, such as `owner/repo`. |
 | `label` | Label | The label added. |
 | `user` | User | The username of who added it. |
 
@@ -189,6 +201,7 @@ labels sends one event per label.
 | --- | --- | --- |
 | `body` | PR Body | The pull request's description. |
 | `url` | PR URL | The pull request's URL, such as `https://github.com/owner/repo/pull/123`. |
+| `repo` | Repository | The repository of the labelled pull request, such as `owner/repo`. |
 | `label` | Label | The label added. |
 | `user` | User | The username of who added it. |
 
@@ -368,10 +381,9 @@ but is never delivered to a subscribed task.
 
 The `url` attribute is the event's own URL, as listed above, so a `url`
 condition sees the comment's or review's URL, with its fragment or query string.
-Use `prefix` to scope a trigger to a repository or a project:
-`url prefix https://github.com/owner/repo/` or
-`url prefix https://your-domain.atlassian.net/browse/PROJ-`. A push and a check
-run also have `repo`, so `repo equals owner/repo` does the same.
+Every GitHub event has `repo`, so `repo equals owner/repo` scopes a trigger to
+one repository. Use `prefix` to scope one to a Jira project:
+`url prefix https://your-domain.atlassian.net/browse/PROJ-`.
 
 To find subscribed tasks, gritz reduces the URL to the resource it belongs to,
 in the forms above, so an event about a comment reaches the tasks subscribed to

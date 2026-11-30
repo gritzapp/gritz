@@ -193,7 +193,7 @@ keep it up to date with the issue's comments:
 
 - **Link kind**: link type GitHub: Issue, events GitHub: Issue Comment.
 - **Trigger**: event type GitHub: Issue Label Added, conditions `label equals gritz`
-  and `url prefix https://github.com/example/app/issues/`, link `github.issue`.
+  and `repo equals example/app`, link `github.issue`.
 - **Prompt**: "Fix the issue and open a pull request."
 
 To stop labelling the issue again from starting a second task, give the link
