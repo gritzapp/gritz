@@ -34,7 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { eventTypeId, findEventType } from '@/lib/event-types'
+import { attrName, eventTypeId, findEventType } from '@/lib/event-types'
 import { useOrgId } from '@/hooks/use-org-id'
 import { FlaskConical, Loader2, Plus, Trash2, Zap } from 'lucide-react'
 
@@ -169,8 +169,10 @@ export function TestEventForm() {
               availableAttrs.map((attr) => (
                 <div key={attr.key} className="space-y-2">
                   <div className="flex items-baseline gap-2">
-                    <Label htmlFor={`attr-${attr.key}`}>{attr.label}</Label>
-                    <code className="font-mono text-xs text-muted-foreground">{attr.key}</code>
+                    <Label htmlFor={`attr-${attr.key}`}>{attrName(attr)}</Label>
+                    {attr.label.trim() && (
+                      <code className="font-mono text-xs text-muted-foreground">{attr.key}</code>
+                    )}
                   </div>
                   {attr.key === 'body' ? (
                     <Textarea

@@ -84,7 +84,7 @@ import {
   type TriggerDraft,
 } from '@/lib/agents'
 import { AUTO_ARCHIVE_PRESETS } from '@/lib/duration'
-import { eventTypeId, findEventType } from '@/lib/event-types'
+import { attrName, eventTypeId, findEventType } from '@/lib/event-types'
 import { variablesToSet } from '@/lib/variables'
 import { describeCron, nextRunLabel, timezoneOptions } from '@/lib/schedule'
 import { timestampDate } from '@bufbuild/protobuf/wkt'
@@ -785,7 +785,7 @@ function ConditionsEditor({
                 <SelectContent>
                   {attrs.map((a) => (
                     <SelectItem key={a.key} value={a.key}>
-                      {a.label}
+                      {attrName(a)}
                     </SelectItem>
                   ))}
                   {condition.attr && !attr && (
