@@ -615,6 +615,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 		Type:      EventTypeCheckRunCompleted,
 		Label:     "GitHub: Check Run Completed",
 		LinkTypes: []string{LinkTypeWorkflowRun},
+		Public:    true,
 		Attrs: []model.AttrDef{
 			{
 				Key:         "body",
@@ -662,7 +663,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "user",
 				Label:       "User",
 				Placeholder: "octocat",
-				Help:        "The GitHub username GitHub attributes the run to (no leading @): usually the pusher, but a bot for bot pushes, so a create rule usually needs to be public.",
+				Help:        "The GitHub username GitHub attributes the run to (no leading @): usually the pusher, but a bot for bot pushes.",
 			},
 		},
 	})
@@ -671,6 +672,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 		Type:      EventTypePullRequestCheckRunCompleted,
 		Label:     "GitHub: PR Check Run Completed",
 		LinkTypes: []string{LinkTypePullRequest},
+		Public:    true,
 		Attrs: []model.AttrDef{
 			{
 				Key:         "body",
@@ -718,7 +720,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Key:         "user",
 				Label:       "User",
 				Placeholder: "octocat",
-				Help:        "The GitHub username GitHub attributes the run to (no leading @): usually the pusher, but a bot for bot pushes, so a rule usually needs to be public. The event only reaches tasks subscribed to the PR.",
+				Help:        "The GitHub username GitHub attributes the run to (no leading @): usually the pusher, but a bot for bot pushes. The event only reaches tasks subscribed to the PR.",
 			},
 		},
 	})
