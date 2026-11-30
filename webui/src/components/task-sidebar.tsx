@@ -33,7 +33,7 @@ import { ArchivedBadge } from '@/components/archived-badge'
 import { CommandBadge } from '@/components/command-badge'
 import { RelativeTime } from '@/components/relative-time'
 import { TaskLinks } from '@/components/task-links'
-import { AgentBadge, AgentMonogramLink, AgentRef } from '@/components/agent-select'
+import { AgentMonogramLink, AgentRef } from '@/components/agent-select'
 import { SectionLabel } from '@/components/agent-overview'
 import { useAutoArchiveCountdown } from '@/components/archive-button'
 import {
@@ -249,9 +249,10 @@ export function TaskSidebar({
 }
 
 // NewTaskSidebar is the sidebar of a task that doesn't exist yet: the same rail
-// as TaskSidebar, with the name editable where the title will be and the
-// details read off the agent the task will be created for. Logs and Shell have
-// nothing to show until then.
+// as TaskSidebar, with the name editable where the title will be and the agent,
+// runner/workspace and variables read off the agent the task will be created
+// for, each where TaskSidebar shows the task's. Logs and Shell have nothing to
+// show until then.
 export function NewTaskSidebar({
   name,
   onNameChange,
@@ -269,11 +270,24 @@ export function NewTaskSidebar({
     <SidebarFrame
       collapsed={collapsed}
       onToggleCollapse={onToggleCollapse}
-      header={<Badge variant="outline">new</Badge>}
+      header={
+        <>
+          {agent && (
+            <>
+              <AgentMonogramLink agentId={agent.id} />
+              <AgentRef
+                agentId={agent.id}
+                className="text-muted-foreground truncate text-sm hover:underline"
+              />
+            </>
+          )}
+          <Badge variant="outline">new</Badge>
+        </>
+      }
     >
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
         {!collapsed && (
-          <div className="px-4 pb-4">
+          <div className="space-y-1.5 px-4 pb-4">
             <Input
               aria-label="Task name"
               placeholder="Task name (optional)"
@@ -281,6 +295,11 @@ export function NewTaskSidebar({
               onChange={(e) => onNameChange(e.target.value)}
               className="text-[15px] font-semibold"
             />
+            {agent && (
+              <div className="truncate font-mono text-xs text-muted-foreground">
+                {agent.runner}/{agent.workspace}
+              </div>
+            )}
           </div>
         )}
 
@@ -307,13 +326,6 @@ export function NewTaskSidebar({
 
         {!collapsed && agent && (
           <div className="px-4">
-            <div className="my-4 h-px bg-border" />
-            <div className="space-y-1.5">
-              <AgentBadge agentId={agent.id} className="text-sm font-medium" />
-              <div className="truncate font-mono text-xs text-muted-foreground">
-                {agent.runner}/{agent.workspace}
-              </div>
-            </div>
             <TaskVariables variables={agent.variables} />
           </div>
         )}
