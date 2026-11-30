@@ -195,13 +195,17 @@ func TestLinkTypeCanonical(t *testing.T) {
 	}
 }
 
-func TestSchemaLinkTypes(t *testing.T) {
+func TestSchemaEventTypes(t *testing.T) {
 	reg := eventrouter.NewSchemaRegistry()
 	RegisterSchemas(reg)
 
 	got := map[string][]string{}
+	var public []string
 	for _, def := range reg.EventTypes() {
 		got[def.Type] = def.LinkTypes
+		if def.Public {
+			public = append(public, def.Type)
+		}
 	}
 
 	assert.DeepEqual(t, got, map[string][]string{
@@ -223,4 +227,6 @@ func TestSchemaLinkTypes(t *testing.T) {
 		EventTypeCheckRunCompleted:            {LinkTypeWorkflowRun},
 		EventTypePullRequestCheckRunCompleted: {LinkTypePullRequest},
 	})
+	// GitHub attributes a check run to the pusher, a bot for bot pushes.
+	assert.DeepEqual(t, public, []string{EventTypeCheckRunCompleted, EventTypePullRequestCheckRunCompleted})
 }
