@@ -216,8 +216,7 @@ Start a task whenever a push to `master` changes a database migration:
 
 Wake the task that opened a pull request when one of the pull request's checks
 fails. Give its pull request link kind the event GitHub: PR Check Run Completed
-with the condition `conclusion glob {failure,timed_out,startup_failure}`, and turn
-on its **Public**, so the checks of pushes by agents and bots count too. Without the
+with the condition `conclusion glob {failure,timed_out,startup_failure}`. Without the
 condition, every completed check is delivered, successes included.
 
 Start one task when a workflow run fails on `master`:
@@ -226,7 +225,7 @@ Start one task when a workflow run fails on `master`:
   Check Run Completed.
 - **Trigger**: event type GitHub: Check Run Completed, conditions
   `conclusion glob {failure,timed_out,startup_failure}`,
-  `repo equals example/app` and `branch equals master`, **Public** on, link
+  `repo equals example/app` and `branch equals master`, link
   `github.workflow_run`, yield to `ci-fixer`.
 - **Prompt**: "CI failed on master. Find the cause and propose a fix."
 

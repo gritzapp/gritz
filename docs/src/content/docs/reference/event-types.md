@@ -275,9 +275,9 @@ such as `branch` does not equal `master`, always holds on such a check.
 
 `user` is usually whoever pushed, but it is the bot when a bot pushed, including
 an agent pushing as the GitHub App, and none of these are gritz members. A
-trigger for this type, or a link kind's entry for it, is therefore usually
+trigger for this type, or a link kind's entry for it, must therefore be
 [public](/concepts/agents/#members-and-public);
-its `branch` condition keeps it to branches only people with push access to the
+a `branch` condition keeps it to branches only people with push access to the
 repository can update.
 
 The event also carries, for the agent but not for conditions, the commit SHA
@@ -305,8 +305,7 @@ A pull request opened from a fork gets none.
 | `user` | User | The username GitHub attributes the run to. |
 
 As with `check_run_completed`, use a `conclusion` condition to act only on
-failures, and make the trigger or the link kind's entry for it public so a
-bot's push still counts. Its URL is the pull request's, so a trigger for it can link the created
+failures, and the trigger or the link kind's entry for it must be public. Its URL is the pull request's, so a trigger for it can link the created
 task to the pull request.
 
 The event carries the same extra details as `check_run_completed`, and the pull
