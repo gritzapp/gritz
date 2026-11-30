@@ -37,6 +37,10 @@ type EventTypeDef struct {
 	// e.g. github.pr for a PR comment. Empty when the URL names no linkable
 	// resource (a push's head commit).
 	LinkTypes []string `json:"link_types,omitempty"`
+	// Public marks a type whose events arrive without an actor, so
+	// only a public trigger or link kind event entry can ever admit them:
+	// selecting it requires public. Every custom event type sets it.
+	Public bool `json:"public,omitempty"`
 }
 
 // LinkTypeDef describes a resource that links can name, registered by the
@@ -115,6 +119,7 @@ func (def EventTypeDef) Proto() *gritzv1.EventTypeDef {
 		Label:     def.Label,
 		Attrs:     attrs,
 		LinkTypes: def.LinkTypes,
+		Public:    def.Public,
 	}
 }
 
@@ -126,6 +131,7 @@ func EventTypeDefFromProto(pb *gritzv1.EventTypeDef) EventTypeDef {
 		Type:      pb.GetType(),
 		Label:     pb.GetLabel(),
 		LinkTypes: pb.GetLinkTypes(),
+		Public:    pb.GetPublic(),
 	}
 	if len(pb.GetAttrs()) > 0 {
 		def.Attrs = make([]AttrDef, len(pb.GetAttrs()))

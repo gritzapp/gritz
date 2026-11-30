@@ -24,6 +24,7 @@ func TestPostCustomEvent(t *testing.T) {
 				Source: "custom",
 				Type:   "problem",
 				Label:  "Dynatrace Problem",
+				Public: true,
 				Attrs: []*gritzv1.AttrDef{
 					{Key: "body"},
 					{Key: "url"},
@@ -107,6 +108,7 @@ func TestPostCustomEventDescription(t *testing.T) {
 				Source: "custom",
 				Type:   "problem",
 				Label:  "Dynatrace Problem",
+				Public: true,
 				Attrs:  []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
 			},
 		},

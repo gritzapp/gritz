@@ -870,6 +870,10 @@ message EventTypeDef {
   // and "github.pr" for a comment. Each is a link type of the same source; a
   // custom event type may name "custom.url".
   repeated string link_types = 5;
+  // Events of this type arrive without an actor, so a trigger or link kind
+  // event entry that selects it must be public. Every custom event type must
+  // set it.
+  bool public = 6;
 }
 
 // LinkTypeDef is a kind of resource a link can name, such as a GitHub pull
@@ -1032,7 +1036,7 @@ message AgentTrigger {
   string type = 2;
   repeated RuleCondition conditions = 3;  // All must hold.
   // Whether it also matches events from people who aren't members of the org.
-  // Custom event triggers must be public: custom events have no actor.
+  // Required when the event type is public.
   bool public = 4;
   // Claim names: the trigger creates no task while an unarchived task holds a
   // link with one of these claims on the event's resource.
@@ -1069,7 +1073,7 @@ message AgentLinkEvent {
   // Validated as a trigger's conditions on the event type are.
   repeated RuleCondition conditions = 2;  // All must hold.
   // Whether it also delivers events of this type from people who aren't
-  // members of the org.
+  // members of the org. Required when the event type is public.
   bool public = 3;
   // Whether delivering an event of this type starts the task. Without it, the
   // event is added to the task and the task is left as it is.

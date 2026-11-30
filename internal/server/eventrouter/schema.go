@@ -1,6 +1,7 @@
 package eventrouter
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -19,7 +20,8 @@ var reCustomName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 // ValidateCustomEventTypes checks an org's full list of custom event types
 // against r, the built-in registry, returning an error naming the first
 // offending def, attr or link type. Every def must have Source SourceCustom, a
-// Type matching reCustomName that is unique in defs, and a non-empty Label.
+// Type matching reCustomName that is unique in defs, a non-empty Label, and
+// Public set: custom events have no actor.
 // Every attr Key must match reCustomName and be unique within its def, and
 // each def must declare the derived "body" and "url" attrs (see
 // InputEvent.Attr); they are never added on its behalf. Its LinkTypes must be
@@ -39,6 +41,9 @@ func (r *SchemaRegistry) ValidateCustomEventTypes(defs []model.EventTypeDef) err
 		types[def.Type] = true
 		if def.Label == "" {
 			return fmt.Errorf("event type %q: empty label", def.Type)
+		}
+		if !def.Public {
+			return fmt.Errorf("event type %q: must be public: custom events have no actor", def.Type)
 		}
 		keys := map[string]bool{}
 		for _, attr := range def.Attrs {
@@ -184,28 +189,35 @@ func (r *SchemaRegistry) With(defs ...model.EventTypeDef) *SchemaRegistry {
 // sources — an empty Source is rejected too. Each condition's op must be
 // equals/prefix/contains/glob, a glob's value must be a well-formed pattern,
 // and its attr must be one of the selected event type's valid attrs (its Attrs
-// set, which includes the derived body/url). A custom selector must also be
-// public: custom events are ingested without an actor, so routing only admits
-// them through public triggers. what names the selector in the
-// custom-must-be-public error.
-func (r *SchemaRegistry) validateSelector(what, source, typ string, conds []model.Condition, public bool) (model.EventTypeDef, error) {
+// set, which includes the derived body/url), and a Public type must be
+// selected by a public trigger (see validatePublic).
+func (r *SchemaRegistry) validateSelector(source, typ string, conds []model.Condition, public bool) (model.EventTypeDef, error) {
 	if typ == "" {
-		return model.EventTypeDef{}, fmt.Errorf("%s must select an event type: empty type", what)
+		return model.EventTypeDef{}, errors.New("trigger must select an event type: empty type")
 	}
 	if source == "" {
-		return model.EventTypeDef{}, fmt.Errorf("%s must select an event source: empty source for type %q", what, typ)
-	}
-	if source == SourceCustom && !public {
-		return model.EventTypeDef{}, fmt.Errorf("custom event %ss must be public: custom events have no actor, so a member-only %s would never fire", what, what)
+		return model.EventTypeDef{}, fmt.Errorf("trigger must select an event source: empty source for type %q", typ)
 	}
 	def, ok := r.EventTypeFor(source, typ)
 	if !ok {
 		return model.EventTypeDef{}, fmt.Errorf("unknown event type: source=%q type=%q", source, typ)
 	}
+	if err := validatePublic(def, public); err != nil {
+		return model.EventTypeDef{}, err
+	}
 	if err := validateConditions(def, conds); err != nil {
 		return model.EventTypeDef{}, err
 	}
 	return def, nil
+}
+
+// validatePublic rejects a selection of def that isn't public when def is
+// Public: its events have no actor, so only public selections admit them.
+func validatePublic(def model.EventTypeDef, public bool) error {
+	if def.Public && !public {
+		return fmt.Errorf("event type %q/%q requires public: its events have no actor, so a member-only selection never matches", def.Source, def.Type)
+	}
+	return nil
 }
 
 // validateConditions checks conditions on events of type def: each op must be
@@ -233,9 +245,9 @@ func validateConditions(def model.EventTypeDef, conds []model.Condition) error {
 // registry, returning an error naming the first offending entry. Every link
 // entry's Type must be a registered link type, its kind (see
 // model.AgentLink.Name) unique in the agent, and each of its Events a distinct
-// event type of the link type's source that declares the link type, with
-// conditions checked as a trigger's are. Every trigger's selector is checked
-// by validateSelector, and its Link, when set,
+// event type of the link type's source that declares the link type, public
+// when the type is Public, with conditions checked as a trigger's are. Every
+// trigger's selector is checked by validateSelector, and its Link, when set,
 // must be a kind of the agent whose type the trigger's event type declares.
 // Claims and YieldTo names aren't checked: they are free-form, org-wide names.
 func (r *SchemaRegistry) ValidateAgent(a *model.Agent) error {
@@ -263,13 +275,16 @@ func (r *SchemaRegistry) ValidateAgent(a *model.Agent) error {
 			if !slices.Contains(def.LinkTypes, l.Type) {
 				return fmt.Errorf("link kind %q: event type %q/%q doesn't declare link type %q", kind, lt.Source, e.Type, l.Type)
 			}
+			if err := validatePublic(def, e.Public); err != nil {
+				return fmt.Errorf("link kind %q: %w", kind, err)
+			}
 			if err := validateConditions(def, e.Conditions); err != nil {
 				return fmt.Errorf("link kind %q: event type %q: %w", kind, e.Type, err)
 			}
 		}
 	}
 	for i, t := range a.Triggers {
-		def, err := r.validateSelector("trigger", t.Source, t.Type, t.Conditions, t.Public)
+		def, err := r.validateSelector(t.Source, t.Type, t.Conditions, t.Public)
 		if err != nil {
 			return fmt.Errorf("trigger %d: %w", i+1, err)
 		}

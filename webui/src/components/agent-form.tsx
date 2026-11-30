@@ -951,6 +951,7 @@ function TriggerEditor({
               ...trigger,
               source: target.source,
               type: target.type,
+              public: trigger.public || target.public,
               // Drop conditions on attrs the new type doesn't have, so the
               // trigger can't carry a condition that never matches.
               conditions: trigger.conditions.filter((c) =>
@@ -1049,12 +1050,12 @@ function TriggerEditor({
         />
       </div>
 
-      <FlagSwitch
+      <PublicSwitch
         id={`${id}-public`}
-        label="Public"
         checked={trigger.public}
+        required={eventType?.public ?? false}
         onChange={(checked) => onChange({ ...trigger, public: checked })}
-        description="Also match events from people who aren't members of the org. Custom event triggers must be public: custom events have no actor."
+        description="Also match events from people who aren't members of the org."
       />
     </RuleCard>
   )
@@ -1290,12 +1291,12 @@ function LinkKindEditor({
   const deliverable = linkEventTypes(eventTypes, link.type)
   const id = `link-${index}`
 
-  const toggleEvent = (type: string, on: boolean) =>
+  const toggleEvent = (t: EventTypeDef, on: boolean) =>
     onChange({
       ...link,
       events: on
-        ? [...link.events, { type, conditions: [], public: false, wake: true }]
-        : link.events.filter((e) => e.type !== type),
+        ? [...link.events, { type: t.type, conditions: [], public: t.public, wake: true }]
+        : link.events.filter((e) => e.type !== t.type),
     })
   const setEvent = (type: string, update: Partial<LinkEventDraft>) =>
     onChange({
@@ -1419,7 +1420,7 @@ function LinkKindEditor({
                     <Switch
                       id={cid}
                       checked={event !== undefined}
-                      onCheckedChange={(on) => toggleEvent(t.type, on)}
+                      onCheckedChange={(on) => toggleEvent(t, on)}
                     />
                     <Label
                       htmlFor={cid}
@@ -1438,10 +1439,10 @@ function LinkKindEditor({
                         attrs={t.attrs}
                         onChange={(conditions) => setEvent(t.type, { conditions })}
                       />
-                      <FlagSwitch
+                      <PublicSwitch
                         id={`${cid}-public`}
-                        label="Public"
                         checked={event.public}
+                        required={t.public}
                         onChange={(checked) => setEvent(t.type, { public: checked })}
                         description="Also deliver events of this type from people who aren't members of the org."
                       />
@@ -1468,12 +1469,14 @@ function FlagSwitch({
   id,
   label,
   checked,
+  disabled,
   onChange,
   description,
 }: {
   id: string
   label: string
   checked: boolean
+  disabled?: boolean
   onChange: (checked: boolean) => void
   description: string
 }) {
@@ -1482,7 +1485,39 @@ function FlagSwitch({
       <FieldLabel htmlFor={id} hint={description}>
         {label}
       </FieldLabel>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </div>
+  )
+}
+
+// PublicSwitch is the Public flag of a trigger or link kind event entry. When
+// the selected event type requires public (its events have no actor), it is
+// locked on, and its description says why.
+function PublicSwitch({
+  id,
+  checked,
+  required,
+  onChange,
+  description,
+}: {
+  id: string
+  checked: boolean
+  required: boolean
+  onChange: (checked: boolean) => void
+  description: string
+}) {
+  return (
+    <FlagSwitch
+      id={id}
+      label="Public"
+      checked={checked}
+      disabled={required}
+      onChange={onChange}
+      description={
+        required
+          ? "Required for this event type: its events have no actor, so they only match when it's on."
+          : description
+      }
+    />
   )
 }

@@ -161,6 +161,7 @@ func (h *handlers) putCustomEventType(ctx context.Context, req *mcp.CallToolRequ
 		Type:      input.Type,
 		Label:     input.Label,
 		LinkTypes: input.LinkTypes,
+		Public:    true,
 	}
 	for _, a := range input.Attrs {
 		def.Attrs = append(def.Attrs, &gritzv1.AttrDef{

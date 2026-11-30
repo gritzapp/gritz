@@ -109,6 +109,7 @@ func TestCreateAgent_CustomEventType(t *testing.T) {
 			Source:    "custom",
 			Type:      "problem",
 			Label:     "Monitoring: Problem",
+			Public:    true,
 			Attrs:     []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 			LinkTypes: []string{"custom.url"},
 		}},
@@ -126,7 +127,7 @@ func TestCreateAgent_CustomEventType(t *testing.T) {
 			Public:     true,
 			Link:       "custom.url",
 		}},
-		Links: []*gritzv1.AgentLink{{Type: "custom.url", Events: []*gritzv1.AgentLinkEvent{{Type: "problem"}}}},
+		Links: []*gritzv1.AgentLink{{Type: "custom.url", Events: []*gritzv1.AgentLinkEvent{{Type: "problem", Public: true}}}},
 	}
 
 	// Act

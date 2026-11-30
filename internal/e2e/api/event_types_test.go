@@ -100,6 +100,7 @@ func TestGetEventTypes_IncludesOrgCustomTypes(t *testing.T) {
 		Source: "custom",
 		Type:   "problem",
 		Label:  "Monitoring: Problem",
+		Public: true,
 		Attrs: []*gritzv1.AttrDef{
 			{Key: "body", Label: "Description"},
 			{Key: "url", Label: "Problem URL"},
