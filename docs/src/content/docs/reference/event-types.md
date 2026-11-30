@@ -179,6 +179,22 @@ from a team sends no event.
 | `state` | Merged or Closed | `merged` if it was merged, otherwise `closed`. |
 | `user` | User | The username of who closed or merged it. |
 
+### `pull_request_push`
+
+**GitHub: PR Push.** Commits are pushed to an open pull request's head branch,
+including a force push.
+
+| Attribute | Label | Value |
+| --- | --- | --- |
+| `body` | PR Description | The pull request's description. |
+| `url` | PR URL | The pull request's URL. |
+| `repo` | Repository | The repository of the pull request, such as `owner/repo`. |
+| `branch` | Branch | The pull request's head branch, which the commits were pushed to. |
+| `user` | User | The username of who pushed. |
+
+The event also carries, for the agent but not for conditions, the commit SHAs
+of the head branch before and after the push (`before`, `after`).
+
 ### `issue_label_added`
 
 **GitHub: Issue Label Added.** A label is added to an issue. Adding several
@@ -372,7 +388,7 @@ but is never delivered to a subscribed task.
 | Link type | Resource | Event types that can name it |
 | --- | --- | --- |
 | `github.issue` | A GitHub issue, `https://github.com/{owner}/{repo}/issues/{n}` | `issue_comment`, `issue_opened`, `issue_closed`, `issue_assigned`, `issue_label_added` |
-| `github.pr` | A GitHub pull request, `https://github.com/{owner}/{repo}/pull/{n}` | `pull_request_comment`, `pull_request_review_comment`, `pull_request_review`, `pull_request_assigned`, `pull_request_review_requested`, `pull_request_opened`, `pull_request_closed`, `pull_request_label_added`, `pull_request_check_run_completed` |
+| `github.pr` | A GitHub pull request, `https://github.com/{owner}/{repo}/pull/{n}` | `pull_request_comment`, `pull_request_review_comment`, `pull_request_review`, `pull_request_assigned`, `pull_request_review_requested`, `pull_request_opened`, `pull_request_closed`, `pull_request_push`, `pull_request_label_added`, `pull_request_check_run_completed` |
 | `github.workflow_run` | A GitHub Actions workflow run, `https://github.com/{owner}/{repo}/actions/runs/{id}` | `check_run_completed` |
 | `jira.issue` | A Jira issue, `https://{site}.atlassian.net/browse/{KEY}` | every Jira type |
 | `custom.url` | A custom event's URL, exactly as sent | the [custom types](/integrations/custom-events/) that declare it |

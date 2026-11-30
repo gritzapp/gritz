@@ -101,6 +101,7 @@ gritz turns these GitHub webhook deliveries into events. The trigger form's
 | A review of a pull request is requested from someone | GitHub: PR Review Requested | the pull request |
 | A pull request is opened | GitHub: PR Opened | the pull request |
 | A pull request is closed or merged | GitHub: PR Closed | the pull request |
+| Commits are pushed to an open pull request | GitHub: PR Push | the pull request |
 | A label is added to an issue | GitHub: Issue Label Added | the issue |
 | A label is added to a pull request | GitHub: PR Label Added | the pull request |
 | Commits are pushed to a branch | GitHub: Push | the newest commit |
@@ -144,6 +145,11 @@ pushes a branch, and that push creates another task. Give every push trigger a
 `branch` condition, such as `branch equals master`, that the branches agents
 push don't match.
 
+A task's own pushes to its pull request also send GitHub: PR Push. A link kind
+that wakes on PR Push therefore wakes the task after each of its own pushes
+unless a condition on that event entry, such as `user` does not equal the
+agents' GitHub user, leaves them out.
+
 ### What the agent sees
 
 Each event on a task's timeline has a description, such as
@@ -155,7 +161,9 @@ comment also carries where it was left: the file, the line (or the range from
 has `octocat pushed 3 commits to master`, the newest commit's message, and the
 repository, the branch, the commit SHAs before and after the push, the compare
 URL, whether it was a force push and the number of commits, so the agent can
-diff the push itself. A check run has `check "test" failed on master (abc1234)`
+diff the push itself. A push to a pull request has `octocat pushed to PR #42`,
+the pull request's description, and the repository, the head branch and the
+commit SHAs before and after the push. A check run has `check "test" failed on master (abc1234)`
 (or `on PR #42`), the check's output if the CI system reported any, and the
 repository, the branch, the check's name and conclusion, the app that reported
 it, the commit SHA, and links to the check run and its details page, so the
@@ -171,7 +179,7 @@ as the GitHub App:
 - 👀 when it woke one or more subscribed tasks.
 
 The reaction goes on the comment, the review, or the issue or pull request for
-the other event types; a push or a check run gets none. An event that neither
+the other event types; a GitHub: Push or a check run gets none. An event that neither
 created nor woke a task gets no reaction, including one whose trigger yielded.
 Reactions need the organisation to have linked an installation.
 
