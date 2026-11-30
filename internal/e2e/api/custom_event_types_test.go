@@ -29,7 +29,7 @@ func TestSetAndGetCustomEventTypes(t *testing.T) {
 		},
 	}
 
-	// Every custom type requires public, though the request doesn't say so.
+	// The server sets requires_public on every custom type; clients don't send it.
 	want := proto.CloneOf(defs[0])
 	want.RequiresPublic = true
 
