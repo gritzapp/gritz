@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.8.0](https://github.com/gritzapp/gritz/compare/v5.7.0...v5.8.0) (2026-11-30)
+
+
+### Features
+
+* **github:** add a pull_request_push event for commits pushed to a PR ([#2483](https://github.com/gritzapp/gritz/issues/2483)) ([bb2df6a](https://github.com/gritzapp/gritz/commit/bb2df6a9d37b38a7707b26c75efb5602b2541c2c))
+
 ## [5.7.0](https://github.com/gritzapp/gritz/compare/v5.6.0...v5.7.0) (2026-11-30)
 
 
