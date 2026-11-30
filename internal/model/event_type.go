@@ -20,6 +20,9 @@ type AttrDef struct {
 	Label       string `json:"label,omitempty"`       // human label for the attr dropdown, e.g. "Mention"
 	Help        string `json:"help,omitempty"`        // one-line help shown under the condition row
 	Placeholder string `json:"placeholder,omitempty"` // example value for the condition's value input
+	// Values lists every value the attr can take, when that set is closed,
+	// for the trigger editor to offer. Empty when any value is possible.
+	Values []string `json:"values,omitempty"`
 }
 
 // EventTypeDef declares a (Source, Type) event kind and the complete set of
@@ -111,6 +114,7 @@ func (def EventTypeDef) Proto() *gritzv1.EventTypeDef {
 			Label:       attr.Label,
 			Help:        attr.Help,
 			Placeholder: attr.Placeholder,
+			Values:      attr.Values,
 		}
 	}
 	return &gritzv1.EventTypeDef{
@@ -141,6 +145,7 @@ func EventTypeDefFromProto(pb *gritzv1.EventTypeDef) EventTypeDef {
 				Label:       attr.GetLabel(),
 				Help:        attr.GetHelp(),
 				Placeholder: attr.GetPlaceholder(),
+				Values:      attr.GetValues(),
 			}
 		}
 	}

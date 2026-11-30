@@ -854,6 +854,10 @@ message AttrDef {
   string label = 2;        // The attribute's name in the trigger editor.
   string help = 3;         // Help text for the attribute in the trigger editor.
   string placeholder = 4;  // Placeholder for the attribute's value in the trigger editor.
+  // The attribute's possible values, when they form a closed set, offered by
+  // the trigger editor for an equals condition. Empty when any value is
+  // possible. A condition may still name a value outside the list.
+  repeated string values = 5;
 }
 
 // It mirrors the eventrouter registry entry, exposing only the client-relevant
