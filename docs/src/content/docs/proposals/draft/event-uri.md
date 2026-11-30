@@ -1,6 +1,6 @@
 ---
 title: Rename event and link URL to URI
-description: An event's and a link's resource address is called a URL and must be an absolute http(s) URL, so a custom event can't name a resource that has no web address, such as a URN or an identifier in a custom scheme.
+description: An event's and a link's resource address is called a URL and must be an absolute http(s) URL, so a custom event can't name a resource that has no web address, such as a URN or an internal identifier.
 ---
 
 Issue: https://github.com/gritzapp/gritz/issues/2472
@@ -18,12 +18,12 @@ tools), and `model.EventTypeDef.ValidateEvent` requires an absolute `http` or
 GitHub and Jira events do name web pages, but custom events often don't. An
 alert is `urn:alertmanager:fingerprint:3f2a…`, a deployment is
 `deploy://checkout-api/2026-11-30T14:00Z`, a ticket in an internal system is
-`acme-ticket:4211`. To use one of these today a sender has to invent a fake
+`acme-ticket:4211`, or just `alert-4211`. To use one of these today a sender has to invent a fake
 `https://` URL, and that URL then shows up as a hyperlink to nowhere in the web
 UI and in the agent's brief.
 
 The address is an identifier first and a web page only sometimes. It should be
-called a URI, and a custom event should be able to send any absolute URI.
+called a URI, and a custom event should be able to send any identifier.
 
 ## Design
 
@@ -33,13 +33,13 @@ called a URI, and a custom event should be able to send any absolute URI.
   on every surface below, outright, with no aliases. The one exception is the
   custom webhook envelope, which keeps accepting `url` as an alias of `uri`
   (see [The envelope's `url` alias](#the-envelopes-url-alias)).
-- An event's URI must be an **absolute URI** (RFC 3986 §4.3: a scheme followed
-  by `:`). `http` and `https` URIs still need a host. Any other scheme is
-  accepted.
-- The `custom.url` link type becomes `custom.uri`. It still uses the URI exactly
-  as sent, but now rejects anything that isn't an absolute URI.
+- An event's or link's URI is **any non-empty string**. There is no scheme or
+  host check, and no well-formedness check.
+- The `custom.url` link type becomes `custom.uri`, still the identity: it uses
+  the URI exactly as sent and accepts anything.
 - The GitHub and Jira link types don't change: their canonicalisers only accept
-  their own `https` URLs, so a non-web URI is simply not one of their resources.
+  their own `https` URLs, so any other value is simply not one of their
+  resources.
 - Anything that renders the URI as a hyperlink does so only for `http` and
   `https`; every other URI is shown as text.
 - Stored data is carried over by Postgres migrations: the `task_links.url`
@@ -56,26 +56,19 @@ addresses and are not touched either.
 
 ### What a URI is
 
-`model.ValidateURI` replaces the URL check at the top of `ValidateEvent`:
-
-```go
-// ValidateURI checks that raw is an absolute URI: non-empty, parseable, with a
-// scheme, and with a host when the scheme is http or https.
-func ValidateURI(raw string) error
-```
+A URI is any non-empty string. `ValidateEvent` drops the parse, scheme and host
+check and keeps only the emptiness check:
 
 - Empty: `uri is required`.
-- `url.Parse` fails, or the result has no scheme (`/alerts/1`, `alerts/1`,
-  `//host/x`): `uri "…" must be an absolute URI`.
-- Scheme `http` or `https` with an empty host (`https:/x`, `http:foo`):
-  `uri "…" must be an absolute URI; an http(s) URI needs a host`. This keeps the
-  error a sender of a broken web URL gets today.
-- Anything else passes: `urn:x:y`, `deploy://checkout-api/42`,
-  `acme-ticket:4211`, `mailto:a@b.c`.
+- Anything else passes: `https://alerts.example.com/4211`, `urn:x:y`,
+  `deploy://checkout-api/42`, `acme-ticket:4211`, `alert-4211`.
 
-Go's `url.Parse` accepts opaque URIs (`urn:…`, `acme-ticket:4211`) and lowercases
-the scheme it returns; `ValidateURI` only inspects the parsed value and never
-rewrites `raw`. Fragments and queries are allowed, as they are today.
+There is no URI validator. gritz never parses the value as a URI; it
+compares it for equality, hands it to the link types' canonicalisers, matches
+conditions on it as a string, and shows it. None of those needs it to be
+well-formed, so a format rule would only reject senders whose identifiers don't
+happen to look like RFC 3986 URIs. "URI" names what the value is for, an
+identifier of the resource, not a syntax gritz enforces.
 
 `ValidateEvent` is source-agnostic and stays that way: `TestEvent` on a GitHub
 type accepts `urn:x` too. Such an event names no GitHub resource, so no link
@@ -93,38 +86,35 @@ becomes `CanonicalURI`.
 
 | Link type | Canonical | Change |
 | --- | --- | --- |
-| `github.issue`, `github.pr`, `github.workflow_run` | `githubx.Canonical*`: parses `raw`, requires host `github.com`/`api.github.com` and a matching path, returns `https://github.com/…` | None. A non-web URI parses with no matching host and returns false. |
+| `github.issue`, `github.pr`, `github.workflow_run` | `githubx.Canonical*`: parses `raw`, requires host `github.com`/`api.github.com` and a matching path, returns `https://github.com/…` | None. A value that isn't a GitHub URL (a URN, or one that doesn't parse) returns false. |
 | `jira.issue` | `atlassian.CanonicalIssue`: requires a `*.atlassian.net` host | None, for the same reason. |
-| `custom.url` → `custom.uri` | `raw, true` for any string | Renamed. Returns `raw, ValidateURI(raw) == nil`. |
+| `custom.url` → `custom.uri` | `raw, true` for any string | Renamed only; still the identity. |
 
-`custom.uri` uses the URI **byte for byte**, as `custom.url` does today. It does
-not apply RFC 3986 §6 normalisation (lowercasing the scheme and an http host,
-removing default ports, resolving dot segments, percent-encoding case):
-normalisation rules are scheme-specific (a URN's namespace-specific string is
-case-sensitive, a custom scheme's rules are unknown to us), and normalising http
-URIs would change the key of links already stored. The documented contract
-("every event about the same resource must send the same URI") stays as it is.
+`custom.uri` uses the URI **byte for byte**, as `custom.url` does today, and
+`CreateLink` with a `custom.uri` kind accepts exactly what it accepts with a
+`custom.url` kind today. It does not apply RFC 3986 §6 normalisation
+(lowercasing the scheme and an http host, removing default ports, resolving dot
+segments, percent-encoding case): the value need not be a URI in the RFC sense
+at all, normalisation rules are scheme-specific, and normalising http URIs would
+change the key of links already stored. The documented contract ("every event
+about the same resource must send the same URI") stays as it is.
 
-Today `custom.url` accepts any string, so `CreateLink` with a `custom.url` kind
-stores `not a url` or `javascript:alert(1)` as given. With `ValidateURI` in
-`custom.uri`'s `Canonical`, `CreateLink` rejects strings that aren't absolute
-URIs with the existing `invalid_argument` error, now worded
-`uri "…" is not a Custom: URI, the link type of kind "…"`. `javascript:…` is an
-absolute URI and is still accepted; rendering, below, is what keeps it inert.
+Because any string is accepted, a link or a custom event can carry
+`javascript:alert(1)`. Rendering, below, is what keeps it inert.
 
 ### Matching events to links
 
 Nothing changes in how matching works. The router computes the event's canonical
 URI per org with `CanonicalURI`, looks up `task_links` rows whose `uri` equals it
 (`FindSubscribedLinks`, still served by `idx_task_links_subscribed`), and checks
-claims on the same rows. The key is an opaque string compared for equality. A
-URI with an unusual scheme matches exactly when the link was created with the
+claims on the same rows. The key is an opaque string compared for equality: a
+URN or any other identifier matches exactly when the link was created with the
 same string, which `custom.uri` guarantees by storing it as sent.
 
 The `uri` attr (the derived view `InputEvent.Attr("uri")`, formerly `url`) is
 the raw `InputEvent.URI`, as `url` is today. The `prefix`, `contains`, `equals`
-and `glob` ops work on any string; a `glob` on an opaque URI such as
-`urn:alert:**` works because doublestar treats `:` as an ordinary character.
+and `glob` ops work on any string; a `glob` such as `urn:alert:**` works
+because doublestar treats `:` as an ordinary character.
 
 ### Rendering
 
@@ -199,8 +189,8 @@ send both to bridge versions. An empty string counts as absent, as it does for
 URI is never valid anyway).
 
 After resolution every error names `uri`, whichever field was sent:
-`uri "…" must be an absolute URI`, and `attr "uri" must be sent as the
-envelope's "uri" field`. `attrs.url` is no longer reserved: after the migration
+`uri is required`, and `attr "uri" must be sent as the envelope's "uri"
+field`. `attrs.url` is no longer reserved: after the migration
 no type declares a `url` attr, so `attrs: {"url": […]}` gets the ordinary
 `attr "url" not declared by event type "…"`.
 
@@ -219,7 +209,7 @@ Fields are renamed and keep their numbers, so the binary encoding is unchanged:
 | `CreateLinkRequest` | `string url = 3` → `string uri = 3`; doc comment |
 | `ExternalPayload` | `string url = 2` → `string uri = 2` |
 | `LinkPayload` | `string url = 3` → `string uri = 3` |
-| `TestEventRequest` | `string url = 8` → `string uri = 8`; doc comment: "an absolute URI", "missing or non-absolute uri" |
+| `TestEventRequest` | `string url = 8` → `string uri = 8`; doc comment: "the event's resource URI", and the error list says "a missing uri" instead of "a missing or non-absolute http(s) url" |
 | `EventTypeDef.link_types` | comment: `custom.uri` |
 
 The proto JSON names change (`url` → `uri`), which only the web UI and the MCP
@@ -238,9 +228,8 @@ decodes events from a server on either side of the rename.
 | `Link` | `URL string \`json:"url"\`` → `URI string \`json:"uri"\``; comments |
 | `ExternalPayload` | `URL` → `URI`, JSON `uri` |
 | `LinkPayload` | `URL` → `URI`, JSON `uri` |
-| `EventTypeDef` | `ValidateEvent(rawURL, …)` → `ValidateEvent(uri, …)`, calls `ValidateURI`, reserves `body` and `uri`; comments on `Attrs`, `LinkTypes` |
+| `EventTypeDef` | `ValidateEvent(rawURL, …)` → `ValidateEvent(uri, …)`, checks only that `uri` is non-empty, reserves `body` and `uri`; comments on `Attrs`, `LinkTypes` |
 | `LinkTypeDef` | `Canonical` comment |
-| new | `ValidateURI` |
 
 `ExternalPayload` and `LinkPayload` are the JSON stored in `events.payload`, so
 their tag change ships with the payload migration.
@@ -267,7 +256,7 @@ their tag change ships with the payload migration.
 
 - `Envelope` as above; `ServeHTTP` alias resolution, validation, log line.
 - `LinkTypeURL = "custom.url"` → `LinkTypeURI = "custom.uri"`, label
-  `Custom: URI`, `Canonical` validates with `ValidateURI`.
+  `Custom: URI`; `Canonical` stays the identity.
 
 #### githubserver and atlassianserver
 
@@ -287,7 +276,7 @@ their tag change ships with the payload migration.
 
 | Tool | Change |
 | --- | --- |
-| `test_event` | input `url` → `uri`; description "The absolute URI of the resource the event is about…"; attrs description "Not \"body\" or \"uri\"." |
+| `test_event` | input `url` → `uri`; description "The URI of the resource the event is about, such as its web URL…"; attrs description "Not \"body\" or \"uri\"." |
 | `create_link` | input `url` → `uri` ("The resource's URI") |
 | `list_events` | summary field `url` → `uri` |
 | `get_task` | link summary field `url` → `uri` |
@@ -313,9 +302,8 @@ create links, and `gritz tool github-mcp --url` is the upstream GitHub MCP endpo
 - `lib/custom-event-types.ts`: `PINNED_ATTR_KEYS = ['body', 'uri']`, the pinned
   attr def (`key: 'uri'`, label `URI`, help "Matched against the event URI."),
   and the JSON Schema it builds for the envelope: `required: ['type', 'uri']`,
-  `uri: { type: 'string', format: 'uri' }`. JSON Schema's `uri` format is RFC
-  3986 absolute-URI, the same rule as `ValidateURI` minus the http host check.
-  The alias is not in the schema: it documents what senders should send.
+  `uri: { type: 'string', minLength: 1 }`, dropping today's `format: 'uri'` so
+  the schema accepts what the server accepts. The alias is not in the schema: it documents what senders should send.
 - `components/custom-event-type-form.tsx`: hint "body and uri come from every
   event…".
 - `components/test-event-form.tsx`: the derived attr is `uri`, sent as `req.uri`.
@@ -520,10 +508,7 @@ that is the recovery path `CreateLink` already provides.
 ```go
 package model // github.com/gritzapp/gritz/internal/model
 
-// ValidateURI checks that raw is an absolute URI, with a host when its scheme is http or https. // new
-func ValidateURI(raw string) error
-
-// ValidateEvent checks an event of this type: uri must pass ValidateURI, and
+// ValidateEvent checks an event of this type: uri must be non-empty, and
 // every attr must be declared by the type other than the derived body and uri.
 func (def EventTypeDef) ValidateEvent(uri string, attrs map[string][]string) error // param renamed
 
@@ -581,17 +566,17 @@ func (s *Store) FindSubscribedLinks(ctx context.Context, tx *sql.Tx, uri string,
 
 **How it fits:** the webhook handlers and `TestEvent` build an
 `eventrouter.InputEvent` with `URI`; `customserver` and `TestEvent` check it with
-`EventTypeDef.ValidateEvent`, which calls `ValidateURI`. The router passes it to
+`EventTypeDef.ValidateEvent`, which only requires it to be non-empty. The router passes it to
 `CanonicalURI` and then `FindSubscribedLinks`. `apiserver.subscribeLink` runs a
 `CreateLink` request's `uri` through the kind's `LinkTypeDef.Canonical`, which
-for `custom.uri` is `ValidateURI` plus the identity.
+for `custom.uri` is the identity.
 
 ## Implementation Plan
 
 Each slice is one PR that merges to master on its own, ships in the next
 release with the server, runner and driver together, and leaves everything
 working. Slices 2–6 are renames in one layer each; only slice 7 changes what is
-accepted.
+accepted, and only for events: links already accept any string.
 
 1. **Render only web URIs as links** — Delivers: `webHref` in
    `webui/src/lib/uri.ts` and its use in `task-links.tsx`, `task-timeline.tsx`,
@@ -627,7 +612,8 @@ accepted.
    and regenerated code; `InputEvent.URI`, `CanonicalURI`; `apiserver`
    `CreateLink`/`TestEvent`; mcpserver `test_event`, `create_link`,
    `list_events`, `get_task`; agentmcp `create_link`; `agentprompt` `URI:` label;
-   web UI `.uri` reads and `req.uri`. Validation still requires http(s). Depends
+   web UI `.uri` reads and `req.uri`. Validation still requires an absolute
+   http(s) URL. Depends
    on: (2), (3), (4). Verifiable by: `buf breaking` reporting only JSON-name
    changes (no wire change); a runner replica created before the slice still
    decoding its events; e2e and webui tests.
@@ -636,14 +622,17 @@ accepted.
    envelope JSON Schema uses `uri`. Depends on: (5). Verifiable by: customserver
    tests for each row of the table; an e2e test posting with `url` routing like
    one with `uri`.
-7. **Accept any absolute URI** — Delivers: `model.ValidateURI` used by
-   `ValidateEvent` (webhook and `TestEvent`) and by `custom.uri`'s `Canonical`
-   (so `CreateLink` rejects non-URIs); the error texts; `PROMPT.md`'s reply
-   sentence; proto and MCP tool descriptions that say "absolute URI"; JSON
-   Schema `format: uri`. Depends on: (1), (6). Verifiable by: `ValidateURI`
-   table tests; an e2e test where a custom event with `urn:alert:42` creates a
-   task with a `custom.uri` link, a second event with the same URN wakes it, and
-   the task page shows the URN as text; `CreateLink` with `not a uri` failing.
+7. **Accept any non-empty URI** — Delivers: `ValidateEvent` (webhook and
+   `TestEvent`) drops the scheme and host check and keeps only
+   `uri is required`; the `must be an absolute http or https URL` error is
+   removed; `PROMPT.md`'s reply sentence; proto comments and MCP tool
+   descriptions that mentioned an absolute http(s) URL; the web UI's envelope
+   JSON Schema drops `format: 'uri'`. `custom.uri` and `CreateLink` are
+   untouched. Depends on: (1), (6). Verifiable by: `ValidateEvent` tests (empty
+   rejected; `urn:alert:42`, `alert-42` and `https://…` accepted); an e2e test
+   where a custom event with `urn:alert:42` creates a task with a `custom.uri`
+   link, a second event with the same URN wakes it, and the task page shows the
+   URN as text.
 
 The docs agent updates the user pages after slices 3, 4, 5 (MCP tools), 6 and 7;
 nothing in the plan edits `docs/` beyond this proposal.
@@ -661,16 +650,24 @@ nothing in the plan edits `docs/` beyond this proposal.
   invites senders to send both forever. Rejecting is the only rule with one
   place for the value. The cost is a 400 for a sender that sends both, which no
   sender has a reason to do.
+- **Require an absolute URI (RFC 3986: a scheme, and a host for http(s)).**
+  Would catch a sender that sends a relative path by mistake, but nothing in
+  gritz parses the value: it is compared, canonicalised by link types that
+  already reject what they don't recognise, matched as a string and displayed.
+  A syntax rule would only turn away identifiers like `alert-4211`, and would
+  have made `custom.uri` and `CreateLink` start rejecting links they accept
+  today. Any non-empty string it is.
+- **Restrict schemes (an allowlist, or `urn:` only).** Rejected for the same
+  reason, more so: senders pick identifiers we don't know about. Safety is
+  handled where it matters, at rendering, by linking only http(s).
 - **Normalise URIs (RFC 3986 §6) in `custom.uri`.** Would forgive
-  `HTTPS://Example.com` against `https://example.com`, but normalisation is
-  scheme-specific, would change keys of stored links, and would make the
-  documented "send the same string" rule fuzzy. Byte-for-byte stays.
-- **Restrict schemes (an allowlist, or `urn:` only).** Simpler to render, but the
-  point is that senders pick identifiers we don't know about. Safety is handled
-  where it matters, at rendering, by linking only http(s).
-- **Reject non-http(s) URIs for built-in sources.** Their webhooks never produce
-  one, so the only effect would be on `TestEvent`, where a separate rule per
-  source adds a branch for no user benefit.
+  `HTTPS://Example.com` against `https://example.com`, but the value needn't be
+  an RFC URI, normalisation is scheme-specific, it would change keys of stored
+  links, and it would make the documented "send the same string" rule fuzzy.
+  Byte-for-byte stays.
+- **Keep the http(s) check for built-in sources.** Their webhooks never produce
+  anything else, so the only effect would be on `TestEvent`, where a separate
+  rule per source adds a branch for no user benefit.
 - **One migration for everything.** Fewer files, but it would tie the column
   rename, attr rename and link-type rename into one PR across most of the
   codebase. Separate migrations let each slice carry the data change its code
