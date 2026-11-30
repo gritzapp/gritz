@@ -1,5 +1,23 @@
 # Changelog
 
+## [5.7.0](https://github.com/gritzapp/gritz/compare/v5.6.0...v5.7.0) (2026-11-30)
+
+
+### Features
+
+* **github:** add a repo attribute to every GitHub event type ([#2478](https://github.com/gritzapp/gritz/issues/2478)) ([9a5ff88](https://github.com/gritzapp/gritz/commit/9a5ff88f85f01f4b1cddec769b2c63f71d2e1d19))
+
+
+### Bug Fixes
+
+* **webui:** show an attribute by its key when it has no label ([#2481](https://github.com/gritzapp/gritz/issues/2481)) ([1df0d63](https://github.com/gritzapp/gritz/commit/1df0d6395622f2c75dcdf8675453ab30c6180fe7))
+* **webui:** skip field help icons when tabbing through inputs ([#2482](https://github.com/gritzapp/gritz/issues/2482)) ([436bbf4](https://github.com/gritzapp/gritz/commit/436bbf467642096304b668b2ae8ffe7196bdfaad)), closes [#2473](https://github.com/gritzapp/gritz/issues/2473)
+
+
+### Miscellaneous
+
+* document the repo attribute on every GitHub event type ([#2480](https://github.com/gritzapp/gritz/issues/2480)) ([9eb4a3a](https://github.com/gritzapp/gritz/commit/9eb4a3afa23dd9d50bbdd0d19878e0774d862fc9))
+
 ## [5.6.0](https://github.com/gritzapp/gritz/compare/v5.5.0...v5.6.0) (2026-11-29)
 
 
