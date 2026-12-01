@@ -19,6 +19,8 @@ import (
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	"github.com/gritzapp/gritz/internal/server/mcpserver"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
+	// Registers the PagerDuty event and link types on the default registry.
+	_ "github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/shellserver"
 	"github.com/gritzapp/gritz/internal/shell"

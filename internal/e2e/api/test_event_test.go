@@ -282,71 +282,115 @@ func TestTestEventFireCreatesTask(t *testing.T) {
 // the second is delivered to the created task through that link, waking it.
 func TestTestEventFireWakesThroughTriggerLink(t *testing.T) {
 	t.Parallel()
-	// Arrange - a reviewer created for each opened PR, linked to it, and woken
-	// by its reviews.
-	h := harness.New(t, nil)
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
-		Name:      "reviewer",
-		Workspace: harness.DefaultWorkspace,
-		Runner:    harness.DefaultRunner,
-		Triggers:  []*gritzv1.AgentTrigger{{Source: "github", Type: "pull_request_opened", Link: "github.pr"}},
-		Links:     []*gritzv1.AgentLink{{Type: "github.pr", Events: []*gritzv1.AgentLinkEvent{{Type: "pull_request_review", Wake: true}}}},
-	}})
-	created := h.Org.TestEvent(&gritzv1.TestEventRequest{
-		Source: "github",
-		Type:   "pull_request_opened",
-		Url:    "https://github.com/o/r/pull/1",
-		Fire:   true,
-	})
-	taskID := created.Agents[0].CreatedTaskId
-	assert.DeepEqual(t,
-		h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: taskID}),
-		[]*gritzv1.TaskLink{{
-			TaskId:    taskID,
-			Relevance: "trigger",
-			Url:       "https://github.com/o/r/pull/1",
-			Kind:      "github.pr",
-		}},
-		protocmp.Transform(),
-		protocmp.IgnoreFields(&gritzv1.TaskLink{}, "id", "created_at"),
-	)
-	// The task finishes its run.
-	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
-		Events: []*gritzv1.RunnerEvent{
-			{TaskId: taskID, Event: string(model.RunnerEventStarted)},
-			{TaskId: taskID, Event: string(model.RunnerEventStopped)},
+	tests := []struct {
+		name    string
+		trigger *gritzv1.AgentTrigger
+		kind    *gritzv1.AgentLink
+		create  *gritzv1.TestEventRequest
+		wake    *gritzv1.TestEventRequest
+		linkURL string
+	}{
+		{
+			// A reviewer created for each opened PR, linked to it, and woken by
+			// its reviews.
+			name:    "github pr",
+			trigger: &gritzv1.AgentTrigger{Source: "github", Type: "pull_request_opened", Link: "github.pr"},
+			kind:    &gritzv1.AgentLink{Type: "github.pr", Events: []*gritzv1.AgentLinkEvent{{Type: "pull_request_review", Wake: true}}},
+			create:  &gritzv1.TestEventRequest{Source: "github", Type: "pull_request_opened", Url: "https://github.com/o/r/pull/1"},
+			wake:    &gritzv1.TestEventRequest{Source: "github", Type: "pull_request_review", Url: "https://github.com/o/r/pull/1#pullrequestreview-5"},
+			linkURL: "https://github.com/o/r/pull/1",
 		},
-	})
-
-	// Act - a review on the PR.
-	resp, err := h.Org.Client.TestEvent(t.Context(), &gritzv1.TestEventRequest{
-		Source: "github",
-		Type:   "pull_request_review",
-		Url:    "https://github.com/o/r/pull/1#pullrequestreview-5",
-		Fire:   true,
-	})
-
-	// Assert - delivered through the trigger's link, waking the task.
-	assert.NilError(t, err)
-	assert.DeepEqual(t,
-		resp,
-		&gritzv1.TestEventResponse{
-			Fired: true,
-			Agents: []*gritzv1.TestEventAgent{{
-				AgentId:      agent.Id,
-				TriggerIndex: -1,
-				Deliveries:   []*gritzv1.TestEventDelivery{{TaskId: taskID, Kind: "github.pr", Wake: true}},
-			}},
+		{
+			// A responder created for each high-urgency incident, linked to it,
+			// and woken when it resolves.
+			name: "pagerduty incident",
+			trigger: &gritzv1.AgentTrigger{
+				Source:     "pagerduty",
+				Type:       "incident_triggered",
+				Conditions: []*gritzv1.RuleCondition{{Attr: "urgency", Op: "equals", Value: "high"}},
+				Public:     true,
+				Link:       "pagerduty.incident",
+			},
+			kind: &gritzv1.AgentLink{Type: "pagerduty.incident", Events: []*gritzv1.AgentLinkEvent{{Type: "incident_resolved", Public: true, Wake: true}}},
+			create: &gritzv1.TestEventRequest{
+				Source: "pagerduty",
+				Type:   "incident_triggered",
+				Body:   "Checkout latency above SLO",
+				Url:    "https://acme.pagerduty.com/incidents/Q1ABC",
+				Attrs:  map[string]*gritzv1.AttrValues{"urgency": {Values: []string{"high"}}},
+			},
+			wake:    &gritzv1.TestEventRequest{Source: "pagerduty", Type: "incident_resolved", Url: "https://acme.pagerduty.com/incidents/Q1ABC"},
+			linkURL: "https://acme.pagerduty.com/incidents/Q1ABC",
 		},
-		protocmp.Transform(),
-		protocmp.IgnoreFields(&gritzv1.TestEventDelivery{}, "event_id"),
-	)
-	assert.DeepEqual(t,
-		h.Org.GetTask(&gritzv1.GetTaskRequest{Id: taskID}),
-		&gritzv1.Task{Id: taskID, Status: gritzv1.TaskStatus_PENDING, Version: 2},
-		protocmp.Transform(),
-		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "status", "version"),
-	)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			h := harness.New(t, nil)
+			agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+				Name:      "responder",
+				Workspace: harness.DefaultWorkspace,
+				Runner:    harness.DefaultRunner,
+				Triggers:  []*gritzv1.AgentTrigger{tt.trigger},
+				Links:     []*gritzv1.AgentLink{tt.kind},
+			}})
+			// A dry run reports the trigger without creating anything.
+			assert.DeepEqual(t,
+				h.Org.TestEvent(tt.create),
+				&gritzv1.TestEventResponse{Agents: []*gritzv1.TestEventAgent{{AgentId: agent.Id, TriggerIndex: 0}}},
+				protocmp.Transform(),
+			)
+			assert.Equal(t, len(h.Org.ListTasks(&gritzv1.ListTasksRequest{})), 0)
+			tt.create.Fire = true
+			created := h.Org.TestEvent(tt.create)
+			taskID := created.Agents[0].CreatedTaskId
+			assert.DeepEqual(t,
+				h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: taskID}),
+				[]*gritzv1.TaskLink{{
+					TaskId:    taskID,
+					Relevance: "trigger",
+					Url:       tt.linkURL,
+					Kind:      tt.kind.Type,
+				}},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.TaskLink{}, "id", "created_at"),
+			)
+			// The task finishes its run.
+			h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
+				Events: []*gritzv1.RunnerEvent{
+					{TaskId: taskID, Event: string(model.RunnerEventStarted)},
+					{TaskId: taskID, Event: string(model.RunnerEventStopped)},
+				},
+			})
+
+			// Act - an event on the same resource.
+			tt.wake.Fire = true
+			resp, err := h.Org.Client.TestEvent(t.Context(), tt.wake)
+
+			// Assert - delivered through the trigger's link, waking the task.
+			assert.NilError(t, err)
+			assert.DeepEqual(t,
+				resp,
+				&gritzv1.TestEventResponse{
+					Fired: true,
+					Agents: []*gritzv1.TestEventAgent{{
+						AgentId:      agent.Id,
+						TriggerIndex: -1,
+						Deliveries:   []*gritzv1.TestEventDelivery{{TaskId: taskID, Kind: tt.kind.Type, Wake: true}},
+					}},
+				},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.TestEventDelivery{}, "event_id"),
+			)
+			assert.DeepEqual(t,
+				h.Org.GetTask(&gritzv1.GetTaskRequest{Id: taskID}),
+				&gritzv1.Task{Id: taskID, Status: gritzv1.TaskStatus_PENDING, Version: 2},
+				protocmp.Transform(),
+				cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "status", "version"),
+			)
+		})
+	}
 }
 
 // TestTestEventFireRequiresOrgWrite asserts fire mode is gated on OpOrgWrite: a
