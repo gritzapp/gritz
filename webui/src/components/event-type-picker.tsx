@@ -8,6 +8,7 @@ import { eventTypeId } from '@/lib/event-types'
 export const SOURCE_LABELS: Record<string, string> = {
   github: 'GitHub',
   atlassian: 'Jira',
+  pagerduty: 'PagerDuty',
   custom: 'Custom',
 }
 
