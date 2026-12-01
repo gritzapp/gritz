@@ -84,6 +84,7 @@ func TestGetEventTypes(t *testing.T) {
 	// Every registered link type comes through, with its source and label, in
 	// registration order.
 	assert.DeepEqual(t, resp.LinkTypes, []*gritzv1.LinkTypeDef{
+		{Name: "pagerduty.incident", Source: "pagerduty", Label: "PagerDuty: Incident"},
 		{Name: "jira.issue", Source: "atlassian", Label: "Jira: Issue"},
 		{Name: "custom.url", Source: "custom", Label: "Custom: URL"},
 		{Name: "github.issue", Source: "github", Label: "GitHub: Issue"},
