@@ -77,9 +77,26 @@ Setup commands prepare the sandbox: clone repositories, install dependencies,
 configure tools. Each is run with `sh -c`, in order, in the sandbox's working
 directory, with the same environment as the agent.
 
-They run once per task, on its first run. A command that fails fails the run;
-the next run of the task starts again at the command that failed, so the ones
-before it aren't repeated.
+An entry is either the command itself or a mapping that can retry it:
+
+| Field | |
+| --- | --- |
+| `run` | The command. Required. |
+| `attempts` | How many times to try the command before it fails, 1 to 10. Defaults to 1. |
+| `delay` | The wait between attempts, such as `10s`, at most `5m`. Defaults to `5s`; only allowed with `attempts` above 1. |
+
+```yaml
+commands:
+  - git clone https://github.com/acme/api /root/api
+  - run: pnpm install
+    attempts: 3
+    delay: 10s
+```
+
+They run once per task, on its first run. A command that fails all its attempts
+fails the run; the next run of the task starts again at the command that failed,
+with its attempts counted afresh, so the ones before it aren't repeated. A task
+that is stopped while a command is running or waiting to retry doesn't retry it.
 
 Their output goes to the task's log. Reference credentials by variable, as
 `${GH_TOKEN}` rather than `${env:GH_TOKEN}`: the sandbox's shell expands it, so
