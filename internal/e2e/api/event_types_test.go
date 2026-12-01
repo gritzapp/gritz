@@ -76,15 +76,10 @@ func TestGetEventTypes(t *testing.T) {
 		},
 	}, protocmp.Transform())
 
-	// The atlassian and pagerduty producers register too, confirming the handler
-	// exposes the whole global registry, not just one source.
+	// The atlassian producer registers too, confirming the handler exposes the
+	// whole global registry, not just one source.
 	_, ok = byKey["atlassian:comment_created"]
 	assert.Assert(t, ok, "expected atlassian/comment_created to be registered")
-	triggered, ok := byKey["pagerduty:incident_triggered"]
-	assert.Assert(t, ok, "expected pagerduty/incident_triggered to be registered")
-	assert.Equal(t, triggered.Label, "PagerDuty: Incident Triggered")
-	assert.Assert(t, triggered.Public)
-	assert.DeepEqual(t, triggered.LinkTypes, []string{"pagerduty.incident"})
 
 	// Every registered link type comes through, with its source and label, in
 	// registration order.

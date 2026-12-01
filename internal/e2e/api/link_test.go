@@ -8,7 +8,6 @@ import (
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -16,63 +15,40 @@ import (
 
 func TestCreateLink(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name string
-		kind *gritzv1.AgentLink
-		url  string
-		want *gritzv1.TaskLink
-	}{
-		{
-			// A comment's URL, which names the PR.
-			name: "github pr",
-			kind: &gritzv1.AgentLink{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"},
-			url:  "https://github.com/example/repo/pull/123#issuecomment-9",
-			want: &gritzv1.TaskLink{Url: "https://github.com/example/repo/pull/123", Kind: "owned-pr", Claim: "pr-owner"},
-		},
-		{
-			// A page of the incident, which names the incident.
-			name: "pagerduty incident",
-			kind: &gritzv1.AgentLink{Type: "pagerduty.incident", Claim: "responder"},
-			url:  "https://acme.pagerduty.com/incidents/Q1ABC/timeline?tab=all",
-			want: &gritzv1.TaskLink{Url: "https://acme.pagerduty.com/incidents/Q1ABC", Kind: "pagerduty.incident", Claim: "responder"},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			// Arrange
-			h := harness.New(t, nil)
-			agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
-				Name:      "implementer",
-				Workspace: harness.DefaultWorkspace,
-				Runner:    harness.DefaultRunner,
-				Links:     []*gritzv1.AgentLink{tt.kind},
-			}})
-			task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Task with Link", AgentId: agent.Id, Draft: true})
+	// Arrange
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "implementer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Links:     []*gritzv1.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"}},
+	}})
+	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Task with Link", AgentId: agent.Id, Draft: true})
 
-			// Act
-			resp, err := h.Org.Client.CreateLink(t.Context(), &gritzv1.CreateLinkRequest{
-				TaskId:    task.ID,
-				Relevance: "Related",
-				Url:       tt.url,
-				Title:     "Fix bug",
-				Kind:      tt.want.Kind,
-			})
+	// Act - a comment's URL, which names the PR.
+	resp, err := h.Org.Client.CreateLink(t.Context(), &gritzv1.CreateLinkRequest{
+		TaskId:    task.ID,
+		Relevance: "Related PR",
+		Url:       "https://github.com/example/repo/pull/123#issuecomment-9",
+		Title:     "Fix bug",
+		Kind:      "owned-pr",
+	})
 
-			// Assert - the link stores the resource's canonical URL, and the kind's claim.
-			assert.NilError(t, err)
-			want := proto.CloneOf(tt.want)
-			want.TaskId = task.ID
-			want.Relevance = "Related"
-			want.Title = "Fix bug"
-			assert.DeepEqual(t,
-				resp.Link,
-				want,
-				protocmp.Transform(),
-				protocmp.IgnoreFields(&gritzv1.TaskLink{}, "id", "created_at"),
-			)
-		})
-	}
+	// Assert - the link stores the PR's canonical URL, and the kind's claim.
+	assert.NilError(t, err)
+	assert.DeepEqual(t,
+		resp.Link,
+		&gritzv1.TaskLink{
+			TaskId:    task.ID,
+			Relevance: "Related PR",
+			Url:       "https://github.com/example/repo/pull/123",
+			Title:     "Fix bug",
+			Kind:      "owned-pr",
+			Claim:     "pr-owner",
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.TaskLink{}, "id", "created_at"),
+	)
 }
 
 func TestCreateLink_Invalid(t *testing.T) {

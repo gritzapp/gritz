@@ -47,17 +47,9 @@ func TestCreateAgent(t *testing.T) {
 				Public:     true,
 				Link:       "owned-pr",
 			},
-			{
-				Source:     "pagerduty",
-				Type:       "incident_triggered",
-				Conditions: []*gritzv1.RuleCondition{{Attr: "urgency", Op: "equals", Value: "high"}},
-				Public:     true,
-				Link:       "pagerduty.incident",
-			},
 		},
 		Links: []*gritzv1.AgentLink{
 			{Type: "jira.issue", Events: []*gritzv1.AgentLinkEvent{{Type: "comment_created"}}},
-			{Type: "pagerduty.incident", Events: []*gritzv1.AgentLinkEvent{{Type: "incident_resolved", Public: true, Wake: true}}},
 			{
 				Type:   "github.pr",
 				Kind:   "owned-pr",
@@ -194,26 +186,6 @@ func TestCreateAgent_Invalid(t *testing.T) {
 				Triggers:  []*gritzv1.AgentTrigger{{Source: "github", Type: "star_added"}},
 			},
 			want: `trigger 1: unknown event type: source="github" type="star_added"`,
-		},
-		{
-			name: "member-only trigger on an event type without an actor",
-			agent: &gritzv1.Agent{
-				Name:      "a",
-				Workspace: "story",
-				Runner:    "runner-1",
-				Triggers:  []*gritzv1.AgentTrigger{{Source: "pagerduty", Type: "incident_triggered"}},
-			},
-			want: `trigger 1: event type "pagerduty"/"incident_triggered" requires public`,
-		},
-		{
-			name: "member-only link event of a type without an actor",
-			agent: &gritzv1.Agent{
-				Name:      "a",
-				Workspace: "story",
-				Runner:    "runner-1",
-				Links:     []*gritzv1.AgentLink{{Type: "pagerduty.incident", Events: []*gritzv1.AgentLinkEvent{{Type: "incident_resolved"}}}},
-			},
-			want: `link kind "pagerduty.incident": event type "pagerduty"/"incident_resolved" requires public`,
 		},
 		{
 			name: "trigger condition on an attr its event type lacks",
