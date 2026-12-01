@@ -6,6 +6,7 @@ import (
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner/backend"
+	"github.com/gritzapp/gritz/internal/runner/workspace"
 	"github.com/gritzapp/gritz/internal/x/testx"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -16,7 +17,7 @@ func TestAutoReset(t *testing.T) {
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{
 		AutoReset: true,
 		// Writes an id unique to the sandbox it provisions.
-		Commands: []string{"cat /proc/sys/kernel/random/uuid > sandbox"},
+		Commands: []workspace.Command{{Run: "cat /proc/sys/kernel/random/uuid > sandbox"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
 		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
@@ -68,7 +69,7 @@ func TestAutoReset_RunnerRestart(t *testing.T) {
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{
 		AutoReset: true,
 		// Writes an id unique to the sandbox it provisions.
-		Commands: []string{"cat /proc/sys/kernel/random/uuid > sandbox"},
+		Commands: []workspace.Command{{Run: "cat /proc/sys/kernel/random/uuid > sandbox"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
 		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},

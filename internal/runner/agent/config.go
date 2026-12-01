@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/gritzapp/gritz/internal/runner/agent/puppet"
 	"github.com/gritzapp/gritz/internal/x/atomicio"
@@ -65,7 +66,7 @@ type Config struct {
 	Prompt       string               `json:"prompt,omitempty"`
 	Verbose      bool                 `json:"verbose,omitempty"`
 	McpServers   map[string]McpServer `json:"mcp_servers,omitempty"`
-	Commands     []string             `json:"commands,omitempty"`
+	Commands     []Command            `json:"commands,omitempty"`
 	Capabilities []string             `json:"capabilities,omitempty"`
 	Claude       *ClaudeOptions       `json:"claude,omitempty"`
 	Codex        *CodexOptions        `json:"codex,omitempty"`
@@ -81,6 +82,16 @@ type Config struct {
 	SetupCommandsCompleted int   `json:"setup_commands_completed,omitempty"`
 	Started                bool  `json:"started,omitempty"`
 	PromptedEventID        int64 `json:"prompted_event_id,omitempty"` // id of the last event-file event already delivered to the agent
+}
+
+// Command is a setup command the driver runs before the agent.
+type Command struct {
+	// Run is the command, run with sh -c.
+	Run string `json:"run"`
+	// Attempts is how many times to try Run, at least 1.
+	Attempts int `json:"attempts"`
+	// Delay is the wait between attempts.
+	Delay time.Duration `json:"delay,omitempty"`
 }
 
 type McpServer struct {

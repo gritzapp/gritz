@@ -6,7 +6,10 @@ workspaces:
       node:
         description: Node.js
         commands:
-          - mise use -g node@22
+          - run: mise use -g node@22
+            attempts: 3
+            delay: 10s
+          - corepack enable
       jira:
         environment:
           JIRA_SITE: gritz.atlassian.net
