@@ -181,6 +181,7 @@ limit doesn't remove anyone's existing memberships.
 | `/events` | The notification stream that runners and `gritz notify` hold open. |
 | `/webhook/github`, `/webhook/atlassian` | GitHub and Jira webhooks, when those integrations are enabled. |
 | `/webhook/custom` | Custom events, authenticated with an API key. See [Custom events](/integrations/custom-events/). |
+| `/webhook/pagerduty` | PagerDuty webhooks, always enabled. Each organisation adds its subscriptions' signing secrets; see [PagerDuty](/integrations/pagerduty/). |
 | `/github/login`, `/github/callback`, `/atlassian/login`, `/atlassian/callback` | Account linking. |
 | `/shell/driver`, `/shell/attach` | WebSocket relay for `gritz shell`: the driver dials one leg, the operator's terminal the other. |
 

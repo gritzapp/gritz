@@ -1,6 +1,6 @@
 ---
 title: Event types
-description: Every built-in GitHub and Jira event type, with its source and type, its label in the Web UI, and the attributes trigger conditions can match, and the link types each can deliver to.
+description: Every built-in GitHub, Jira and PagerDuty event type, with its source and type, its label in the Web UI, and the attributes trigger conditions can match, and the link types each can deliver to.
 sidebar:
   order: 2
 ---
@@ -12,8 +12,9 @@ which the trigger form's **Event type** list shows by its label, such as
 A [link kind](/concepts/agents/#link-kinds) delivers the event types that can
 name its link type; see [Link types](#link-types).
 
-This page lists the built-in types, from the [GitHub](/integrations/github/) and
-[Jira](/integrations/jira/) integrations. An organisation's own types have the
+This page lists the built-in types, from the [GitHub](/integrations/github/),
+[Jira](/integrations/jira/) and [PagerDuty](/integrations/pagerduty/)
+integrations. An organisation's own types have the
 source `custom` and the attributes their schema defines; see
 [Custom events](/integrations/custom-events/).
 
@@ -23,12 +24,12 @@ Every type has two attributes:
 
 - `body`: the event's text. For a comment or a review it is that text; for a
   push it is the newest commit's message; for a check run it is the check's
-  output; for the other types it is the description of the issue or pull
-  request.
+  output; for a PagerDuty incident it is the incident's title; for the other
+  types it is the description of the issue or pull request.
 - `url`: the event's own URL. For a comment or a review it is the comment's or
   review's URL; for a push it is the newest commit's URL; for a check run it is
-  the check run's or the pull request's URL; for the other types it is the
-  issue's or pull request's URL.
+  the check run's or the pull request's URL; for a PagerDuty event it is the
+  incident's URL; for the other types it is the issue's or pull request's URL.
 
 Each type adds others. An attribute can hold several values, such as every user
 mentioned in a comment, and a condition holds if any of them satisfies it.
@@ -377,6 +378,58 @@ as from **To Do** to **In Progress**.
 | `from` | Previous Status | The name of the status it moved from. |
 | `user` | User | The account ID of who changed the status. |
 
+## PagerDuty
+
+Source `pagerduty`. Every PagerDuty type is
+[public](/concepts/agents/#members-and-public). Services, teams, escalation
+policies and people are identified by their PagerDuty ID, such as `PF9KMXH`: the
+last segment of the object's URL in PagerDuty.
+
+### Incident events
+
+Eight types are about a change to an incident, and share their attributes:
+
+| Type | Label | Sent when |
+| --- | --- | --- |
+| `incident_triggered` | PagerDuty: Incident Triggered | An incident is triggered. |
+| `incident_acknowledged` | PagerDuty: Incident Acknowledged | An incident is acknowledged. |
+| `incident_unacknowledged` | PagerDuty: Incident Unacknowledged | An acknowledged incident returns to triggered, such as when its acknowledgement times out. |
+| `incident_escalated` | PagerDuty: Incident Escalated | An incident is escalated, by a user or by its escalation policy. |
+| `incident_reassigned` | PagerDuty: Incident Reassigned | An incident is reassigned. |
+| `incident_priority_updated` | PagerDuty: Incident Priority Changed | An incident's priority changes. |
+| `incident_resolved` | PagerDuty: Incident Resolved | An incident is resolved. |
+| `incident_reopened` | PagerDuty: Incident Reopened | A resolved incident is reopened. |
+
+| Attribute | Label | Value |
+| --- | --- | --- |
+| `body` | Incident Title | The incident's title. |
+| `url` | Incident URL | The incident's URL, such as `https://your-subdomain.pagerduty.com/incidents/Q2X5ZR0JHSP1KR`. |
+| `service` | Service | The ID of the incident's service. |
+| `team` | Team | The ID of each team the incident belongs to. |
+| `escalation_policy` | Escalation Policy | The ID of the incident's escalation policy. |
+| `urgency` | Urgency | `high` or `low`. |
+| `priority` | Priority | The name of the incident's priority, such as `P1`. Absent when it has none. |
+| `assignee` | Assignee | The ID of each user the incident is assigned to. |
+| `user` | User | The ID of the user who caused the event. Absent when no user did, such as for an incident triggered by a monitoring integration or escalated by its escalation policy. |
+
+The status is in the type, so there is no attribute for it. The event also
+carries, for the agent but not for conditions, the incident's `number`, `title`,
+`status`, `service` name, `urgency`, `priority`, `assignees` names and
+`incident_key`.
+
+### `incident_annotated`
+
+**PagerDuty: Incident Note.** A note is added to an incident.
+
+| Attribute | Label | Value |
+| --- | --- | --- |
+| `body` | Note | The note's text. |
+| `url` | Incident URL | The URL of the incident the note was added to. |
+| `user` | User | The ID of the user who added the note. Absent when no user did. |
+
+A note doesn't carry its incident's service, team or urgency. The event also
+carries the incident's `title`, for the agent.
+
 ## Link types
 
 A link type is a kind of resource that a [link kind](/concepts/agents/#link-kinds)
@@ -390,6 +443,7 @@ but is never delivered to a subscribed task.
 | `github.pr` | A GitHub pull request, `https://github.com/{owner}/{repo}/pull/{n}` | `pull_request_comment`, `pull_request_review_comment`, `pull_request_review`, `pull_request_assigned`, `pull_request_review_requested`, `pull_request_opened`, `pull_request_closed`, `pull_request_push`, `pull_request_label_added`, `pull_request_check_run_completed` |
 | `github.workflow_run` | A GitHub Actions workflow run, `https://github.com/{owner}/{repo}/actions/runs/{id}` | `check_run_completed` |
 | `jira.issue` | A Jira issue, `https://{site}.atlassian.net/browse/{KEY}` | every Jira type |
+| `pagerduty.incident` | A PagerDuty incident, `https://{subdomain}.pagerduty.com/incidents/{ID}` or `https://{subdomain}.eu.pagerduty.com/incidents/{ID}` | every PagerDuty type |
 | `custom.url` | A custom event's URL, exactly as sent | the [custom types](/integrations/custom-events/) that declare it |
 
 ## URLs and resources
@@ -398,12 +452,16 @@ The `url` attribute is the event's own URL, as listed above, so a `url`
 condition sees the comment's or review's URL, with its fragment or query string.
 Every GitHub event has `repo`, so `repo equals owner/repo` scopes a trigger to
 one repository. Use `prefix` to scope one to a Jira project:
-`url prefix https://your-domain.atlassian.net/browse/PROJ-`.
+`url prefix https://your-domain.atlassian.net/browse/PROJ-`. To scope a
+PagerDuty trigger, use its `service` or `team` attribute.
 
 To find subscribed tasks, gritz reduces the URL to the resource it belongs to,
 in the forms above, so an event about a comment reaches the tasks subscribed to
 its issue or pull request. A GitHub Actions job's URL reduces to its workflow
 run, so every job and re-run of one workflow run reaches the tasks subscribed to
 the run. A check run reported by another CI system names no workflow run, so it
-reaches no subscribed task. See
+reaches no subscribed task. A PagerDuty incident URL reduces to the incident,
+without its query or any page after its ID, such as `/timeline`. The API's
+incident URLs, on `api.pagerduty.com`, don't name the account, so they can't be
+linked. See
 [Subscriptions](/concepts/events-and-links/#subscriptions).

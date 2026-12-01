@@ -39,15 +39,15 @@ removed: a task stays subscribed until it is archived.
 ## Subscriptions
 
 A subscribed link names a resource of its kind's link type: a GitHub pull
-request or issue, a GitHub Actions workflow run, a Jira issue, or a custom
-event's URL. When an event arrives about the same resource, gritz delivers it to
+request or issue, a GitHub Actions workflow run, a Jira issue, a PagerDuty
+incident, or a custom event's URL. When an event arrives about the same resource, gritz delivers it to
 every task with a subscribed link to it whose kind lists the event's type,
 rather than starting a new task.
 
 The resource has to match:
 
-- **GitHub and Jira URLs** are matched by the issue, pull request, workflow run
-  or Jira issue they point at. A comment's URL, a pull request's `/files` page
+- **GitHub, Jira and PagerDuty URLs** are matched by the issue, pull request,
+  workflow run, Jira issue or PagerDuty incident they point at. A comment's URL, a pull request's `/files` page
   and the API URL of the same pull request all match a link to the pull request,
   and every job of a workflow run matches the run. A subscribed link is stored
   with the resource's own URL, and creating one with a URL that isn't a resource
@@ -61,8 +61,9 @@ only subscriber is archived is treated as if nobody were subscribed.
 
 ## How an event reaches a task
 
-Events come from the [GitHub](/integrations/github/) and
-[Jira](/integrations/jira/) integrations and from your own systems
+Events come from the [GitHub](/integrations/github/),
+[Jira](/integrations/jira/) and [PagerDuty](/integrations/pagerduty/)
+integrations and from your own systems
 through [custom events](/integrations/custom-events/). For each event, in each
 organisation it belongs to, gritz:
 

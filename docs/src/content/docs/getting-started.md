@@ -69,8 +69,8 @@ the runner prepares its sandbox, then to **running** when the agent starts.
 The task page has three views, in the sidebar on the left:
 
 - **Timeline**: your instructions, the agent's reports, the links it creates
-  (such as the pull request it opened), events from GitHub, Jira and other
-  systems, and status changes, in order.
+  (such as the pull request it opened), events from GitHub, Jira, PagerDuty and
+  other systems, and status changes, in order.
 - **Logs**: the sandbox's log as it runs: setup commands, the agent's messages
   and tool calls.
 - **Shell**: a terminal in the task's sandbox, once the task has finished.
@@ -103,7 +103,8 @@ archived** to see it again. A task can only be archived once it has finished.
 - [Tasks](/concepts/tasks/) covers statuses, restarts, cancelling and
   auto-archive.
 - [Agents](/concepts/agents/) create and wake tasks from
-  [GitHub](/integrations/github/), [Jira](/integrations/jira/) and
+  [GitHub](/integrations/github/), [Jira](/integrations/jira/),
+  [PagerDuty](/integrations/pagerduty/) and
   [custom events](/integrations/custom-events/).
 - [Schedules](/concepts/schedules/) create tasks on a cron schedule.
 - [The CLI](/using/cli/) creates and follows tasks from a terminal, and

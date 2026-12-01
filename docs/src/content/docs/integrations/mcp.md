@@ -2,7 +2,7 @@
 title: MCP
 description: Connect Claude Code, Cursor or any MCP client to gritz, over HTTP with OAuth or locally with gritz mcp, to create and manage tasks and administer the organisation; the tools it offers, and task notifications through Claude Code channels.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 gritz is an MCP server, so the agent you work with locally, such as Claude Code

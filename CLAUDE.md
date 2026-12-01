@@ -80,12 +80,12 @@ The runner injects an `gritz` MCP server into each agent, providing these tools:
 
 Tasks can be notified about external events through the event system:
 
-- **Events** represent external triggers (GitHub PR comments, Jira issue updates, etc.)
+- **Events** represent external triggers (GitHub PR comments, Jira issue updates, PagerDuty incidents, etc.)
 - **Triggers** create a task of their agent when an event matches their event type and conditions. Each agent's first matching trigger wins, and agents are evaluated independently. A trigger's `yield_to` lists claims: it creates nothing while an unarchived task holds one of them on the event's resource
 - **Link kinds** are the only links an agent's tasks may subscribe with. A link created with a `kind` receives an event when the event's canonical URL equals the link's URL, the kind lists the event's type, and that entry's conditions hold. A kind that lists no events delivers nothing. Every link needs a kind: `CreateLink` rejects an empty one, listing the agent's valid kinds
 - Delivery adds the event to the task, and wakes it when the matching event entry has `wake`; without it the task sees the event the next time something else wakes it. A kind's `claim` is stamped on its links and is what triggers yield to. `public` (on a trigger, or on one event entry of a link kind) admits events from actors who aren't org members
 - Events appear in `get_my_task` output and provide additional context to agents
-- GitHub (the GitHub App's webhook, `internal/server/githubserver`) and Jira (`internal/server/atlassianserver`) deliver webhooks to the server, which turns them into events and routes them (`internal/server/eventrouter`); custom events arrive at `/webhook/custom`. There is no poller
+- GitHub (the GitHub App's webhook, `internal/server/githubserver`), Jira (`internal/server/atlassianserver`) and PagerDuty (v3 webhook subscriptions, `internal/server/pagerdutyserver`) deliver webhooks to the server, which turns them into events and routes them (`internal/server/eventrouter`); custom events arrive at `/webhook/custom`. There is no poller
 
 Use `create_link` with the fitting `kind` for resources that may need follow-up (PRs awaiting review, issues awaiting response, etc.)
 
@@ -133,6 +133,7 @@ Design proposals are docs pages too, in `docs/src/content/docs/proposals/{draft,
 | `internal/server/customserver`, custom event types | `integrations/custom-events`, `reference/custom-event-envelope` |
 | `internal/server/eventrouter` (agent triggers, link kinds, built-in event types), agents and their schedules | `concepts/agents`, `concepts/schedules`, `reference/event-types` |
 | `internal/server/githubserver`, `internal/server/atlassianserver` | `integrations/github`, `integrations/jira` |
+| `internal/server/pagerdutyserver` | `integrations/pagerduty`, `reference/event-types` |
 | `internal/server/mcpserver`, `gritz mcp` | `integrations/mcp` |
 | Agent MCP tools (`internal/runner/agentmcp`) | `using/agent-tools` |
 | CLI commands and flags (`internal/command/`) | `reference/cli`, `using/cli` |

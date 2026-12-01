@@ -14,7 +14,7 @@ a sandbox per task, and a driver inside each sandbox runs the agent.
 ## Components
 
 **Server** (`gritz server`) is the control plane. It serves the API, the Web UI,
-the user-facing MCP endpoint and the webhooks for GitHub, Jira and custom events,
+the user-facing MCP endpoint and the webhooks for GitHub, Jira, PagerDuty and custom events,
 and it stores tasks, events and logs in PostgreSQL. See [Server](/operators/server/).
 
 **Runner** (`gritz runner`) runs tasks. It authenticates to the server with an API
@@ -43,7 +43,7 @@ resources to it and report progress.
 | From | To | How |
 | --- | --- | --- |
 | Browsers, the `gritz` CLI, MCP clients | Server | HTTPS: an SSO session, an API key or an OAuth token |
-| GitHub, Jira, other systems | Server | Webhooks |
+| GitHub, Jira, PagerDuty, other systems | Server | Webhooks |
 | Server | PostgreSQL | `--db` connection string |
 | Runner | Server | HTTPS with an API key: it holds a notification stream open for new work, and polls as a fallback |
 | Runner | Driver | Through the backend: a `docker exec` tunnel to `/gritz/driver.sock` for Docker, AWS's managed proxy for Lambda MicroVMs |
