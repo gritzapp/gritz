@@ -32,7 +32,7 @@ when an event wakes the task up.
 **Driver** (`gritz driver`) is the sandbox's main process. The runner copies the
 gritz binary into the sandbox and starts each run over the driver protocol. The
 driver runs the workspace's setup commands, then the agent CLI (Claude Code,
-Codex, Cursor or Copilot), and ships the run's log to the server as it goes.
+Codex, Cursor, Copilot or OpenCode), and ships the run's log to the server as it goes.
 
 **Agent MCP server** (`gritz tool agent-mcp`) is added to every agent's MCP
 servers. It gives the agent the tools to read and update its own task, link

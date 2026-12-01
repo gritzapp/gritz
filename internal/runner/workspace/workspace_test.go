@@ -80,6 +80,86 @@ func TestLoadConfig_GritzRPC(t *testing.T) {
 	}
 }
 
+// TestLoadConfig_OpenCode asserts the opencode options reach the agent
+// config, with the config map passed through as decoded and OpenCode's own
+// {env:VAR} substitution left for the sandbox.
+func TestLoadConfig_OpenCode(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(filepath.Join("testdata", "opencode.yaml"), nil)
+
+	assert.NilError(t, err)
+	ws, err := cfg.Get("ws")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, ws.AgentConfig().OpenCode, &agent.OpenCodeOptions{
+		Model: "bedrock/global.amazon.ergo-1.0",
+		Bin:   "/usr/local/bin/opencode",
+		Config: map[string]any{
+			"provider": map[string]any{
+				"bedrock": map[string]any{
+					"npm": "@ai-sdk/openai-compatible",
+					"options": map[string]any{
+						"baseURL": "https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1",
+						"apiKey":  "{env:AWS_BEARER_TOKEN_BEDROCK}",
+					},
+					"models": map[string]any{
+						"global.amazon.ergo-1.0": map[string]any{
+							"limit": map[string]any{"context": 1048568, "output": 32768},
+						},
+					},
+				},
+			},
+		},
+	})
+}
+
+func TestLoadConfig_OpenCodeInvalid(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		agent string
+		err   string
+	}{
+		{
+			name:  "model without provider",
+			agent: `{type: opencode, opencode: {model: ergo-1.0}}`,
+			err:   `workspace "ws": agent: opencode.model must be provider/model, got "ergo-1.0"`,
+		},
+		{
+			name:  "config sets mcp",
+			agent: `{type: opencode, opencode: {config: {mcp: {linear: {type: remote}}}}}`,
+			err:   `workspace "ws": agent: opencode.config.mcp is set by gritz`,
+		},
+		{
+			name:  "config sets permission",
+			agent: `{type: opencode, opencode: {config: {permission: ask}}}`,
+			err:   `workspace "ws": agent: opencode.config.permission is set by gritz`,
+		},
+		{
+			name:  "config not JSON",
+			agent: `{type: opencode, opencode: {config: {limit: .inf}}}`,
+			err:   `workspace "ws": agent: opencode.config: json: unsupported value: +Inf`,
+		},
+		{
+			name:  "options on another agent",
+			agent: `{type: claude, opencode: {model: bedrock/ergo}}`,
+			err:   `workspace "ws": agent: opencode options are not supported by the "claude" agent`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "workspaces.yaml")
+			data := "workspaces:\n  ws:\n    agent: " + tt.agent
+			assert.NilError(t, os.WriteFile(path, []byte(data), 0o644))
+
+			_, err := LoadConfig(path, nil)
+
+			assert.ErrorContains(t, err, tt.err)
+		})
+	}
+}
+
 // TestLoadConfig_Commands asserts a command decodes from a string or a
 // mapping, and that the agent config gets the defaults for what a command
 // leaves out.

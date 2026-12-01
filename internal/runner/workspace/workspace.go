@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -313,6 +314,7 @@ type Agent struct {
 	Codex      *CodexConfig               `yaml:"codex,omitempty"`
 	Copilot    *CopilotConfig             `yaml:"copilot,omitempty"`
 	Cursor     *CursorConfig              `yaml:"cursor,omitempty"`
+	OpenCode   *OpenCodeConfig            `yaml:"opencode,omitempty"`
 	Sloppy     *SloppyConfig              `yaml:"sloppy,omitempty"`
 	Process    *ProcessConfig             `yaml:"process,omitempty"`
 	GritzRPC   *GritzRPCConfig            `yaml:"gritzrpc,omitempty"`
@@ -342,6 +344,16 @@ type CopilotConfig struct {
 type CursorConfig struct {
 	Model string `yaml:"model"`
 	Bin   string `yaml:"bin"`
+}
+
+// OpenCodeConfig contains OpenCode-specific agent configuration.
+type OpenCodeConfig struct {
+	// Model is the provider/model passed as --model.
+	Model string `yaml:"model"`
+	Bin   string `yaml:"bin"`
+	// Config is passed through to OpenCode as inline config, merged with its
+	// opencode.json files. gritz sets mcp, permission and autoupdate in it.
+	Config map[string]any `yaml:"config"`
 }
 
 // SloppyConfig contains Sloppy-specific agent configuration.
@@ -438,6 +450,22 @@ func (a *Agent) Validate() error {
 		}
 		if a.Verbose {
 			return errors.New("verbose is not supported by the gritzrpc agent")
+		}
+	}
+	if a.OpenCode != nil {
+		if a.Type != agent.TypeOpenCode {
+			return fmt.Errorf("opencode options are not supported by the %q agent", a.Type)
+		}
+		if a.OpenCode.Model != "" && !strings.Contains(a.OpenCode.Model, "/") {
+			return fmt.Errorf("opencode.model must be provider/model, got %q", a.OpenCode.Model)
+		}
+		for _, key := range []string{"mcp", "permission"} {
+			if _, ok := a.OpenCode.Config[key]; ok {
+				return fmt.Errorf("opencode.config.%s is set by gritz; use mcp_servers for MCP servers", key)
+			}
+		}
+		if _, err := json.Marshal(a.OpenCode.Config); err != nil {
+			return fmt.Errorf("opencode.config: %w", err)
 		}
 	}
 	for name, srv := range a.McpServers {
@@ -643,6 +671,13 @@ func (w *Workspace) AgentConfig() agent.Config {
 		cfg.Cursor = &agent.CursorOptions{
 			Model: w.Agent.Cursor.Model,
 			Bin:   w.Agent.Cursor.Bin,
+		}
+	}
+	if w.Agent.OpenCode != nil {
+		cfg.OpenCode = &agent.OpenCodeOptions{
+			Model:  w.Agent.OpenCode.Model,
+			Bin:    w.Agent.OpenCode.Bin,
+			Config: w.Agent.OpenCode.Config,
 		}
 	}
 	if w.Agent.Sloppy != nil {
