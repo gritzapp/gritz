@@ -194,6 +194,38 @@ ALTER SEQUENCE public.orgs_id_seq OWNED BY public.orgs.id;
 
 
 --
+-- Name: pagerduty_webhooks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pagerduty_webhooks (
+    id bigint NOT NULL,
+    org_id bigint NOT NULL,
+    label text NOT NULL,
+    secret text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: pagerduty_webhooks_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.pagerduty_webhooks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: pagerduty_webhooks_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.pagerduty_webhooks_id_seq OWNED BY public.pagerduty_webhooks.id;
+
+
+--
 -- Name: schedules; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -401,6 +433,13 @@ ALTER TABLE ONLY public.orgs ALTER COLUMN id SET DEFAULT nextval('public.orgs_id
 
 
 --
+-- Name: pagerduty_webhooks id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pagerduty_webhooks ALTER COLUMN id SET DEFAULT nextval('public.pagerduty_webhooks_id_seq'::regclass);
+
+
+--
 -- Name: schedules id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -474,6 +513,14 @@ ALTER TABLE ONLY public.org_members
 
 ALTER TABLE ONLY public.orgs
     ADD CONSTRAINT orgs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pagerduty_webhooks pagerduty_webhooks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pagerduty_webhooks
+    ADD CONSTRAINT pagerduty_webhooks_pkey PRIMARY KEY (id);
 
 
 --
@@ -707,6 +754,13 @@ CREATE INDEX idx_workspaces_runner_id ON public.workspaces USING btree (runner_i
 
 
 --
+-- Name: pagerduty_webhooks_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pagerduty_webhooks_org_id_idx ON public.pagerduty_webhooks USING btree (org_id);
+
+
+--
 -- Name: tasks_org_created_id_active_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -817,6 +871,14 @@ ALTER TABLE ONLY public.org_members
 
 
 --
+-- Name: pagerduty_webhooks pagerduty_webhooks_org_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pagerduty_webhooks
+    ADD CONSTRAINT pagerduty_webhooks_org_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
+
+
+--
 -- Name: schedules schedules_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -907,4 +969,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261205000001'),
     ('20261206000001'),
     ('20261207000001'),
-    ('20261208000001');
+    ('20261208000001'),
+    ('20261209000001');
