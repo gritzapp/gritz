@@ -43,21 +43,24 @@ source of events about its own resources.
 - **Routing.** [`eventrouter.Router.Plan`](https://github.com/gritzapp/gritz/blob/master/internal/server/eventrouter/eventrouter.go)
   computes the event's canonical URL from its type's `LinkTypes`, loads the
   subscribed links on that URL (`FindSubscribedLinks`: `l.kind <> ''` and
-  `t.archived = FALSE`), and delivers to each task whose link kind lists the
-  event type with holding conditions, waking it when that entry has `wake`.
-  Independently, it picks each agent's first matching trigger; a trigger with
-  `yield_to` yields while an unarchived task holds one of those claims on the
-  URL. `Apply` writes the plan best-effort: a failed delivery or creation is
-  logged and the rest continue. `Router.create` gives the new task a link of
-  the trigger's `link` kind on the event's URL.
+  `t.archived = FALSE`), and delivers to each task whose link kind, looked up
+  with `agent.Link(link.Kind)`, lists the event type with holding conditions,
+  waking it when that entry has `wake`. Independently, it picks each agent's
+  first matching trigger; a trigger with `yield_to` yields while an unarchived
+  task holds one of those claims on the URL. `Apply` writes the plan
+  best-effort: a failed delivery or creation is logged and the rest continue.
 - **Membership.** `store.ListAgentsForEvent` marks each org `IsMember` by the
   event's `UserID`; a non-member event reaches only `public` triggers and
   entries.
+- **Agents.** `model.Agent` is an `ID` plus a free-text `Name`. Every existing
+  reference to an agent is by ID: `Task.AgentID`, `Schedule.AgentID`,
+  `CreateTaskRequest.agent_id`. Tasks copy their agent's runner, workspace,
+  auto-archive, variables and features at creation, "so editing the agent
+  doesn't move the task".
 - **Link kinds** (`model.AgentLink`) name a registered link type, a claim and
   event entries. `ValidateAgent` requires each entry's event type to be of the
   link type's source and to declare that link type. `CreateLink`
-  (`apiserver.subscribeLink`) canonicalizes the URL through the kind's link
-  type and rejects an unknown kind.
+  (`apiserver.subscribeLink`) rejects a kind the task's agent doesn't have.
 - **Schedules.** [`scheduler.fire`](https://github.com/gritzapp/gritz/blob/master/internal/server/scheduler/scheduler.go)
   creates a task of the schedule's agent directly (`agent.Task`,
   `agent.Events(task, model.ScheduleActor, sched.Prompt)`) in the same
@@ -68,211 +71,238 @@ source of events about its own resources.
   `Pending`, `Running`, `Restarting`, `Cancelling`, `Completed`, `Failed`,
   `Cancelled` (and `Draft` at creation). `Completed` is per run: a run that
   ends with no pending command completes the task, and a later wake starts it
-  again (`Pending`, version + 1). `SubmitRunnerEvents` already singles out the
-  three terminal statuses for channel messages. Archiving is separate
-  (`ArchiveTask`, `archiver`) and revokes the task token through
+  again (`Task.Start`: `Pending`, version + 1). `SubmitRunnerEvents` already
+  singles out the three terminal statuses for channel messages. Archiving is
+  separate (`ArchiveTask`, `archiver`) and revokes the task token through
   `task.archived`.
 
 ## Design
 
 gritz becomes an event source beside GitHub and Jira. Tasks and schedules are
-resources with URLs, events about them go through the existing router, and the
-only new delivery rule is the one links already follow: **nothing reaches a
-task except through a link with a kind**.
+resources with URLs, and events about them go through the existing router.
+Nothing reaches a task except through a link on the URL of the resource the
+event is about.
+
+An agent says which agents its tasks may create in a new list, its
+**delegates**. Each entry also says what the creator hears back from a task
+it created: a vocabulary of messages the parent's agent defines, and
+lifecycle switches. The caller owns that contract. The created task's agent
+declares nothing.
 
 ### Resources and link types
 
 A new package registers source `gritz` into `DefaultSchemaRegistry`, the way
 `githubserver` and `atlassianserver` register theirs:
 
-| Link type | Canonical URL | Resource |
-| --- | --- | --- |
-| `gritz.task` | `gritz://task/<id>` | a task |
-| `gritz.schedule` | `gritz://schedule/<id>` | a schedule of an agent |
+| Link type | Canonical URL | Resource | Offered under "Follows" |
+| --- | --- | --- | --- |
+| `gritz.task` | `gritz://task/<id>` | a task | no: only delegate links use it (but see [parent to child](#2-parent-to-child)) |
+| `gritz.schedule` | `gritz://schedule/<id>` | a schedule of an agent | yes |
 
 IDs are global, so the URL needs no org: routing is still scoped by the event's
 `Orgs`, which for every gritz event is the one org that owns the resource.
 
-Every task speaks on its own URL and nowhere else. A task listens to another
-by holding a link on that task's URL. There is no implicit subscription of a
-task to its own URL; `CreateLink` rejects a `gritz.task` link on the caller's
-own URL.
+A task speaks on its own URL and nowhere else. `ValidateAgent` rejects a
+`gritz.task` link kind, so the only links on a task's URL are the delegate
+links `create_task` writes.
 
-### Link kinds that name an agent
+### Delegates
 
-`model.AgentLink` gains `Agent`, the name of an agent in the same org. It is
-required on, and only allowed on, `gritz.task` kinds:
-
-```yaml
-# agent "orchestrator"
-links:
-  - kind: reviewer
-    type: gritz.task
-    agent: code-review
-    events:
-      - type: task.completed
-        wake: true
-      - type: task.failed
-        wake: true
-      - type: task.message
-        wake: true
-```
+`model.Agent` gains `Delegates`. The agent editor shows them as their own
+section, **Delegates to**, between "Starts on" (triggers) and "Follows" (link
+kinds). Each entry names one agent whose tasks this agent's tasks may create:
 
 ```yaml
-# agent "code-review"
-links:
-  - kind: orchestrator
-    type: gritz.task
-    agent: orchestrator
-    events:
-      - type: task.message
-        wake: true
-      - type: task.archived
-        wake: true
+# agent "Orchestrator"
+delegates:
+  - agent: 17             # "PR Reviewer"; see open question 1
+    messages:
+      - name: result
+        description: Your findings, once the review is done.
+      - name: question
+        description: Ask when you cannot continue without an answer.
+    lifecycle: [task.failed, task.cancelled]
 ```
 
-The kind does three things:
+- **The entry is the whole permission check** for creating a task of that
+  agent, and it is one-sided: the target agent declares nothing to be
+  creatable. A link kind is no longer involved.
+- **Messages** are the only messages a task created under the entry may emit
+  to its creator. The description tells the created task when to emit each.
+- **Lifecycle** holds one switch per server-emitted task event (completed,
+  failed, cancelled, archived; whether completed is offered is
+  [open question 3](#3-the-completed-switch)). On means the creator hears it.
+- **Everything the creator hears through the entry wakes it**: every allowed
+  message and every lifecycle event switched on. An entry has no `public` flag,
+  no conditions and no `wake` flag.
 
-1. **Delivery**, as every kind does: its entries pick which of the other
-   task's events reach the holder and which wake it.
-2. **Target check.** A link of the kind may only name a task of that agent.
-   `subscribeLink` loads the task behind `gritz://task/<id>` (same org) and
-   rejects it when its `AgentID` is not the named agent. That's the only
-   gritz-specific check `CreateLink` gains.
-3. **Permission to create.** Declaring `reviewer` on `orchestrator` is what
-   allows orchestrator's tasks to create `code-review` tasks (see
-   [`create_task`](#create_task)).
+`ValidateAgent` checks that each entry names a live agent of the org, that no
+two entries name the same agent (the entry is found by the created task's
+agent), that message names are unique in the entry and match the custom-name
+pattern (`reCustomName`), that each has a description, and that lifecycle
+lists only the four task events. An agent may delegate to itself; loops are
+[open question 5](#5-loop-and-fan-out-bounds).
 
-`ValidateAgent` checks that `Agent` names a live agent of the org and that no
-two `gritz.task` kinds of the agent name the same one. A kind whose agent is
-later deleted works like a kind dropped since a link was made: the router
-already skips it (`agent.Link` fails), and creation fails with a clear error.
+Because the caller owns the vocabulary, the same agent can be given different
+messages by different parents, and its prompt can't hardcode message names.
+The created task is shown its messages at run time (see
+[`get_my_task`](#get_my_task)).
 
-Parent and child are not stored. A task's children are its links of kinds that
-name an agent (already in `get_my_task` and `ListLinks`); its parent is its link
-back. There is no parent column and no parent scope attribute.
+### `create_task`
 
-### Built-in gritz event types
+A new agent MCP tool, `create_task(agent, prompt)`, backed by a new RPC
+`DelegateTask`, returns the new task's ID. `agent` names one of the caller's
+agent's delegates; what the coding agent types is
+[open question 1](#1-how-agents-are-referenced). In one transaction, the
+server:
 
-Registered with source `gritz` (see [open question G](#g-event-type-model)):
+1. Finds the caller's agent's delegate entry for the target agent, and fails
+   with the list of delegates when there is none.
+2. Creates a task of the target agent from its template, exactly as a trigger
+   or schedule does, with the agent's prompt then `prompt` as instructions.
+3. Copies the entry's messages onto the new task (`Task.Messages`, a new
+   `tasks.messages` column), the way it copies the agent's variables and
+   features.
+4. Writes the **delegate link** on the caller: a `task_links` row on
+   `gritz://task/<child>` whose kind is the reserved `model.DelegateKind`.
 
-| Type | URL | Emitted by | Body |
-| --- | --- | --- | --- |
-| `task.message` | the emitting task's | the task, through `emit` | the message |
-| `task.completed` | the task's | the server, when a run ends with `Completed` | the run's last `report`, if any |
-| `task.failed` | the task's | the server, on `Failed` | the failure reason |
-| `task.cancelled` | the task's | the server, on `Cancelled` | |
-| `task.archived` | the task's | the server, on archive (user or auto) | |
-| `schedule.fired` | the schedule's | the scheduler | |
+Authorization is `task.write` on the caller's own task plus the stored config:
+the delegate list as saved when the call is made. The token carries no
+`task.create` grant and nothing about the target agent's workspace or runner.
+The org admin who added the delegate consented to that agent's workspace being
+used.
 
-Every gritz event carries these attrs: `agent` (the name of the task's or
-schedule's agent), `task` or `schedule` (the ID), and for `task.message` any
-attrs the emitter passed that the type declares (`topic`, `to`; see
-[B](#b-addressing-one-child)). Each type declares `gritz.task` or
-`gritz.schedule` as its link type, so `ValidateAgent`'s existing rule ("an
-entry's event type is of the link type's source and declares it") admits them
-on `gritz.*` kinds and rejects them anywhere else.
+### Delegate links and routing
 
-`task.created`, `task.running` and the other non-terminal transitions are left
-out: the creator already knows, and the runner transitions are noisy for the
-same reason `SubmitRunnerEvents` keeps them off the channel. They can be added
-later without a design change.
+A delegate link is an ordinary `task_links` row, so the parent's children are
+its delegate links, listed by `ListLinks` and `get_my_task` like any other
+link, and an archived parent stops hearing them because `FindSubscribedLinks`
+already skips archived tasks. Its kind is the reserved `DelegateKind`, which no
+agent can declare (`ValidateAgent` rejects the name) and `CreateLink` can't
+write: only `DelegateTask` creates one. It holds no claim.
 
-Note that `task.completed` is **per run**. A child that asks its parent a
-question usually ends its run, which completes it, and is woken again by the
-answer. A parent kind that wakes on `task.completed` is woken at every run
-boundary of the child. That is useful (the parent sees the child stopped) but it
-means "completed" is not "done"; a child signals "done" with a message (for
-example `topic: result`) or by being archived.
+The delegate entry isn't stored on the link. The router resolves it when an
+event arrives: in `Plan`'s delivery loop, a link of `DelegateKind` is looked
+up with `agent.Delegate(emitter.AgentID)` instead of `agent.Link(link.Kind)`,
+where `emitter` is the task the event is about, carried on a new
+`InputEvent.Task` field. The entry stands in for a link kind with one entry per
+allowed message and lifecycle switch, all waking, no conditions:
 
-### `emit`
+```go
+// Link returns the link kind a delegate link of d behaves as.
+func (d AgentDelegate) Link() AgentLink
+```
 
-A new agent MCP tool, `emit(type, body, attrs)`, backed by a new RPC
-`EmitEvent`. The server builds the event; the task supplies only its content:
+so the rest of the loop (link type check, entry match, wake) runs unchanged.
+An entry dropped since the link was made delivers nothing, as a dropped link
+kind does today. Lifecycle switches are read live, so editing them takes
+effect on the next event.
+
+Gritz events are org-internal: an event the server builds about a resource of
+org X is a member event in X (`Plan` treats `Source == "gritz"` as `IsMember`
+for its one org), and no gritz type is `Public`. That's why the editor never
+shows a `public` control for gritz events, on delegates, on `gritz.schedule`
+link kinds, or on `schedule.fired` triggers.
+
+### Messages: `emit`
+
+A new agent MCP tool, `emit(message, body)`, backed by a new RPC `EmitEvent`.
+`message` must be one of the task's own `Task.Messages`; a task with none, one
+no task created, can emit nothing. The check reads only the caller's own row.
+The server builds the event; the task supplies only its content:
 
 ```go
 eventrouter.InputEvent{
 	Source: "gritz",
-	Type:   req.Type,            // a type a task may emit (see D)
+	Type:   "task.message",
 	URL:    "gritz://task/<id>", // always the caller's own task
 	Data:   req.Body,
 	Orgs:   []int64{task.OrgID},
-	Attrs:  {"agent": {agent.Name}, "task": {id}, ...req.Attrs},
+	Task:   &eventrouter.TaskRef{ID: task.ID, AgentID: task.AgentID},
+	Attrs:  {"message": {req.Message}},
 }
 ```
 
-Because the URL is never taken from the caller, a task can't speak as another
-task, and the authorization question reduces to "may this task emit at all" (see
-[D](#d-what-scopes-emit)). The RPC returns the number of tasks the event reached,
-as `/webhook/custom` does.
+`task.message` is the single registered type that carries every message on
+the wire; the `message` attr is matched by the delegate link's stand-in kind,
+which lists exactly the entry's messages. Neither shows up in any editor. What
+a user configures and a coding agent sees is the named messages of a delegate
+entry; there is no generic message type and no `topic` attribute to set.
+
+The URL is never taken from the caller, so a task can't speak as another task.
+`EmitEvent` needs a new `task.emit` op, which task tokens get on their own ID
+with `task.archived:"false"` like their other task scopes, so archiving
+revokes it. A separate op keeps API keys with a broad `task.write` from
+emitting as tasks. The RPC returns the number of tasks the event reached. The
+emit is also recorded on the emitting task's own timeline.
+
+A task's messages are a snapshot taken at creation, like its variables and
+features, so the emit check never leaves the task's own row. Delivery reads the
+creator's entry live: when the parent's agent later drops a message, a task
+created before the change can still emit it, and it is delivered to nobody
+(`EmitEvent` returns 0).
 
 ### Lifecycle events
 
 The server routes `task.completed`, `task.failed` and `task.cancelled` from
 `SubmitRunnerEvents` when the fold changes the status to that terminal status
-(the same branch that sets `notification.TaskStatus` today), and
-`task.archived` from `ArchiveTask` and the archiver. Routing happens after the
-status change commits, the way webhook events are routed today. A lifecycle
-event is about the task, so the task's own token never emits one: `EmitEvent`
-rejects every type but the task-emittable ones.
+(the branch that sets `notification.TaskStatus` today), and `task.archived`
+from `ArchiveTask` and the archiver. Routing happens after the status change
+commits, the way webhook events are routed today (see
+[open question 6](#6-delivery-guarantee-for-lifecycle-events)). The task's own
+token never emits one.
 
-Lifecycle events give cancellation propagation for free: a child whose kind
-lists `task.archived` with `wake` hears its parent being archived and can wrap
-up; a parent hears a child fail.
+| Type | Body |
+| --- | --- |
+| `task.completed` | the run's last `report`, if any |
+| `task.failed` | the failure reason |
+| `task.cancelled` | |
+| `task.archived` | |
 
-### `create_task`
+Each declares `gritz.task` as its link type. They're emitted for every task,
+and reach only delegate links whose entry has the switch on (or, depending on
+open question 2, a child's link on its parent).
 
-The parent gets one task-specific tool on top of `emit`:
-`create_task(kind, prompt)`, returning the new task's ID. `kind` is a
-`gritz.task` kind of the caller's agent; the new task is of the agent it names.
-How the call is carried out is [open question A](#a-how-create_task-is-implemented);
-both candidates leave the system in the same state afterwards:
+### `get_my_task`
 
-- a task of the kind's agent, created from the agent's template exactly as a
-  trigger or schedule creates one, with the agent's prompt then `prompt` as
-  instructions;
-- on the parent, a link of `kind` on `gritz://task/<child>`;
-- on the child, a link on `gritz://task/<parent>` of a kind of the child's
-  agent, when it has one that fits.
+The contract has to be visible at run time, so `get_my_task` gains two
+sections, both read from the caller's own task and agent:
 
-Nothing else records the relationship.
+- **Messages you may emit to your creator**: `Task.Messages`, names with
+  descriptions. Absent for a task no task created.
+- **Agents you may delegate to**: the caller's agent's delegates, each with
+  the reference `create_task` takes (open question 1), the agent's name, and
+  the messages a task created under it may send back.
 
-Authorization is on the parent's own task (`task.write` on its ID) plus the
-stored config: the parent's agent must have the kind, and the kind names the
-target agent. The token carries no `task.create` grant and no reference to the
-child's agent, workspace or runner. The org admin who declared the kind
-consented to the target agent's workspace being used; that is checked at call
-time against the agent as saved, so editing the kind takes effect on the next
-call, not on the next token.
+The child's tasks, the parent's delegate links, are already in its links.
 
 ### How this stays out of the auth layer
 
-What child tasks needed, and what replaces it:
-
 | Child tasks (#954) | This design |
 | --- | --- |
-| `task.parent` attribute on every task row's `ScopeAttr()` | none; the relationship is two links |
-| `task.create:{task.parent,task.workspace,task.runner}` minted per token | `create_task` checks the caller's agent's kind at call time; the token is unchanged |
-| parent-scoped `task.read`/`task.write` to read and steer children | the parent hears the child through its link and speaks through `emit` on its own URL; no cross-task read or write (see [E](#e-reading-a-child)) |
-| `create_child_task`, `list_child_tasks`, `update_child_task`, `list_child_task_logs` | `emit`, `create_task`; children are listed by `get_my_task`'s links |
+| `task.parent` attribute on every task row's `ScopeAttr()` | none; the relationship is the parent's delegate link |
+| `task.create:{task.parent,task.workspace,task.runner}` minted per token | `create_task` checks the caller's agent's delegates at call time; the token is unchanged |
+| parent-scoped `task.read`/`task.write` to read and steer children | the parent hears the child through its delegate link; no cross-task read or write (see [open question 4](#4-reading-a-child)) |
+| the child's rights derived from its parent | the child's emit check reads its own row (`Task.Messages`) |
+| `create_child_task`, `list_child_tasks`, `update_child_task`, `list_child_task_logs` | `create_task`, `emit`; children are listed by `get_my_task`'s links |
 
-The only token change is the right to emit on the task's own URL. Delivery to
-other tasks is done by the router, server-side, against config the org's
-admins wrote, so no task ever acts on a row other than its own.
+The only token change is `task.emit` on the task's own ID. Delivery to other
+tasks is done by the router, server-side, against config the org's admins
+wrote, so no task ever acts on a row other than its own.
 
 ### Schedules as an event source
 
 A schedule becomes a clock: on each occurrence it emits `schedule.fired` on
 `gritz://schedule/<id>` with attrs `schedule` (its name) and `agent` (its
-agent's name), and creates nothing itself. Agents consume it with triggers,
-tasks with links.
+agent), and creates nothing itself. Agents consume it with triggers, tasks
+with links.
 
 **Today's schedules.** Schedules stay declared and edited in their agent
 (#2421), keeping their IDs and run state. What creates a task is an explicit
 trigger on the same agent:
 
 ```yaml
-# agent "nightly-deps"
+# agent "Nightly Deps"
 schedules:
   - name: nightly
     cron_expr: "0 3 * * *"
@@ -313,61 +343,62 @@ triggers and links alike, which is what the removed `RunSchedule` promised.
 
 **Woken periodically.** A running task can hold a link on a schedule's URL
 through a `gritz.schedule` kind of its agent whose `schedule.fired` entry has
-`wake`, and is woken on every occurrence until it's archived. The kind names no
-agent, and `CreateLink` checks only that the schedule exists in the org. Two
-caveats: such a task completes between occurrences, so its agent's
-auto-archive delay must exceed the period or the task is archived and stops
-hearing it (`FindSubscribedLinks` skips archived tasks); and the schedule's
-own agent's trigger fires too, if it has one, because deliveries and triggers
-are independent.
+`wake`, and is woken on every occurrence until it's archived. `CreateLink`
+checks only that the schedule exists in the org. Two caveats: such a task
+completes between occurrences, so its agent's auto-archive delay must exceed
+the period or the task is archived and stops hearing it
+(`FindSubscribedLinks` skips archived tasks); and the schedule's own agent's
+trigger fires too, if it has one, because deliveries and triggers are
+independent.
 
 ### End-to-end walkthrough
 
-Agents `orchestrator` and `code-review` as configured above. Task 100 is an
-`orchestrator` task created from a GitHub PR.
+Agent "Orchestrator" delegates to "PR Reviewer" as in the YAML above
+(messages `result` and `question`; lifecycle `task.failed` and
+`task.cancelled`). "PR Reviewer" has no configuration for this. Task 100 is an
+Orchestrator task created from a GitHub PR.
 
-1. **Parent creates the child.** Task 100 calls
-   `create_task(kind: "reviewer", prompt: "Review the auth changes in PR #42")`.
-   The server checks that `orchestrator` has `reviewer`, which names
-   `code-review`, and creates task 101 of `code-review` with the agent's prompt
-   and the given prompt as instructions. Links after the call:
+1. **Parent creates the child.** Task 100's `get_my_task` lists PR Reviewer
+   under the agents it may delegate to. It calls
+   `create_task(agent: <PR Reviewer>, prompt: "Review the auth changes in PR #42")`.
+   The server finds Orchestrator's entry for PR Reviewer, creates task 101 of
+   PR Reviewer with the agent's prompt and the given prompt, copies `result`
+   and `question` onto 101's messages, and writes the delegate link:
 
    | Task | URL | Kind | Holds because |
    | --- | --- | --- | --- |
    | 100 | `https://github.com/acme/app/pull/42` | `github.pr` | its trigger |
-   | 100 | `gritz://task/101` | `reviewer` | `create_task` |
-   | 101 | `gritz://task/100` | `orchestrator` | `create_task` (open question A) |
+   | 100 | `gritz://task/101` | `DelegateKind` | `create_task` |
 
    `create_task` returns `101`.
 
-2. **Child asks a question.** Task 101 calls
-   `emit(type: "task.message", body: "Should I review the migration too?")`.
-   Event: `gritz:task.message` on `gritz://task/101`, attrs
-   `agent=code-review, task=101`. The router finds 100's `reviewer` link on
-   that URL; `reviewer` lists `task.message` with `wake`, so the event is added
-   to 100 and wakes it. 101's run ends; the fold sets `Completed`, and the
-   server routes `gritz:task.completed` on `gritz://task/101`, which also
-   reaches 100 through `reviewer`. If 100 hasn't started yet, the second wake
-   is a no-op (`Task.Start` on a pending task), and its run sees both events in
-   `get_my_task`.
+2. **Child asks a question.** Task 101's `get_my_task` shows it may emit
+   `result` ("Your findings, once the review is done.") and `question` ("Ask
+   when you cannot continue without an answer."). It calls
+   `emit(message: "question", body: "Should I review the migration too?")`.
+   `question` is in 101's messages, so the server routes `gritz:task.message`
+   on `gritz://task/101` with `message=question`. The router finds 100's
+   delegate link, resolves Orchestrator's entry for PR Reviewer (101's agent),
+   which allows `question`, and adds the event to 100, waking it. 101's run
+   ends and the fold sets `Completed`; the entry doesn't switch on
+   `task.completed`, so 100 hears nothing more.
 
-3. **Parent answers.** Task 100 calls
-   `emit(type: "task.message", body: "Yes, include it", attrs: {to: ["101"]})`.
-   Event: `gritz:task.message` on `gritz://task/100`, attrs
-   `agent=orchestrator, task=100, to=101`. The router finds 101's
-   `orchestrator` link; the entry lists `task.message` with `wake`, so 101 goes
-   from `Completed` to `Pending` (version 2) and runs again with the answer in
-   its events. 100's run ends.
+3. **Parent answers.** How 100 reaches 101 is
+   [open question 2](#2-parent-to-child). With the placeholder from the editor
+   mock (option a: 101 holds a "Parent task" link on `gritz://task/100` that
+   lists a generic message), 100 emits that message on its own URL, it is
+   delivered to 101 and wakes it: 101 goes from `Completed` to `Pending`
+   (version 2) and runs again with the answer in its events.
 
-4. **Child finishes.** Task 101 emits its findings as `task.message` with
-   `topic: result`, then its run ends. Two events reach 100 through `reviewer`,
-   the message and `task.completed`, and 100 is woken once.
+4. **Child finishes.** Task 101 calls `emit(message: "result", body: ...)`.
+   The event reaches 100 through the delegate link and wakes it. If 101 had
+   tried `emit(message: "summary", ...)`, `EmitEvent` would have failed with
+   the list of its messages.
 
-5. **Parent wraps up.** Task 100 posts the review summary on the PR and ends.
-   When 101 is auto-archived, the server routes `gritz:task.archived` on
-   `gritz://task/101`; `reviewer` doesn't list it, so nothing is delivered.
-   When 100 is archived, `task.archived` on `gritz://task/100` reaches 101's
-   link only if 101 is still unarchived.
+5. **Wrap-up.** Task 100 posts the review on the PR and ends. When 101 is
+   auto-archived, the server routes `gritz:task.archived` on
+   `gritz://task/101`; the entry doesn't switch it on, so nothing is
+   delivered. Had 101 failed instead, `task.failed` would have woken 100.
 
 At no step did a task read or write a task row other than its own.
 
@@ -389,9 +420,11 @@ func ScheduleURL(id int64) string
 // the built-in gritz event types into r.
 func RegisterSchemas(r *eventrouter.SchemaRegistry)
 
-// TaskEvent builds the event of type typ that task, of agent, emits on its own
-// URL.
-func TaskEvent(task *model.Task, agent *model.Agent, typ, body string, attrs eventrouter.Attrs) eventrouter.InputEvent
+// MessageEvent builds the event of task emitting message with body.
+func MessageEvent(task *model.Task, message, body string) eventrouter.InputEvent
+
+// LifecycleEvent builds the event of type typ about task.
+func LifecycleEvent(task *model.Task, typ, body string) eventrouter.InputEvent
 
 // ScheduleEvent builds the schedule.fired event of sched, of agent.
 func ScheduleEvent(sched *model.Schedule, agent *model.Agent) eventrouter.InputEvent
@@ -400,11 +433,45 @@ func ScheduleEvent(sched *model.Schedule, agent *model.Agent) eventrouter.InputE
 ```go
 package model
 
-// AgentLink.Agent names the agent whose tasks a gritz.task link of this kind
-// may name, and which tasks of the holder's agent may create. // new
-type AgentLink struct {
+// DelegateKind is the reserved kind of the link a task holds on a task it
+// created. No agent declares it. // new
+const DelegateKind = "delegate"
+
+// AgentDelegate is an agent whose tasks the agent's tasks may create, and what
+// the creator hears back from them. // new
+type AgentDelegate struct {
+	// AgentID is the agent created tasks are of.
+	AgentID int64 `json:"agent_id"`
+	// Messages are the only messages a task created under the entry may emit
+	// to its creator.
+	Messages []DelegateMessage `json:"messages,omitempty"`
+	// Lifecycle are the task event types the creator hears, e.g. "task.failed".
+	Lifecycle []string `json:"lifecycle,omitempty"`
+}
+
+// DelegateMessage is a message a created task may emit, and when to emit it. // new
+type DelegateMessage struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// Link returns the link kind a delegate link of d behaves as: every message
+// and switched-on lifecycle event, all waking. // new
+func (d AgentDelegate) Link() AgentLink
+
+type Agent struct {
 	// ...
-	Agent string `json:"agent,omitempty"` // new
+	Delegates []AgentDelegate // new
+}
+
+// Delegate returns the entry for agentID, and false if a has none. // new
+func (a *Agent) Delegate(agentID int64) (AgentDelegate, bool)
+
+type Task struct {
+	// ...
+	// Messages are the messages the task may emit to its creator, copied from
+	// the creator's delegate entry at creation. Nil when no task created it. // new
+	Messages []DelegateMessage
 }
 
 // Schedule.Prompt is removed; it moves to the trigger that consumes the
@@ -414,16 +481,19 @@ type AgentLink struct {
 ```go
 package eventrouter
 
+// TaskRef is the task a gritz task event is about. // new
+type TaskRef struct{ ID, AgentID int64 }
+
+type InputEvent struct {
+	// ...
+	// Task is the task the event is about, for gritz task events; nil
+	// otherwise. Delegate links resolve their entry by its agent. // new
+	Task *TaskRef
+}
+
 // ApplyTx is Apply inside the caller's tx: it writes the plan without
 // committing, and returns the notifications to publish after commit. // new
 func (r *Router) ApplyTx(ctx context.Context, tx *sql.Tx, input InputEvent, plan *Plan) ([]RouteOutcome, []model.Notification)
-```
-
-```go
-package agentauth
-
-// Scopes additionally grants task.emit on the task's own id. // changed
-func Scopes(opts ScopeOptions) authscope.Scopes
 ```
 
 ```go
@@ -434,37 +504,65 @@ var OpTaskEmit = []string{"task", "emit"}
 ```
 
 ```go
+package agentauth
+
+// Scopes additionally grants task.emit on the task's own id. // changed
+func Scopes(opts ScopeOptions) authscope.Scopes
+```
+
+```go
 package agentmcp
 
-// emit emits an event on the current task's URL. // new tool "emit"
-// createTask creates a task of a linked agent and returns its ID. // new tool "create_task"
+// createTask creates a task of one of the agent's delegates and returns its ID. // new tool "create_task"
+// emit emits one of the task's messages to its creator. // new tool "emit"
 ```
 
 **How it fits:** `server.go` registers `gritzevents` schemas with the other
-sources. The `EmitEvent` handler loads the caller's task and agent, builds the
-event with `TaskEvent` and calls `Router.Route`. `SubmitRunnerEvents`,
-`ArchiveTask` and the archiver call `Route` with `TaskEvent` after commit. The
-scheduler's `fire` calls `ApplyTx` with `ScheduleEvent` instead of creating a
-task. The agent MCP tools call the new RPCs with the task token.
+sources. `DelegateTask` reads the caller's agent, creates the task, copies the
+messages and writes the delegate link in one transaction. `EmitEvent` checks
+the message against the caller's row, builds `MessageEvent` and calls
+`Router.Route`. `SubmitRunnerEvents`, `ArchiveTask` and the archiver call
+`Route` with `LifecycleEvent` after commit. `Router.Plan` resolves delegate
+links with `Agent.Delegate(input.Task.AgentID).Link()`. The scheduler's `fire`
+calls `ApplyTx` with `ScheduleEvent` instead of creating a task. The agent MCP
+tools call the new RPCs with the task token.
 
 Proto additions:
 
 ```proto
 service GritzService {
-  // EmitEvent routes an event of type on the task's own URL. Requires
+  // DelegateTask creates a task of one of the caller task's agent's delegates
+  // and links the caller to it.
+  rpc DelegateTask(DelegateTaskRequest) returns (DelegateTaskResponse);
+  // EmitEvent emits one of the task's messages to its creator. Requires
   // task.emit on the task.
   rpc EmitEvent(EmitEventRequest) returns (EmitEventResponse);
-  // CreateLinkedTask creates a task of the agent named by kind, a gritz.task
-  // link kind of the caller task's agent, and links the two.
-  rpc CreateLinkedTask(CreateLinkedTaskRequest) returns (CreateLinkedTaskResponse);
   // FireSchedule routes one schedule.fired event of the schedule without
   // advancing it.
   rpc FireSchedule(FireScheduleRequest) returns (FireScheduleResponse);
 }
 
-message AgentLink {
+message Agent {
   // ...
-  string agent = 7; // gritz.task kinds: the agent of the tasks it names.
+  // Agents whose tasks the agent's tasks may create, and what the creator
+  // hears back. Shown as "Delegates to".
+  repeated AgentDelegate delegates = 14;
+}
+
+message AgentDelegate {
+  int64 agent_id = 1;
+  repeated DelegateMessage messages = 2;
+  repeated string lifecycle = 3;  // task.completed, task.failed, task.cancelled, task.archived
+}
+
+message DelegateMessage {
+  string name = 1;
+  string description = 2;  // When the created task should emit it.
+}
+
+message Task {
+  // ...
+  repeated DelegateMessage messages = 22;  // Set on a task another task created.
 }
 
 message AgentSchedule {
@@ -474,48 +572,82 @@ message AgentSchedule {
 
 ## Implementation Plan
 
-1. **gritz source and link types** — Delivers: `gritzevents` with the
-   `gritz.task`/`gritz.schedule` link types and built-in event types,
-   `AgentLink.Agent` in the model and proto, its `ValidateAgent` checks, and the
-   target check in `subscribeLink`. Depends on: nothing. Verifiable by: an
-   agent with a `gritz.task` kind saves; `create_link` to a task of the named
-   agent succeeds, to another agent's task or the caller's own URL fails.
-2. **Lifecycle events** — Delivers: `task.completed`/`failed`/`cancelled`/
-   `archived` routed after the status change or archive commits. Depends on:
-   (1). Verifiable by: an e2e test where a task linked by hand to another
-   task's URL is woken when that task completes.
-3. **`emit`** — Delivers: `OpTaskEmit` in task tokens, `EmitEvent`, the `emit`
-   MCP tool, and the loop bounds chosen for F. Depends on: (1). Verifiable by:
-   two hand-linked tasks exchange `task.message`.
-4. **`create_task`** — Delivers: `CreateLinkedTask` and the `create_task` MCP
-   tool, per the answer to A. Depends on: (1), (3). Verifiable by: the
-   walkthrough as an e2e test against the local backend.
-5. **Addressing** — Delivers: the answer to B (the `to` delivery filter).
-   Depends on: (3). Verifiable by: a parent with two children reaches one.
-6. **Router in a caller's transaction** — Delivers: `ApplyTx`, with `Apply`
+1. **gritz source** — Delivers: `gritzevents` with the `gritz.task` and
+   `gritz.schedule` link types and the built-in event types, gritz events
+   treated as member events, and `ValidateAgent` rejecting `gritz.task` link
+   kinds and the reserved `DelegateKind`. Depends on: nothing. Verifiable by:
+   registry and validation tests.
+2. **Delegates config** — Delivers: `AgentDelegate` in the model, proto and
+   store, its `ValidateAgent` checks, and `UpdateAgent`/`put_agent` accepting
+   it. Depends on: nothing. Verifiable by: saving an agent with delegates;
+   invalid entries rejected.
+3. **`create_task`** — Delivers: the `tasks.messages` migration,
+   `DelegateTask`, the delegate link, the `create_task` tool, and both new
+   `get_my_task` sections. Depends on: (1), (2). Verifiable by: an e2e test
+   where a task creates a delegate's task and sees it in its links, and the
+   child sees its messages.
+4. **`emit` and delegate delivery** — Delivers: `OpTaskEmit` in task tokens,
+   `EmitEvent`, the `emit` tool, `InputEvent.Task`, and delegate links
+   resolved in `Plan`, plus the loop bounds chosen in open question 5.
+   Depends on: (3). Verifiable by: steps 1, 2 and 4 of the walkthrough as an
+   e2e test; an emit outside the task's messages fails.
+5. **Lifecycle events** — Delivers: the four task events routed after commit
+   and delivered per the entry's switches. Depends on: (4). Verifiable by: a
+   delegate entry with `task.failed` on wakes the parent when the child fails.
+6. **Parent to child** — Delivers: the answer to open question 2. Depends on:
+   (4). Verifiable by: step 3 of the walkthrough.
+7. **Router in a caller's transaction** — Delivers: `ApplyTx`, with `Apply`
    reimplemented on it. Depends on: nothing. Verifiable by: existing router
    tests, plus a rollback test that leaves no task behind.
-7. **Schedules emit** — Delivers: `schedule.fired`, the scheduler routing it
+8. **Schedules emit** — Delivers: `schedule.fired`, the scheduler routing it
    through `ApplyTx`, the migration moving each schedule's prompt into a
-   trigger, `FireSchedule` and the "Run now" action. Depends on: (1), (6).
+   trigger, `FireSchedule` and the "Run now" action. Depends on: (1), (7).
    Verifiable by: the e2e schedule tests rewritten against triggers, and a task
    linked to a schedule woken by a fire.
-8. **Web UI** — Delivers: the `agent` field on `gritz.task` kinds in the agent
-   editor, schedule triggers in the editor, and links to linked tasks on the
-   task page. Depends on: (1), (7). Verifiable by: editing the walkthrough's
-   agents in the UI.
+9. **Web UI** — Delivers: the "Delegates to" section in the agent editor
+   (agent picker, messages with descriptions, lifecycle switches, no public,
+   conditions or wake controls), schedule triggers in the editor, and links
+   to created tasks on the task page. Depends on: (2), (8). Verifiable by:
+   editing the walkthrough's agents in the UI.
 
 ## Trade-offs
 
 - **Bring back child tasks.** The previous design worked but every task row
   carried a parent attribute every handler had to authorize on, and steering a
-  child meant cross-task writes. Links and events reuse delivery, waking,
-  conditions and claims that already exist and are already understood by
-  operators.
+  child meant cross-task writes. Delegate links reuse delivery, waking and
+  archive handling that already exist.
+- **A link kind that names an agent** (the previous revision of this
+  proposal). One config element did three jobs: what the parent hears, which
+  tasks a link may name, and permission to create. It needed a matching kind on
+  the child's agent for the child's side, and it exposed `public`, conditions
+  and `wake` controls that mean nothing for a conversation between two tasks
+  of one org. A separate delegate list gives the permission one obvious home,
+  and its fixed shape (messages, switches, always wake) is all the editor has
+  to show.
+- **Callee-owned messages.** The created task's agent could declare what it
+  emits, so its prompt could name its messages. But then one agent offers one
+  vocabulary to every caller, and the caller has to read another agent's
+  config to know what it will hear. With the caller owning the contract, the
+  parent's config alone says what it will be woken by, and the created task
+  learns its vocabulary at run time.
+- **Read the creator's entry live for the emit check.** The check would then
+  follow config edits exactly, but it needs the child's creator: either a
+  parent reference on the task, or a lookup of the delegate link on the
+  child's URL and a read of another task's agent on every emit. Copying the
+  messages at creation follows the variables and features precedent and keeps
+  the check on the caller's own row; the cost is that a dropped message can
+  still be emitted and is then delivered to nobody.
+- **A separate table for delegate links.** A `task_delegations` row would
+  avoid a reserved kind, but routing, `ListLinks`, `get_my_task` and the
+  archived-task filter would all need a second path. A reserved kind reuses
+  them, with one branch in `Plan`.
+- **`create_task` as an emit.** `create_task` could emit a request event that
+  the target agent's trigger picks up, giving the target an opt-in. It needs a
+  hidden targeting condition, an exactly-one contract on the best-effort
+  `Apply`, and config on both sides. The delegate list is one-sided by design,
+  so none of that is needed.
 - **An implicit self-subscription or a `send_message` tool.** Simpler for one
-  pair of tasks, but it creates a delivery path no link kind controls, so
-  `wake` and conditions would need a second home. Keeping "only through a link
-  with a kind" means one rule for GitHub, Jira, custom and gritz events.
+  pair of tasks, but it creates a delivery path that no link controls.
 - **Schedules keep creating tasks directly.** Less migration, but then
   schedules can't dedupe with `yield_to`, can't wake a running task, and "Run
   now" needs its own code path again (which #2421 just deleted).
@@ -523,168 +655,171 @@ message AgentSchedule {
   Clickable, but they depend on the server's base URL, which tests and the dev
   stack change, and the org query parameter is redundant. `gritz://` URLs are
   stable identifiers; the UI renders them as task links.
+- **Org-internal trust.** Treating gritz events as member events is what lets
+  the editor drop `public` for them. The catch is laundering: a task woken by
+  a non-member's PR comment can emit a member-trusted message. That's bounded:
+  the message reaches only the task's creator, through an entry whose
+  vocabulary the creator's agent defined.
 
 ## Open Questions
 
-### A. How `create_task` is implemented
+### 1. How agents are referenced
 
-**Direct.** `CreateLinkedTask` creates the child and both links in one
-transaction. The gate is one-sided: the parent's kind. The child's link to the
-parent needs a kind of the child's agent that nothing in the call names.
+The design refers to an agent in three places: the delegate entry, the
+argument of `create_task`, and the `agent` attribute on gritz events
+(`schedule.fired`, and conditions a user writes on it). An agent is an `id`
+plus a free-text `name`: the `agents` table has no unique constraint on name,
+`ValidateAgent` checks neither its format nor its uniqueness, and real agents
+are named "PR Reviewer" and "CI Fixer". Existing references are by ID.
+
 Options:
 
-1. *The child's agent has a `gritz.task` kind naming the parent's agent*
-   (`orchestrator` above). It's found by that name; `ValidateAgent` already
-   allows at most one per named agent, so the lookup is unambiguous. No kind,
-   no link: the child never hears the parent. No new field and no cross-agent
-   reference beyond what kinds already have.
-2. *The parent's kind names it* (`child_kind: orchestrator`). Explicit, but a
-   reference into another agent's config that must be validated when either
-   agent is saved, and that the router must tolerate going stale.
-3. *A built-in kind every agent has.* No config, but its events and `wake`
-   would be fixed defaults, which is the implicit subscription the settled
-   design rules out.
+- **By ID.** Unambiguous and rename-proof, and it matches `Task.AgentID`,
+  `Schedule.AgentID` and `CreateTaskRequest.agent_id`.
+  - *Delegate entry:* stored as `agent_id`; the editor shows a picker of
+    agents by name, so the user never types it.
+  - *`create_task`:* the coding agent passes the ID that `get_my_task` lists
+    beside each delegate's name. It always reads that list before calling, so
+    an opaque number costs little, but a prompt can't say "delegate to the PR
+    Reviewer" and have the agent call it without the lookup.
+  - *`agent` attribute:* the value is an ID, so a hand-written condition
+    (`agent equals 17`) is unreadable; the editor would need a picker for
+    this attr, which `AttrDef.Values` (a static, org-independent list) can't
+    supply today.
+- **Unique names per org.** A migration adds a unique index on
+  `(org_id, name)` for live agents, after renaming duplicates.
+  - *Delegate entry:* could store the name, but a rename silently breaks it,
+    so it would still store the ID and only display the name.
+  - *`create_task`:* the coding agent types the name it reads in its prompt or
+    `get_my_task` (`create_task(agent: "PR Reviewer")`), matched exactly;
+    case and spaces make mistakes likely, and a rename breaks prompts that
+    name it.
+  - *`agent` attribute:* readable conditions, broken by a rename.
+- **A slug.** Agents gain an immutable, unique, identifier-shaped `slug`
+  (`pr-reviewer`), set at creation (derived from the name, editable until
+  first use or never).
+  - *Delegate entry:* stored as ID or slug, displayed by name.
+  - *`create_task`:* the coding agent types the slug, which prompts can name
+    and renames don't break.
+  - *`agent` attribute:* readable, stable conditions.
+  - Cost: a new field every agent needs, a migration to fill it, and one more
+    thing to show and explain in the editor.
 
-Option 1 can also be made the child's opt-in: refuse creation when the child's
-agent has no kind naming the parent's agent. That gives two-sided consent
-without triggers, at the cost of children that never need to hear the parent
-having to declare a kind anyway.
+The places can mix: an ID in the stored entry in every option, with the
+question being what `create_task` and the `agent` attribute accept.
+**Recommendation:** store IDs everywhere, and have `create_task` accept the ID
+listed by `get_my_task`; the delegate list is short and the coding agent reads
+it first. Add a slug only if prompts that name a delegate directly turn out to
+matter, and use it for the `agent` attribute at the same time.
 
-**As an emit.** `create_task` emits `task.create_requested` on the parent's
-URL with attrs `agent` (the parent's) and `target` (the kind's agent), and the
-target agent declares a trigger for it. The trigger is the target's opt-in,
-names the child's link kind through the existing `link` field (as triggers do
-for PRs; the event's URL is the parent's, so the child's link lands on it for
-free), and brings conditions and `yield_to`. What it requires:
+### 2. Parent to child
 
-- *Targeting.* Agents are evaluated independently, so every agent with a
-  trigger on `task.create_requested` would fire. The router must add
-  `target equals <the trigger's agent>` to these triggers, as for
-  `schedule.fired`.
-- *Exactly one.* `Apply` is best-effort and returns outcomes, not errors. The
-  RPC needs `ApplyTx` (layer 6) so the creation and the parent's link commit
-  together, must fail when no trigger matched or it yielded, and reads the
-  child's ID from `TriggerMatch.TaskID`.
-- *Two-sided config.* Every pairing needs a kind on the parent and a trigger
-  on the child.
+What the parent may say to a task it created, and how the child is set up to
+hear it, is not designed. The editor mock keeps a link kind on the child under
+"Follows" of a new link type, "Parent task", listing a generic task message
+and task archived. That is a placeholder, not a decision.
 
-**Recommendation:** direct with option 1. Every requirement of the emit variant
-is a special case in the router (a hidden condition, an exactly-one contract
-on an API built to be best-effort), and what it buys (the target's opt-in) is
-available from option 1's opt-in variant. The emit variant is the better
-choice only if conditions or `yield_to` on child creation turn out to be
-needed; `yield_to` can also be had directly by checking the parent kind's claim.
+- **(a) A "Parent task" link type on the child's agent.** It means "the task
+  that created this one, whichever agent it is of". `create_task` gives the
+  child a link of that kind on the parent's URL when the child's agent has
+  one; without one, the child never hears its parent. The parent speaks with a
+  generic message on its own URL. The child's agent decides which events wake
+  it, with the usual entry controls. Costs: the child side is config on the
+  callee again, which the delegate design otherwise avoids; the generic
+  message has no vocabulary, so the asymmetry with child-to-parent messages
+  needs explaining; and the parent's agent can't tell whether a delegate will
+  hear it at all.
+- **(b) The delegate entry also declares what the parent may send.** A second
+  message list on the entry (for example `answer`, "Reply to a question"), and
+  `create_task` gives the child a delegate-style link on the parent's URL
+  whose stand-in kind lists those messages, all waking. The caller owns both
+  directions, the child is shown both lists, and the child's agent configures
+  nothing. Costs: a second list per entry; the child holds a link on the
+  parent, so its creator's ID is in its links (which is information, not a
+  right).
+- **(c) Instructions instead of events.** The parent adds an instruction to
+  the child with a new `instruct_task(id, text)`. Instructions already wake.
+  But that's a write to another task's row, which is the parent-scoped
+  `task.write` that #954 removed.
 
-### B. Addressing one child
+Addressing one child among several (the old question B) applies to (a) and
+(b), because a parent's emit on its own URL reaches every child linked to it:
 
-A parent's emit on its own URL reaches every child linked to it. Options:
+- **A `to` delivery filter.** An emit may name task IDs; the router delivers
+  only to those among the matching links. It only narrows delivery, so it adds
+  no permission.
+- **Per-child URLs** (`gritz://task/100/to/101`). Each child links to its own
+  sub-URL. Clean, but the parent no longer speaks only on its own URL, and a
+  broadcast needs one emit per child.
+- **Broadcast**, with children ignoring what isn't for them. Every message
+  wakes every child, each a run.
 
-1. **A `to` delivery filter.** `task.message` declares a `to` attr; when it's
-   set, the router delivers only to tasks it lists, among those whose links
-   match. It only ever narrows delivery, so it adds no permission. Cheap: one
-   check in `Plan`'s delivery loop.
-2. **Conditions on the child's kind** (`to equals ${task.id}`). No router
-   change, but conditions have no self-reference today, and every child kind
-   must remember to add it.
-3. **One URL per conversation** (`gritz://task/100/to/101`). Each child links
-   to its own sub-URL. Clean fan-out, but the parent no longer speaks on just
-   its own URL, and a broadcast needs a second emit per child.
-4. **Broadcast and let children ignore what isn't theirs.** Every message
-   wakes every child, paying for a run each.
+**Recommendation:** (b) with the `to` filter. It keeps the contract in one
+place, the entry the parent's agent owns, and mirrors the child-to-parent
+direction. Siblings don't hear each other in any option; the parent relays.
 
-**Recommendation:** 1. Siblings don't hear each other unless one links to the
-other through a kind naming the sibling's agent; the parent can pass sibling
-IDs in the prompt.
+### 3. The "completed" switch
 
-### C. The actor of gritz events
+`task.completed` fires at every run boundary of the child, and with delegate
+entries on means wake. A child that asks a question ends its run, so the parent
+is woken twice for one exchange (the run sees both events, but the second wake
+can start a second run if the first has already begun), and a parent can't
+tell "stopped to wait" from "done". Options:
 
-Gritz events have no user. Options:
+- **Offer it as is.** Simple, and some parents want to know every stop; the
+  editor explains that it fires after every run.
+- **Drop it.** The child says it's done with a message (`result`), and
+  `task.failed`, `task.cancelled` and `task.archived` cover the other endings.
+  Risk: a child that ends without emitting anything leaves the parent asleep
+  until it is archived.
+- **Replace it with "stopped silently".** The server emits `task.completed`
+  only when the run that ended emitted none of its messages, which is exactly
+  the case the "drop it" option misses. The emit is on the child's own
+  timeline, so the check reads only the child's events since its run started.
 
-1. **No actor, like custom events.** Every gritz type is `Public`, so every
-   trigger and entry must say `public: true`. That conflates "from an
-   outsider" with "from inside gritz", and `public` stops meaning anything for
-   these types.
-2. **Org-internal.** An event built by the server for a resource of org X is a
-   member event in X: `Plan` treats `Source == "gritz"` as `IsMember` for its
-   one org, and gritz types are not `Public`. The emitter is identified by the
-   `agent` and `task`/`schedule` attrs, which conditions can use.
-3. **The human behind the task.** Tasks store no creating user, and tasks
-   created from webhooks or schedules have none.
+**Recommendation:** "stopped silently", named for what it means in the
+editor.
 
-**Recommendation:** 2. The catch is laundering: a task woken by a public event
-(a non-member's PR comment) can emit a member-trusted `task.message`. That is
-bounded because the message reaches only tasks whose agents declared a kind
-naming the emitter's agent, and it carries the emitter's name, but agents that
-accept public events should be treated as speaking for outsiders when choosing
-what to link to them.
+### 4. Reading a child
 
-### D. What scopes `emit`
+- **Events only.** The parent learns what the child emits, plus lifecycle
+  events; `task.completed` carries the run's last `report`.
+- **Read through a delegate link.** `GetTask`, `ListEventsByTask` and
+  `ListLogChunksByTask` allow a task token to read a task it holds a delegate
+  link to. That is not a scope attribute, but it is a store lookup in every
+  read handler, which today authorize purely on `task.ScopeAttr()` after the
+  load: the same shape and the same spread as `task.parent`.
 
-Which types:
+**Recommendation:** events only. Add reading only if real use shows messages
+don't carry enough.
 
-1. **Only `task.message`.** No config; topics travel as an attr. Lifecycle
-   types are server-only.
-2. **Declared on the agent** (`emits: [review.ready, ...]`). Lets receivers
-   select by type rather than attr, but needs G's custom-type route.
+### 5. Loop and fan-out bounds
 
-Which scope:
+Delegation can recurse (an agent delegating to itself, or A to B to A), and if
+parent-to-child messages wake (question 2), two tasks can wake each other
+indefinitely. Options, not exclusive:
 
-1. **Reuse `task.write` on the own ID.** No new op, but every holder of a
-   broad `task.write` (an API key) could then emit as any task.
-2. **A new `task.emit` op**, granted in task tokens on the own ID with
-   `task.archived:"false"` like the other task scopes, so archiving revokes it.
-
-**Recommendation:** `task.message` only, and `task.emit`. `EmitEvent` is only
-meaningful from a task, and a separate op keeps keys from acquiring it.
-
-### E. Reading a child
-
-1. **Events only.** The parent learns what the child chooses to tell it, plus
-   lifecycle events; `task.completed` carries the run's last `report`.
-2. **Read through a link.** `GetTask`, `ListEventsByTask` and
-   `ListLogChunksByTask` allow a task token to read a task it holds a
-   `gritz.task` link to. That is not a scope attribute, but it is a store
-   lookup in every read handler, which today authorize purely on
-   `task.ScopeAttr()` after the load: the same shape and the same spread as
-   `task.parent`.
-
-**Recommendation:** 1. Add 2 only if real use shows events don't carry enough.
-
-### F. Loop and fan-out bounds
-
-Two agents whose kinds wake each other can ping-pong, and `create_task` can
-recurse. Options, not exclusive:
-
+- **No cycles in the delegate graph.** `ValidateAgent` rejects a save that
+  makes the org's delegate graph cyclic. Delegation is config, so this is
+  checkable up front, at the cost of reading all the org's agents on save and
+  ruling out recursive self-delegation.
 - **Depth.** A task created by `create_task` gets depth = parent's + 1, stored
   as a number on the task (not a reference, so no auth impact); creation fails
   past a limit.
 - **Fan-out.** `create_task` fails when the caller already holds N unarchived
-  links of agent-naming kinds.
-- **Wake rate.** Deliveries of gritz events that would wake a task beyond N per
-  hour are added without waking.
-- **Per-agent concurrency.** At most N unarchived tasks per agent.
+  delegate links.
+- **Wake rate.** Gritz deliveries that would wake a task beyond N per hour are
+  added without waking.
 
-**Recommendation:** depth and fan-out in layer 3/4, since they're checks on a
-single call; wake rate only if ping-pong shows up, since each wake is a run the
-agent chose to cause.
+**Recommendation:** fan-out and depth in layers 3 and 4, since both are checks
+on a single call; acyclicity is attractive but forbids legitimate recursion;
+wake rate only if ping-pong shows up.
 
-### G. Event type model
-
-1. **Built-in types only** (the table above). Fixed attrs, no org config,
-   validated by `ValidateAgent` like GitHub's.
-2. **Org custom types on `gritz.task`.** Orgs declare `review.ready` with their
-   own attrs, and tasks emit them. Requires relaxing
-   `ValidateCustomEventTypes` (custom types must be source `custom`, `Public`,
-   and name only `custom` link types), and agent-declared emit lists (D).
-
-**Recommendation:** 1, with `topic` as a free attr on `task.message` for
-conditions. Revisit when two agents need structured payloads a topic can't
-carry.
-
-### H. Delivery guarantee for lifecycle events
+### 6. Delivery guarantee for lifecycle events
 
 Lifecycle events are routed after the status change commits, like webhooks. A
-crash in between loses the event, and a parent waiting on `task.completed`
-sleeps forever. Routing inside the `SubmitRunnerEvents` transaction with
-`ApplyTx` closes the gap, at the cost of making a runner event's transaction
-write to other tasks. Is the post-commit window acceptable for a first cut?
+crash in between loses the event, and a parent waiting on `task.failed` sleeps
+until something else wakes it. Routing inside the `SubmitRunnerEvents`
+transaction with `ApplyTx` closes the gap, at the cost of making a runner
+event's transaction write to other tasks. Is the post-commit window acceptable
+for a first cut?
