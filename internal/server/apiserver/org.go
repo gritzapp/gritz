@@ -12,6 +12,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 )
 
 func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (*gritzv1.CreateOrgResponse, error) {
@@ -242,7 +243,13 @@ func (s *Server) GetOrgSettings(ctx context.Context, req *gritzv1.GetOrgSettings
 		McpUrl:               s.baseURL + "/mcp",
 		CustomWebhookUrl:     s.baseURL + "/webhook/custom",
 		GithubInstallationId: org.GitHubInstallationID,
+		PagerdutyWebhookUrl:  s.pagerduty.WebhookURL(caller.OrgID),
 	}
+	webhooks, err := s.store.ListPagerDutyWebhooks(ctx, nil, caller.OrgID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	resp.PagerdutyWebhooks = model.ProtoMap(webhooks)
 	if s.atlassian != nil {
 		resp.AtlassianWebhookSecret = org.AtlassianWebhookSecret
 		resp.AtlassianWebhookUrl = s.atlassian.WebhookURL(caller.OrgID)
@@ -266,6 +273,38 @@ func (s *Server) GenerateAtlassianWebhookSecret(ctx context.Context, req *gritzv
 		Secret:     secret,
 		WebhookUrl: s.atlassian.WebhookURL(caller.OrgID),
 	}, nil
+}
+
+func (s *Server) AddPagerDutyWebhook(ctx context.Context, req *gritzv1.AddPagerDutyWebhookRequest) (*gritzv1.AddPagerDutyWebhookResponse, error) {
+	caller := apiauth.MustCaller(ctx)
+	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
+	}
+	if req.Label == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("label is required"))
+	}
+	if req.Secret == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("secret is required"))
+	}
+	webhook, err := s.pagerduty.AddWebhook(ctx, caller.OrgID, req.Label, req.Secret)
+	if errors.Is(err, pagerdutyserver.ErrTooManyWebhooks) {
+		return nil, connect.NewError(connect.CodeResourceExhausted, err)
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return &gritzv1.AddPagerDutyWebhookResponse{Webhook: webhook.Proto()}, nil
+}
+
+func (s *Server) DeletePagerDutyWebhook(ctx context.Context, req *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error) {
+	caller := apiauth.MustCaller(ctx)
+	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
+	}
+	if err := s.pagerduty.DeleteWebhook(ctx, caller.OrgID, req.Id); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return &gritzv1.DeletePagerDutyWebhookResponse{}, nil
 }
 
 func (s *Server) UnlinkGitHubAccount(ctx context.Context, req *gritzv1.UnlinkGitHubAccountRequest) (*gritzv1.UnlinkGitHubAccountResponse, error) {

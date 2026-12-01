@@ -202,7 +202,7 @@ func toModelOrgMember(row sqlc.OrgMember) *model.OrgMember {
 }
 
 // LockOrg takes a row lock on the org until tx ends. It serializes changes to
-// the org's custom event types.
+// the org's custom event types and its PagerDuty webhooks.
 func (s *Store) LockOrg(ctx context.Context, tx *sql.Tx, orgID int64) error {
 	if tx == nil {
 		panic("store: LockOrg requires a transaction")

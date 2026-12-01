@@ -143,6 +143,12 @@ const (
 	// GritzServiceGenerateAtlassianWebhookSecretProcedure is the fully-qualified name of the
 	// GritzService's GenerateAtlassianWebhookSecret RPC.
 	GritzServiceGenerateAtlassianWebhookSecretProcedure = "/gritz.v1.GritzService/GenerateAtlassianWebhookSecret"
+	// GritzServiceAddPagerDutyWebhookProcedure is the fully-qualified name of the GritzService's
+	// AddPagerDutyWebhook RPC.
+	GritzServiceAddPagerDutyWebhookProcedure = "/gritz.v1.GritzService/AddPagerDutyWebhook"
+	// GritzServiceDeletePagerDutyWebhookProcedure is the fully-qualified name of the GritzService's
+	// DeletePagerDutyWebhook RPC.
+	GritzServiceDeletePagerDutyWebhookProcedure = "/gritz.v1.GritzService/DeletePagerDutyWebhook"
 	// GritzServiceGetEventTypesProcedure is the fully-qualified name of the GritzService's
 	// GetEventTypes RPC.
 	GritzServiceGetEventTypesProcedure = "/gritz.v1.GritzService/GetEventTypes"
@@ -236,6 +242,14 @@ type GritzServiceClient interface {
 	ListOrgMembers(context.Context, *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error)
 	GetOrgSettings(context.Context, *v1.GetOrgSettingsRequest) (*v1.GetOrgSettingsResponse, error)
 	GenerateAtlassianWebhookSecret(context.Context, *v1.GenerateAtlassianWebhookSecretRequest) (*v1.GenerateAtlassianWebhookSecretResponse, error)
+	// AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+	// secret for the org. It fails with `invalid_argument` without a label or a
+	// secret, and with `resource_exhausted` when the org already has 20.
+	AddPagerDutyWebhook(context.Context, *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error)
+	// DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+	// Deliveries signed only with it are refused from then on. Deleting an id
+	// the org doesn't have succeeds and changes nothing.
+	DeletePagerDutyWebhook(context.Context, *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error)
 	GetEventTypes(context.Context, *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error)
 	GetCustomEventTypes(context.Context, *v1.GetCustomEventTypesRequest) (*v1.GetCustomEventTypesResponse, error)
 	SetCustomEventTypes(context.Context, *v1.SetCustomEventTypesRequest) (*v1.SetCustomEventTypesResponse, error)
@@ -526,6 +540,18 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(gritzServiceMethods.ByName("GenerateAtlassianWebhookSecret")),
 			connect.WithClientOptions(opts...),
 		),
+		addPagerDutyWebhook: connect.NewClient[v1.AddPagerDutyWebhookRequest, v1.AddPagerDutyWebhookResponse](
+			httpClient,
+			baseURL+GritzServiceAddPagerDutyWebhookProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("AddPagerDutyWebhook")),
+			connect.WithClientOptions(opts...),
+		),
+		deletePagerDutyWebhook: connect.NewClient[v1.DeletePagerDutyWebhookRequest, v1.DeletePagerDutyWebhookResponse](
+			httpClient,
+			baseURL+GritzServiceDeletePagerDutyWebhookProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("DeletePagerDutyWebhook")),
+			connect.WithClientOptions(opts...),
+		),
 		getEventTypes: connect.NewClient[v1.GetEventTypesRequest, v1.GetEventTypesResponse](
 			httpClient,
 			baseURL+GritzServiceGetEventTypesProcedure,
@@ -634,6 +660,8 @@ type gritzServiceClient struct {
 	listOrgMembers                 *connect.Client[v1.ListOrgMembersRequest, v1.ListOrgMembersResponse]
 	getOrgSettings                 *connect.Client[v1.GetOrgSettingsRequest, v1.GetOrgSettingsResponse]
 	generateAtlassianWebhookSecret *connect.Client[v1.GenerateAtlassianWebhookSecretRequest, v1.GenerateAtlassianWebhookSecretResponse]
+	addPagerDutyWebhook            *connect.Client[v1.AddPagerDutyWebhookRequest, v1.AddPagerDutyWebhookResponse]
+	deletePagerDutyWebhook         *connect.Client[v1.DeletePagerDutyWebhookRequest, v1.DeletePagerDutyWebhookResponse]
 	getEventTypes                  *connect.Client[v1.GetEventTypesRequest, v1.GetEventTypesResponse]
 	getCustomEventTypes            *connect.Client[v1.GetCustomEventTypesRequest, v1.GetCustomEventTypesResponse]
 	setCustomEventTypes            *connect.Client[v1.SetCustomEventTypesRequest, v1.SetCustomEventTypesResponse]
@@ -1033,6 +1061,24 @@ func (c *gritzServiceClient) GenerateAtlassianWebhookSecret(ctx context.Context,
 	return nil, err
 }
 
+// AddPagerDutyWebhook calls gritz.v1.GritzService.AddPagerDutyWebhook.
+func (c *gritzServiceClient) AddPagerDutyWebhook(ctx context.Context, req *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error) {
+	response, err := c.addPagerDutyWebhook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeletePagerDutyWebhook calls gritz.v1.GritzService.DeletePagerDutyWebhook.
+func (c *gritzServiceClient) DeletePagerDutyWebhook(ctx context.Context, req *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error) {
+	response, err := c.deletePagerDutyWebhook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // GetEventTypes calls gritz.v1.GritzService.GetEventTypes.
 func (c *gritzServiceClient) GetEventTypes(ctx context.Context, req *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error) {
 	response, err := c.getEventTypes.CallUnary(ctx, connect.NewRequest(req))
@@ -1187,6 +1233,14 @@ type GritzServiceHandler interface {
 	ListOrgMembers(context.Context, *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error)
 	GetOrgSettings(context.Context, *v1.GetOrgSettingsRequest) (*v1.GetOrgSettingsResponse, error)
 	GenerateAtlassianWebhookSecret(context.Context, *v1.GenerateAtlassianWebhookSecretRequest) (*v1.GenerateAtlassianWebhookSecretResponse, error)
+	// AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+	// secret for the org. It fails with `invalid_argument` without a label or a
+	// secret, and with `resource_exhausted` when the org already has 20.
+	AddPagerDutyWebhook(context.Context, *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error)
+	// DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+	// Deliveries signed only with it are refused from then on. Deleting an id
+	// the org doesn't have succeeds and changes nothing.
+	DeletePagerDutyWebhook(context.Context, *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error)
 	GetEventTypes(context.Context, *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error)
 	GetCustomEventTypes(context.Context, *v1.GetCustomEventTypesRequest) (*v1.GetCustomEventTypesResponse, error)
 	SetCustomEventTypes(context.Context, *v1.SetCustomEventTypesRequest) (*v1.SetCustomEventTypesResponse, error)
@@ -1473,6 +1527,18 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(gritzServiceMethods.ByName("GenerateAtlassianWebhookSecret")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gritzServiceAddPagerDutyWebhookHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceAddPagerDutyWebhookProcedure,
+		svc.AddPagerDutyWebhook,
+		connect.WithSchema(gritzServiceMethods.ByName("AddPagerDutyWebhook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gritzServiceDeletePagerDutyWebhookHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceDeletePagerDutyWebhookProcedure,
+		svc.DeletePagerDutyWebhook,
+		connect.WithSchema(gritzServiceMethods.ByName("DeletePagerDutyWebhook")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gritzServiceGetEventTypesHandler := connect.NewUnaryHandlerSimple(
 		GritzServiceGetEventTypesProcedure,
 		svc.GetEventTypes,
@@ -1621,6 +1687,10 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceGetOrgSettingsHandler.ServeHTTP(w, r)
 		case GritzServiceGenerateAtlassianWebhookSecretProcedure:
 			gritzServiceGenerateAtlassianWebhookSecretHandler.ServeHTTP(w, r)
+		case GritzServiceAddPagerDutyWebhookProcedure:
+			gritzServiceAddPagerDutyWebhookHandler.ServeHTTP(w, r)
+		case GritzServiceDeletePagerDutyWebhookProcedure:
+			gritzServiceDeletePagerDutyWebhookHandler.ServeHTTP(w, r)
 		case GritzServiceGetEventTypesProcedure:
 			gritzServiceGetEventTypesHandler.ServeHTTP(w, r)
 		case GritzServiceGetCustomEventTypesProcedure:
@@ -1820,6 +1890,14 @@ func (UnimplementedGritzServiceHandler) GetOrgSettings(context.Context, *v1.GetO
 
 func (UnimplementedGritzServiceHandler) GenerateAtlassianWebhookSecret(context.Context, *v1.GenerateAtlassianWebhookSecretRequest) (*v1.GenerateAtlassianWebhookSecretResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.GenerateAtlassianWebhookSecret is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) AddPagerDutyWebhook(context.Context, *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.AddPagerDutyWebhook is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) DeletePagerDutyWebhook(context.Context, *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DeletePagerDutyWebhook is not implemented"))
 }
 
 func (UnimplementedGritzServiceHandler) GetEventTypes(context.Context, *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error) {

@@ -97,6 +97,7 @@ func New(opts Options) *Server {
 		BaseURL:        opts.BaseURL,
 		Publisher:      opts.Publisher,
 		Atlassian:      opts.Atlassian,
+		PagerDuty:      opts.PagerDuty,
 		AppKey:         opts.AppKey,
 		Shells:         shell,
 		MaxOrgsPerUser: opts.MaxOrgsPerUser,

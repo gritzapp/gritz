@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/pagerduty"
 )
 
@@ -15,21 +16,25 @@ import (
 type PagerDutyWebhook struct {
 	URL    string
 	Secret string
+	// Resp is the AddPagerDutyWebhook response the webhook was made from.
+	Resp *gritzv1.AddPagerDutyWebhookResponse
 
 	org *Org
 }
 
-// CreatePagerDutyWebhook stores secret as one of the org's PagerDuty webhook
-// secrets. No RPC adds one yet, so it is written to the store.
-func (o *Org) CreatePagerDutyWebhook(label, secret string) *PagerDutyWebhook {
+// CreatePagerDutyWebhook adds the request's secret as one of the org's
+// PagerDuty webhook secrets, as the settings page does.
+func (o *Org) CreatePagerDutyWebhook(req *gritzv1.AddPagerDutyWebhookRequest) *PagerDutyWebhook {
 	t := o.server.t
 	t.Helper()
-	if _, err := o.server.Store.CreatePagerDutyWebhook(t.Context(), nil, o.ID, label, secret); err != nil {
-		t.Fatalf("CreatePagerDutyWebhook: %v", err)
+	resp, err := o.Client.AddPagerDutyWebhook(t.Context(), req)
+	if err != nil {
+		t.Fatalf("AddPagerDutyWebhook: %v", err)
 	}
 	return &PagerDutyWebhook{
 		URL:    fmt.Sprintf("%s/webhook/pagerduty?org=%d", o.server.URL, o.ID),
-		Secret: secret,
+		Secret: req.Secret,
+		Resp:   resp,
 		org:    o,
 	}
 }

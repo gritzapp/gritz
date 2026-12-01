@@ -1,15 +1,18 @@
 package api_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
+	"gotest.tools/v3/assert/cmp"
 )
 
 // TestPagerDutyWebhook delivers a signed incident.triggered, which creates a
@@ -35,7 +38,7 @@ func TestPagerDutyWebhook(t *testing.T) {
 			Events: []*gritzv1.AgentLinkEvent{{Type: "incident_resolved", Public: true, Wake: true}},
 		}},
 	}})
-	webhook := h.Org.CreatePagerDutyWebhook("payments", "s3cret")
+	webhook := h.Org.CreatePagerDutyWebhook(&gritzv1.AddPagerDutyWebhookRequest{Label: "payments", Secret: "s3cret"})
 	// incident is the data of a delivery whose incident has the given status.
 	incident := func(status string) string {
 		return `{
@@ -112,5 +115,111 @@ func TestPagerDutyWebhook(t *testing.T) {
 		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+}
+
+func TestAddPagerDutyWebhook(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	payments := h.Org.CreatePagerDutyWebhook(&gritzv1.AddPagerDutyWebhookRequest{Label: "payments", Secret: "payments-secret"})
+
+	// Act
+	resp, err := h.Org.Client.AddPagerDutyWebhook(t.Context(), &gritzv1.AddPagerDutyWebhookRequest{Label: "search", Secret: "search-secret"})
+
+	// Assert - the settings list both webhooks, without their secrets.
+	assert.NilError(t, err)
+	assert.Equal(t, resp.Webhook.Label, "search")
+	settings, err := h.Org.Client.GetOrgSettings(t.Context(), &gritzv1.GetOrgSettingsRequest{})
+	assert.NilError(t, err)
+	assert.DeepEqual(t,
+		settings,
+		&gritzv1.GetOrgSettingsResponse{
+			PagerdutyWebhookUrl: payments.URL,
+			PagerdutyWebhooks:   []*gritzv1.PagerDutyWebhook{payments.Resp.Webhook, resp.Webhook},
+		},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.GetOrgSettingsResponse{}, "pagerduty_webhook_url", "pagerduty_webhooks"),
+	)
+}
+
+func TestAddPagerDutyWebhook_InvalidArgument(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		req  *gritzv1.AddPagerDutyWebhookRequest
+	}{
+		{"no label", &gritzv1.AddPagerDutyWebhookRequest{Secret: "s3cret"}},
+		{"no secret", &gritzv1.AddPagerDutyWebhookRequest{Label: "payments"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			h := harness.New(t, nil)
+
+			// Act
+			_, err := h.Org.Client.AddPagerDutyWebhook(t.Context(), tt.req)
+
+			// Assert
+			assert.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+		})
+	}
+}
+
+func TestAddPagerDutyWebhook_Max(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	for i := range 20 {
+		h.Org.CreatePagerDutyWebhook(&gritzv1.AddPagerDutyWebhookRequest{Label: fmt.Sprint("service ", i), Secret: fmt.Sprint("secret-", i)})
+	}
+
+	// Act
+	_, err := h.Org.Client.AddPagerDutyWebhook(t.Context(), &gritzv1.AddPagerDutyWebhookRequest{Label: "one too many", Secret: "s3cret"})
+
+	// Assert
+	assert.Equal(t, connect.CodeOf(err), connect.CodeResourceExhausted)
+}
+
+func TestDeletePagerDutyWebhook(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	webhook := h.Org.CreatePagerDutyWebhook(&gritzv1.AddPagerDutyWebhookRequest{Label: "payments", Secret: "s3cret"})
+
+	// Act
+	_, err := h.Org.Client.DeletePagerDutyWebhook(t.Context(), &gritzv1.DeletePagerDutyWebhookRequest{Id: webhook.Resp.Webhook.Id})
+
+	// Assert - it is gone from the settings, and deliveries signed with it are
+	// refused.
+	assert.NilError(t, err)
+	settings, err := h.Org.Client.GetOrgSettings(t.Context(), &gritzv1.GetOrgSettingsRequest{})
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(settings.PagerdutyWebhooks, 0))
+	assert.DeepEqual(t,
+		webhook.Send(`{"event": {}}`),
+		&harness.WebhookResponse{StatusCode: http.StatusForbidden, Body: "webhook not configured\n"},
+	)
+}
+
+func TestDeletePagerDutyWebhook_OtherOrg(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	webhook := h.Org.CreatePagerDutyWebhook(&gritzv1.AddPagerDutyWebhookRequest{Label: "payments", Secret: "s3cret"})
+	other := h.Server.CreateOrg()
+
+	// Act
+	_, err := other.Client.DeletePagerDutyWebhook(t.Context(), &gritzv1.DeletePagerDutyWebhookRequest{Id: webhook.Resp.Webhook.Id})
+
+	// Assert - the call succeeds, but the webhook stays with its org.
+	assert.NilError(t, err)
+	settings, err := h.Org.Client.GetOrgSettings(t.Context(), &gritzv1.GetOrgSettingsRequest{})
+	assert.NilError(t, err)
+	assert.DeepEqual(t,
+		settings.PagerdutyWebhooks,
+		[]*gritzv1.PagerDutyWebhook{webhook.Resp.Webhook},
+		protocmp.Transform(),
 	)
 }

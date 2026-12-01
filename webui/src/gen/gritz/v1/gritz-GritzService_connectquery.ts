@@ -247,6 +247,24 @@ export const getOrgSettings = GritzService.method.getOrgSettings;
 export const generateAtlassianWebhookSecret = GritzService.method.generateAtlassianWebhookSecret;
 
 /**
+ * AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+ * secret for the org. It fails with `invalid_argument` without a label or a
+ * secret, and with `resource_exhausted` when the org already has 20.
+ *
+ * @generated from rpc gritz.v1.GritzService.AddPagerDutyWebhook
+ */
+export const addPagerDutyWebhook = GritzService.method.addPagerDutyWebhook;
+
+/**
+ * DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+ * Deliveries signed only with it are refused from then on. Deleting an id
+ * the org doesn't have succeeds and changes nothing.
+ *
+ * @generated from rpc gritz.v1.GritzService.DeletePagerDutyWebhook
+ */
+export const deletePagerDutyWebhook = GritzService.method.deletePagerDutyWebhook;
+
+/**
  * @generated from rpc gritz.v1.GritzService.GetEventTypes
  */
 export const getEventTypes = GritzService.method.getEventTypes;

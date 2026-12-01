@@ -291,6 +291,7 @@ var ServerCommand = &cli.Command{
 			}),
 			PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
 				Store:     st,
+				BaseURL:   baseURL,
 				Publisher: ps,
 			}),
 		}
