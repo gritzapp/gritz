@@ -303,9 +303,6 @@ func (d *Driver) setup(ctx context.Context, cfg *Config) error {
 	}
 	for i := cfg.SetupCommandsCompleted; i < len(cfg.Commands); i++ {
 		command := cfg.Commands[i]
-		if command.Attempts < 1 {
-			panic(fmt.Sprintf("agent: setup command %d has Attempts %d; the runner fills in at least 1", i, command.Attempts))
-		}
 		for attempt := 1; ; attempt++ {
 			d.Log.Info("Running setup command", "index", i, "command", command.Run)
 			err := d.runSetupCommand(ctx, command.Run)
