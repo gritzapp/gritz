@@ -16,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 )
@@ -100,6 +101,10 @@ func New(t *testing.T, opts *Options) *Harness {
 			Publisher: ps,
 		}),
 		Custom: customserver.New(customserver.Options{
+			Store:     st,
+			Publisher: ps,
+		}),
+		PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
 			Store:     st,
 			Publisher: ps,
 		}),

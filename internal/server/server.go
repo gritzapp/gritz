@@ -19,8 +19,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	"github.com/gritzapp/gritz/internal/server/mcpserver"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
-	// Registers the PagerDuty event and link types on the default registry.
-	_ "github.com/gritzapp/gritz/internal/server/pagerdutyserver"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/shellserver"
 	"github.com/gritzapp/gritz/internal/shell"
@@ -37,6 +36,7 @@ type Server struct {
 	github    *githubserver.Server
 	atlassian *atlassianserver.Server
 	custom    *customserver.Server
+	pagerduty *pagerdutyserver.Server
 	baseURL   string
 	oauth     *oauthflow.Auth
 	cors      bool
@@ -52,6 +52,7 @@ type Options struct {
 	GitHub        *githubserver.Server
 	Atlassian     *atlassianserver.Server
 	Custom        *customserver.Server
+	PagerDuty     *pagerdutyserver.Server
 	BaseURL       string
 	EncryptionKey []byte
 	OAuth         *oauthflow.Auth
@@ -125,6 +126,7 @@ func New(opts Options) *Server {
 		github:    opts.GitHub,
 		atlassian: opts.Atlassian,
 		custom:    opts.Custom,
+		pagerduty: opts.PagerDuty,
 		baseURL:   opts.BaseURL,
 		oauth:     opts.OAuth,
 		cors:      opts.CORS,
@@ -173,6 +175,9 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("/atlassian/callback", alice.New(s.auth.RequireAuth()).ThenFunc(link.HandleCallback))
 		mux.Handle("/webhook/atlassian", s.atlassian.WebhookHandler())
 	}
+	// PagerDuty webhooks (public: each delivery is signed with a secret the
+	// org stored)
+	mux.Handle("POST /webhook/pagerduty", s.pagerduty.WebhookHandler())
 	// Custom event routes (Bearer auth only: no cookie session, no login
 	// redirect; conditionally registered)
 	if s.custom != nil {

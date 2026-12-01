@@ -23,6 +23,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/scheduler"
 	"github.com/gritzapp/gritz/internal/store"
@@ -285,6 +286,10 @@ var ServerCommand = &cli.Command{
 			OrgResolver:    resolver,
 			MaxOrgsPerUser: cmd.Int("max-orgs-per-user"),
 			Custom: customserver.New(customserver.Options{
+				Store:     st,
+				Publisher: ps,
+			}),
+			PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
 				Store:     st,
 				Publisher: ps,
 			}),
