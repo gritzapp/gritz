@@ -161,7 +161,9 @@ once, and a key's **⋯** menu deletes it. See
 - **Organisation**: the URLs and settings that connect the organisation to
   other systems: the [MCP server URL](/integrations/mcp/) for MCP clients, the
   [custom events](/integrations/custom-events/) webhook URL, the
-  [GitHub App installation](/integrations/github/#install-the-github-app), and
-  the [Atlassian webhook](/integrations/jira/#connect-jira) URL and secret.
+  [GitHub App installation](/integrations/github/#install-the-github-app),
+  the [Atlassian webhook](/integrations/jira/#connect-jira) URL and secret, and
+  the [PagerDuty](/integrations/pagerduty/#connect-pagerduty) webhook URL and
+  the webhooks whose signing secrets the organisation accepts.
 
 The server's version is at the bottom of the page.

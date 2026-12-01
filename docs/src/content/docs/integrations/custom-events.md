@@ -2,10 +2,10 @@
 title: Custom events
 description: Send events from any system, such as an alerting tool or a deploy pipeline, to gritz so they create or wake up tasks.
 sidebar:
-  order: 3
+  order: 4
 ---
 
-GitHub and Jira events reach gritz through their own integrations. Any other
+GitHub, Jira and PagerDuty events reach gritz through their own integrations. Any other
 system can send events too: you define a custom event type, and the system
 `POST`s events of that type to the custom events webhook with an API key.
 [Agents](/concepts/agents/) then decide what each event does, as they do for

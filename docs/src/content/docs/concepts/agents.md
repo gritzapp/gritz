@@ -14,6 +14,7 @@ agent, and the agent decides four things about its tasks:
 - **Triggers**, which create a new task of the agent when a matching event
   arrives: a [GitHub](/integrations/github/) comment, a
   [Jira](/integrations/jira/) label, a
+  [PagerDuty](/integrations/pagerduty/) incident, a
   [custom event](/integrations/custom-events/).
 - **[Schedules](/concepts/schedules/)**, which create a new task of the agent on
   a cron schedule.
@@ -259,6 +260,7 @@ event belongs to the organisation:
 - a GitHub event from a repository where the organisation installed the gritz
   GitHub App;
 - a Jira event sent to the organisation's Atlassian webhook;
+- a PagerDuty event sent to the organisation's PagerDuty webhook;
 - a custom event sent with one of the organisation's API keys.
 
 Make a trigger or a link kind's event type public to let people outside the
@@ -274,6 +276,8 @@ or a link kind's event type that selects one and isn't, and the agent form keeps
   [Why custom event triggers must be public](/integrations/custom-events/#why-custom-event-triggers-must-be-public).
 - GitHub: Check Run Completed and GitHub: PR Check Run Completed are attributed
   to the pusher, which is a bot for a bot's push.
+- PagerDuty events have no gritz member as their author. See
+  [Which events reach your organisation](/integrations/pagerduty/#which-events-reach-your-organisation).
 
 ## Testing with a test event
 
