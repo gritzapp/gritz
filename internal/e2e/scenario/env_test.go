@@ -18,7 +18,7 @@ func TestEnv(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{
 		Secrets:  map[string]string{"E2E_SECRET": "s3cret"},
-		Commands: []string{"env > env"},
+		Commands: []workspace.Command{{Run: "env > env"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
 		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
@@ -43,7 +43,7 @@ func TestEnv_Variables(t *testing.T) {
 			"LABEL":      {},
 		},
 		AgentVariables: map[string]string{"JIRA_ISSUE": "APP-142"},
-		Commands:       []string{"env > env"},
+		Commands:       []workspace.Command{{Run: "env > env"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
 		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
@@ -95,7 +95,7 @@ func TestSecretsMasked(t *testing.T) {
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{
 		Secrets: map[string]string{"E2E_SECRET": "s3cret"},
 		// The token is also kept in a file, unshipped, to compare against.
-		Commands: []string{"echo $E2E_SECRET; echo $GRITZ_TOKEN", "printenv GRITZ_TOKEN > token"},
+		Commands: []workspace.Command{{Run: "echo $E2E_SECRET; echo $GRITZ_TOKEN"}, {Run: "printenv GRITZ_TOKEN > token"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
 		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},

@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/docker/docker/api/types/network"
 	"github.com/gritzapp/gritz/internal/auth/agentauth"
@@ -93,7 +95,7 @@ type Workspace struct {
 	Container     Container      `yaml:"container"`
 	LambdaMicroVM *LambdaMicroVM `yaml:"lambda_microvm,omitempty"`
 	Agent         Agent          `yaml:"agent"`
-	Commands      []string       `yaml:"commands"`
+	Commands      []Command      `yaml:"commands"`
 	// Capabilities grant agents in this workspace additional capabilities, such
 	// as "github_token" to issue GitHub App installation tokens. None are
 	// granted unless explicitly listed.
@@ -125,7 +127,7 @@ type Feature struct {
 	Environment map[string]string          `yaml:"environment"`
 	Secrets     map[string]string          `yaml:"secrets"`
 	McpServers  map[string]agent.McpServer `yaml:"mcp_servers"`
-	Commands    []string                   `yaml:"commands"`
+	Commands    []Command                  `yaml:"commands"`
 	// Agent, when set, replaces the workspace's agent config as a whole.
 	Agent *Agent `yaml:"agent,omitempty"`
 }
@@ -204,6 +206,79 @@ func (w *Workspace) WithFeatures(names []string) (*Workspace, error) {
 		ws.Commands = append(ws.Commands, f.Commands...)
 	}
 	return &ws, nil
+}
+
+// Command limits and defaults; see Command.
+const (
+	defaultCommandAttempts = 1
+	maxCommandAttempts     = 10
+	defaultCommandDelay    = 5 * time.Second
+	maxCommandDelay        = 5 * time.Minute
+)
+
+// Command is a commands: entry: a string, or a mapping with retries.
+type Command struct {
+	// Run is the command, run with sh -c.
+	Run string `yaml:"run"`
+	// Attempts is how many times to try Run; 0 means 1.
+	Attempts int `yaml:"attempts"`
+	// Delay is the wait between attempts; 0 means 5s.
+	Delay time.Duration `yaml:"delay"`
+}
+
+// UnmarshalYAML decodes a Command from a string or a mapping.
+func (c *Command) UnmarshalYAML(node *yaml.Node) error {
+	switch node.Kind {
+	case yaml.ScalarNode:
+		*c = Command{}
+		return node.Decode(&c.Run)
+	case yaml.MappingNode:
+		// The alias has no UnmarshalYAML, so this doesn't recurse.
+		type command Command
+		var v command
+		if err := node.Decode(&v); err != nil {
+			return err
+		}
+		*c = Command(v)
+		return nil
+	default:
+		return fmt.Errorf("line %d: a command must be a string or a mapping", node.Line)
+	}
+}
+
+// Validate checks Run, Attempts and Delay.
+func (c *Command) Validate() error {
+	if strings.TrimSpace(c.Run) == "" {
+		return errors.New("run is required")
+	}
+	if c.Attempts < 0 || c.Attempts > maxCommandAttempts {
+		return fmt.Errorf("attempts must be between 1 and %d, got %d", maxCommandAttempts, c.Attempts)
+	}
+	if c.Delay < 0 || c.Delay > maxCommandDelay {
+		return fmt.Errorf("delay must be between 0s and %s, got %s", maxCommandDelay, c.Delay)
+	}
+	if c.Delay != 0 && c.Attempts <= 1 {
+		return errors.New("delay requires attempts above 1")
+	}
+	return nil
+}
+
+// agentCommand returns c as the driver runs it, with the defaults filled in.
+func (c *Command) agentCommand() agent.Command {
+	return agent.Command{
+		Run:      c.Run,
+		Attempts: cmp.Or(c.Attempts, defaultCommandAttempts),
+		Delay:    cmp.Or(c.Delay, defaultCommandDelay),
+	}
+}
+
+func validateCommands(commands []Command) error {
+	for i, c := range commands {
+		if err := c.Validate(); err != nil {
+			return fmt.Errorf("commands[%d]: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // VariableConfig is a variables: entry; the map key is the variable's name.
@@ -314,6 +389,9 @@ func (w *Workspace) Validate() error {
 	if err := w.Agent.Validate(); err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}
+	if err := validateCommands(w.Commands); err != nil {
+		return err
+	}
 	for _, capability := range w.Capabilities {
 		if !agentauth.ValidCapability(capability) {
 			return fmt.Errorf("unknown capability %q", capability)
@@ -334,6 +412,9 @@ func (w *Workspace) Validate() error {
 }
 
 func (f *Feature) validate() error {
+	if err := validateCommands(f.Commands); err != nil {
+		return err
+	}
 	for name, srv := range f.McpServers {
 		if err := srv.Validate(); err != nil {
 			return fmt.Errorf("mcp_servers.%s: %w", name, err)
@@ -538,7 +619,6 @@ func (w *Workspace) AgentConfig() agent.Config {
 		Prompt:       w.Agent.Prompt,
 		Verbose:      w.Agent.Verbose,
 		McpServers:   make(map[string]agent.McpServer),
-		Commands:     w.Commands,
 		Capabilities: w.Capabilities,
 	}
 	if w.Agent.Claude != nil {
@@ -593,6 +673,9 @@ func (w *Workspace) AgentConfig() agent.Config {
 		cfg.Puppet = &puppet.Options{
 			URL: w.Agent.Puppet.URL,
 		}
+	}
+	for _, c := range w.Commands {
+		cfg.Commands = append(cfg.Commands, c.agentCommand())
 	}
 	maps.Copy(cfg.McpServers, w.Agent.McpServers)
 	return cfg

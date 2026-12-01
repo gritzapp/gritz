@@ -157,7 +157,7 @@ func TestDriverRun_SetupCommandError(t *testing.T) {
 	// Arrange
 	driver, mock := setupDriver(t, &Config{
 		Type:     TypeDummy,
-		Commands: []string{"false"},
+		Commands: []Command{{Run: "false", Attempts: 1}},
 	})
 
 	// Act
@@ -236,7 +236,7 @@ func TestDriverRun_SetupCommandOutputTeed(t *testing.T) {
 	// with the driver teeing into a real append-only log file.
 	driver, _ := setupDriver(t, &Config{
 		Type:     TypeDummy,
-		Commands: []string{"echo out-marker; echo err-marker >&2; false"},
+		Commands: []Command{{Run: "echo out-marker; echo err-marker >&2; false", Attempts: 1}},
 	})
 	logPath := filepath.Join(t.TempDir(), "log")
 	driver.Log = OpenDriverLog(logPath, nil)
@@ -305,7 +305,7 @@ func TestDriverRun_MasksSecretsInShippedLog(t *testing.T) {
 	const secret = "ghp_S3CR3TV4LU3"
 	driver, mock := setupDriver(t, &Config{
 		Type:     TypeDummy,
-		Commands: []string{"echo cloning with " + secret},
+		Commands: []Command{{Run: "echo cloning with " + secret, Attempts: 1}},
 	})
 	mock.AppendLogChunkFunc = func(_ context.Context, _ *gritzv1.AppendLogChunkRequest) (*gritzv1.AppendLogChunkResponse, error) {
 		return &gritzv1.AppendLogChunkResponse{}, nil

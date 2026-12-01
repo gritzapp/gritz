@@ -302,8 +302,8 @@ func (d *Driver) setup(ctx context.Context, cfg *Config) error {
 	}
 	for i := cfg.SetupCommandsCompleted; i < len(cfg.Commands); i++ {
 		command := cfg.Commands[i]
-		d.Log.Info("Running setup command", "index", i, "command", command)
-		c := exec.CommandContext(ctx, "sh", "-c", command)
+		d.Log.Info("Running setup command", "index", i, "command", command.Run)
+		c := exec.CommandContext(ctx, "sh", "-c", command.Run)
 		c.Env = d.Env
 		// Tee the command's output into the log sink so an opaque setup failure
 		// ("setup command N failed") has the command's actual stdout/stderr

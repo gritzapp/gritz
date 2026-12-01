@@ -1,7 +1,7 @@
 package scenario_test
 
 import (
-	"encoding/json/v2"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -22,7 +22,7 @@ func TestFeatures(t *testing.T) {
 			"jira": {
 				Secrets:    map[string]string{"JIRA_TOKEN": "j1ra-t0ken"},
 				McpServers: map[string]agent.McpServer{"jira": jira},
-				Commands:   []string{"echo $JIRA_TOKEN"},
+				Commands:   []workspace.Command{{Run: "echo $JIRA_TOKEN"}},
 			},
 		},
 		AgentFeatures: []string{"jira"},
