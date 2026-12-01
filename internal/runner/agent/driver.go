@@ -304,7 +304,7 @@ func (d *Driver) setup(ctx context.Context, cfg *Config) error {
 	for i := cfg.SetupCommandsCompleted; i < len(cfg.Commands); i++ {
 		command := cfg.Commands[i]
 		for attempt := 1; ; attempt++ {
-			d.Log.Info("Running setup command", "index", i, "command", command.Run)
+			d.Log.Info("Running setup command", "index", i, "attempt", attempt, "command", command.Run)
 			err := d.runSetupCommand(ctx, command.Run)
 			if err == nil {
 				break
