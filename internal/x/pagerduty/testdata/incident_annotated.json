@@ -1,0 +1,35 @@
+{
+  "event": {
+    "id": "01DEN3VNKP2B6N4Q3S5D7Z8XYA",
+    "event_type": "incident.annotated",
+    "resource_type": "incident",
+    "occurred_at": "2020-10-02T18:50:12.011Z",
+    "agent": {
+      "html_url": "https://acme.pagerduty.com/users/PLH1HKV",
+      "id": "PLH1HKV",
+      "self": "https://api.pagerduty.com/users/PLH1HKV",
+      "summary": "Tenex Engineer",
+      "type": "user_reference"
+    },
+    "client": null,
+    "data": {
+      "incident": {
+        "html_url": "https://acme.pagerduty.com/incidents/PGR0VU2",
+        "id": "PGR0VU2",
+        "self": "https://api.pagerduty.com/incidents/PGR0VU2",
+        "summary": "A little bump in the road",
+        "type": "incident_reference"
+      },
+      "id": "PWL7QXS",
+      "content": "Rolled back the 18:30 deploy.",
+      "trigger_log_entry": {
+        "html_url": null,
+        "id": "R5S5T07QR1SZRQFYB7SXEO2EKZ",
+        "self": "https://api.pagerduty.com/log_entries/R5S5T07QR1SZRQFYB7SXEO2EKZ",
+        "summary": "Note added",
+        "type": "annotate_log_entry_reference"
+      },
+      "type": "incident_note"
+    }
+  }
+}
