@@ -26,8 +26,10 @@ const (
 	TypeCodex   = "codex"
 	TypeCopilot = "copilot"
 	TypeCursor  = "cursor"
-	TypeSloppy  = "sloppy"
-	TypeProcess = "process"
+	// TypeOpenCode runs the OpenCode CLI.
+	TypeOpenCode = "opencode"
+	TypeSloppy   = "sloppy"
+	TypeProcess  = "process"
 	// TypeGritzRPC runs a user-supplied process that speaks gritzrpc.
 	TypeGritzRPC = "gritzrpc"
 	TypeDummy    = "dummy"
@@ -76,6 +78,7 @@ type Options struct {
 	Codex      *CodexOptions
 	Copilot    *CopilotOptions
 	Cursor     *CursorOptions
+	OpenCode   *OpenCodeOptions
 	Sloppy     *SloppyOptions
 	Process    *ProcessOptions
 	GritzRPC   *GritzRPCOptions
@@ -105,6 +108,16 @@ type CopilotOptions struct {
 type CursorOptions struct {
 	Model string
 	Bin   string
+}
+
+// OpenCodeOptions contains OpenCode-specific agent options.
+type OpenCodeOptions struct {
+	// Model is the provider/model passed as --model; empty uses OpenCode's configured model.
+	Model string `json:"model,omitempty"`
+	// Bin is the CLI to run; empty means "opencode".
+	Bin string `json:"bin,omitempty"`
+	// Config is merged into the inline OpenCode config the agent passes in OPENCODE_CONFIG_CONTENT.
+	Config map[string]any `json:"config,omitempty"`
 }
 
 // SloppyOptions contains Sloppy-specific agent options.
@@ -185,6 +198,15 @@ func NewAgent(opts Options) (Agent, error) {
 			verbose:    opts.Verbose,
 			mcpServers: opts.McpServers,
 			options:    opts.Cursor,
+		}, nil
+	case TypeOpenCode:
+		return &OpenCodeAgent{
+			log:        log,
+			cwd:        cmp.Or(opts.Cwd, "."),
+			env:        opts.Env,
+			verbose:    opts.Verbose,
+			mcpServers: opts.McpServers,
+			options:    cmp.Or(opts.OpenCode, &OpenCodeOptions{}),
 		}, nil
 	case TypeSloppy:
 		return &SloppyAgent{

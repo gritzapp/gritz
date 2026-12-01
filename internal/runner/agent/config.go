@@ -72,6 +72,7 @@ type Config struct {
 	Codex        *CodexOptions        `json:"codex,omitempty"`
 	Copilot      *CopilotOptions      `json:"copilot,omitempty"`
 	Cursor       *CursorOptions       `json:"cursor,omitempty"`
+	OpenCode     *OpenCodeOptions     `json:"opencode,omitempty"`
 	Sloppy       *SloppyOptions       `json:"sloppy,omitempty"`
 	Process      *ProcessOptions      `json:"process,omitempty"`
 	GritzRPC     *GritzRPCOptions     `json:"gritzrpc,omitempty"`

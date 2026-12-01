@@ -238,6 +238,7 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 		Codex:      cfg.Codex,
 		Copilot:    cfg.Copilot,
 		Cursor:     cfg.Cursor,
+		OpenCode:   cfg.OpenCode,
 		Sloppy:     cfg.Sloppy,
 		Process:    cfg.Process,
 		GritzRPC:   cfg.GritzRPC,
