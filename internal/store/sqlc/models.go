@@ -78,6 +78,14 @@ type OrgMember struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type PagerdutyWebhook struct {
+	ID        int64     `json:"id"`
+	OrgID     int64     `json:"org_id"`
+	Label     string    `json:"label"`
+	Secret    string    `json:"secret"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Schedule struct {
 	ID         int64         `json:"id"`
 	OrgID      int64         `json:"org_id"`
