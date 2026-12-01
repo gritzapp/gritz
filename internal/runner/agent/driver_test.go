@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -169,11 +170,134 @@ func TestDriverRun_SetupCommandError(t *testing.T) {
 		mock.SubmittedRunnerEvents(),
 		[]*gritzv1.RunnerEvent{
 			{TaskId: 1, Version: testTaskVersion, Event: "started"},
-			{TaskId: 1, Version: testTaskVersion, Event: "failed"},
+			{TaskId: 1, Version: testTaskVersion, Event: "failed", Reason: "setup command 0 failed: exit status 1"},
 		},
 		protocmp.Transform(),
-		protocmp.IgnoreFields(&gritzv1.RunnerEvent{}, "reason"),
 	)
+}
+
+func TestDriverRun_SetupCommandRetried(t *testing.T) {
+	t.Parallel()
+	// Arrange - a command that fails until its marker file exists
+	marker := filepath.Join(t.TempDir(), "marker")
+	driver, mock := setupDriver(t, &Config{
+		Type: TypeDummy,
+		Commands: []Command{{
+			Run:      "if [ -e " + marker + " ]; then echo attempt-ok; else touch " + marker + "; echo attempt-failed; false; fi",
+			Attempts: 3,
+			Delay:    time.Millisecond,
+		}},
+	})
+	logPath := filepath.Join(t.TempDir(), "log")
+	driver.Log = OpenDriverLog(logPath, nil)
+	t.Cleanup(func() { _ = driver.Log.Close() })
+
+	// Act
+	err := driver.Run(t.Context())
+
+	// Assert - the second attempt succeeds and the run goes on to the agent
+	assert.NilError(t, err)
+	assert.DeepEqual(t,
+		mock.SubmittedRunnerEvents(),
+		[]*gritzv1.RunnerEvent{
+			{TaskId: 1, Version: testTaskVersion, Event: "started"},
+			{TaskId: 1, Version: testTaskVersion, Event: "stopped"},
+		},
+		protocmp.Transform(),
+	)
+	cfg, err := driver.Config.Load(1)
+	assert.NilError(t, err)
+	assert.Equal(t, cfg.SetupCommandsCompleted, 1)
+	got, err := os.ReadFile(logPath)
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Regexp(`(?s)attempt-failed.*Setup command failed, retrying.*attempt=1 attempts=3.*attempt-ok`, string(got)))
+}
+
+func TestDriverRun_SetupCommandAttemptsExhausted(t *testing.T) {
+	t.Parallel()
+	// Arrange - a command that always fails, printing its attempt number
+	counter := filepath.Join(t.TempDir(), "counter")
+	driver, mock := setupDriver(t, &Config{
+		Type: TypeDummy,
+		Commands: []Command{{
+			Run:      "echo x >> " + counter + "; echo attempt-$(wc -l < " + counter + "); false",
+			Attempts: 3,
+			Delay:    time.Millisecond,
+		}},
+	})
+	logPath := filepath.Join(t.TempDir(), "log")
+	driver.Log = OpenDriverLog(logPath, nil)
+	t.Cleanup(func() { _ = driver.Log.Close() })
+
+	// Act
+	err := driver.Run(t.Context())
+
+	// Assert - the reason names the attempts
+	assert.NilError(t, err)
+	assert.DeepEqual(t,
+		mock.SubmittedRunnerEvents(),
+		[]*gritzv1.RunnerEvent{
+			{TaskId: 1, Version: testTaskVersion, Event: "started"},
+			{TaskId: 1, Version: testTaskVersion, Event: "failed", Reason: "setup command 0 failed after 3 attempts: exit status 1"},
+		},
+		protocmp.Transform(),
+	)
+	cfg, err := driver.Config.Load(1)
+	assert.NilError(t, err)
+	assert.Equal(t, cfg.SetupCommandsCompleted, 0)
+
+	// Assert - every attempt's output is in the log, each failed one but the
+	// last followed by the retry line
+	got, err := os.ReadFile(logPath)
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Regexp(`(?s)attempt-1.*attempt=1 attempts=3.*attempt-2.*attempt=2 attempts=3.*attempt-3`, string(got)))
+	assert.Equal(t, strings.Count(string(got), "Setup command failed, retrying"), 2)
+}
+
+func TestDriverRun_SetupCommandStoppedDuringDelay(t *testing.T) {
+	t.Parallel()
+	// Arrange - a failing command with a delay far longer than the test
+	counter := filepath.Join(t.TempDir(), "counter")
+	driver, mock := setupDriver(t, &Config{
+		Type: TypeDummy,
+		Commands: []Command{{
+			Run:      "echo x >> " + counter + "; false",
+			Attempts: 3,
+			Delay:    time.Hour,
+		}},
+	})
+	logPath := filepath.Join(t.TempDir(), "log")
+	driver.Log = OpenDriverLog(logPath, nil)
+	t.Cleanup(func() { _ = driver.Log.Close() })
+	ctx, cancel := context.WithCancelCause(t.Context())
+	// Stop the run once the driver logs the retry, i.e. while it waits.
+	go func() {
+		for {
+			got, _ := os.ReadFile(logPath)
+			if strings.Contains(string(got), "Setup command failed, retrying") {
+				cancel(ErrStop)
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+
+	// Act
+	err := driver.Run(ctx)
+
+	// Assert - the run is stopped without another attempt
+	assert.NilError(t, err)
+	assert.DeepEqual(t,
+		mock.SubmittedRunnerEvents(),
+		[]*gritzv1.RunnerEvent{
+			{TaskId: 1, Version: testTaskVersion, Event: "started"},
+			{TaskId: 1, Version: testTaskVersion, Event: "stopped"},
+		},
+		protocmp.Transform(),
+	)
+	attempts, err := os.ReadFile(counter)
+	assert.NilError(t, err)
+	assert.Equal(t, string(attempts), "x\n")
 }
 
 func TestDriverRun_StartedSubmitError(t *testing.T) {
