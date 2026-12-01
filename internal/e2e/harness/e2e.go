@@ -106,6 +106,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		}),
 		PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
 			Store:     st,
+			BaseURL:   baseURL,
 			Publisher: ps,
 		}),
 		Notify: notifyserver.New(notifyserver.Options{

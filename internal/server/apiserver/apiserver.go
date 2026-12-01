@@ -14,6 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/version"
@@ -36,6 +37,7 @@ type Server struct {
 	baseURL   string
 	publisher pubsub.Publisher
 	atlassian *atlassianserver.Server
+	pagerduty *pagerdutyserver.Server
 	github    GithubServer
 	// appKey signs the app JWTs minted by CreateTaskToken; it is the same key the
 	// auth layer uses for every other app JWT, so the minted token verifies on the
@@ -66,6 +68,7 @@ type Options struct {
 	BaseURL   string
 	Publisher pubsub.Publisher
 	Atlassian *atlassianserver.Server
+	PagerDuty *pagerdutyserver.Server
 	GitHub    GithubServer
 	AppKey    ed25519.PrivateKey
 	Shells    ShellRegistry
@@ -88,6 +91,7 @@ func New(opts Options) *Server {
 		baseURL:        opts.BaseURL,
 		publisher:      opts.Publisher,
 		atlassian:      opts.Atlassian,
+		pagerduty:      opts.PagerDuty,
 		github:         opts.GitHub,
 		appKey:         opts.AppKey,
 		shells:         opts.Shells,

@@ -73,6 +73,14 @@ service GritzService {
   rpc ListOrgMembers(ListOrgMembersRequest) returns (ListOrgMembersResponse);
   rpc GetOrgSettings(GetOrgSettingsRequest) returns (GetOrgSettingsResponse);
   rpc GenerateAtlassianWebhookSecret(GenerateAtlassianWebhookSecretRequest) returns (GenerateAtlassianWebhookSecretResponse);
+  // AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+  // secret for the org. It fails with `invalid_argument` without a label or a
+  // secret, and with `resource_exhausted` when the org already has 20.
+  rpc AddPagerDutyWebhook(AddPagerDutyWebhookRequest) returns (AddPagerDutyWebhookResponse);
+  // DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+  // Deliveries signed only with it are refused from then on. Deleting an id
+  // the org doesn't have succeeds and changes nothing.
+  rpc DeletePagerDutyWebhook(DeletePagerDutyWebhookRequest) returns (DeletePagerDutyWebhookResponse);
   rpc GetEventTypes(GetEventTypesRequest) returns (GetEventTypesResponse);
   rpc GetCustomEventTypes(GetCustomEventTypesRequest) returns (GetCustomEventTypesResponse);
   rpc SetCustomEventTypes(SetCustomEventTypesRequest) returns (SetCustomEventTypesResponse);
@@ -825,6 +833,10 @@ message GetOrgSettingsResponse {
   string mcp_url = 4;
   int64 github_installation_id = 5;
   string custom_webhook_url = 6; // where to POST custom events, e.g. https://gritz.dev/webhook/custom
+  // Where to point PagerDuty v3 webhook subscriptions, e.g. https://gritz.dev/webhook/pagerduty?org=12.
+  string pagerduty_webhook_url = 7;
+  // The org's PagerDuty webhook secrets, without their values.
+  repeated PagerDutyWebhook pagerduty_webhooks = 8;
 }
 
 message GenerateAtlassianWebhookSecretRequest {}
@@ -833,6 +845,28 @@ message GenerateAtlassianWebhookSecretResponse {
   string secret = 1;
   string webhook_url = 2;
 }
+
+// PagerDutyWebhook is a PagerDuty subscription's signing secret stored for an org.
+message PagerDutyWebhook {
+  int64 id = 1;
+  string label = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message AddPagerDutyWebhookRequest {
+  string label = 1; // required
+  string secret = 2; // the subscription's signing secret, as PagerDuty shows it
+}
+
+message AddPagerDutyWebhookResponse {
+  PagerDutyWebhook webhook = 1;
+}
+
+message DeletePagerDutyWebhookRequest {
+  int64 id = 1;
+}
+
+message DeletePagerDutyWebhookResponse {}
 
 // RuleCondition constrains one attribute of an event. Comparisons are exact and
 // case-sensitive. A "glob" value is a pattern matched against the whole
