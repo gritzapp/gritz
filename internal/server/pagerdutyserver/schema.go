@@ -84,7 +84,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Placeholder: "https://your-subdomain.pagerduty.com/incidents/",
 				Help:        "Matched against the URL of the incident the note was added to.",
 			},
-			userAttr("added the note"),
+			{
+				Key:         "user",
+				Label:       "User",
+				Placeholder: "PXPGF42",
+				Help:        "ID of the user who added the note: the last path segment of the user's PagerDuty URL. Absent when PagerDuty attributes the event to no user, e.g. an integration or the escalation policy.",
+			},
 		},
 	})
 }
@@ -142,16 +147,11 @@ func incidentAttrs(verb string) []model.AttrDef {
 			Placeholder: "PXPGF42",
 			Help:        "ID of a user the incident is assigned to: the last path segment of the user's PagerDuty URL. A condition holds when any assignee satisfies it.",
 		},
-		userAttr(verb + " the incident"),
-	}
-}
-
-// userAttr returns the user attr; action completes "the user who ...".
-func userAttr(action string) model.AttrDef {
-	return model.AttrDef{
-		Key:         "user",
-		Label:       "User",
-		Placeholder: "PXPGF42",
-		Help:        "ID of the user who " + action + ": the last path segment of the user's PagerDuty URL. Absent when PagerDuty attributes the event to no user, e.g. an integration or the escalation policy.",
+		{
+			Key:         "user",
+			Label:       "User",
+			Placeholder: "PXPGF42",
+			Help:        "ID of the user who " + verb + " the incident: the last path segment of the user's PagerDuty URL. Absent when PagerDuty attributes the event to no user, e.g. an integration or the escalation policy.",
+		},
 	}
 }
