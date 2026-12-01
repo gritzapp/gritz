@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { create } from '@bufbuild/protobuf'
 import { EventSchema, LifecycleKind, LifecyclePayloadSchema } from '@/gen/gritz/v1/gritz_pb'
-import { eventsToTimeline, sourceFromUrl } from './timeline'
+import { eventsToTimeline, linkTypeFromUrl, sourceFromUrl } from './timeline'
 
 describe('sourceFromUrl', () => {
   it('recognizes Dynatrace hosts', () => {
@@ -20,6 +20,25 @@ describe('sourceFromUrl', () => {
   it('leaves non-Dynatrace URLs alone', () => {
     expect(sourceFromUrl('https://example.com/alerts/1')).toBe('other')
     expect(sourceFromUrl('not a url')).toBe('other')
+  })
+})
+
+describe('PagerDuty URLs', () => {
+  it('recognizes incidents in US and EU accounts', () => {
+    for (const url of [
+      'https://acme.pagerduty.com/incidents/Q1ABCD2EFGH3IJ',
+      'https://acme.eu.pagerduty.com/incidents/Q1ABCD2EFGH3IJ/timeline',
+    ]) {
+      expect(sourceFromUrl(url)).toBe('pagerduty')
+      expect(linkTypeFromUrl(url)).toBe('pagerduty.incident')
+    }
+  })
+
+  it('rejects PagerDuty API and non-incident URLs', () => {
+    expect(sourceFromUrl('https://api.pagerduty.com/incidents/Q1ABCD2EFGH3IJ')).toBe('other')
+    expect(linkTypeFromUrl('https://api.pagerduty.com/incidents/Q1ABCD2EFGH3IJ')).toBe('')
+    expect(linkTypeFromUrl('https://acme.pagerduty.com/service-directory/PF9KMXH')).toBe('')
+    expect(sourceFromUrl('https://acme.pagerduty.com.evil.example/incidents/Q1')).toBe('other')
   })
 })
 

@@ -5,6 +5,7 @@ import { AtlassianIcon } from '@/components/atlassian-icon'
 import { DeleteAgentDialog } from '@/components/delete-agent-dialog'
 import { GithubIcon } from '@/components/github-icon'
 import { Overflow } from '@/components/overflow'
+import { PagerDutyIcon } from '@/components/pagerduty-icon'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -108,6 +109,8 @@ export function SourceIcon({ source, className }: { source: string; className?: 
       return <GithubIcon className={cls} />
     case 'atlassian':
       return <AtlassianIcon className={cls} />
+    case 'pagerduty':
+      return <PagerDutyIcon className={cls} />
     default:
       return <Webhook className={cls} />
   }
@@ -145,6 +148,9 @@ export function LinkTypeIcon({ type, className }: { type: string; className?: st
   }
   if (type === 'jira.issue') {
     return <AtlassianIcon className={cn(cls, 'text-sky-600 dark:text-sky-400')} />
+  }
+  if (type === 'pagerduty.incident') {
+    return <PagerDutyIcon className={cn(cls, 'text-green-600 dark:text-green-500')} />
   }
   return <Link2 className={cn(cls, 'text-muted-foreground')} />
 }

@@ -100,11 +100,12 @@ export function sourceFromUrl(url: string): string {
   if (/github\.com/i.test(url)) return 'github'
   if (/atlassian\.net|jira/i.test(url)) return 'jira'
   if (dynatraceHostSuffixes.some((suffix) => hostname(url).endsWith(suffix))) return 'dynatrace'
+  if (isPagerDutyAccountHost(hostname(url))) return 'pagerduty'
   return 'other'
 }
 
 // linkTypeFromUrl infers the link type a URL would be linked as (github.pr,
-// github.issue, github.workflow_run, jira.issue), or '' when it isn't
+// github.issue, github.workflow_run, jira.issue, pagerduty.incident), or '' when it isn't
 // recognized. Links don't carry their type, only their kind, which an agent may
 // name anything.
 export function linkTypeFromUrl(url: string): string {
@@ -116,8 +117,27 @@ export function linkTypeFromUrl(url: string): string {
       return ''
     case 'jira':
       return 'jira.issue'
+    case 'pagerduty':
+      return /^\/incidents\/[A-Z0-9]+(\/|$)/.test(pathname(url)) ? 'pagerduty.incident' : ''
     default:
       return ''
+  }
+}
+
+// isPagerDutyAccountHost reports whether host is a PagerDuty account's web app,
+// <subdomain>.pagerduty.com or <subdomain>.eu.pagerduty.com, rather than one of
+// PagerDuty's own hosts (api., app., events.).
+function isPagerDutyAccountHost(host: string): boolean {
+  const m = /^([a-z0-9-]+)\.(?:eu\.)?pagerduty\.com$/.exec(host)
+  return m !== null && !['api', 'app', 'events', 'eu', 'www'].includes(m[1])
+}
+
+// pathname returns the URL's path, or '' if it doesn't parse.
+function pathname(url: string): string {
+  try {
+    return new URL(url).pathname
+  } catch {
+    return ''
   }
 }
 
