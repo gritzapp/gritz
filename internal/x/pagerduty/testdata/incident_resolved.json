@@ -1,0 +1,41 @@
+{
+  "event": {
+    "id": "01DEN3VNK0QJ9V5J5O0P2TZGHX",
+    "event_type": "incident.resolved",
+    "resource_type": "incident",
+    "occurred_at": "2020-10-02T19:01:07.552Z",
+    "agent": null,
+    "client": null,
+    "data": {
+      "id": "PGR0VU2",
+      "type": "incident",
+      "self": "https://api.eu.pagerduty.com/incidents/PGR0VU2",
+      "html_url": "https://acme.eu.pagerduty.com/incidents/PGR0VU2",
+      "number": 2,
+      "status": "resolved",
+      "incident_key": "d3640fbd41094207a1c11e58e46b1662",
+      "created_at": "2020-04-09T15:16:27Z",
+      "title": "A little bump in the road",
+      "service": {
+        "html_url": "https://acme.eu.pagerduty.com/services/PF9KMXH",
+        "id": "PF9KMXH",
+        "self": "https://api.eu.pagerduty.com/services/PF9KMXH",
+        "summary": "API Service",
+        "type": "service_reference"
+      },
+      "assignees": [],
+      "escalation_policy": {
+        "html_url": "https://acme.eu.pagerduty.com/escalation_policies/PUS0KTE",
+        "id": "PUS0KTE",
+        "self": "https://api.eu.pagerduty.com/escalation_policies/PUS0KTE",
+        "summary": "Default",
+        "type": "escalation_policy_reference"
+      },
+      "teams": [],
+      "priority": null,
+      "urgency": "low",
+      "conference_bridge": null,
+      "resolve_reason": null
+    }
+  }
+}
