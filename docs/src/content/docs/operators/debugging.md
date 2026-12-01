@@ -40,7 +40,7 @@ agent:
   verbose: true
 ```
 
-`verbose` works for `claude`, `codex` and `cursor`. Restart the runner to pick
+`verbose` works for `claude`, `codex`, `cursor` and `opencode`. Restart the runner to pick
 up the change. Like the rest of the agent config, it applies to tasks created
 after that; see [changing a workspace](/operators/workspaces-yaml/#changing-a-workspace).
 
