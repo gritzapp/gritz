@@ -77,6 +77,11 @@ export interface LinkKindDraft {
   // Event types of the link type's source; with none, the kind delivers
   // nothing.
   events: LinkEventDraft[]
+  // MOCK(schedule-events): what every task of the agent is linked to with
+  // this kind when it is created, one link each: names of the agent's
+  // schedules for a gritz.schedule kind, URLs for any other. The server knows
+  // nothing of it and buildAgent drops it.
+  autoLinks?: string[]
 }
 
 // ScheduleDraft is a schedule as the agent editor edits it. id is the saved

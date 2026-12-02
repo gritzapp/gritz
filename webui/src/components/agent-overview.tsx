@@ -71,6 +71,9 @@ export interface LinkKindView {
   // public admits the event from people outside the org; without wake the
   // event reaches the task but doesn't start it.
   events: { type: string; conditions: ConditionView[]; public: boolean; wake: boolean }[]
+  // MOCK(schedule-events): what every task of the agent is linked to with the
+  // kind on create.
+  autoLinks?: string[]
 }
 
 // SectionLabel is the small caps label over a group.
@@ -111,6 +114,9 @@ export function SourceIcon({ source, className }: { source: string; className?: 
       return <AtlassianIcon className={cls} />
     case 'pagerduty':
       return <PagerDutyIcon className={cls} />
+    // MOCK(schedule-events): the only gritz events are schedule occurrences.
+    case 'gritz':
+      return <CalendarClock className={cls} />
     default:
       return <Webhook className={cls} />
   }
@@ -151,6 +157,10 @@ export function LinkTypeIcon({ type, className }: { type: string; className?: st
   }
   if (type === 'pagerduty.incident') {
     return <PagerDutyIcon className={cn(cls, 'text-green-600 dark:text-green-500')} />
+  }
+  // MOCK(schedule-events)
+  if (type === 'gritz.schedule') {
+    return <CalendarClock className={cn(cls, 'text-muted-foreground')} />
   }
   return <Link2 className={cn(cls, 'text-muted-foreground')} />
 }
@@ -482,10 +492,30 @@ export function LinkKindItem({
         {link.description && (
           <div className="text-muted-foreground text-xs">{link.description}</div>
         )}
+        <AutoLinks targets={link.autoLinks ?? []} />
         <div className="text-muted-foreground text-xs">
           {linkEventsText(link, eventTypes, linkTypes)}
         </div>
       </div>
+    </div>
+  )
+}
+
+// MOCK(schedule-events): AutoLinks is the line of a link kind's summary that
+// names what every task of the agent is linked to with it on create.
+function AutoLinks({ targets }: { targets: string[] }) {
+  const set = targets.filter((t) => t.trim() !== '')
+  if (set.length === 0) return null
+  return (
+    <div className="text-muted-foreground truncate text-xs">
+      Links every task to{' '}
+      {set.map((target, i) => (
+        <span key={i}>
+          {i > 0 && ', '}
+          <code className="text-foreground font-mono">{target}</code>
+        </span>
+      ))}{' '}
+      on create
     </div>
   )
 }

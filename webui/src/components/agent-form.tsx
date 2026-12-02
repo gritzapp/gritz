@@ -88,6 +88,22 @@ import { attrName, eventTypeId, findEventType } from '@/lib/event-types'
 import { variablesToSet } from '@/lib/variables'
 import { describeCron, nextRunLabel, timezoneOptions } from '@/lib/schedule'
 import { timestampDate } from '@bufbuild/protobuf/wkt'
+// MOCK(schedule-events)
+import {
+  GRITZ_SOURCE,
+  MOCK_LINK_TYPES,
+  mockEventTypes,
+  newSchedule,
+  hasScheduleTrigger,
+  orphanedTriggerIndexes,
+  renameSchedule,
+  scheduleNamesError,
+  scheduleRouting,
+  scheduleTrigger,
+  unlinkSchedule,
+  GRITZ_SCHEDULE,
+  type ScheduleRouting,
+} from '@/lib/schedule-events-mock'
 
 // Radix Select can't hold an empty value, so "no link" gets a sentinel.
 const NO_LINK = '__none__'
@@ -118,6 +134,9 @@ interface AgentFormProps {
   isSubmitting?: boolean
   error?: string | null
   onSubmit: (values: AgentFormValues) => void | Promise<void>
+  // MOCK(schedule-events): edit schedules as the schedule-events proposal
+  // has them, as clocks that emit schedule.fired for triggers and link kinds.
+  scheduleEvents?: boolean
 }
 
 // AgentForm is the agent page: a header with the agent's name and actions,
@@ -132,6 +151,7 @@ export function AgentForm({
   isSubmitting,
   error,
   onSubmit,
+  scheduleEvents = false,
 }: AgentFormProps) {
   const orgId = useOrgId()
   const [values, setValues] = useState<AgentFormValues>(initialValues)
@@ -141,8 +161,19 @@ export function AgentForm({
   const timezones = useMemo(() => timezoneOptions(), [])
 
   const { data: eventTypesData } = useQuery(getEventTypes, {})
-  const eventTypes = useMemo(() => eventTypesData?.eventTypes ?? [], [eventTypesData])
-  const linkTypes = useMemo(() => eventTypesData?.linkTypes ?? [], [eventTypesData])
+  // MOCK(schedule-events): the gritz source is merged into the server's answer.
+  const scheduleNames = values.schedules.map((s) => s.name.trim()).join('\n')
+  const eventTypes = useMemo(
+    () => [
+      ...(eventTypesData?.eventTypes ?? []),
+      ...(scheduleEvents ? mockEventTypes(scheduleNames.split('\n').filter((n) => n !== '')) : []),
+    ],
+    [eventTypesData, scheduleEvents, scheduleNames],
+  )
+  const linkTypes = useMemo(
+    () => [...(eventTypesData?.linkTypes ?? []), ...(scheduleEvents ? MOCK_LINK_TYPES : [])],
+    [eventTypesData, scheduleEvents],
+  )
 
   const { data: workspacesData } = useQuery(listWorkspaces, {})
   const runners = useMemo(
@@ -167,7 +198,8 @@ export function AgentForm({
     return [...claims].sort()
   }, [agentsData, values.links])
 
-  const formError = agentFormError(values)
+  const formError =
+    agentFormError(values) ?? (scheduleEvents ? scheduleNamesError(values.schedules) : null)
   // An agent not yet created is unsaved as it stands, so a clone can be
   // created without first being edited.
   const dirty = useMemo(
@@ -201,11 +233,33 @@ export function AgentForm({
   }
 
   const setSchedule = (index: number, schedule: ScheduleDraft) =>
-    setValues((prev) => ({
-      ...prev,
-      schedules: prev.schedules.map((s, i) => (i === index ? schedule : s)),
-    }))
+    setValues((prev) => {
+      const next = {
+        ...prev,
+        schedules: prev.schedules.map((s, i) => (i === index ? schedule : s)),
+      }
+      // MOCK(schedule-events): conditions that name the schedule follow a rename.
+      const from = prev.schedules[index].name
+      return scheduleEvents && from !== schedule.name
+        ? renameSchedule(next, from, schedule.name)
+        : next
+    })
   const addSchedule = () => {
+    if (scheduleEvents) {
+      // MOCK(schedule-events): a schedule is added with a trigger on
+      // schedule.fired that has no condition, unless a trigger already
+      // creates a task on it.
+      const schedule = newSchedule(values.schedules)
+      const covered = hasScheduleTrigger(values.triggers, schedule.name)
+      setValues((prev) => ({
+        ...prev,
+        schedules: [...prev.schedules, schedule],
+        triggers: covered ? prev.triggers : [...prev.triggers, scheduleTrigger()],
+      }))
+      setScheduleKeys((prev) => [...prev, newKey()])
+      if (!covered) setTriggerKeys((prev) => [...prev, newKey()])
+      return
+    }
     setValues((prev) => ({ ...prev, schedules: [...prev.schedules, emptySchedule()] }))
     setScheduleKeys((prev) => [...prev, newKey()])
   }
@@ -214,6 +268,18 @@ export function AgentForm({
     setScheduleKeys((prev) => moveItem(prev, index, by))
   }
   const removeSchedule = (index: number) => {
+    if (scheduleEvents) {
+      // MOCK(schedule-events): schedule.fired triggers that fire on none of
+      // the schedules left go with it.
+      const left = values.schedules.filter((_, i) => i !== index).map((s) => s.name.trim())
+      const paired = orphanedTriggerIndexes(values.triggers, left)
+      setValues((prev) => ({
+        ...prev,
+        triggers: prev.triggers.filter((_, i) => !paired.includes(i)),
+        links: unlinkSchedule(prev.links, prev.schedules[index].name),
+      }))
+      setTriggerKeys((prev) => prev.filter((_, i) => !paired.includes(i)))
+    }
     setValues((prev) => ({ ...prev, schedules: prev.schedules.filter((_, i) => i !== index) }))
     setScheduleKeys((prev) => prev.filter((_, i) => i !== index))
   }
@@ -264,6 +330,20 @@ export function AgentForm({
   }
 
   const title = values.name.trim() || 'New agent'
+  const scheduleEditors = values.schedules.map((schedule, index) => (
+    <ScheduleEditor
+      key={scheduleKeys[index]}
+      index={index}
+      count={values.schedules.length}
+      schedule={schedule}
+      saved={savedSchedules?.find((s) => String(s.id) === schedule.id)}
+      timezones={timezones}
+      routing={scheduleEvents ? scheduleRouting(values, schedule.name.trim()) : undefined}
+      onChange={(s) => setSchedule(index, s)}
+      onMove={(by) => moveSchedule(index, by)}
+      onRemove={() => removeSchedule(index)}
+    />
+  ))
   return (
     <form onSubmit={handleSubmit} className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -436,28 +516,62 @@ export function AgentForm({
               </div>
             </section>
 
+            {/* MOCK(schedule-events): schedules create nothing themselves, so they
+                are their own section instead of a group under "Starts on". */}
+            {scheduleEvents && (
+              <section id="agent-schedules" className="scroll-mt-8 space-y-5">
+                <SectionHeading
+                  title="Schedules"
+                  description={
+                    'The clocks this agent owns. Each fires a "Schedule fired" event whenever its cron expression matches.'
+                  }
+                  hint="A schedule creates nothing itself. Its event reaches this agent's triggers, under Starts on, and the tasks linked to the schedule, under Follows. Renaming or reordering a schedule keeps its next run. Changing its cron expression, timezone or enabled switch counts the next run from the save."
+                  action={
+                    <Button type="button" variant="outline" size="sm" onClick={addSchedule}>
+                      <Plus className="h-4 w-4" />
+                      Add schedule
+                    </Button>
+                  }
+                />
+                {values.schedules.length === 0 ? (
+                  <EmptyState icon={CalendarClock}>
+                    None. Nothing reaches this agent on a clock.
+                  </EmptyState>
+                ) : (
+                  <div className="space-y-3">{scheduleEditors}</div>
+                )}
+              </section>
+            )}
+
             <section id="agent-starts" className="scroll-mt-8 space-y-5">
               <SectionHeading
                 title="Starts on"
-                description="What creates this agent's tasks: triggers on events, and schedules."
+                description={
+                  scheduleEvents
+                    ? "What creates this agent's tasks: triggers on events."
+                    : "What creates this agent's tasks: triggers on events, and schedules."
+                }
                 action={
                   <div className="flex shrink-0 gap-2">
                     <Button type="button" variant="outline" size="sm" onClick={addTrigger}>
                       <Plus className="h-4 w-4" />
                       Add trigger
                     </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={addSchedule}>
-                      <Plus className="h-4 w-4" />
-                      Add schedule
-                    </Button>
+                    {!scheduleEvents && (
+                      <Button type="button" variant="outline" size="sm" onClick={addSchedule}>
+                        <Plus className="h-4 w-4" />
+                        Add schedule
+                      </Button>
+                    )}
                   </div>
                 }
               />
-              {values.triggers.length === 0 && values.schedules.length === 0 && (
-                <EmptyState icon={Zap}>
-                  Manual only. Tasks of this agent are only created by hand.
-                </EmptyState>
-              )}
+              {values.triggers.length === 0 &&
+                (scheduleEvents || values.schedules.length === 0) && (
+                  <EmptyState icon={Zap}>
+                    Manual only. Tasks of this agent are only created by hand.
+                  </EmptyState>
+                )}
               {values.triggers.length > 0 && (
                 <div className="space-y-3">
                   <GroupLabel
@@ -489,7 +603,7 @@ export function AgentForm({
                   </ol>
                 </div>
               )}
-              {values.schedules.length > 0 && (
+              {!scheduleEvents && values.schedules.length > 0 && (
                 <div className="space-y-3">
                   <GroupLabel
                     hint="Renaming or reordering a schedule keeps its next run. Changing its cron expression, timezone or enabled switch counts the next run from the save."
@@ -497,19 +611,7 @@ export function AgentForm({
                   >
                     Schedules
                   </GroupLabel>
-                  {values.schedules.map((schedule, index) => (
-                    <ScheduleEditor
-                      key={scheduleKeys[index]}
-                      index={index}
-                      count={values.schedules.length}
-                      schedule={schedule}
-                      saved={savedSchedules?.find((s) => String(s.id) === schedule.id)}
-                      timezones={timezones}
-                      onChange={(s) => setSchedule(index, s)}
-                      onMove={(by) => moveSchedule(index, by)}
-                      onRemove={() => removeSchedule(index)}
-                    />
-                  ))}
+                  {scheduleEditors}
                 </div>
               )}
             </section>
@@ -539,6 +641,7 @@ export function AgentForm({
                       link={link}
                       eventTypes={eventTypes}
                       linkTypes={linkTypes}
+                      schedules={scheduleEvents ? values.schedules : undefined}
                       onChange={(l) => setLink(index, l)}
                       onRemove={() => removeLink(index)}
                     />
@@ -1074,13 +1177,16 @@ function TriggerEditor({
         />
       </div>
 
-      <PublicSwitch
-        id={`${id}-public`}
-        checked={trigger.public}
-        required={eventType?.public ?? false}
-        onChange={(checked) => onChange({ ...trigger, public: checked })}
-        description="Also match events from people who aren't members of the org."
-      />
+      {/* MOCK(schedule-events): the server itself emits gritz events, so they have no Public switch. */}
+      {trigger.source !== GRITZ_SOURCE && (
+        <PublicSwitch
+          id={`${id}-public`}
+          checked={trigger.public}
+          required={eventType?.public ?? false}
+          onChange={(checked) => onChange({ ...trigger, public: checked })}
+          description="Also match events from people who aren't members of the org."
+        />
+      )}
     </RuleCard>
   )
 }
@@ -1091,6 +1197,7 @@ function ScheduleEditor({
   schedule,
   saved,
   timezones,
+  routing,
   onChange,
   onMove,
   onRemove,
@@ -1101,6 +1208,9 @@ function ScheduleEditor({
   // The schedule as last loaded, for its run state; unset for a new one.
   saved: AgentSchedule | undefined
   timezones: string[]
+  // MOCK(schedule-events): what an occurrence reaches. Set, the schedule is
+  // edited as a clock: no prompt, a required name, and Fire now.
+  routing?: ScheduleRouting
   onChange: (schedule: ScheduleDraft) => void
   onMove: (by: number) => void
   onRemove: () => void
@@ -1190,18 +1300,33 @@ function ScheduleEditor({
           </Button>
         </>
       }
-      footer={saved && <ScheduleRunState schedule={saved} />}
+      footer={
+        (saved || routing) && (
+          <div className="space-y-2">
+            {saved && <ScheduleRunState schedule={saved} />}
+            {routing && <ScheduleReach routing={routing} saved={saved} />}
+          </div>
+        )
+      }
     >
       <div className="space-y-2">
-        <FieldLabel htmlFor={`${id}-name`} hint="The name of every task it creates.">
+        <FieldLabel
+          htmlFor={`${id}-name`}
+          hint={
+            routing
+              ? "Required, and unique within the agent. Triggers and link kinds tell the agent's schedules apart by it, and it is the name of every task a trigger creates on it."
+              : 'The name of every task it creates.'
+          }
+        >
           Name
         </FieldLabel>
         <Input
           id={`${id}-name`}
-          className="max-w-sm"
-          placeholder="Nightly dependency bump"
+          className={cn('max-w-sm', routing && 'font-mono')}
+          placeholder={routing ? 'nightly' : 'Nightly dependency bump'}
           value={schedule.name}
           onChange={(e) => onChange({ ...schedule, name: e.target.value })}
+          required={routing !== undefined}
         />
       </div>
 
@@ -1243,22 +1368,93 @@ function ScheduleEditor({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <FieldLabel
-          htmlFor={`${id}-prompt`}
-          hint="An instruction every task it creates gets after the agent's prompt. Leave it empty to start with the agent's prompt alone."
-        >
-          Prompt
-        </FieldLabel>
-        <Textarea
-          id={`${id}-prompt`}
-          className="min-h-24 font-mono leading-relaxed md:text-[13px]"
-          placeholder="Bump the Go modules first."
-          value={schedule.prompt}
-          onChange={(e) => onChange({ ...schedule, prompt: e.target.value })}
-        />
-      </div>
+      {/* MOCK(schedule-events): the prompt is the trigger's. */}
+      {!routing && (
+        <div className="space-y-2">
+          <FieldLabel
+            htmlFor={`${id}-prompt`}
+            hint="An instruction every task it creates gets after the agent's prompt. Leave it empty to start with the agent's prompt alone."
+          >
+            Prompt
+          </FieldLabel>
+          <Textarea
+            id={`${id}-prompt`}
+            className="min-h-24 font-mono leading-relaxed md:text-[13px]"
+            placeholder="Bump the Go modules first."
+            value={schedule.prompt}
+            onChange={(e) => onChange({ ...schedule, prompt: e.target.value })}
+          />
+        </div>
+      )}
     </RuleCard>
+  )
+}
+
+// MOCK(schedule-events): ScheduleReach says what an occurrence of a schedule
+// reaches in the draft, the trigger that creates a task and the link kinds
+// that deliver it, and fires a saved schedule by hand. Fire now sends nothing.
+function ScheduleReach({
+  routing,
+  saved,
+}: {
+  routing: ScheduleRouting
+  saved: AgentSchedule | undefined
+}) {
+  const [fired, setFired] = useState(false)
+  const nothing = routing.trigger === undefined && routing.kinds.length === 0
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <span>On each occurrence:</span>
+        {routing.trigger !== undefined && (
+          <Badge variant="secondary" className="font-normal">
+            <Zap />
+            trigger {routing.trigger + 1} creates a task
+            {routing.yieldTo && (
+              <>
+                , unless <code className="font-mono">{routing.yieldTo}</code> is held
+              </>
+            )}
+          </Badge>
+        )}
+        {routing.kinds.map((kind) => (
+          <Badge key={kind.name} variant="secondary" className="font-normal">
+            <Link2 />
+            <code className="font-mono">{kind.name}</code>
+            {kind.wake ? 'wakes' : 'is added to'}{' '}
+            {kind.auto ? 'every task of this agent' : 'linked tasks'}
+          </Badge>
+        ))}
+        {nothing && (
+          <span className="text-amber-600 dark:text-amber-500">
+            nothing. No trigger of this agent matches it, so it creates no task.
+          </span>
+        )}
+      </div>
+      {saved && (
+        <div className="flex shrink-0 items-center gap-2">
+          {fired && <span>Fired once. Next run unchanged.</span>}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setFired(true)}
+              >
+                <Play />
+                Fire now
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              Routes one &quot;Schedule fired&quot; event as an occurrence would, without moving the
+              next or last run.
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -1276,7 +1472,13 @@ function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
       </span>
       <span>
         Last run:{' '}
-        {schedule.lastRunAt && schedule.lastTaskId > 0n ? (
+        {schedule.lastRunAt && schedule.lastTaskId === 0n ? (
+          // MOCK(schedule-events): an occurrence whose trigger yielded, or
+          // that no trigger matched.
+          <span className="text-foreground">
+            <RelativeTime date={timestampDate(schedule.lastRunAt)} />, no task created
+          </span>
+        ) : schedule.lastRunAt && schedule.lastTaskId > 0n ? (
           <span className="text-foreground">
             <RelativeTime date={timestampDate(schedule.lastRunAt)} />,{' '}
             <Link
@@ -1301,6 +1503,7 @@ function LinkKindEditor({
   link,
   eventTypes,
   linkTypes,
+  schedules,
   onChange,
   onRemove,
 }: {
@@ -1308,6 +1511,9 @@ function LinkKindEditor({
   link: LinkKindDraft
   eventTypes: EventTypeDef[]
   linkTypes: LinkTypeDef[]
+  // MOCK(schedule-events): the agent's schedules. Set, the kind can link
+  // every task of the agent to something on create.
+  schedules?: ScheduleDraft[]
   onChange: (link: LinkKindDraft) => void
   onRemove: () => void
 }) {
@@ -1362,7 +1568,8 @@ function LinkKindEditor({
             id={`${id}-type`}
             value={link.type}
             // The listed events belong to the old type's source.
-            onChange={(type) => onChange({ ...link, type, events: [] })}
+            // So does what tasks are linked to on create.
+            onChange={(type) => onChange({ ...link, type, events: [], autoLinks: [] })}
             placeholder="Select a link type"
             searchPlaceholder="Search link types..."
             emptyText="No link type found."
@@ -1463,13 +1670,15 @@ function LinkKindEditor({
                         attrs={t.attrs}
                         onChange={(conditions) => setEvent(t.type, { conditions })}
                       />
-                      <PublicSwitch
-                        id={`${cid}-public`}
-                        checked={event.public}
-                        required={t.public}
-                        onChange={(checked) => setEvent(t.type, { public: checked })}
-                        description="Also deliver events of this type from people who aren't members of the org."
-                      />
+                      {t.source !== GRITZ_SOURCE && (
+                        <PublicSwitch
+                          id={`${cid}-public`}
+                          checked={event.public}
+                          required={t.public}
+                          onChange={(checked) => setEvent(t.type, { public: checked })}
+                          description="Also deliver events of this type from people who aren't members of the org."
+                        />
+                      )}
                       <FlagSwitch
                         id={`${cid}-wake`}
                         label="Wake"
@@ -1485,7 +1694,93 @@ function LinkKindEditor({
           </div>
         )}
       </div>
+
+      {schedules && link.type && (
+        <LinksOnCreateEditor link={link} schedules={schedules} onChange={onChange} />
+      )}
     </RuleCard>
+  )
+}
+
+// MOCK(schedule-events): LinksOnCreateEditor edits a link kind's links on
+// create: what every task of the agent is linked to with the kind when it is
+// created, whatever creates it, one row per link, as conditions are edited. A
+// gritz.schedule kind picks from the agent's schedules; any other kind takes
+// the URL of a resource of its link type.
+function LinksOnCreateEditor({
+  link,
+  schedules,
+  onChange,
+}: {
+  link: LinkKindDraft
+  schedules: ScheduleDraft[]
+  onChange: (link: LinkKindDraft) => void
+}) {
+  const targets = link.autoLinks ?? []
+  const onSchedule = link.type === GRITZ_SCHEDULE
+  const names = schedules.map((s) => s.name.trim()).filter((n) => n !== '')
+  // A schedule is linked once, so the ones taken aren't offered again.
+  const free = names.filter((n) => !targets.includes(n))
+  const setTargets = (autoLinks: string[]) => onChange({ ...link, autoLinks })
+  const setTarget = (i: number, target: string) =>
+    setTargets(targets.map((t, j) => (j === i ? target : t)))
+
+  return (
+    <div className="space-y-2">
+      <FieldLabel hint="Every task of this agent gets a subscribed link of this kind to each of these when the task is created, whatever creates it: a trigger, a person, or the API. The events switched on above then reach the task from its first moment, and it holds the kind's claim on each. Tasks already created keep the links they have. Leave the list empty for a kind tasks only link themselves, or get from a trigger.">
+        Link on create
+      </FieldLabel>
+      {targets.map((target, i) => (
+        <div key={i} className="flex flex-wrap items-start gap-2">
+          {onSchedule ? (
+            <Select value={target} onValueChange={(v) => setTarget(i, v)}>
+              <SelectTrigger className="min-w-40 flex-1" aria-label="Schedule">
+                <SelectValue placeholder="Select a schedule" />
+              </SelectTrigger>
+              <SelectContent>
+                {withCurrent(free, target).map((name) => (
+                  <SelectItem key={name} value={name}>
+                    <span className="flex items-center gap-2">
+                      <CalendarClock className="text-muted-foreground size-4" />
+                      <span className="font-mono">{name}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input
+              className="min-w-40 flex-1 font-mono"
+              placeholder="https://github.com/acme/app/issues/1"
+              value={target}
+              onChange={(e) => setTarget(i, e.target.value)}
+              aria-label="URL"
+            />
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground hover:text-destructive"
+            onClick={() => setTargets(targets.filter((_, j) => j !== i))}
+            aria-label="Remove link"
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="-ml-2 text-muted-foreground"
+        disabled={onSchedule && free.length === 0}
+        onClick={() => setTargets([...targets, onSchedule ? free[0] : ''])}
+      >
+        <Plus className="h-4 w-4" />
+        Add link
+      </Button>
+    </div>
   )
 }
 

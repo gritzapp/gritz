@@ -14,6 +14,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AgentsIndexRouteImport } from './routes/agents.index'
 import { Route as AgentsIdRouteImport } from './routes/agents.$id'
 import { Route as AgentsNewRouteImport } from './routes/agents.new'
+import { Route as AgentsScheduleMockRouteImport } from './routes/agents.schedule-mock'
 import { Route as AgentsTestEventRouteImport } from './routes/agents.test-event'
 import { Route as CustomEventTypesTypeRouteImport } from './routes/custom-event-types.$type'
 import { Route as CustomEventTypesNewRouteImport } from './routes/custom-event-types.new'
@@ -52,6 +53,11 @@ const AgentsIdRoute = AgentsIdRouteImport.update({
 const AgentsNewRoute = AgentsNewRouteImport.update({
   id: '/agents/new',
   path: '/agents/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsScheduleMockRoute = AgentsScheduleMockRouteImport.update({
+  id: '/agents/schedule-mock',
+  path: '/agents/schedule-mock',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AgentsTestEventRoute = AgentsTestEventRouteImport.update({
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/agents/$id': typeof AgentsIdRoute
   '/agents/new': typeof AgentsNewRoute
+  '/agents/schedule-mock': typeof AgentsScheduleMockRoute
   '/agents/test-event': typeof AgentsTestEventRoute
   '/custom-event-types/$type': typeof CustomEventTypesTypeRoute
   '/custom-event-types/new': typeof CustomEventTypesNewRoute
@@ -151,6 +158,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/agents/$id': typeof AgentsIdRoute
   '/agents/new': typeof AgentsNewRoute
+  '/agents/schedule-mock': typeof AgentsScheduleMockRoute
   '/agents/test-event': typeof AgentsTestEventRoute
   '/custom-event-types/$type': typeof CustomEventTypesTypeRoute
   '/custom-event-types/new': typeof CustomEventTypesNewRoute
@@ -173,6 +181,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/agents/$id': typeof AgentsIdRoute
   '/agents/new': typeof AgentsNewRoute
+  '/agents/schedule-mock': typeof AgentsScheduleMockRoute
   '/agents/test-event': typeof AgentsTestEventRoute
   '/custom-event-types/$type': typeof CustomEventTypesTypeRoute
   '/custom-event-types/new': typeof CustomEventTypesNewRoute
@@ -196,6 +205,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/agents/$id'
     | '/agents/new'
+    | '/agents/schedule-mock'
     | '/agents/test-event'
     | '/custom-event-types/$type'
     | '/custom-event-types/new'
@@ -217,6 +227,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/agents/$id'
     | '/agents/new'
+    | '/agents/schedule-mock'
     | '/agents/test-event'
     | '/custom-event-types/$type'
     | '/custom-event-types/new'
@@ -238,6 +249,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/agents/$id'
     | '/agents/new'
+    | '/agents/schedule-mock'
     | '/agents/test-event'
     | '/custom-event-types/$type'
     | '/custom-event-types/new'
@@ -260,6 +272,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   AgentsIdRoute: typeof AgentsIdRoute
   AgentsNewRoute: typeof AgentsNewRoute
+  AgentsScheduleMockRoute: typeof AgentsScheduleMockRoute
   AgentsTestEventRoute: typeof AgentsTestEventRoute
   CustomEventTypesTypeRoute: typeof CustomEventTypesTypeRoute
   CustomEventTypesNewRoute: typeof CustomEventTypesNewRoute
@@ -312,6 +325,13 @@ declare module '@tanstack/react-router' {
       path: '/agents/new'
       fullPath: '/agents/new'
       preLoaderRoute: typeof AgentsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents/schedule-mock': {
+      id: '/agents/schedule-mock'
+      path: '/agents/schedule-mock'
+      fullPath: '/agents/schedule-mock'
+      preLoaderRoute: typeof AgentsScheduleMockRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agents/test-event': {
@@ -420,6 +440,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   AgentsIdRoute: AgentsIdRoute,
   AgentsNewRoute: AgentsNewRoute,
+  AgentsScheduleMockRoute: AgentsScheduleMockRoute,
   AgentsTestEventRoute: AgentsTestEventRoute,
   CustomEventTypesTypeRoute: CustomEventTypesTypeRoute,
   CustomEventTypesNewRoute: CustomEventTypesNewRoute,
