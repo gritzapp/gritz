@@ -100,8 +100,8 @@ A schedule has no actor. Marking `schedule.fired` `Public` would make every
 trigger and link-kind entry on it carry a `public` switch that means nothing:
 the server itself produced the event. Instead `InputEvent` gets an `Internal`
 flag, and `Plan` treats every org in `Orgs` as a member org for an internal
-event. `schedule.fired` is not `Public`, so the editor shows no `public`
-control for it.
+event. `schedule.fired` is not `Public`, so the editor shows no **Public**
+switch for gritz events, on triggers or on link kind entries.
 
 ### Triggers create the tasks
 
@@ -134,15 +134,49 @@ triggers:
   agent's schedules apart, so `apiserver.validateAgent`, which already runs
   `Schedule.Validate` on each, requires every schedule to have a non-empty
   name, unique within its agent. Names stay the task name too. A trigger with no
-  `schedule` condition fires on every schedule of its agent.
+  `schedule` condition fires on every schedule of its agent; a condition on
+  `schedule` is how one schedule gets its own prompt.
 - **Task name.** `InputEvent` gets a `TaskName`, which `Router.create` sets on
   the task it creates. `ScheduleEvent` sets it to the schedule's name, so
   scheduled tasks keep today's names. The created event's actor becomes
   `RouterActor`, like every other triggered task; `ScheduleActor` is removed.
-- **Editor.** Adding a schedule in the agent editor also adds a trigger on
-  `schedule.fired` conditioned on its name, with the prompt field the schedule
-  form has today. Renaming a schedule in the editor renames the value in
-  conditions that match the old name exactly.
+- **A schedule with no trigger** is valid. It creates nothing, and its
+  occurrences reach only the tasks linked to it (see
+  [below](#two-things-this-buys)). A task gets such a link from a trigger's
+  `link`, or by calling `create_link`; linking every task of an agent to a
+  schedule when it is created is the
+  [link on create](https://github.com/gritzapp/gritz/pull/2538) proposal.
+
+### Agent editor
+
+A schedule no longer creates anything, so it moves out of **Starts on**. The
+agent page's sections become Template, **Schedules**, **Starts on** (triggers
+only), and Follows.
+
+- **The schedule form** loses its prompt. Its name is required, and the
+  editor rejects an empty or duplicate one before saving, as
+  `validateAgent` does. A new schedule gets a free name (`schedule`,
+  `schedule-2`, ...).
+- **Adding a schedule adds a trigger** on `schedule.fired` with **no
+  condition**, so it fires on every schedule of the agent, and its prompt is
+  where the instruction goes. A schedule added when a trigger already matches
+  it adds none: under first-match-wins a second unconditioned trigger would
+  never fire.
+- **Removing a schedule** removes the `schedule.fired` triggers that match
+  none of the schedules left.
+- **Renaming a schedule** renames the value in `schedule` conditions, on
+  triggers and on link kind entries, that equal the old name.
+- **The `schedule` attribute** offers the agent's schedule names as a
+  dropdown in conditions.
+- **What an occurrence reaches.** Each schedule shows, from the draft, the
+  trigger that creates a task (and the claims it yields to), and the link
+  kinds that deliver the event, marked when they wake.
+- **Run state.** A saved schedule shows its last and next run; a last run
+  that created no task shows as "no task created".
+- **Fire now** is a button on each saved schedule (see [Fire now](#fire-now)).
+
+The migration still writes one trigger per schedule, conditioned on its name,
+since each carries that schedule's prompt.
 
 ### Two things this buys
 
@@ -226,7 +260,7 @@ logged and rolled back alone, and doesn't abort the scheduler's transaction.
 `schedule.fired` of a schedule with `Router.Route`, without touching its run
 state. It reaches whatever a real occurrence would, triggers and links alike,
 which is what the removed `RunSchedule` promised. The agent editor shows a
-**Fire now** action on each saved schedule, and `gritz mcp` gets a
+**Fire now** button on each saved schedule, and `gritz mcp` gets a
 `fire_schedule` tool beside `put_agent`.
 
 ### Migration
@@ -374,10 +408,12 @@ message AgentSchedule {
    Depends on: (4). Verifiable by: an e2e test that fires a schedule, gets a
    task, and finds its `next_run_at` unchanged; a task linked to the schedule
    with a waking kind is woken.
-6. **Web UI** — Delivers: the agent editor adding and renaming a schedule's
-   trigger with it, the prompt field moved onto that trigger, and **Fire
-   now**. Depends on: (4), (5). Verifiable by: building the examples above in
-   the editor.
+6. **Web UI** — Delivers: the **Schedules** section without a prompt and
+   with required names, the unconditioned trigger added with a schedule and
+   removed with the last one it matches, renames followed in conditions, the
+   `schedule` dropdown, what each occurrence reaches, "no task created", no
+   **Public** switch on gritz events, and **Fire now**. Depends on: (4), (5).
+   Verifiable by: building the examples above in the editor.
 
 ## Trade-offs
 
@@ -397,10 +433,15 @@ message AgentSchedule {
   server itself emits.
 - **Any agent's trigger may fire on any schedule.** Everything is written by
   the same org's admins, so it would be safe, but schedule names are only
-  unique within an agent, the editor edits a schedule and its trigger together
-  in one agent, and the agent-schedules design made a schedule part of its
+  unique within an agent, the editor adds a schedule's trigger to the same
+  agent, and the agent-schedules design made a schedule part of its
   agent. Restricting triggers with `AgentID` keeps that. Links aren't
   restricted, so another agent's task can still listen.
+- **Add a trigger conditioned on the new schedule's name.** Each schedule
+  would carry its own prompt, as today, but an agent with several schedules
+  that should do the same thing would need one identical trigger each. An
+  unconditioned trigger covers them all, and a condition is still there for a
+  schedule that needs its own prompt.
 - **Reference a schedule by ID in conditions.** Stable across renames, but a
   schedule has no ID until the agent is saved, so the editor couldn't write
   the trigger for a new schedule in the same save.
@@ -416,8 +457,8 @@ message AgentSchedule {
 
 1. **What a skipped occurrence records.** When the trigger yields, this
    proposal still advances the schedule and sets `last_run_at`, with no
-   `last_task_id`. Should the agent editor show the occurrence as skipped (and
-   by which task), which needs the outcome stored, or is "last run, no task"
-   enough?
+   `last_task_id`, and the editor shows the run as "no task created". That
+   doesn't say whether it yielded (and to which task), matched no trigger, or
+   only woke linked tasks. Is that enough, or should the outcome be stored?
 2. **`fire_schedule` in `gritz mcp`.** Worth a tool, or is the editor's
    **Fire now** enough for a first cut?
