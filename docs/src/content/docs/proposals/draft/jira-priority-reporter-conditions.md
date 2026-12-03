@@ -34,12 +34,11 @@ That shape includes `fields.priority` (`{id, name, …}`) and `fields.reporter`
 **No API call is needed**: priority and reporter are already in every issue
 event gritz receives.
 
-`comment_created` is the likely exception. Comment webhooks are commonly
-reported to carry a **reduced issue** whose `fields` hold only `summary`,
-`status`, `priority`, `assignee`, `issuetype` and `project`, with **no
-`reporter`**. Atlassian's page doesn't list that set, and gritz's test fixtures
-are hand-written, so this is unverified. Layer 1 of the implementation settles
-it with captured deliveries.
+`comment_created` is different. Comment webhooks carry a **reduced issue**
+with **no `reporter`**. Some reports say its `fields` include `priority`, but
+Atlassian's page doesn't list the reduced set and gritz's test fixtures are
+hand-written, so that can't be confirmed. The design below doesn't rely on
+it.
 
 ## Design
 
@@ -72,30 +71,22 @@ reporter). An absent attr fails every condition except `not_equals`, as
 
 ### Which event types carry them
 
-A schema lists exactly the attrs its type can carry, so an attr is declared only
-on the types whose payload always includes its field:
+Both attrs are declared on the four issue event types, whose payload carries
+the full issue: `issue_created`, `label_added`, `issue_assigned` and
+`issue_status_changed`.
 
-| Event type | `priority` | `reporter` |
-| --- | --- | --- |
-| `issue_created` | ✓ | ✓ |
-| `label_added` | ✓ | ✓ |
-| `issue_assigned` | ✓ | ✓ |
-| `issue_status_changed` | ✓ | ✓ |
-| `comment_created` | if the captured payload has it (expected) | if the captured payload has it (expected not) |
-
-If the captured `comment_created` delivery lacks `reporter`, the comment schema
-doesn't declare it, and the docs say so. It isn't declared and then left
-silently absent. A reporter condition on comments is then an
-[open question](#open-questions).
+`comment_created` gets neither. Its payload has no reporter, and the priority
+in its reduced issue can't be confirmed. A schema lists exactly the attrs its
+type can carry, so neither is declared and left silently absent.
 
 ### Extraction
 
-`toInputEvents` already has `payload.Issue` in hand for every event it builds.
-One helper adds the two attrs to each event's `Attrs`, with empty values
-omitted:
+`toInputEvents` already has `payload.Issue` in hand for the events it builds
+from `jira:issue_created` and `jira:issue_updated`. One helper adds the two
+attrs to each of those events' `Attrs`, with empty values omitted:
 
 ```go
-// issueAttrs returns the attrs every event about issue carries.
+// issueAttrs returns the attrs every issue event about issue carries.
 func issueAttrs(issue *atlassian.Issue) eventrouter.Attrs
 ```
 
@@ -136,16 +127,16 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry)
 ```
 
 **How it fits:** `atlassian.ParseWebhook` fills `Priority` and `Reporter`.
-`atlassianserver.toInputEvents` adds them to every event's attrs through
+`atlassianserver.toInputEvents` adds them to the issue events' attrs through
 `issueAttrs`. `RegisterSchemas` declares them, so the router validates
 conditions on them and the web UI's condition editors list them, with no
 web UI code change.
 
 ### Docs
 
-- `reference/event-types`: a `priority` and a `reporter` row in each Jira
-  type's table that carries them, and the `comment_created` exception if layer 1
-  confirms it.
+- `reference/event-types`: a `priority` and a `reporter` row in the tables of
+  `issue_created`, `label_added`, `issue_assigned` and `issue_status_changed`.
+  `comment_created` is unchanged.
 - `integrations/jira`: the account ID paragraph lists `reporter` alongside
   `user`, `mention` and `assignee`; two examples: a trigger on
   `issue_created` with `priority equals Highest`, and one with
@@ -154,15 +145,14 @@ web UI code change.
 
 ## Implementation Plan
 
-1. **Captured fixtures and parsing** — Delivers: real `jira:issue_created`,
-   `jira:issue_updated` and `comment_created` deliveries captured from a test
-   site, stored as fixtures in `internal/x/atlassian`; `IssueFields.Priority`
-   and `IssueFields.Reporter`. Settles whether the comment payload carries
-   `reporter`. Depends on: nothing. Verifiable by: unit tests decoding the
-   fixtures.
-2. **Attributes** — Delivers: `issueAttrs`, the two attrs on every event
-   `toInputEvents` builds, and the `AttrDef`s in `RegisterSchemas` per the table
-   above. Depends on: (1). Verifiable by: `webhook_test.go` and
+1. **Captured fixtures and parsing** — Delivers: real `jira:issue_created` and
+   `jira:issue_updated` deliveries captured from a test site, stored as
+   fixtures in `internal/x/atlassian`; `IssueFields.Priority` and
+   `IssueFields.Reporter`. Depends on: nothing. Verifiable by: unit tests
+   decoding the fixtures.
+2. **Attributes** — Delivers: `issueAttrs`, the two attrs on every issue event
+   `toInputEvents` builds, and the `AttrDef`s on the four issue types in
+   `RegisterSchemas`. Depends on: (1). Verifiable by: `webhook_test.go` and
    `schema_test.go` cases, and a trigger with `priority equals Highest` on the
    dev stack.
 3. **Docs** — Delivers: the page changes above. Depends on: (2). Verifiable by:
@@ -171,9 +161,9 @@ web UI code change.
 ## Trade-offs
 
 - **Payload vs. API call.** Reading the fields from the webhook needs no
-  credentials and no latency, and is exact at the time of the event. A Jira API
-  call would cover `reporter` on comments if their payload lacks it, but the
-  server holds no Jira credentials for webhook orgs.
+  credentials and no latency, and is exact at the time of the event. The cost
+  is that comments get neither attr, since their payload doesn't carry the
+  full issue.
 - **Priority name vs. ID.** IDs survive renames but can't be entered without a
   lookup gritz can't do. Names match `status` and PagerDuty's `priority`.
 - **Attrs on every type vs. a new event type.** The attrs ride on the existing
@@ -183,6 +173,4 @@ web UI code change.
 
 ## Open Questions
 
-- **Reporter on comments.** If layer 1 confirms that `comment_created` has no
-  reporter, is a reporter condition on comments wanted enough to justify a
-  server-side Jira API call, and the credentials it needs?
+None.
