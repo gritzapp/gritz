@@ -93,6 +93,18 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Help:        "Atlassian account id of the user the issue was created assigned to. Enter the bare id (no [~accountid:…] wrapper).",
 			},
 			{
+				Key:         "priority",
+				Label:       "Priority",
+				Placeholder: "Highest",
+				Help:        "Name of the issue's priority, as Jira shows it.",
+			},
+			{
+				Key:         "reporter",
+				Label:       "Reporter",
+				Placeholder: "5b10ac8d82e05b22cc7d4ef5",
+				Help:        "Atlassian account id of the user who reported the issue. Enter the bare id (no [~accountid:…] wrapper).",
+			},
+			{
 				Key:         "user",
 				Label:       "User",
 				Placeholder: "5b10ac8d82e05b22cc7d4ef5",
@@ -125,6 +137,18 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Help:        "The label added to the issue.",
 			},
 			{
+				Key:         "priority",
+				Label:       "Priority",
+				Placeholder: "Highest",
+				Help:        "Name of the issue's priority, as Jira shows it.",
+			},
+			{
+				Key:         "reporter",
+				Label:       "Reporter",
+				Placeholder: "5b10ac8d82e05b22cc7d4ef5",
+				Help:        "Atlassian account id of the user who reported the issue. Enter the bare id (no [~accountid:…] wrapper).",
+			},
+			{
 				Key:         "user",
 				Label:       "User",
 				Placeholder: "5b10ac8d82e05b22cc7d4ef5",
@@ -155,6 +179,18 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Label:       "Assignee",
 				Placeholder: "5b10ac8d82e05b22cc7d4ef5",
 				Help:        "Atlassian account id of the user newly assigned to the issue. Enter the bare id (no [~accountid:…] wrapper).",
+			},
+			{
+				Key:         "priority",
+				Label:       "Priority",
+				Placeholder: "Highest",
+				Help:        "Name of the issue's priority, as Jira shows it.",
+			},
+			{
+				Key:         "reporter",
+				Label:       "Reporter",
+				Placeholder: "5b10ac8d82e05b22cc7d4ef5",
+				Help:        "Atlassian account id of the user who reported the issue. Enter the bare id (no [~accountid:…] wrapper).",
 			},
 			{
 				Key:         "user",
@@ -193,6 +229,18 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 				Label:       "Previous Status",
 				Placeholder: "To Do",
 				Help:        "Name of the status the issue moved from.",
+			},
+			{
+				Key:         "priority",
+				Label:       "Priority",
+				Placeholder: "Highest",
+				Help:        "Name of the issue's priority, as Jira shows it.",
+			},
+			{
+				Key:         "reporter",
+				Label:       "Reporter",
+				Placeholder: "5b10ac8d82e05b22cc7d4ef5",
+				Help:        "Atlassian account id of the user who reported the issue. Enter the bare id (no [~accountid:…] wrapper).",
 			},
 			{
 				Key:         "user",
