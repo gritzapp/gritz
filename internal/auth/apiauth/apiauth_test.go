@@ -3,6 +3,7 @@ package apiauth
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/gritzapp/gritz/internal/auth/authscope"
@@ -184,6 +185,47 @@ func TestRequireResourceAuth(t *testing.T) {
 			// Assert
 			assert.Equal(t, rec.Code, tt.wantCode)
 			assert.Equal(t, rec.Header().Get("WWW-Authenticate"), tt.wantChallenge)
+		})
+	}
+}
+
+func TestCanonicalHost(t *testing.T) {
+	t.Parallel()
+	origin := &url.URL{Scheme: "https", Host: "gritz.example.com"}
+	tests := []struct {
+		name     string
+		target   string
+		location string
+	}{
+		{name: "canonical host", target: "https://gritz.example.com/ui/tasks/1?org=2"},
+		{name: "host case", target: "https://GRITZ.example.com/ui/"},
+		{name: "other host", target: "http://gritz-alb.internal/ui/tasks/1?org=2", location: "https://gritz.example.com/ui/tasks/1?org=2"},
+		{name: "other port", target: "https://gritz.example.com:8443/ui/", location: "https://gritz.example.com/ui/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			var served bool
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				served = true
+			})
+			req := httptest.NewRequest(http.MethodGet, tt.target, nil)
+			// Browsers send the origin form, not the absolute target.
+			req.RequestURI = req.URL.RequestURI()
+			rec := httptest.NewRecorder()
+
+			// Act
+			http.StripPrefix("/ui", canonicalHost(origin, next)).ServeHTTP(rec, req)
+
+			// Assert
+			if tt.location == "" {
+				assert.Assert(t, served)
+				return
+			}
+			assert.Assert(t, !served)
+			assert.Equal(t, rec.Code, http.StatusFound)
+			assert.Equal(t, rec.Header().Get("Location"), tt.location)
 		})
 	}
 }
