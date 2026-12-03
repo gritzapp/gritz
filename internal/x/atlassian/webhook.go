@@ -134,6 +134,16 @@ type IssueFields struct {
 	Labels      []string `json:"labels"`
 	// Assignee is nil when the issue is unassigned.
 	Assignee *User `json:"assignee"`
+	// Priority is nil when the issue has none.
+	Priority *Priority `json:"priority"`
+	// Reporter is nil when the issue has none.
+	Reporter *User `json:"reporter"`
+}
+
+// Priority is a Jira issue's priority.
+type Priority struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // ParseWebhook parses a Jira webhook payload from JSON.
