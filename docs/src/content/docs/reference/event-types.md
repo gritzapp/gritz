@@ -340,6 +340,8 @@ creation are on this event, not on `label_added` or `issue_assigned`.
 | `url` | Issue URL | The issue's URL. |
 | `label` | Label | Each label the issue was created with. |
 | `assignee` | Assignee | The account ID of the assignee it was created with. |
+| `priority` | Priority | The name of the issue's priority, as Jira shows it, such as `Highest`. Absent when the issue has none. |
+| `reporter` | Reporter | The account ID of the issue's reporter. Absent when the issue has none. |
 | `user` | User | The account ID of who created it. |
 
 ### `label_added`
@@ -352,6 +354,8 @@ at once sends one event with all of them.
 | `body` | Issue Description | The issue's description. |
 | `url` | Issue URL | The issue's URL, such as `https://your-domain.atlassian.net/browse/PROJ-123`. |
 | `label` | Label | Each label added. |
+| `priority` | Priority | The name of the issue's priority, as Jira shows it, such as `Highest`. Absent when the issue has none. |
+| `reporter` | Reporter | The account ID of the issue's reporter. Absent when the issue has none. |
 | `user` | User | The account ID of who added them. |
 
 ### `issue_assigned`
@@ -363,6 +367,8 @@ at once sends one event with all of them.
 | `body` | Issue Description | The issue's description. |
 | `url` | Issue URL | The issue's URL. |
 | `assignee` | Assignee | The account ID of the new assignee. |
+| `priority` | Priority | The name of the issue's priority, as Jira shows it, such as `Highest`. Absent when the issue has none. |
+| `reporter` | Reporter | The account ID of the issue's reporter. Absent when the issue has none. |
 | `user` | User | The account ID of who assigned it. |
 
 ### `issue_status_changed`
@@ -376,6 +382,8 @@ as from **To Do** to **In Progress**.
 | `url` | Issue URL | The issue's URL. |
 | `status` | Status | The name of the status it moved to, as Jira shows it, such as `In Progress`. |
 | `from` | Previous Status | The name of the status it moved from. |
+| `priority` | Priority | The name of the issue's priority, as Jira shows it, such as `Highest`. Absent when the issue has none. |
+| `reporter` | Reporter | The account ID of the issue's reporter. Absent when the issue has none. |
 | `user` | User | The account ID of who changed the status. |
 
 ## PagerDuty
