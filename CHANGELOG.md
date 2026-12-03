@@ -1,5 +1,18 @@
 # Changelog
 
+## [5.10.0](https://github.com/gritzapp/gritz/compare/v5.9.0...v5.10.0) (2026-12-03)
+
+
+### Features
+
+* **atlassian:** add priority and reporter attrs to Jira issue events ([#2550](https://github.com/gritzapp/gritz/issues/2550)) ([a412861](https://github.com/gritzapp/gritz/commit/a41286199f2b2a0f5d5da6b3f379cb2613b4e291))
+* **atlassian:** parse Jira issue priority and reporter ([#2545](https://github.com/gritzapp/gritz/issues/2545)) ([8f24d1b](https://github.com/gritzapp/gritz/commit/8f24d1ba4367df9c111bb1021ff78a2e113595d3))
+
+
+### Miscellaneous
+
+* document Jira priority and reporter attributes ([#2551](https://github.com/gritzapp/gritz/issues/2551)) ([d86e7c3](https://github.com/gritzapp/gritz/commit/d86e7c3c467a4161b7fadd93e8ef6c049bec25d2))
+
 ## [5.9.0](https://github.com/gritzapp/gritz/compare/v5.8.0...v5.9.0) (2026-12-01)
 
 
