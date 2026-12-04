@@ -10,7 +10,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
-	"github.com/gritzapp/gritz/internal/server/connecterr"
+	"github.com/gritzapp/gritz/internal/server/errconv"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/pagination"
@@ -37,7 +37,7 @@ func (s *Server) SubmitRunnerEvents(ctx context.Context, req *gritzv1.SubmitRunn
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot submit runner events"))
 		}
 		if err != nil {
-			return nil, connecterr.TaskChange(err, event.TaskID)
+			return nil, errconv.TaskChange(err, event.TaskID)
 		}
 	}
 	return &gritzv1.SubmitRunnerEventsResponse{}, nil

@@ -16,6 +16,7 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest) (*gritzv1.CreateLinkResponse, error) {
@@ -151,7 +152,7 @@ func (s *Server) ListLinks(ctx context.Context, req *gritzv1.ListLinksRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	return &gritzv1.ListLinksResponse{
-		Links: protoconv.Map(links, protoconv.LinkToProto),
+		Links: slicex.Map(links, protoconv.LinkToProto),
 		Kinds: agent.Proto().Links,
 	}, nil
 }

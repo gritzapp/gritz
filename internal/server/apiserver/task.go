@@ -11,7 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"github.com/gritzapp/gritz/internal/server/connecterr"
+	"github.com/gritzapp/gritz/internal/server/errconv"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/taskvar"
@@ -161,7 +161,7 @@ func (s *Server) UpdateTask(ctx context.Context, req *gritzv1.UpdateTaskRequest)
 		return err
 	})
 	if err != nil {
-		return nil, connecterr.TaskChange(err, req.Id)
+		return nil, errconv.TaskChange(err, req.Id)
 	}
 	return &gritzv1.UpdateTaskResponse{}, nil
 }
@@ -180,7 +180,7 @@ func (s *Server) ArchiveTask(ctx context.Context, req *gritzv1.ArchiveTaskReques
 		return err
 	})
 	if err != nil {
-		return nil, connecterr.TaskChange(err, req.Id)
+		return nil, errconv.TaskChange(err, req.Id)
 	}
 	return &gritzv1.ArchiveTaskResponse{}, nil
 }
@@ -199,7 +199,7 @@ func (s *Server) UnarchiveTask(ctx context.Context, req *gritzv1.UnarchiveTaskRe
 		return err
 	})
 	if err != nil {
-		return nil, connecterr.TaskChange(err, req.Id)
+		return nil, errconv.TaskChange(err, req.Id)
 	}
 	return &gritzv1.UnarchiveTaskResponse{}, nil
 }
@@ -218,7 +218,7 @@ func (s *Server) CancelTask(ctx context.Context, req *gritzv1.CancelTaskRequest)
 		return err
 	})
 	if err != nil {
-		return nil, connecterr.TaskChange(err, req.Id)
+		return nil, errconv.TaskChange(err, req.Id)
 	}
 	return &gritzv1.CancelTaskResponse{}, nil
 }
@@ -237,7 +237,7 @@ func (s *Server) RestartTask(ctx context.Context, req *gritzv1.RestartTaskReques
 		return err
 	})
 	if err != nil {
-		return nil, connecterr.TaskChange(err, req.Id)
+		return nil, errconv.TaskChange(err, req.Id)
 	}
 	return &gritzv1.RestartTaskResponse{}, nil
 }
@@ -259,7 +259,7 @@ func (s *Server) ResetSandbox(ctx context.Context, req *gritzv1.ResetSandboxRequ
 		return err
 	})
 	if err != nil {
-		return nil, connecterr.TaskChange(err, req.TaskId)
+		return nil, errconv.TaskChange(err, req.TaskId)
 	}
 	return &gritzv1.ResetSandboxResponse{}, nil
 }

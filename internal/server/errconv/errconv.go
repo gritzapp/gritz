@@ -1,6 +1,6 @@
-// Package connecterr maps service errors to Connect errors. Transports call
+// Package errconv maps service errors to Connect errors. Transports call
 // it so that each mapping is written once.
-package connecterr
+package errconv
 
 import (
 	"errors"
