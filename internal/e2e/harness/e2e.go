@@ -16,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 )
@@ -34,6 +35,9 @@ type Options struct {
 	// without it they are nil and the test may act as the runner with
 	// Org.SubmitRunnerEvents.
 	Runner *RunnerOptions
+	// MaxOrgsPerUser caps the orgs a user can be a member of; the server's
+	// default when zero.
+	MaxOrgsPerUser int
 }
 
 // Harness is gritz for one test.
@@ -76,10 +80,11 @@ func New(t *testing.T, opts *Options) *Harness {
 	}
 	ps := pubsub.NewLocalPubSub()
 	s := &Server{
-		t:       t,
-		Store:   st,
-		appKey:  appKey,
-		timeout: cmp.Or(opts.Timeout, 30*time.Second),
+		t:         t,
+		Store:     st,
+		appKey:    appKey,
+		publisher: ps,
+		timeout:   cmp.Or(opts.Timeout, 30*time.Second),
 	}
 	// The server needs its own URL (the Atlassian webhook URL is built from
 	// it); an unstarted test server has already bound its listener.
@@ -99,13 +104,19 @@ func New(t *testing.T, opts *Options) *Harness {
 			Store:     st,
 			Publisher: ps,
 		}),
+		PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
+			Store:     st,
+			BaseURL:   baseURL,
+			Publisher: ps,
+		}),
 		Notify: notifyserver.New(notifyserver.Options{
 			Subscriber:  ps,
 			OrgResolver: resolver,
 		}),
-		AppKey:      appKey,
-		OrgResolver: resolver,
-		Wrap:        s.route,
+		AppKey:         appKey,
+		OrgResolver:    resolver,
+		MaxOrgsPerUser: opts.MaxOrgsPerUser,
+		Wrap:           s.route,
 	})
 	ts.Config.Handler = srv.Handler()
 	ts.Start()
@@ -119,6 +130,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		h.Agent = newAgent(t, h.Org)
 		h.Backend = newBackend(t, s.timeout, log)
 		h.Runner = newRunner(t, h.Org, h.Backend, h.Agent, opts.Runner, log)
+		h.Org.createDefaultAgent(opts.Runner.AgentVariables, opts.Runner.AgentFeatures)
 		t.Cleanup(h.Agent.server.Close)
 	}
 	t.Cleanup(func() {

@@ -40,7 +40,7 @@ agent:
   verbose: true
 ```
 
-`verbose` works for `claude`, `codex` and `cursor`. Restart the runner to pick
+`verbose` works for `claude`, `codex`, `cursor` and `opencode`. Restart the runner to pick
 up the change. Like the rest of the agent config, it applies to tasks created
 after that; see [changing a workspace](/operators/workspaces-yaml/#changing-a-workspace).
 
@@ -59,6 +59,12 @@ It works for every backend and for runners on other machines: the driver dials
 the server, and the server relays your terminal to it, so you need neither
 Docker access nor a route to the runner.
 
+The shell has the agent's [environment](/operators/workspaces-yaml/#environment):
+the workspace's environment and `secrets:`, the task's variables, and
+`GRITZ_TASK_ID`, `GRITZ_TOKEN` and `GRITZ_SERVER`. Tools behave as they did for
+the agent, so a `git push` through the gritz credential helper authenticates the
+same way the agent's did.
+
 Inside, `/gritz/log` is the driver's raw log, with secrets unmasked, and
 `/tmp/gritz/<task-id>.json` is the agent config the runner wrote, including the
 MCP servers.
@@ -74,7 +80,7 @@ gritz containers
 ```
 
 A task's container is stopped between runs and removed when the task is
-archived. Containers can be left behind when a runner loses its
+archived or its sandbox is [reset](/concepts/tasks/#resetting-the-sandbox). Containers can be left behind when a runner loses its
 [state database](/operators/runner/#the-state-database), or when a container is
 created for a runner ID that no longer runs. To remove them:
 

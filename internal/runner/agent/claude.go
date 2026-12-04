@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -25,8 +26,8 @@ type ClaudeAgent struct {
 }
 
 // Prompt sends a prompt to Claude and waits for completion.
-func (a *ClaudeAgent) Prompt(ctx context.Context, prompt string, resume bool) error {
-	a.log.Info("sending prompt", "text", prompt)
+func (a *ClaudeAgent) Prompt(ctx context.Context, turn Turn) error {
+	a.log.Info("sending prompt", "text", turn.Prompt)
 
 	// Use model from options, defaulting to "opus"
 	model := "opus"
@@ -53,11 +54,11 @@ func (a *ClaudeAgent) Prompt(ctx context.Context, prompt string, resume bool) er
 	}
 
 	// Resume previous session if requested
-	if resume {
+	if turn.Resume {
 		args = append(args, "--continue")
 	}
 
-	args = append(args, "--print", prompt)
+	args = append(args, "--print", turn.Prompt)
 
 	bin := "claude"
 	if a.options != nil && a.options.Bin != "" {
@@ -197,10 +198,7 @@ func (a *ClaudeAgent) handleStreamEvent(data []byte) bool {
 		}
 		// Error subtypes carry their messages in errors; a "success" result
 		// with is_error set (e.g. an API error) carries it in result.
-		errText := strings.Join(event.Errors, "; ")
-		if errText == "" {
-			errText = event.Result
-		}
+		errText := cmp.Or(strings.Join(event.Errors, "; "), event.Result)
 		a.log.Error("result", append(attrs, "err", errText)...)
 	}
 	return true

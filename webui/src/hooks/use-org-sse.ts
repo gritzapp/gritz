@@ -11,8 +11,8 @@ import {
   listWorkspaces,
   listOrgMembers,
   listKeys,
-  getSchedule,
-  listSchedules,
+  getAgent,
+  listAgents,
 } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
 import { useNotificationSSE, useTimelineFollowers } from '@/lib/services'
 import type { TimelineFollowers } from '@/lib/timeline-follow'
@@ -81,16 +81,16 @@ function invalidateResource(
         queryKey: createConnectQueryKey({ schema: listKeys, cardinality: 'finite' }),
       })
       break
-    case 'schedule':
+    case 'agent':
       qc.invalidateQueries({
         queryKey: createConnectQueryKey({
-          schema: getSchedule,
+          schema: getAgent,
           input: { id: BigInt(r.id) },
           cardinality: 'finite',
         }),
       })
       qc.invalidateQueries({
-        queryKey: createConnectQueryKey({ schema: listSchedules, cardinality: 'finite' }),
+        queryKey: createConnectQueryKey({ schema: listAgents, cardinality: 'finite' }),
       })
       break
     default:
@@ -114,8 +114,8 @@ const RECONNECT_SCHEMAS: DescMethodUnary[] = [
   listWorkspaces,
   listOrgMembers,
   listKeys,
-  getSchedule,
-  listSchedules,
+  getAgent,
+  listAgents,
 ]
 
 // handleReconnect resyncs after the notification SSE drops and comes back. It

@@ -9,6 +9,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 const clearShellSession = `-- name: ClearShellSession :exec
@@ -28,8 +30,8 @@ func (q *Queries) ClearShellSession(ctx context.Context, arg ClearShellSessionPa
 }
 
 const createTask = `-- name: CreateTask :one
-INSERT INTO tasks (name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, namespace, variables)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+INSERT INTO tasks (name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 RETURNING id
 `
 
@@ -46,8 +48,9 @@ type CreateTaskParams struct {
 	UpdatedAt    time.Time       `json:"updated_at"`
 	AutoArchive  int64           `json:"auto_archive"`
 	ShellSession string          `json:"shell_session"`
-	Namespace    string          `json:"namespace"`
 	Variables    json.RawMessage `json:"variables"`
+	AgentID      int64           `json:"agent_id"`
+	Features     json.RawMessage `json:"features"`
 }
 
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (int64, error) {
@@ -64,8 +67,9 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (int64, 
 		arg.UpdatedAt,
 		arg.AutoArchive,
 		arg.ShellSession,
-		arg.Namespace,
 		arg.Variables,
+		arg.AgentID,
+		arg.Features,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -87,7 +91,7 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) error {
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, namespace, variables
+SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features
 FROM tasks
 WHERE id = $1 AND org_id = $2
 `
@@ -114,14 +118,15 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 		&i.UpdatedAt,
 		&i.AutoArchive,
 		&i.ShellSession,
-		&i.Namespace,
 		&i.Variables,
+		&i.AgentID,
+		&i.Features,
 	)
 	return i, err
 }
 
 const getTaskForUpdate = `-- name: GetTaskForUpdate :one
-SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, namespace, variables
+SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features
 FROM tasks
 WHERE id = $1 AND org_id = $2
 FOR UPDATE
@@ -149,8 +154,9 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdatePara
 		&i.UpdatedAt,
 		&i.AutoArchive,
 		&i.ShellSession,
-		&i.Namespace,
 		&i.Variables,
+		&i.AgentID,
+		&i.Features,
 	)
 	return i, err
 }
@@ -167,7 +173,7 @@ func (q *Queries) HasUnarchivedTasks(ctx context.Context, orgID int64) (bool, er
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, namespace, variables
+SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features
 FROM tasks
 WHERE archived = FALSE AND org_id = $1
 ORDER BY created_at DESC
@@ -196,8 +202,9 @@ func (q *Queries) ListTasks(ctx context.Context, orgID int64) ([]Task, error) {
 			&i.UpdatedAt,
 			&i.AutoArchive,
 			&i.ShellSession,
-			&i.Namespace,
 			&i.Variables,
+			&i.AgentID,
+			&i.Features,
 		); err != nil {
 			return nil, err
 		}
@@ -255,21 +262,23 @@ func (q *Queries) ListTasksDueForArchive(ctx context.Context, limit int32) ([]Li
 }
 
 const listTasksPage = `-- name: ListTasksPage :many
-SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, namespace, variables
+SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features
 FROM tasks
 WHERE org_id = $1
   AND ($2::bool OR archived = FALSE)
+  AND (cardinality($3::bigint[]) = 0 OR agent_id = ANY($3::bigint[]))
   AND (
-    NOT $3::bool
-    OR (created_at, id) < ($4::timestamp, $5::bigint)
+    NOT $4::bool
+    OR (created_at, id) < ($5::timestamp, $6::bigint)
   )
 ORDER BY created_at DESC, id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListTasksPageParams struct {
 	OrgID           int64     `json:"org_id"`
 	Archived        bool      `json:"archived"`
+	AgentIds        []int64   `json:"agent_ids"`
 	UseCursor       bool      `json:"use_cursor"`
 	CursorCreatedAt time.Time `json:"cursor_created_at"`
 	CursorID        int64     `json:"cursor_id"`
@@ -280,6 +289,7 @@ func (q *Queries) ListTasksPage(ctx context.Context, arg ListTasksPageParams) ([
 	rows, err := q.db.QueryContext(ctx, listTasksPage,
 		arg.OrgID,
 		arg.Archived,
+		pq.Array(arg.AgentIds),
 		arg.UseCursor,
 		arg.CursorCreatedAt,
 		arg.CursorID,
@@ -306,8 +316,9 @@ func (q *Queries) ListTasksPage(ctx context.Context, arg ListTasksPageParams) ([
 			&i.UpdatedAt,
 			&i.AutoArchive,
 			&i.ShellSession,
-			&i.Namespace,
 			&i.Variables,
+			&i.AgentID,
+			&i.Features,
 		); err != nil {
 			return nil, err
 		}

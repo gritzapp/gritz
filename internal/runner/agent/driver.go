@@ -38,8 +38,9 @@ type Driver struct {
 	ServerURL string
 	Token     string
 
-	// Env is the run's environment: the complete environment of the agent CLI
-	// and the setup commands, and what $VARs in the config's cwd expand against.
+	// Env is the run's environment: the complete environment of the agent CLI,
+	// the setup commands and a debug shell, and what $VARs in the config's cwd
+	// expand against.
 	Env []string
 }
 
@@ -161,6 +162,7 @@ func (d *Driver) run(ctx context.Context, task *gritzv1.Task) error {
 			ServerURL: d.ServerURL,
 			Token:     d.Token,
 			Session:   session,
+			Env:       d.Env,
 			Log:       &d.Log.Logger,
 		})
 	}
@@ -215,12 +217,14 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 	// Events instead). See
 	// docs/src/content/docs/proposals/implemented/first-run-brief-injection.md.
 	var promptLinks []*gritzv1.TaskLink
+	var promptLinkKinds []*gritzv1.AgentLink
 	if !cfg.Started {
 		resp, err := d.Client.ListLinks(ctx, &gritzv1.ListLinksRequest{TaskId: d.TaskID})
 		if err != nil {
 			return fmt.Errorf("failed to fetch task links: %w", err)
 		}
 		promptLinks = resp.GetLinks()
+		promptLinkKinds = resp.GetKinds()
 	}
 
 	// Start agent
@@ -234,8 +238,10 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 		Codex:      cfg.Codex,
 		Copilot:    cfg.Copilot,
 		Cursor:     cfg.Cursor,
+		OpenCode:   cfg.OpenCode,
 		Sloppy:     cfg.Sloppy,
 		Process:    cfg.Process,
+		GritzRPC:   cfg.GritzRPC,
 		Dummy:      cfg.Dummy,
 		Puppet:     cfg.Puppet,
 		Log:        d.Log,
@@ -252,17 +258,24 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 	// The links are attached only on the first run. A wake with nothing pending
 	// renders without either.
 	prompt, err := agentprompt.Render(agentprompt.Options{
-		Started: cfg.Started,
-		Prompt:  cfg.Prompt,
-		Task:    task, // header line, and gates the first-run brief
-		Events:  events,
-		Links:   promptLinks,
+		Started:   cfg.Started,
+		Prompt:    cfg.Prompt,
+		Task:      task, // header line, and gates the first-run brief
+		Events:    events,
+		Links:     promptLinks,
+		LinkKinds: promptLinkKinds,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to build prompt: %w", err)
 	}
 
-	if err := a.Prompt(ctx, prompt, cfg.Started); err != nil {
+	if err := a.Prompt(ctx, Turn{
+		Prompt: prompt,
+		Resume: cfg.Started,
+		Task:   task,
+		Events: events,
+		Links:  promptLinks,
+	}); err != nil {
 		return err
 	}
 
@@ -279,9 +292,10 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 }
 
 // setup runs the setup commands listed in cfg.Commands, resuming from
-// cfg.SetupCommandsCompleted. After each successful command, the updated
+// cfg.SetupCommandsCompleted. Each command is tried up to its Attempts, with
+// its Delay between attempts. After each successful command, the updated
 // count is persisted via d.Config.Save so a restart can pick up where the
-// previous run left off.
+// previous run left off; attempts are not persisted.
 func (d *Driver) setup(ctx context.Context, cfg *Config) error {
 	// Defensive clamp: if the saved count exceeds the current command
 	// list, reset to 0 and re-run from the beginning.
@@ -290,25 +304,26 @@ func (d *Driver) setup(ctx context.Context, cfg *Config) error {
 	}
 	for i := cfg.SetupCommandsCompleted; i < len(cfg.Commands); i++ {
 		command := cfg.Commands[i]
-		d.Log.Info("Running setup command", "index", i, "command", command)
-		c := exec.CommandContext(ctx, "sh", "-c", command)
-		c.Env = d.Env
-		// Tee the command's output into the log sink so an opaque setup failure
-		// ("setup command N failed") has the command's actual stdout/stderr
-		// sitting next to it in /gritz/log. os.Stdout/os.Stderr stay wired so
-		// docker logs is unchanged.
-		c.Stdout = d.Log.Stdout()
-		c.Stderr = d.Log.Stderr()
-		// Run the command in its own process group so cancellation reaches the
-		// processes sh spawns, not just sh itself. Otherwise the children keep
-		// the output pipes open and Run blocks until they finish on their own.
-		c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		c.Cancel = func() error {
-			return syscall.Kill(-c.Process.Pid, syscall.SIGTERM)
-		}
-		c.WaitDelay = 5 * time.Second
-		if err := c.Run(); err != nil {
-			return fmt.Errorf("setup command %d failed: %w", i, err)
+		for attempt := 1; ; attempt++ {
+			d.Log.Info("Running setup command", "index", i, "attempt", attempt, "command", command.Run)
+			err := d.runSetupCommand(ctx, command.Run)
+			if err == nil {
+				break
+			}
+			// A failure caused by the run being stopped is not retried.
+			if attempt == command.Attempts || ctx.Err() != nil {
+				if attempt > 1 {
+					return fmt.Errorf("setup command %d failed after %d attempts: %w", i, attempt, err)
+				}
+				return fmt.Errorf("setup command %d failed: %w", i, err)
+			}
+			d.Log.Info("Setup command failed, retrying",
+				"index", i, "attempt", attempt, "attempts", command.Attempts, "err", err)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(command.Delay):
+			}
 		}
 		cfg.SetupCommandsCompleted = i + 1
 		if err := d.Config.Save(d.TaskID, cfg); err != nil {
@@ -316,6 +331,27 @@ func (d *Driver) setup(ctx context.Context, cfg *Config) error {
 		}
 	}
 	return nil
+}
+
+// runSetupCommand runs one attempt of a setup command with sh -c.
+func (d *Driver) runSetupCommand(ctx context.Context, run string) error {
+	c := exec.CommandContext(ctx, "sh", "-c", run)
+	c.Env = d.Env
+	// Tee the command's output into the log sink so an opaque setup failure
+	// ("setup command N failed") has the command's actual stdout/stderr
+	// sitting next to it in /gritz/log. os.Stdout/os.Stderr stay wired so
+	// docker logs is unchanged.
+	c.Stdout = d.Log.Stdout()
+	c.Stderr = d.Log.Stderr()
+	// Run the command in its own process group so cancellation reaches the
+	// processes sh spawns, not just sh itself. Otherwise the children keep
+	// the output pipes open and Run blocks until they finish on their own.
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.Cancel = func() error {
+		return syscall.Kill(-c.Process.Pid, syscall.SIGTERM)
+	}
+	c.WaitDelay = 5 * time.Second
+	return c.Run()
 }
 
 // promptEvents returns the to-agent instructions and external triggers stored

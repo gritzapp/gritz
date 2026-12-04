@@ -33,9 +33,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Body:   "gritz: do something",
 					Author: atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
 				},
+				// A comment's reduced issue carries no reporter, and its
+				// priority is not an attr of comment_created.
 				Issue: &atlassian.Issue{
-					Key:  "PROJ-123",
-					Self: "https://mycompany.atlassian.net/rest/api/2/issue/12345",
+					Key:    "PROJ-123",
+					Self:   "https://mycompany.atlassian.net/rest/api/2/issue/12345",
+					Fields: atlassian.IssueFields{Priority: &atlassian.Priority{ID: "1", Name: "Highest"}},
 				},
 			},
 			expected: []eventrouter.InputEvent{{
@@ -174,9 +177,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				WebhookEvent: "jira:issue_updated",
 				User:         &atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
 				Issue: &atlassian.Issue{
-					Key:    "PROJ-7",
-					Self:   "https://mycompany.atlassian.net/rest/api/2/issue/7",
-					Fields: atlassian.IssueFields{Description: "gritz: triage this"},
+					Key:  "PROJ-7",
+					Self: "https://mycompany.atlassian.net/rest/api/2/issue/7",
+					Fields: atlassian.IssueFields{
+						Description: "gritz: triage this",
+						Priority:    &atlassian.Priority{ID: "2", Name: "High"},
+					},
 				},
 				Changelog: &atlassian.Changelog{
 					Items: []atlassian.ChangelogItem{
@@ -189,7 +195,7 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				Type:        "label_added",
 				Description: `Test User added label(s) "gritz" to PROJ-7`,
 				Data:        "gritz: triage this",
-				Attrs:       eventrouter.Attrs{"label": {"gritz"}, "user": {"abc123"}},
+				Attrs:       eventrouter.Attrs{"label": {"gritz"}, "priority": {"High"}, "user": {"abc123"}},
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-7",
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
@@ -219,7 +225,7 @@ func TestToAtlassianInputEvents(t *testing.T) {
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
 		{
-			name: "IssueUpdatedNoLabelChange",
+			name: "IssueUpdatedNoTrackedChange",
 			payload: atlassian.WebhookPayload{
 				WebhookEvent: "jira:issue_updated",
 				User:         &atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
@@ -229,11 +235,47 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				},
 				Changelog: &atlassian.Changelog{
 					Items: []atlassian.ChangelogItem{
-						{Field: "status", FromString: "To Do", ToString: "In Progress"},
+						{Field: "summary", FromString: "Old title", ToString: "New title"},
 					},
 				},
 			},
 			expected: nil,
+		},
+		{
+			name: "IssueStatusChanged",
+			payload: atlassian.WebhookPayload{
+				WebhookEvent: "jira:issue_updated",
+				User:         &atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
+				Issue: &atlassian.Issue{
+					Key:  "PROJ-10",
+					Self: "https://mycompany.atlassian.net/rest/api/2/issue/10",
+					Fields: atlassian.IssueFields{
+						Description: "gritz: ship it\n",
+						Priority:    &atlassian.Priority{ID: "3", Name: "Medium"},
+						Reporter:    &atlassian.User{AccountID: "rep789", DisplayName: "Reporter"},
+					},
+				},
+				Changelog: &atlassian.Changelog{
+					Items: []atlassian.ChangelogItem{
+						{Field: "status", From: "10000", FromString: "To Do", To: "3", ToString: "In Progress"},
+					},
+				},
+			},
+			expected: []eventrouter.InputEvent{{
+				Source:      "atlassian",
+				Type:        "issue_status_changed",
+				Description: `Test User moved PROJ-10 from "To Do" to "In Progress"`,
+				Data:        "gritz: ship it",
+				Attrs: eventrouter.Attrs{
+					"status":   {"In Progress"},
+					"from":     {"To Do"},
+					"priority": {"Medium"},
+					"reporter": {"rep789"},
+					"user":     {"abc123"},
+				},
+				URL: "https://mycompany.atlassian.net/browse/PROJ-10",
+			}},
+			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
 		{
 			name: "LabelRemovedIgnored",
@@ -258,9 +300,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				WebhookEvent: "jira:issue_updated",
 				User:         &atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
 				Issue: &atlassian.Issue{
-					Key:    "PROJ-11",
-					Self:   "https://mycompany.atlassian.net/rest/api/2/issue/11",
-					Fields: atlassian.IssueFields{Description: "  gritz: pick this up\n"},
+					Key:  "PROJ-11",
+					Self: "https://mycompany.atlassian.net/rest/api/2/issue/11",
+					Fields: atlassian.IssueFields{
+						Description: "  gritz: pick this up\n",
+						Reporter:    &atlassian.User{AccountID: "rep789", DisplayName: "Reporter"},
+					},
 				},
 				Changelog: &atlassian.Changelog{
 					Items: []atlassian.ChangelogItem{
@@ -273,7 +318,7 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				Type:        "issue_assigned",
 				Description: "Test User assigned PROJ-11 to Gritz Bot",
 				Data:        "gritz: pick this up",
-				Attrs:       eventrouter.Attrs{"assignee": {"bot456"}, "user": {"abc123"}},
+				Attrs:       eventrouter.Attrs{"assignee": {"bot456"}, "reporter": {"rep789"}, "user": {"abc123"}},
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-11",
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
@@ -333,6 +378,68 @@ func TestToAtlassianInputEvents(t *testing.T) {
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
 		{
+			name: "IssueStatusChangedAndLabelAddedAndAssigned",
+			payload: atlassian.WebhookPayload{
+				WebhookEvent: "jira:issue_updated",
+				User:         &atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
+				Issue: &atlassian.Issue{
+					Key:  "PROJ-14",
+					Self: "https://mycompany.atlassian.net/rest/api/2/issue/14",
+					Fields: atlassian.IssueFields{
+						Priority: &atlassian.Priority{ID: "1", Name: "Highest"},
+						Reporter: &atlassian.User{AccountID: "rep789", DisplayName: "Reporter"},
+					},
+				},
+				Changelog: &atlassian.Changelog{
+					Items: []atlassian.ChangelogItem{
+						{Field: "status", From: "3", FromString: "In Progress", To: "10001", ToString: "In Review"},
+						{Field: "labels", FromString: "", ToString: "gritz"},
+						{Field: "assignee", To: "bot456", ToString: "Gritz Bot"},
+					},
+				},
+			},
+			expected: []eventrouter.InputEvent{
+				{
+					Source:      "atlassian",
+					Type:        "label_added",
+					Description: `Test User added label(s) "gritz" to PROJ-14`,
+					Attrs: eventrouter.Attrs{
+						"label":    {"gritz"},
+						"priority": {"Highest"},
+						"reporter": {"rep789"},
+						"user":     {"abc123"},
+					},
+					URL: "https://mycompany.atlassian.net/browse/PROJ-14",
+				},
+				{
+					Source:      "atlassian",
+					Type:        "issue_assigned",
+					Description: "Test User assigned PROJ-14 to Gritz Bot",
+					Attrs: eventrouter.Attrs{
+						"assignee": {"bot456"},
+						"priority": {"Highest"},
+						"reporter": {"rep789"},
+						"user":     {"abc123"},
+					},
+					URL: "https://mycompany.atlassian.net/browse/PROJ-14",
+				},
+				{
+					Source:      "atlassian",
+					Type:        "issue_status_changed",
+					Description: `Test User moved PROJ-14 from "In Progress" to "In Review"`,
+					Attrs: eventrouter.Attrs{
+						"status":   {"In Review"},
+						"from":     {"In Progress"},
+						"priority": {"Highest"},
+						"reporter": {"rep789"},
+						"user":     {"abc123"},
+					},
+					URL: "https://mycompany.atlassian.net/browse/PROJ-14",
+				},
+			},
+			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
+		},
+		{
 			name: "LabelAddedNilUser",
 			payload: atlassian.WebhookPayload{
 				WebhookEvent: "jira:issue_updated",
@@ -360,6 +467,8 @@ func TestToAtlassianInputEvents(t *testing.T) {
 						Description: "  CVE-2026-0001 in libfoo  ",
 						Labels:      []string{"gritz", "sec"},
 						Assignee:    &atlassian.User{AccountID: "bot456", DisplayName: "Gritz Bot"},
+						Priority:    &atlassian.Priority{ID: "1", Name: "Highest"},
+						Reporter:    &atlassian.User{AccountID: "oncall1", DisplayName: "On-call"},
 					},
 				},
 			},
@@ -372,6 +481,8 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				Attrs: eventrouter.Attrs{
 					"label":    {"gritz", "sec"},
 					"assignee": {"bot456"},
+					"priority": {"Highest"},
+					"reporter": {"oncall1"},
 					"user":     {"scanner1"},
 				},
 			}},

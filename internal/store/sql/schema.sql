@@ -20,6 +20,49 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: agents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.agents (
+    id bigint NOT NULL,
+    org_id bigint NOT NULL,
+    name text NOT NULL,
+    workspace text NOT NULL,
+    runner text NOT NULL,
+    prompt text DEFAULT ''::text NOT NULL,
+    auto_archive bigint DEFAULT 0 NOT NULL,
+    variables jsonb DEFAULT '{}'::jsonb NOT NULL,
+    triggers jsonb DEFAULT '[]'::jsonb NOT NULL,
+    links jsonb DEFAULT '[]'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    features jsonb DEFAULT '[]'::jsonb NOT NULL,
+    monogram_hue integer,
+    monogram_text text DEFAULT ''::text NOT NULL
+);
+
+
+--
+-- Name: agents_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.agents_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: agents_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.agents_id_seq OWNED BY public.agents.id;
+
+
+--
 -- Name: events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -124,7 +167,6 @@ CREATE TABLE public.orgs (
     owner text NOT NULL,
     archived boolean DEFAULT false NOT NULL,
     atlassian_webhook_secret text DEFAULT ''::text NOT NULL,
-    routing_rules jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     github_installation_id bigint,
@@ -152,28 +194,54 @@ ALTER SEQUENCE public.orgs_id_seq OWNED BY public.orgs.id;
 
 
 --
+-- Name: pagerduty_webhooks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pagerduty_webhooks (
+    id bigint NOT NULL,
+    org_id bigint NOT NULL,
+    label text NOT NULL,
+    secret text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: pagerduty_webhooks_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.pagerduty_webhooks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: pagerduty_webhooks_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.pagerduty_webhooks_id_seq OWNED BY public.pagerduty_webhooks.id;
+
+
+--
 -- Name: schedules; Type: TABLE; Schema: public; Owner: -
 --
 
 CREATE TABLE public.schedules (
     id bigint NOT NULL,
     org_id bigint NOT NULL,
-    created_by text NOT NULL,
     name text DEFAULT ''::text NOT NULL,
-    workspace text NOT NULL,
-    runner text NOT NULL,
-    namespace text DEFAULT ''::text NOT NULL,
-    instructions jsonb DEFAULT '[]'::jsonb NOT NULL,
-    auto_archive bigint DEFAULT 0 NOT NULL,
     cron_expr text NOT NULL,
     timezone text DEFAULT 'UTC'::text NOT NULL,
     enabled boolean DEFAULT true NOT NULL,
     next_run_at timestamp without time zone,
     last_run_at timestamp without time zone,
     last_task_id bigint,
-    created_at timestamp without time zone DEFAULT (now() AT TIME ZONE 'UTC'::text) NOT NULL,
-    updated_at timestamp without time zone DEFAULT (now() AT TIME ZONE 'UTC'::text) NOT NULL,
-    variables jsonb DEFAULT '{}'::jsonb NOT NULL
+    agent_id bigint NOT NULL,
+    "position" integer DEFAULT 0 NOT NULL,
+    prompt text DEFAULT ''::text NOT NULL
 );
 
 
@@ -215,9 +283,9 @@ CREATE TABLE public.task_links (
     relevance text NOT NULL,
     url text NOT NULL,
     title text DEFAULT ''::text NOT NULL,
-    subscribe boolean DEFAULT false NOT NULL,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    routing_key text DEFAULT ''::text NOT NULL
+    kind text DEFAULT ''::text NOT NULL,
+    claim text DEFAULT ''::text NOT NULL
 );
 
 
@@ -258,8 +326,9 @@ CREATE TABLE public.tasks (
     updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     auto_archive bigint DEFAULT 0 CONSTRAINT tasks_archive_after_not_null NOT NULL,
     shell_session text DEFAULT ''::text NOT NULL,
-    namespace text DEFAULT ''::text NOT NULL,
-    variables jsonb DEFAULT '{}'::jsonb NOT NULL
+    variables jsonb DEFAULT '{}'::jsonb NOT NULL,
+    agent_id bigint NOT NULL,
+    features jsonb DEFAULT '[]'::jsonb NOT NULL
 );
 
 
@@ -311,7 +380,8 @@ CREATE TABLE public.workspaces (
     org_id bigint NOT NULL,
     description text DEFAULT ''::text NOT NULL,
     updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    variables jsonb DEFAULT '[]'::jsonb NOT NULL
+    variables jsonb DEFAULT '[]'::jsonb NOT NULL,
+    features jsonb DEFAULT '[]'::jsonb NOT NULL
 );
 
 
@@ -335,6 +405,13 @@ ALTER SEQUENCE public.workspaces_id_seq OWNED BY public.workspaces.id;
 
 
 --
+-- Name: agents id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agents ALTER COLUMN id SET DEFAULT nextval('public.agents_id_seq'::regclass);
+
+
+--
 -- Name: events id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -353,6 +430,13 @@ ALTER TABLE ONLY public.log_chunks ALTER COLUMN id SET DEFAULT nextval('public.l
 --
 
 ALTER TABLE ONLY public.orgs ALTER COLUMN id SET DEFAULT nextval('public.orgs_id_seq'::regclass);
+
+
+--
+-- Name: pagerduty_webhooks id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pagerduty_webhooks ALTER COLUMN id SET DEFAULT nextval('public.pagerduty_webhooks_id_seq'::regclass);
 
 
 --
@@ -381,6 +465,14 @@ ALTER TABLE ONLY public.tasks ALTER COLUMN id SET DEFAULT nextval('public.tasks_
 --
 
 ALTER TABLE ONLY public.workspaces ALTER COLUMN id SET DEFAULT nextval('public.workspaces_id_seq'::regclass);
+
+
+--
+-- Name: agents agents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agents
+    ADD CONSTRAINT agents_pkey PRIMARY KEY (id);
 
 
 --
@@ -421,6 +513,14 @@ ALTER TABLE ONLY public.org_members
 
 ALTER TABLE ONLY public.orgs
     ADD CONSTRAINT orgs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pagerduty_webhooks pagerduty_webhooks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pagerduty_webhooks
+    ADD CONSTRAINT pagerduty_webhooks_pkey PRIMARY KEY (id);
 
 
 --
@@ -469,6 +569,13 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.workspaces
     ADD CONSTRAINT workspaces_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: idx_agents_org_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_agents_org_id ON public.agents USING btree (org_id);
 
 
 --
@@ -535,6 +642,13 @@ CREATE INDEX idx_orgs_owner ON public.orgs USING btree (owner);
 
 
 --
+-- Name: idx_schedules_agent_position; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_schedules_agent_position ON public.schedules USING btree (agent_id, "position");
+
+
+--
 -- Name: idx_schedules_due; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -549,10 +663,10 @@ CREATE INDEX idx_schedules_org_id ON public.schedules USING btree (org_id);
 
 
 --
--- Name: idx_task_links_routing_key; Type: INDEX; Schema: public; Owner: -
+-- Name: idx_task_links_subscribed; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_task_links_routing_key ON public.task_links USING btree (routing_key);
+CREATE INDEX idx_task_links_subscribed ON public.task_links USING btree (url) WHERE (kind <> ''::text);
 
 
 --
@@ -560,6 +674,13 @@ CREATE INDEX idx_task_links_routing_key ON public.task_links USING btree (routin
 --
 
 CREATE INDEX idx_task_links_task_id ON public.task_links USING btree (task_id);
+
+
+--
+-- Name: idx_tasks_agent_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_tasks_agent_id ON public.tasks USING btree (agent_id) WHERE (archived = false);
 
 
 --
@@ -633,6 +754,13 @@ CREATE INDEX idx_workspaces_runner_id ON public.workspaces USING btree (runner_i
 
 
 --
+-- Name: pagerduty_webhooks_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pagerduty_webhooks_org_id_idx ON public.pagerduty_webhooks USING btree (org_id);
+
+
+--
 -- Name: tasks_org_created_id_active_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -644,6 +772,14 @@ CREATE INDEX tasks_org_created_id_active_idx ON public.tasks USING btree (org_id
 --
 
 CREATE INDEX tasks_org_created_id_idx ON public.tasks USING btree (org_id, created_at DESC, id DESC);
+
+
+--
+-- Name: agents agents_org_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.agents
+    ADD CONSTRAINT agents_org_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
 
 
 --
@@ -735,11 +871,19 @@ ALTER TABLE ONLY public.org_members
 
 
 --
--- Name: schedules schedules_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: pagerduty_webhooks pagerduty_webhooks_org_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pagerduty_webhooks
+    ADD CONSTRAINT pagerduty_webhooks_org_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: schedules schedules_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.schedules
-    ADD CONSTRAINT schedules_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id);
+    ADD CONSTRAINT schedules_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.agents(id);
 
 
 --
@@ -764,6 +908,14 @@ ALTER TABLE ONLY public.schedules
 
 ALTER TABLE ONLY public.task_links
     ADD CONSTRAINT task_links_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.tasks(id) ON DELETE CASCADE;
+
+
+--
+-- Name: tasks tasks_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tasks
+    ADD CONSTRAINT tasks_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.agents(id);
 
 
 --
@@ -804,4 +956,18 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261101000001'),
     ('20261107000001'),
     ('20261118000001'),
-    ('20261119000001');
+    ('20261119000001'),
+    ('20261126000001'),
+    ('20261127000001'),
+    ('20261128000001'),
+    ('20261129000001'),
+    ('20261130000001'),
+    ('20261201000001'),
+    ('20261202000001'),
+    ('20261203000001'),
+    ('20261204000001'),
+    ('20261205000001'),
+    ('20261206000001'),
+    ('20261207000001'),
+    ('20261208000001'),
+    ('20261209000001');

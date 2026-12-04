@@ -1,0 +1,12 @@
+workspaces:
+  ws:
+    agent:
+      type: claude
+    commands:
+      - git clone https://github.com/gritzapp/gritz /root/gritz
+      - run: mise use -g ripgrep@14.1.1
+        attempts: 3
+        delay: 10s
+      - run: pnpm install
+        attempts: 2
+      - run: make

@@ -1,24 +1,26 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt'
 import type { Duration } from '@bufbuild/protobuf/wkt'
-import type { Task, TaskLink } from '@/gen/gritz/v1/gritz_pb'
+import type { Agent, Task, TaskLink } from '@/gen/gritz/v1/gritz_pb'
 import type { TaskTab } from '@/lib/task'
 import {
   canArchiveTask,
   canCancelTask,
+  canResetTask,
   canRestartTask,
   canUnarchiveTask,
   isArchivedTask,
 } from '@/lib/task'
 import {
-  AUTO_ARCHIVE_IMMEDIATE,
-  AUTO_ARCHIVE_NEVER,
+  AUTO_ARCHIVE_PRESETS,
   autoArchiveSelectValue,
   durationFromAutoArchiveSelect,
   durationToMillis,
   formatCountdown,
 } from '@/lib/duration'
 import { cn } from '@/lib/utils'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +33,8 @@ import { ArchivedBadge } from '@/components/archived-badge'
 import { CommandBadge } from '@/components/command-badge'
 import { RelativeTime } from '@/components/relative-time'
 import { TaskLinks } from '@/components/task-links'
+import { AgentMonogramLink, AgentRef } from '@/components/agent-select'
+import { SectionLabel } from '@/components/agent-overview'
 import { useAutoArchiveCountdown } from '@/components/archive-button'
 import {
   Archive,
@@ -43,6 +47,7 @@ import {
   RotateCcw,
   ScrollText,
   Terminal,
+  Trash2,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -54,7 +59,6 @@ import type { LucideIcon } from 'lucide-react'
 // the main view instead of squeezing it.
 export function TaskSidebar({
   task,
-  title,
   links,
   collapsed,
   onToggleCollapse,
@@ -71,9 +75,10 @@ export function TaskSidebar({
   cancelPending,
   onRestart,
   restartPending,
+  onReset,
+  resetPending,
 }: {
   task: Task
-  title: string
   links: TaskLink[]
   collapsed: boolean
   onToggleCollapse: () => void
@@ -90,44 +95,23 @@ export function TaskSidebar({
   cancelPending?: boolean
   onRestart: () => void
   restartPending?: boolean
+  onReset: () => void
+  resetPending?: boolean
 }) {
   return (
-    <aside
-      className={cn(
-        'z-20 flex h-full shrink-0 flex-col overflow-hidden border-r bg-sidebar transition-[width] duration-200',
-        collapsed
-          ? 'w-16'
-          : 'w-[300px] max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:shadow-xl',
-      )}
-    >
-      {/* header row: status + queued command once expanded, then collapse toggle */}
-      <div
-        className={cn(
-          'flex h-12 shrink-0 items-center gap-2.5 border-b',
-          collapsed ? 'justify-center' : 'px-3.5',
-        )}
-      >
-        {!collapsed && (
-          <span className="flex items-center gap-1.5">
-            <StatusBadge task={task} />
-            <CommandBadge task={task} />
-            <ArchivedBadge task={task} />
-          </span>
-        )}
-        <Button
-          variant="outline"
-          size="icon-sm"
-          className={cn('shrink-0', !collapsed && 'ml-auto')}
-          onClick={onToggleCollapse}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-expanded={!collapsed}
-        >
-          <ChevronLeft
-            className={cn('h-4 w-4 transition-transform duration-200', collapsed && 'rotate-180')}
+    <SidebarFrame
+      collapsed={collapsed}
+      onToggleCollapse={onToggleCollapse}
+      header={
+        <>
+          <AgentMonogramLink agentId={task.agentId} />
+          <AgentRef
+            agentId={task.agentId}
+            className="text-muted-foreground truncate text-sm hover:underline"
           />
-        </Button>
-      </div>
-
+        </>
+      }
+    >
       {/* collapsed rail keeps the status visible as a dot */}
       {collapsed && (
         <div className="flex shrink-0 justify-center pb-1 pt-3">
@@ -137,10 +121,15 @@ export function TaskSidebar({
 
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
         {!collapsed && (
-          <div className="px-4 pb-4">
-            <h1 className="text-[15px] font-semibold leading-snug text-pretty" title={title}>
-              {title}
-            </h1>
+          <div className="space-y-1.5 px-4 pb-4">
+            {task.name && (
+              <h1 className="text-[15px] font-semibold leading-snug text-pretty" title={task.name}>
+                {task.name}
+              </h1>
+            )}
+            <div className="truncate font-mono text-xs text-muted-foreground">
+              #{String(task.id)} · {task.runner}/{task.workspace}
+            </div>
           </div>
         )}
 
@@ -177,9 +166,13 @@ export function TaskSidebar({
 
             {/* details: a compact properties list, label left / value right */}
             <dl className="flex flex-col gap-2">
-              <Detail label="Runner">{task.runner}</Detail>
-              <Detail label="Workspace">{task.workspace}</Detail>
-              <Detail label="Namespace">{task.namespace || 'default'}</Detail>
+              <Detail label="Status">
+                <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                  <CommandBadge task={task} />
+                  <ArchivedBadge task={task} />
+                  <StatusBadge task={task} />
+                </span>
+              </Detail>
               <Detail label="Created">
                 {task.createdAt ? <RelativeTime date={timestampDate(task.createdAt)} /> : '-'}
               </Detail>
@@ -195,8 +188,8 @@ export function TaskSidebar({
             <div className="my-4 h-px bg-border" />
 
             {/* links */}
-            <div className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Links
+            <div className="mb-2.5">
+              <SectionLabel>Follows</SectionLabel>
             </div>
             <TaskLinks links={links} />
           </div>
@@ -233,6 +226,17 @@ export function TaskSidebar({
             pending={restartPending}
           />
         )}
+        {canResetTask(task) && (
+          <SidebarAction
+            icon={Trash2}
+            label="Reset sandbox"
+            collapsed={collapsed}
+            onClick={onReset}
+            disabled={resetPending}
+            pending={resetPending}
+            destructive
+          />
+        )}
         <AutoArchiveRow
           task={task}
           collapsed={collapsed}
@@ -240,12 +244,147 @@ export function TaskSidebar({
           pending={autoArchivePending}
         />
       </div>
+    </SidebarFrame>
+  )
+}
+
+// NewTaskSidebar is the sidebar of a task that doesn't exist yet: the same rail
+// as TaskSidebar, with the name editable where the title will be and the agent,
+// runner/workspace and variables read off the agent the task will be created
+// for, each where TaskSidebar shows the task's. Logs and Shell have nothing to
+// show until then.
+export function NewTaskSidebar({
+  name,
+  onNameChange,
+  agent,
+  collapsed,
+  onToggleCollapse,
+}: {
+  name: string
+  onNameChange: (name: string) => void
+  agent: Agent | undefined
+  collapsed: boolean
+  onToggleCollapse: () => void
+}) {
+  return (
+    <SidebarFrame
+      collapsed={collapsed}
+      onToggleCollapse={onToggleCollapse}
+      header={
+        <>
+          {agent && (
+            <>
+              <AgentMonogramLink agentId={agent.id} />
+              <AgentRef
+                agentId={agent.id}
+                className="text-muted-foreground truncate text-sm hover:underline"
+              />
+            </>
+          )}
+          <Badge variant="outline">new</Badge>
+        </>
+      }
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
+        {!collapsed && (
+          <div className="space-y-1.5 px-4 pb-4">
+            <Input
+              aria-label="Task name"
+              placeholder="Task name (optional)"
+              value={name}
+              onChange={(e) => onNameChange(e.target.value)}
+              className="text-[15px] font-semibold"
+            />
+            {agent && (
+              <div className="truncate font-mono text-xs text-muted-foreground">
+                {agent.runner}/{agent.workspace}
+              </div>
+            )}
+          </div>
+        )}
+
+        <nav className="flex flex-col gap-0.5 px-2">
+          <ViewItem
+            icon={<List className="h-4 w-4 shrink-0" />}
+            label="Timeline"
+            active
+            collapsed={collapsed}
+          />
+          <ViewItem
+            icon={<ScrollText className="h-4 w-4 shrink-0" />}
+            label="Logs"
+            active={false}
+            collapsed={collapsed}
+          />
+          <ViewItem
+            icon={<Terminal className="h-4 w-4 shrink-0" />}
+            label="Shell"
+            active={false}
+            collapsed={collapsed}
+          />
+        </nav>
+
+        {!collapsed && agent && (
+          <div className="px-4">
+            <TaskVariables variables={agent.variables} />
+          </div>
+        )}
+      </div>
+    </SidebarFrame>
+  )
+}
+
+// SidebarFrame is the rail both sidebars share: the header row with its
+// collapse toggle, and the width that collapses to an icon rail or, on small
+// screens, overlays the main view when expanded. `header` shows only expanded.
+function SidebarFrame({
+  collapsed,
+  onToggleCollapse,
+  header,
+  children,
+}: {
+  collapsed: boolean
+  onToggleCollapse: () => void
+  header: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <aside
+      className={cn(
+        'z-20 flex h-full shrink-0 flex-col overflow-hidden border-r bg-sidebar transition-[width] duration-200',
+        collapsed
+          ? 'w-16'
+          : 'w-[300px] max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:shadow-xl',
+      )}
+    >
+      <div
+        className={cn(
+          'flex h-12 shrink-0 items-center gap-2.5 border-b',
+          collapsed ? 'justify-center' : 'px-3.5',
+        )}
+      >
+        {!collapsed && <span className="flex min-w-0 items-center gap-2.5">{header}</span>}
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className={cn('shrink-0', !collapsed && 'ml-auto')}
+          onClick={onToggleCollapse}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!collapsed}
+        >
+          <ChevronLeft
+            className={cn('h-4 w-4 transition-transform duration-200', collapsed && 'rotate-180')}
+          />
+        </Button>
+      </div>
+      {children}
     </aside>
   )
 }
 
 // ViewItem is one entry of the sidebar's view switcher: an icon, a label (when
 // expanded), and either a count badge (timeline) or an activity dot (shell).
+// Without an onClick it's disabled, unless it's the active view.
 function ViewItem({
   icon,
   label,
@@ -259,7 +398,7 @@ function ViewItem({
   label: string
   active: boolean
   collapsed: boolean
-  onClick: () => void
+  onClick?: () => void
   badge?: number
   dot?: boolean
 }) {
@@ -267,10 +406,11 @@ function ViewItem({
     <button
       type="button"
       onClick={onClick}
+      disabled={!onClick && !active}
       title={label}
       aria-current={active ? 'true' : undefined}
       className={cn(
-        'relative flex h-9 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
+        'relative flex h-9 cursor-pointer items-center disabled:pointer-events-none disabled:opacity-50 gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
         active
           ? 'bg-accent text-accent-foreground'
           : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
@@ -327,8 +467,8 @@ function TaskVariables({ variables }: { variables: { [name: string]: string } })
   return (
     <>
       <div className="my-4 h-px bg-border" />
-      <div className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        Variables
+      <div className="mb-2.5">
+        <SectionLabel>Variables</SectionLabel>
       </div>
       <dl className="flex flex-col gap-2">
         {names.map((name) => (
@@ -432,17 +572,6 @@ function ArchiveRow({
     />
   )
 }
-
-// The auto-archive presets offered in the picker. Positive values are keyed by
-// their whole-second count to match autoArchiveSelectValue's lossless encoding.
-const AUTO_ARCHIVE_PRESETS: { value: string; label: string }[] = [
-  { value: AUTO_ARCHIVE_NEVER, label: 'Never' },
-  { value: AUTO_ARCHIVE_IMMEDIATE, label: 'Immediately' },
-  { value: String(60 * 60), label: '1 hour' },
-  { value: String(6 * 60 * 60), label: '6 hours' },
-  { value: String(24 * 60 * 60), label: '24 hours' },
-  { value: String(7 * 24 * 60 * 60), label: '7 days' },
-]
 
 // AutoArchiveRow is the sidebar's auto-archive delay control. The footer row
 // mirrors the other actions (clock icon + "Auto-archive" label, with the current

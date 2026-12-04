@@ -29,6 +29,7 @@ import (
 // RunLoop acts on. It is the runner's object for the task, not for one
 // sandbox: it may have no sandbox yet, and it outlives the sandbox it has.
 // RunLoop boots, drives and suspends the sandbox as the task's reports ask,
+// destroys it when the task is reset, so its next start creates a fresh one,
 // and destroys it once the task is archived; Restore adopts the record a
 // previous process wrote, before RunLoop starts.
 type TaskRunner struct {
@@ -43,11 +44,12 @@ type TaskRunner struct {
 	// first, with the slot Load counted for it.
 	up bool
 
-	// changeMu guards change, the task's latest report, and hasChange,
-	// whether there has been one.
-	changeMu  sync.Mutex
-	change    runnerstore.TaskChange
-	hasChange bool
+	// changeMu guards change, the task's latest report, and seq, the
+	// number of reports so far: zero until the first, and a new number for
+	// each, even one that repeats the report before it.
+	changeMu sync.Mutex
+	change   runnerstore.TaskChange
+	seq      uint64
 	// changed wakes RunLoop when Change stores a report.
 	changed wakeup.Chan
 }
@@ -76,8 +78,8 @@ type TaskRunnerOptions struct {
 	// Log is the logger; defaults to slog.Default().
 	Log *slog.Logger
 	// RetryInterval is the first pause between attempts to reach the driver,
-	// reattach to it, or destroy an archived task's sandbox; defaults to
-	// 250ms.
+	// reattach to it, or destroy a reset or archived task's sandbox;
+	// defaults to 250ms.
 	RetryInterval time.Duration
 	// RetryMaxInterval caps those backoffs; defaults to 10s.
 	RetryMaxInterval time.Duration
@@ -172,7 +174,7 @@ func (tr *TaskRunner) fail(version int64, why string) error {
 // clear deletes the task's record and leaves tr with no sandbox, which it
 // always does: a record that cannot be deleted is only logged, since it tracks
 // a sandbox that is gone or destroyed. The next boot overwrites it, and if
-// there is none, the next runner's Load finds the sandbox gone and drops it.
+// there is none, the next runner's Load adopts the gone sandbox again.
 // The record is deleted even if ctx is done, since the sandbox it tracks
 // already is.
 func (tr *TaskRunner) clear(ctx context.Context) {
@@ -187,10 +189,12 @@ func (tr *TaskRunner) clear(ctx context.Context) {
 // record with spec.Version and reuses it, since a task is bound 1:1 to its
 // sandbox. Then it boots the sandbox.
 //
-// If the sandbox is gone, boot deletes its record, leaving tr with no
-// sandbox, and returns backend.ErrGone: the caller reports the run failed, and
-// the next boot creates a fresh sandbox. Any other failure to boot it keeps
-// the sandbox and its record, so it can still be destroyed.
+// If the sandbox is gone, boot drops it, leaving tr with no sandbox, and
+// follows the workspace's auto_reset: with it, boot reports the run's sandbox
+// reset and boots a fresh one; without it, boot returns backend.ErrGone, the
+// caller reports the run failed, and the next boot creates a fresh sandbox.
+// Any other failure to boot keeps the sandbox and its record, so it can still
+// be destroyed.
 func (tr *TaskRunner) boot(ctx context.Context, spec *backend.Spec) error {
 	if tr.sbx == nil {
 		if err := tr.create(ctx, spec); err != nil {
@@ -203,7 +207,22 @@ func (tr *TaskRunner) boot(ctx context.Context, spec *backend.Spec) error {
 	}
 	if err := tr.sbx.Boot(ctx); errors.Is(err, backend.ErrGone) {
 		tr.clear(ctx)
-		return backend.ErrGone
+		if !spec.Workspace.AutoReset {
+			return backend.ErrGone
+		}
+		tr.opts.Log.Info("sandbox gone, resetting", "task", tr.opts.TaskID, "version", spec.Version, "reason", err)
+		if err := tr.enqueue(model.RunnerEvent{
+			TaskID:  tr.opts.TaskID,
+			Event:   model.RunnerEventReset,
+			Version: spec.Version,
+			Reason:  err.Error(),
+		}); err != nil {
+			return err
+		}
+		if err := tr.create(ctx, spec); err != nil {
+			return err
+		}
+		return tr.sbx.Boot(ctx)
 	} else if err != nil {
 		return err
 	}
@@ -234,9 +253,10 @@ func (tr *TaskRunner) create(ctx context.Context, spec *backend.Spec) error {
 // sandbox first, as it reattaches to whatever the driver is doing. Restore
 // is called before RunLoop starts, on a TaskRunner with no sandbox.
 //
-// A handle that cannot be opened, or a sandbox that is gone, leaves tr with no
-// sandbox and its record deleted; see clear. A failed status check keeps the
-// sandbox and its record, since the sandbox may still be there.
+// A handle that cannot be opened leaves tr with no sandbox and its record
+// deleted; see clear. A gone sandbox, or a failed status check, keeps the
+// sandbox and its record: the next start's boot finds it gone, if it is, and
+// handles it as it does any gone sandbox.
 func (tr *TaskRunner) Restore(ctx context.Context, rec runnerstore.SandboxRecord) (backend.Status, error) {
 	if tr.sbx != nil {
 		panic("runner: Restore on a TaskRunner with a sandbox")
@@ -252,28 +272,22 @@ func (tr *TaskRunner) Restore(ctx context.Context, rec runnerstore.SandboxRecord
 		return backend.StatusUnknown, fmt.Errorf("failed to get sandbox status: %w", err)
 	}
 	switch st {
-	case backend.StatusGone:
-		tr.clear(ctx)
 	case backend.StatusUp:
 		tr.up = true
 	}
 	return st, nil
 }
 
-// destroy destroys the task's sandbox and deletes its record, leaving tr with
-// no sandbox. The record is deleted only after the destroy succeeds, so a
-// failed destroy leaves the sandbox tracked. Destroying a gone sandbox is not
-// an error, so a sandbox that vanished is simply dropped. A task with no
-// sandbox has nothing to destroy.
+// destroy destroys the task's sandbox, leaving its record and tr's handle to
+// the caller, which clears them once it has done whatever must come before:
+// a failed destroy, or a crash before the clear, leaves the sandbox tracked.
+// Destroying a gone sandbox is not an error. A task with no sandbox has
+// nothing to destroy.
 func (tr *TaskRunner) destroy(ctx context.Context) error {
 	if tr.sbx == nil {
 		return nil
 	}
-	if err := tr.sbx.Destroy(ctx); err != nil {
-		return err
-	}
-	tr.clear(ctx)
-	return nil
+	return tr.sbx.Destroy(ctx)
 }
 
 // Change stores c as the task's latest report, replacing the one before it,
@@ -281,16 +295,18 @@ func (tr *TaskRunner) destroy(ctx context.Context) error {
 // command superseded before RunLoop got to it is never acted on.
 func (tr *TaskRunner) Change(c runnerstore.TaskChange) {
 	tr.changeMu.Lock()
-	tr.change, tr.hasChange = c, true
+	tr.change = c
+	tr.seq++
 	tr.changeMu.Unlock()
 	tr.changed.Wake()
 }
 
-// latest returns the task's latest report, and false if there has been none.
-func (tr *TaskRunner) latest() (runnerstore.TaskChange, bool) {
+// latest returns the task's latest report and its sequence number, which is
+// zero if there has been none.
+func (tr *TaskRunner) latest() (runnerstore.TaskChange, uint64) {
 	tr.changeMu.Lock()
 	defer tr.changeMu.Unlock()
-	return tr.change, tr.hasChange
+	return tr.change, tr.seq
 }
 
 // wantsRun reports whether c's command needs the driver to run version
@@ -309,6 +325,10 @@ type handled struct {
 	// stopped is the newest version whose stop needs no report from the
 	// runner: the driver ran it, or the runner has reported it stopped.
 	stopped int64
+	// reset is the sequence number of the last report whose reset the
+	// runner has reported. A reset is not versioned, so it is keyed on the
+	// report: a wake with no new report does not reset again.
+	reset uint64
 }
 
 // RunLoop is the TaskRunner's lifetime: it boots, drives and suspends the
@@ -321,7 +341,8 @@ type handled struct {
 // drive until the driver is idle; then it releases the slot and suspends the
 // sandbox. A sandbox Restore found up is driven first, with the slot Load
 // counted for it. Only the wait for a slot is preempted by a newer report;
-// an archive that arrives during a boot or a drive waits for it to end.
+// a reset or an archive that arrives during a boot or a drive waits for it
+// to end.
 //
 // On shutdown RunLoop returns ctx's cause, and leaves the sandbox as it is
 // for the next runner's Load. Any other error is a durable-write failure, a
@@ -330,7 +351,7 @@ func (tr *TaskRunner) RunLoop(ctx context.Context) error {
 	if tr.opts.Slots == nil || tr.opts.Queue == nil || tr.opts.Stream == nil || tr.opts.Spec == nil {
 		panic("runner: TaskRunnerOptions.Slots, Queue, Stream and Spec are required to RunLoop")
 	}
-	if _, ok := tr.latest(); !ok {
+	if _, seq := tr.latest(); seq == 0 {
 		panic("runner: RunLoop before the TaskRunner's first Change")
 	}
 	var h handled
@@ -374,19 +395,25 @@ func (tr *TaskRunner) RunLoop(ctx context.Context) error {
 }
 
 // next waits for the task's latest report to want a run newer than h.driven,
-// and returns it. Meanwhile it handles the two reports that need no driver:
+// and returns it. Meanwhile it handles the three reports that need no driver:
 // a stop newer than h.stopped, which no Run is open to report, is reported
-// "stopped" here, and an archive destroys the sandbox and its record, when
-// next reports archived. A destroy that fails is retried with backoff.
+// "stopped" here; a reset destroys the sandbox, is reported "reset", and
+// deletes the sandbox's record, leaving the next start to create a fresh
+// sandbox; and an archive destroys the sandbox and its record, when next
+// reports archived. A destroy that fails is retried with backoff.
+//
+// A reset is not versioned: two resets of the same run are both legitimate,
+// so next resets once for every report of a reset, even a repeated one.
 func (tr *TaskRunner) next(ctx context.Context, h *handled) (c runnerstore.TaskChange, archived bool, err error) {
 	retry := doubling(tr.opts.RetryInterval, tr.opts.RetryMaxInterval)
 	for {
 		var timer <-chan time.Time
-		c, _ := tr.latest()
+		c, seq := tr.latest()
 		switch {
 		case c.Archived:
 			err := tr.destroy(ctx)
 			if err == nil {
+				tr.clear(ctx)
 				tr.opts.Log.Info("task archived, sandbox destroyed", "task", tr.opts.TaskID)
 				return c, true, nil
 			}
@@ -395,6 +422,33 @@ func (tr *TaskRunner) next(ctx context.Context, h *handled) (c runnerstore.TaskC
 			}
 			tr.opts.Log.Error("failed to destroy archived task's sandbox", "task", tr.opts.TaskID, "err", err)
 			timer = time.After(retry.NextBackOff())
+		case c.Command == gritzv1.TaskCommand_RESET && seq > h.reset:
+			// Destroy the sandbox, report the reset, and only then delete
+			// its record, so the record marks a reset in progress until the
+			// report is durable. A crash before the enqueue leaves the record
+			// and the command, and the next runner's Load finds the sandbox
+			// gone and resets again; a crash after it leaves the report to
+			// the outbox. The command is not cleared until the sandbox is
+			// gone, so no start can boot it. A failed destroy is retried
+			// with backoff.
+			if err := tr.destroy(ctx); err != nil {
+				if ctx.Err() != nil {
+					return c, false, context.Cause(ctx)
+				}
+				tr.opts.Log.Error("failed to reset sandbox", "task", tr.opts.TaskID, "err", err)
+				timer = time.After(retry.NextBackOff())
+				break
+			}
+			tr.opts.Log.Info("sandbox reset", "task", tr.opts.TaskID)
+			h.reset = seq
+			if err := tr.enqueue(model.RunnerEvent{
+				TaskID:  tr.opts.TaskID,
+				Event:   model.RunnerEventReset,
+				Version: c.Version,
+			}); err != nil {
+				return c, false, err
+			}
+			tr.clear(ctx)
 		case wantsRun(c) && c.Version > h.driven:
 			return c, false, nil
 		case c.Command == gritzv1.TaskCommand_STOP && c.Version > h.stopped:

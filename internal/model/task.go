@@ -74,11 +74,11 @@ type Task struct {
 	Archived  bool        `json:"archived"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
-	// Namespace partitions subscription matching in the event router. Empty is
-	// the default namespace — the behavior every existing task already has. It is
-	// set at creation and read-only thereafter (see
-	// docs/src/content/docs/proposals/implemented/task-namespaces.md).
-	Namespace string `json:"namespace,omitempty"`
+	// AgentID is the agent the task belongs to. Runner, Workspace,
+	// AutoArchive, Variables and Features were copied from it at creation, so
+	// editing the agent doesn't move the task. Set at creation and never
+	// changed.
+	AgentID int64 `json:"agent_id"`
 	// AutoArchive controls auto-archive after the task reaches a terminal
 	// status. 0 = never (default); <0 = archive immediately; >0 = delay.
 	AutoArchive time.Duration `json:"auto_archive,omitempty"`
@@ -92,12 +92,16 @@ type Task struct {
 	// sandbox as GRITZ_VAR_<NAME>. Set at creation and never changed. Nil
 	// when the task has none.
 	Variables map[string]string `json:"variables,omitempty"`
+	// Features are the task's features, by name, in the order they merge onto
+	// its workspace. Set at creation and never changed. Nil when the task has
+	// none.
+	Features []string `json:"features,omitempty"`
 }
 
-// Clone returns an independent copy of the task. Every field but Variables is
-// value-typed, and Variables is never mutated, so a shallow struct copy is a
-// complete snapshot — callers can retain it across in-place mutations (e.g.
-// the ApplyRunnerEvent fold).
+// Clone returns an independent copy of the task. Every field but Variables and
+// Features is value-typed, and neither is ever mutated, so a shallow struct
+// copy is a complete snapshot — callers can retain it across in-place
+// mutations (e.g. the ApplyRunnerEvent fold).
 func (t *Task) Clone() *Task {
 	c := *t
 	return &c
@@ -146,8 +150,9 @@ func (t *Task) Proto(baseURL string) *gritzv1.Task {
 		UpdatedAt:    timestamppb.New(t.UpdatedAt),
 		AutoArchive:  durationpb.New(t.AutoArchive),
 		ShellSession: t.ShellSession,
-		Namespace:    t.Namespace,
+		AgentId:      t.AgentID,
 		Variables:    t.Variables,
+		Features:     t.Features,
 		Actions: &gritzv1.TaskActions{
 			Archive:   t.CanArchive(),
 			Unarchive: t.CanUnarchive(),
@@ -181,8 +186,9 @@ func TaskFromProto(pb *gritzv1.Task) *Task {
 		UpdatedAt:    updatedAt,
 		AutoArchive:  pb.AutoArchive.AsDuration(),
 		ShellSession: pb.ShellSession,
-		Namespace:    pb.Namespace,
+		AgentID:      pb.AgentId,
 		Variables:    pb.Variables,
+		Features:     pb.Features,
 	}
 }
 
@@ -203,7 +209,8 @@ type RunnerEvent struct {
 	Version   int64
 	Reconcile bool
 	// Reason is an optional human-readable detail (e.g. the failure reason).
-	// It is currently populated only for "failed" events and is empty otherwise.
+	// It is populated only for "failed" events and automatic "reset" events,
+	// and is empty otherwise.
 	Reason string
 }
 
@@ -332,11 +339,16 @@ func (t *Task) applyRunnerEventFailed() bool {
 	}
 }
 
+// applyRunnerEventReset records a sandbox reset. With a reset in flight, it
+// consumes the reset command once the runner reports the sandbox deleted (a
+// manual reset). Otherwise it changes nothing, so the lifecycle entry is
+// recorded: the runner replaced the run's gone sandbox at boot and the run
+// carries on in the new one (an automatic reset). The status is untouched
+// either way.
 func (t *Task) applyRunnerEventReset() bool {
-	if t.Command != TaskCommandReset {
-		return false
+	if t.Command == TaskCommandReset {
+		t.Command = TaskCommandNone
 	}
-	t.Command = TaskCommandNone
 	return true
 }
 
@@ -369,7 +381,10 @@ func (e RunnerEvent) LifecycleEvent(task *Task, from TaskStatus) (*Event, bool) 
 		// only when a producer left it empty (old runners/drivers).
 		return lifecycle(LifecycleKindSandboxFailed, cmp.Or(e.Reason, "container failed")), true
 	case RunnerEventReset:
-		return lifecycle(LifecycleKindSandboxReset, ""), true
+		if e.Reason == "" {
+			return lifecycle(LifecycleKindSandboxReset, ""), true
+		}
+		return lifecycle(LifecycleKindSandboxReset, "previous sandbox gone: "+e.Reason), true
 	default:
 		return nil, false
 	}

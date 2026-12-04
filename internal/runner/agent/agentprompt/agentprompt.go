@@ -4,6 +4,7 @@
 package agentprompt
 
 import (
+	"cmp"
 	_ "embed"
 	"strconv"
 	"strings"
@@ -13,7 +14,7 @@ import (
 )
 
 // renderHeader renders the task header block: the `# Task {id} · {name}` title
-// plus the workspace/namespace and task url lines. It deliberately omits status
+// plus the workspace and task url lines. It deliberately omits status
 // — a task reading this prompt is by definition running, so status is noise (see
 // docs/src/content/docs/proposals/implemented/hybrid-prompt-rendering.md). The
 // returned block has no trailing newline; callers join blocks with blank lines.
@@ -21,7 +22,7 @@ import (
 func renderHeader(task *gritzv1.Task) string {
 	var b strings.Builder
 	b.WriteString("# Task " + strconv.FormatInt(task.GetId(), 10) + " · " + task.GetName() + "\n\n")
-	b.WriteString("- Workspace: " + task.GetWorkspace() + " · Namespace: " + task.GetNamespace() + "\n")
+	b.WriteString("- Workspace: " + task.GetWorkspace() + "\n")
 	b.WriteString("- Task: " + task.GetUrl())
 	return b.String()
 }
@@ -34,7 +35,23 @@ func renderHeader(task *gritzv1.Task) string {
 func renderLink(link *gritzv1.TaskLink) string {
 	return linkBlock(
 		link.GetTitle(), formatEventTime(link.GetCreatedAt()),
-		link.GetRelevance(), link.GetUrl(), link.GetSubscribe())
+		link.GetRelevance(), link.GetUrl(), link.GetKind())
+}
+
+// renderLinkKind renders one of the agent's link kinds as a list item: the
+// kind's name (the value create_link takes), its link type, its claim when it
+// has one, and its description when it has one, collapsed onto the line. Registered as the renderLinkKind template func; the init branch
+// loops over Options.LinkKinds.
+func renderLinkKind(kind *gritzv1.AgentLink) string {
+	name := cmp.Or(kind.GetKind(), kind.GetType())
+	line := "- `" + name + "`: " + kind.GetType()
+	if claim := kind.GetClaim(); claim != "" {
+		line += ", claim `" + claim + "`"
+	}
+	if desc := strings.Join(strings.Fields(kind.GetDescription()), " "); desc != "" {
+		line += " — " + desc
+	}
+	return line
 }
 
 //go:embed PROMPT.md
@@ -42,9 +59,10 @@ var promptText string
 
 var promptTemplate = template.Must(
 	template.New("prompt").Funcs(template.FuncMap{
-		"renderEvent":  renderEvent,
-		"renderHeader": renderHeader,
-		"renderLink":   renderLink,
+		"renderEvent":    renderEvent,
+		"renderHeader":   renderHeader,
+		"renderLink":     renderLink,
+		"renderLinkKind": renderLinkKind,
 	}).Parse(promptText),
 )
 
@@ -74,6 +92,11 @@ type Options struct {
 	// brief via the renderLink func. They are init-only: a wake resumes the same
 	// session, which already saw the links on its first turn.
 	Links []*gritzv1.TaskLink
+
+	// LinkKinds are the link kinds of the task's agent, listed in the first-run
+	// brief's how-to-work section so the agent knows which kind to pass to
+	// create_link. Init-only, like Links.
+	LinkKinds []*gritzv1.AgentLink
 }
 
 // Render builds the bootstrap prompt sent to the agent from opts.

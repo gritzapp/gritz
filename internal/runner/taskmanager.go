@@ -45,8 +45,8 @@ type TaskManager struct {
 	newTaskRunner func(opts TaskRunnerOptions) *TaskRunner
 
 	// tasks is the registry of the tasks' TaskRunners, one per task whose
-	// RunLoop is running: from the task's first unarchived report (or its
-	// record, at Load) until RunLoop returns. Load fills it before Run
+	// RunLoop is running: from when Load (for a task stored at boot) or the
+	// task's first unarchived report starts it until RunLoop returns. Load fills it before Run
 	// starts, and from then on only Run's goroutine touches it.
 	tasks map[int64]*TaskRunner
 	// done receives each TaskRunner whose RunLoop returned nil; Run drops
@@ -243,7 +243,7 @@ func (m *TaskManager) Close() error {
 }
 
 // RegisterWorkspaces sends the available workspaces, with the task variables
-// each declares, to the server.
+// and features each declares, to the server.
 func (m *TaskManager) RegisterWorkspaces(ctx context.Context) error {
 	var workspaces []*gritzv1.RegisteredWorkspace
 	for name, ws := range m.workspaces.Workspaces {
@@ -251,6 +251,7 @@ func (m *TaskManager) RegisterWorkspaces(ctx context.Context) error {
 			Name:        name,
 			Description: ws.Description,
 			Variables:   model.VariableDeclsProto(ws.VariableDecls()),
+			Features:    model.FeatureDeclsProto(ws.Features.Decls()),
 		})
 	}
 	_, err := m.client.RegisterWorkspaces(ctx, &gritzv1.RegisterWorkspacesRequest{
@@ -264,20 +265,24 @@ func (m *TaskManager) RegisterWorkspaces(ctx context.Context) error {
 	return nil
 }
 
-// Load rehydrates this runner's sandboxes at boot, before Run admits new work.
+// Load starts a TaskRunner for every stored task at boot, before Run admits
+// new work, each handed the task's stored state once; Run only reports
+// changes from new pages. Every unarchived task gets one, and so does an
+// archived task with a sandbox record, to destroy it.
+//
 // Each sandbox record is adopted by a TaskRunner for its task through
 // TaskRunner.Restore, which also answers the sandbox's liveness, and handed
 // the task's stored state (archived included) before its RunLoop starts: an
 // up sandbox is driven, reattaching to whatever its driver is doing, and the
 // sandbox of a task archived before the restart is destroyed. A suspended
-// husk or a gone sandbox is a lost-report backstop, and a gone sandbox's
-// dangling record is dropped. An up sandbox's slot is taken before its
+// husk or a gone sandbox is a lost-report backstop; a gone sandbox is kept,
+// for its next boot to find gone. An up sandbox's slot is taken before its
 // RunLoop starts, so the slots may exceed capacity in over-limit scenarios —
 // that's fine. The slots are closed to RunLoops' Acquire until every record
 // is loaded, so none takes a slot an up sandbox holds.
 //
-// A record whose handle cannot be opened is dropped like a gone sandbox's,
-// leaving its TaskRunner with no sandbox.
+// A record whose handle cannot be opened is dropped, leaving its TaskRunner
+// with no sandbox.
 func (m *TaskManager) Load(ctx context.Context) error {
 	recs, err := m.store.Sandboxes(ctx)
 	if err != nil {
@@ -304,6 +309,15 @@ func (m *TaskManager) Load(ctx context.Context) error {
 		m.log.Info("found existing sandbox", "task", rec.TaskID, "status", st)
 	}
 	m.slots.Open(true)
+	tasks, err := m.store.UnarchivedTasks(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to list tasks: %w", err)
+	}
+	for _, c := range tasks {
+		if m.tasks[c.ID] == nil {
+			m.start(ctx, m.newRunner(c.ID), c)
+		}
+	}
 	return nil
 }
 
@@ -349,9 +363,9 @@ func (m *TaskManager) newRunner(taskID int64) *TaskRunner {
 
 // specs builds the sandbox spec of the task's run c, and the driver.v1
 // RunSpec its run is started with; see TaskRunnerOptions.Spec. It looks up
-// and validates the workspace, fetches the task token and variables, resolves
-// the variables against the workspace's declarations, and leaves the rest to
-// buildSpecs.
+// and validates the workspace, fetches the task token, variables and features,
+// applies the features to the workspace, resolves the variables against its
+// declarations, and leaves the rest to buildSpecs.
 func (m *TaskManager) specs(ctx context.Context, c runnerstore.TaskChange) (*backend.Spec, *driverv1.RunSpec, error) {
 	ws, err := m.workspaces.Get(c.Workspace)
 	if err != nil {
@@ -371,6 +385,10 @@ func (m *TaskManager) specs(ctx context.Context, c runnerstore.TaskChange) (*bac
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to get run spec inputs: %w", err)
+	}
+	ws, err = ws.WithFeatures(inputs.Features)
+	if err != nil {
+		return nil, nil, fmt.Errorf("workspace %q: %w", c.Workspace, err)
 	}
 	variables, err := taskvar.Resolve(ws.VariableDecls(), inputs.Variables)
 	if err != nil {

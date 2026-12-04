@@ -1,36 +1,6 @@
--- name: CreateSchedule :one
-INSERT INTO schedules (org_id, created_by, name, workspace, runner, namespace, instructions, auto_archive, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, created_at, updated_at, variables)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-RETURNING id;
-
--- name: GetSchedule :one
-SELECT id, org_id, created_by, name, workspace, runner, namespace, instructions, auto_archive, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, created_at, updated_at, variables
-FROM schedules
-WHERE id = $1 AND org_id = $2;
-
--- name: GetScheduleForUpdate :one
-SELECT id, org_id, created_by, name, workspace, runner, namespace, instructions, auto_archive, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, created_at, updated_at, variables
-FROM schedules
-WHERE id = $1 AND org_id = $2
-FOR UPDATE;
-
--- name: ListSchedules :many
-SELECT id, org_id, created_by, name, workspace, runner, namespace, instructions, auto_archive, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, created_at, updated_at, variables
-FROM schedules
-WHERE org_id = $1
-ORDER BY created_at DESC;
-
--- name: UpdateSchedule :exec
-UPDATE schedules
-SET name = $1, workspace = $2, runner = $3, namespace = $4, instructions = $5, auto_archive = $6, cron_expr = $7, timezone = $8, enabled = $9, next_run_at = $10, last_run_at = $11, last_task_id = $12, updated_at = $13, variables = $14
-WHERE id = $15 AND org_id = $16;
-
--- name: DeleteSchedule :exec
-DELETE FROM schedules WHERE id = $1 AND org_id = $2;
-
 -- name: DisableSchedules :exec
 UPDATE schedules
-SET enabled = FALSE, next_run_at = NULL, updated_at = (NOW() AT TIME ZONE 'UTC')
+SET enabled = FALSE, next_run_at = NULL
 WHERE org_id = $1;
 
 -- name: ClaimDueSchedules :many
@@ -39,9 +9,9 @@ WHERE org_id = $1;
 -- two schedulers ticking at the same instant partition the due set instead of both firing
 -- the same schedule. The locks are held until the caller's transaction commits, by which
 -- point next_run_at has been advanced past now, so the row is no longer due.
-SELECT id, org_id, created_by, name, workspace, runner, namespace, instructions,
-       auto_archive, cron_expr, timezone, enabled,
-       next_run_at, last_run_at, last_task_id, created_at, updated_at, variables
+SELECT id, org_id, name,
+       cron_expr, timezone, enabled,
+       next_run_at, last_run_at, last_task_id, agent_id, position, prompt
 FROM schedules
 WHERE enabled = TRUE
   AND next_run_at IS NOT NULL
@@ -52,6 +22,42 @@ FOR UPDATE SKIP LOCKED;
 
 -- name: AdvanceSchedule :exec
 UPDATE schedules
-SET next_run_at = $1, last_run_at = $2, last_task_id = $3,
-    updated_at = (NOW() AT TIME ZONE 'UTC')
-WHERE id = $4 AND org_id = $5;
+SET enabled = @enabled, next_run_at = @next_run_at, last_run_at = @last_run_at, last_task_id = @last_task_id
+WHERE id = @id AND org_id = @org_id;
+
+-- name: ListAgentSchedules :many
+SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position, prompt
+FROM schedules
+WHERE org_id = $1 AND agent_id = $2
+ORDER BY position, id;
+
+-- name: LockAgentSchedules :many
+-- Locks the agent's schedules until the transaction ends. Saving or deleting
+-- an agent takes these locks before the agent's, in the scheduler's order.
+SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position, prompt
+FROM schedules
+WHERE org_id = $1 AND agent_id = $2
+FOR UPDATE;
+
+-- name: ListOrgAgentSchedules :many
+SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position, prompt
+FROM schedules
+WHERE org_id = $1
+ORDER BY agent_id, position, id;
+
+-- name: InsertAgentSchedule :one
+INSERT INTO schedules (org_id, name, agent_id, position, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, prompt)
+VALUES (@org_id, @name, @agent_id, @position, @cron_expr, @timezone, @enabled, @next_run_at, @last_run_at, @last_task_id, @prompt)
+RETURNING id;
+
+-- name: UpdateAgentSchedule :execrows
+-- Matches the schedule by its agent too, so a save can't take over another
+-- agent's schedule.
+UPDATE schedules
+SET name = @name, position = @position, cron_expr = @cron_expr, timezone = @timezone, enabled = @enabled, prompt = @prompt,
+    next_run_at = @next_run_at, last_run_at = @last_run_at, last_task_id = @last_task_id
+WHERE id = @id AND agent_id = @agent_id AND org_id = @org_id;
+
+-- name: DeleteAgentSchedulesExcept :exec
+DELETE FROM schedules
+WHERE org_id = @org_id AND agent_id = @agent_id AND NOT (id = ANY(@keep_ids::BIGINT[]));

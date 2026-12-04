@@ -8,6 +8,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/runner/workspace"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -15,7 +16,7 @@ import (
 func TestSetupCommands(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{
-		Commands: []string{"echo setup >> setup", "echo setup output"},
+		Commands: []workspace.Command{{Run: "echo setup >> setup"}, {Run: "echo setup output"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
 		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
@@ -41,7 +42,7 @@ func TestSetupCommands(t *testing.T) {
 
 func TestCancel_DuringSetup(t *testing.T) {
 	t.Parallel()
-	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{Commands: []string{"sleep 60"}}})
+	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{Commands: []workspace.Command{{Run: "sleep 60"}}}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
 		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
 	})

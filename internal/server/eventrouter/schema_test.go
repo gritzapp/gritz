@@ -34,7 +34,7 @@ var (
 	}
 )
 
-func TestSchemaRegistryValidate(t *testing.T) {
+func TestSchemaRegistryValidateAgent_Trigger(t *testing.T) {
 	reg := NewSchemaRegistry()
 	reg.MustRegister(testComment)
 	reg.MustRegister(testLabel)
@@ -42,21 +42,20 @@ func TestSchemaRegistryValidate(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		rule    model.RoutingRule
+		trigger model.AgentTrigger
 		wantErr bool
 	}{
 		{
-			name: "default body-prefix rule",
-			rule: model.RoutingRule{
+			name: "body-prefix trigger",
+			trigger: model.AgentTrigger{
 				Source:     "test",
 				Type:       "comment",
 				Conditions: []model.Condition{{Attr: "body", Op: "prefix", Value: "gritz:"}},
-				Wakeup:     true,
 			},
 		},
 		{
 			name: "mention equals on comment",
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source:     "test",
 				Type:       "comment",
 				Conditions: []model.Condition{{Attr: "mention", Op: "equals", Value: "alice"}},
@@ -64,7 +63,7 @@ func TestSchemaRegistryValidate(t *testing.T) {
 		},
 		{
 			name: "label equals on label",
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source:     "test",
 				Type:       "label",
 				Conditions: []model.Condition{{Attr: "label", Op: "equals", Value: "bug"}},
@@ -72,14 +71,14 @@ func TestSchemaRegistryValidate(t *testing.T) {
 		},
 		{
 			name: "empty type is rejected",
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Conditions: []model.Condition{{Attr: "body", Op: "prefix", Value: "gritz:"}},
 			},
 			wantErr: true,
 		},
 		{
 			name: "empty source is rejected",
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Type:       "comment",
 				Conditions: []model.Condition{{Attr: "mention", Op: "equals", Value: "alice"}},
 			},
@@ -87,7 +86,7 @@ func TestSchemaRegistryValidate(t *testing.T) {
 		},
 		{
 			name: "url and body valid on any type",
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source: "test",
 				Type:   "opened",
 				Conditions: []model.Condition{
@@ -98,7 +97,7 @@ func TestSchemaRegistryValidate(t *testing.T) {
 		},
 		{
 			name: "unknown op",
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source:     "test",
 				Type:       "comment",
 				Conditions: []model.Condition{{Attr: "body", Op: "regex", Value: "x"}},
@@ -106,8 +105,56 @@ func TestSchemaRegistryValidate(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "valid glob",
+			trigger: model.AgentTrigger{
+				Source:     "test",
+				Type:       "label",
+				Conditions: []model.Condition{{Attr: "label", Op: "glob", Value: "team-{a,b}/**"}},
+			},
+		},
+		{
+			name: "malformed glob",
+			trigger: model.AgentTrigger{
+				Source:     "test",
+				Type:       "label",
+				Conditions: []model.Condition{{Attr: "label", Op: "glob", Value: "team-[a"}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "valid negated conditions",
+			trigger: model.AgentTrigger{
+				Source: "test",
+				Type:   "label",
+				Conditions: []model.Condition{
+					{Attr: "label", Op: "equals", Value: "wip", Negate: true},
+					{Attr: "label", Op: "prefix", Value: "team-", Negate: true},
+					{Attr: "label", Op: "contains", Value: "skip", Negate: true},
+					{Attr: "label", Op: "glob", Value: "team-{a,b}/**", Negate: true},
+				},
+			},
+		},
+		{
+			name: "malformed negated glob",
+			trigger: model.AgentTrigger{
+				Source:     "test",
+				Type:       "label",
+				Conditions: []model.Condition{{Attr: "label", Op: "glob", Value: "team-[a", Negate: true}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "negated unknown op",
+			trigger: model.AgentTrigger{
+				Source:     "test",
+				Type:       "comment",
+				Conditions: []model.Condition{{Attr: "body", Op: "regex", Value: "x", Negate: true}},
+			},
+			wantErr: true,
+		},
+		{
 			name: "unknown attr",
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source:     "test",
 				Type:       "comment",
 				Conditions: []model.Condition{{Attr: "reviewer", Op: "equals", Value: "alice"}},
@@ -116,7 +163,7 @@ func TestSchemaRegistryValidate(t *testing.T) {
 		},
 		{
 			name: "attr not emitted by selected type",
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source:     "test",
 				Type:       "comment",
 				Conditions: []model.Condition{{Attr: "label", Op: "equals", Value: "bug"}},
@@ -125,7 +172,7 @@ func TestSchemaRegistryValidate(t *testing.T) {
 		},
 		{
 			name: "unknown event type",
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source: "test",
 				Type:   "star_added",
 			},
@@ -134,9 +181,9 @@ func TestSchemaRegistryValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := reg.Validate(tt.rule)
+			err := reg.ValidateAgent(&model.Agent{Triggers: []model.AgentTrigger{tt.trigger}})
 			if tt.wantErr {
-				assert.Assert(t, err != nil, "Validate() = nil, want error")
+				assert.Assert(t, err != nil, "ValidateAgent() = nil, want error")
 			} else {
 				assert.NilError(t, err)
 			}
@@ -198,6 +245,9 @@ func TestSchemaRegistryWith(t *testing.T) {
 }
 
 func TestValidateCustomEventTypes(t *testing.T) {
+	reg := NewSchemaRegistry()
+	reg.MustRegisterLinkType(model.LinkTypeDef{Name: "custom.url", Source: SourceCustom})
+	reg.MustRegisterLinkType(model.LinkTypeDef{Name: "test.issue", Source: "test"})
 	tests := []struct {
 		name    string
 		defs    []model.EventTypeDef
@@ -213,12 +263,14 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 				{
 					Source: SourceCustom,
 					Type:   "deploy_finished_2",
 					Label:  "Custom: Deploy Finished",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}},
 				},
 			},
@@ -230,9 +282,22 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "a" + strings.Repeat("b", 63),
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 			},
+		},
+		{
+			name: "doesn't require public",
+			defs: []model.EventTypeDef{
+				{
+					Source: SourceCustom,
+					Type:   "problem",
+					Label:  "Custom: Problem",
+					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}},
+				},
+			},
+			wantErr: `event type "problem": must be public: custom events have no actor`,
 		},
 		{
 			name: "non-custom source",
@@ -241,6 +306,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: "github",
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 			},
@@ -253,6 +319,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: "",
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 			},
@@ -265,6 +332,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 			},
@@ -277,6 +345,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "Problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 			},
@@ -289,6 +358,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "1problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 			},
@@ -301,6 +371,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem-opened",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 			},
@@ -313,6 +384,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "a" + strings.Repeat("b", 64),
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 			},
@@ -325,12 +397,14 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 				{
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem Again",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 			},
@@ -354,6 +428,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {}},
 				},
 			},
@@ -366,6 +441,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "Host.Name"}},
 				},
 			},
@@ -378,6 +454,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}, {Key: "severity"}},
 				},
 			},
@@ -390,6 +467,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "url"}, {Key: "severity"}},
 				},
 			},
@@ -402,6 +480,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "severity"}},
 				},
 			},
@@ -414,6 +493,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 				},
 			},
 			wantErr: `missing required attr "body"`,
@@ -425,6 +505,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 					Source: SourceCustom,
 					Type:   "problem",
 					Label:  "Custom: Problem",
+					Public: true,
 					Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 				},
 				{
@@ -435,10 +516,65 @@ func TestValidateCustomEventTypes(t *testing.T) {
 			},
 			wantErr: `event type "alert": empty label`,
 		},
+		{
+			name: "custom link type",
+			defs: []model.EventTypeDef{
+				{
+					Source:    SourceCustom,
+					Type:      "problem",
+					Label:     "Custom: Problem",
+					Public:    true,
+					Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}},
+					LinkTypes: []string{"custom.url"},
+				},
+			},
+		},
+		{
+			name: "unknown link type",
+			defs: []model.EventTypeDef{
+				{
+					Source:    SourceCustom,
+					Type:      "problem",
+					Label:     "Custom: Problem",
+					Public:    true,
+					Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}},
+					LinkTypes: []string{"custom.issue"},
+				},
+			},
+			wantErr: `event type "problem": unknown link type "custom.issue"`,
+		},
+		{
+			name: "link type of another source",
+			defs: []model.EventTypeDef{
+				{
+					Source:    SourceCustom,
+					Type:      "problem",
+					Label:     "Custom: Problem",
+					Public:    true,
+					Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}},
+					LinkTypes: []string{"test.issue"},
+				},
+			},
+			wantErr: `event type "problem": unknown link type "test.issue"`,
+		},
+		{
+			name: "duplicate link type",
+			defs: []model.EventTypeDef{
+				{
+					Source:    SourceCustom,
+					Type:      "problem",
+					Label:     "Custom: Problem",
+					Public:    true,
+					Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}},
+					LinkTypes: []string{"custom.url", "custom.url"},
+				},
+			},
+			wantErr: `event type "problem": duplicate link type "custom.url"`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateCustomEventTypes(tt.defs)
+			err := reg.ValidateCustomEventTypes(tt.defs)
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
 			} else {
@@ -448,7 +584,7 @@ func TestValidateCustomEventTypes(t *testing.T) {
 	}
 }
 
-func TestSchemaRegistryValidateCustom(t *testing.T) {
+func TestSchemaRegistryValidateAgent_CustomTrigger(t *testing.T) {
 	builtin := NewSchemaRegistry()
 	builtin.MustRegister(testComment)
 	reg := builtin.With(model.EventTypeDef{
@@ -456,18 +592,20 @@ func TestSchemaRegistryValidateCustom(t *testing.T) {
 		Type:   "problem",
 		Label:  "Custom: Problem",
 		Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
+		// Public, as every custom type is.
+		Public: true,
 	})
 
 	tests := []struct {
 		name    string
 		reg     *SchemaRegistry
-		rule    model.RoutingRule
+		trigger model.AgentTrigger
 		wantErr string
 	}{
 		{
-			name: "public rule on custom type",
+			name: "public trigger on custom type",
 			reg:  reg,
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source:     SourceCustom,
 				Type:       "problem",
 				Conditions: []model.Condition{{Attr: "severity", Op: "equals", Value: "critical"}},
@@ -477,7 +615,7 @@ func TestSchemaRegistryValidateCustom(t *testing.T) {
 		{
 			name: "derived body and url on custom type",
 			reg:  reg,
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source: SourceCustom,
 				Type:   "problem",
 				Conditions: []model.Condition{
@@ -488,19 +626,19 @@ func TestSchemaRegistryValidateCustom(t *testing.T) {
 			},
 		},
 		{
-			name: "member-only rule on custom type",
+			name: "member-only trigger on custom type",
 			reg:  reg,
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source:     SourceCustom,
 				Type:       "problem",
 				Conditions: []model.Condition{{Attr: "severity", Op: "equals", Value: "critical"}},
 			},
-			wantErr: "custom event rules must be public",
+			wantErr: `event type "custom"/"problem" requires public`,
 		},
 		{
-			name: "member-only rule on built-in type",
+			name: "member-only trigger on built-in type",
 			reg:  reg,
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source:     "test",
 				Type:       "comment",
 				Conditions: []model.Condition{{Attr: "mention", Op: "equals", Value: "alice"}},
@@ -509,7 +647,7 @@ func TestSchemaRegistryValidateCustom(t *testing.T) {
 		{
 			name: "attr not declared by custom type",
 			reg:  reg,
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source:     SourceCustom,
 				Type:       "problem",
 				Conditions: []model.Condition{{Attr: "host", Op: "equals", Value: "db1"}},
@@ -520,7 +658,7 @@ func TestSchemaRegistryValidateCustom(t *testing.T) {
 		{
 			name: "unknown custom type",
 			reg:  reg,
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source: SourceCustom,
 				Type:   "deploy",
 				Public: true,
@@ -530,7 +668,7 @@ func TestSchemaRegistryValidateCustom(t *testing.T) {
 		{
 			name: "custom type absent from the built-in registry",
 			reg:  builtin,
-			rule: model.RoutingRule{
+			trigger: model.AgentTrigger{
 				Source: SourceCustom,
 				Type:   "problem",
 				Public: true,
@@ -540,9 +678,297 @@ func TestSchemaRegistryValidateCustom(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.reg.Validate(tt.rule)
+			err := tt.reg.ValidateAgent(&model.Agent{Triggers: []model.AgentTrigger{tt.trigger}})
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
+			} else {
+				assert.NilError(t, err)
+			}
+		})
+	}
+}
+
+func TestSchemaRegistryLinkTypes(t *testing.T) {
+	reg := NewSchemaRegistry()
+	reg.MustRegisterLinkType(model.LinkTypeDef{Name: "test.issue", Source: "test", Label: "Test: Issue"})
+	reg.MustRegisterLinkType(model.LinkTypeDef{Name: "test.pr", Source: "test", Label: "Test: PR"})
+
+	var names []string
+	for _, def := range reg.LinkTypes() {
+		names = append(names, def.Name)
+	}
+	pr, ok := reg.LinkType("test.pr")
+	_, missing := reg.LinkType("test.run")
+
+	assert.DeepEqual(t, names, []string{"test.issue", "test.pr"})
+	assert.Assert(t, ok)
+	assert.Equal(t, pr.Label, "Test: PR")
+	assert.Assert(t, !missing)
+}
+
+func TestSchemaRegistryCanonicalURL(t *testing.T) {
+	reg := NewSchemaRegistry()
+	reg.MustRegisterLinkType(model.LinkTypeDef{
+		Name:   "test.issue",
+		Source: "test",
+		Canonical: func(raw string) (string, bool) {
+			rest, ok := strings.CutPrefix(raw, "https://test.example/issues/")
+			if !ok {
+				return "", false
+			}
+			id, _, _ := strings.Cut(rest, "#")
+			return "https://test.example/issues/" + id, true
+		},
+	})
+	reg.MustRegisterLinkType(model.LinkTypeDef{
+		Name:   "test.pr",
+		Source: "test",
+		Canonical: func(raw string) (string, bool) {
+			return raw, strings.HasPrefix(raw, "https://test.example/pr/")
+		},
+	})
+	comment := model.EventTypeDef{Source: "test", Type: "comment", LinkTypes: []string{"test.issue", "test.pr"}}
+	push := model.EventTypeDef{Source: "test", Type: "push"}
+
+	tests := []struct {
+		name string
+		def  model.EventTypeDef
+		raw  string
+		want string
+		ok   bool
+	}{
+		{"first link type", comment, "https://test.example/issues/5#c-1", "https://test.example/issues/5", true},
+		{"second link type", comment, "https://test.example/pr/5", "https://test.example/pr/5", true},
+		{"no link type accepts", comment, "https://test.example/other/5", "", false},
+		{"no link types", push, "https://test.example/issues/5", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := reg.CanonicalURL(tt.def, tt.raw)
+
+			assert.Equal(t, got, tt.want)
+			assert.Equal(t, ok, tt.ok)
+		})
+	}
+}
+
+func TestSchemaRegistryWith_LinkTypes(t *testing.T) {
+	builtin := NewSchemaRegistry()
+	builtin.MustRegisterLinkType(model.LinkTypeDef{
+		Name:      "custom.url",
+		Source:    SourceCustom,
+		Canonical: func(raw string) (string, bool) { return raw, true },
+	})
+
+	reg := builtin.With(model.EventTypeDef{
+		Source:    SourceCustom,
+		Type:      "problem",
+		Label:     "Custom: Problem",
+		Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}},
+		LinkTypes: []string{"custom.url"},
+	})
+	def, ok := reg.EventTypeFor(SourceCustom, "problem")
+	assert.Assert(t, ok)
+	got, ok := reg.CanonicalURL(def, "https://dynatrace.example.com/problems/1")
+
+	assert.Assert(t, ok)
+	assert.Equal(t, got, "https://dynatrace.example.com/problems/1")
+	assert.Equal(t, len(reg.LinkTypes()), 1)
+}
+
+func TestSchemaRegistryValidateAgent(t *testing.T) {
+	builtin := NewSchemaRegistry()
+	builtin.MustRegisterLinkType(model.LinkTypeDef{Name: "test.issue", Source: "test"})
+	builtin.MustRegisterLinkType(model.LinkTypeDef{Name: "test.pr", Source: "test"})
+	builtin.MustRegisterLinkType(model.LinkTypeDef{Name: "custom.url", Source: SourceCustom})
+	builtin.MustRegister(model.EventTypeDef{
+		Source:    "test",
+		Type:      "comment",
+		Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "mention"}},
+		LinkTypes: []string{"test.issue", "test.pr"},
+	})
+	builtin.MustRegister(model.EventTypeDef{
+		Source:    "test",
+		Type:      "review",
+		Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}},
+		LinkTypes: []string{"test.pr"},
+	})
+	builtin.MustRegister(model.EventTypeDef{
+		Source: "test",
+		Type:   "push",
+		Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}},
+	})
+	reg := builtin.With(model.EventTypeDef{
+		Source:    SourceCustom,
+		Type:      "problem",
+		Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}},
+		LinkTypes: []string{"custom.url"},
+		Public:    true,
+	})
+
+	tests := []struct {
+		name    string
+		agent   model.Agent
+		wantErr string
+	}{
+		{
+			name: "no triggers or links",
+		},
+		{
+			name: "triggers and links",
+			agent: model.Agent{
+				Triggers: []model.AgentTrigger{
+					{
+						Source:     "test",
+						Type:       "comment",
+						Conditions: []model.Condition{{Attr: "mention", Op: "equals", Value: "gritz"}},
+						YieldTo:    []string{"pr-owner"},
+						Link:       "test.pr",
+					},
+					{Source: "test", Type: "push"},
+					{Source: SourceCustom, Type: "problem", Public: true, Link: "custom.url"},
+				},
+				Links: []model.AgentLink{
+					{Type: "test.pr", Kind: "owned-pr", Claim: "pr-owner", Events: []model.AgentLinkEvent{{Type: "comment"}, {Type: "review"}}},
+					{Type: "test.pr", Events: []model.AgentLinkEvent{{
+						Type:       "review",
+						Conditions: []model.Condition{{Attr: "body", Op: "glob", Value: "*LGTM*"}},
+					}}},
+					{Type: "test.issue"},
+					{Type: "custom.url", Events: []model.AgentLinkEvent{{Type: "problem", Public: true}}},
+				},
+			},
+		},
+		{
+			name: "trigger with an invalid selector",
+			agent: model.Agent{
+				Triggers: []model.AgentTrigger{
+					{Source: "test", Type: "push"},
+					{Source: "test", Type: "comment", Conditions: []model.Condition{{Attr: "label", Op: "equals", Value: "bug"}}},
+				},
+			},
+			wantErr: `trigger 2: attr "label" not valid for event type "test"/"comment"`,
+		},
+		{
+			name: "trigger on an unknown event type",
+			agent: model.Agent{
+				Triggers: []model.AgentTrigger{{Source: "test", Type: "opened"}},
+			},
+			wantErr: `trigger 1: unknown event type: source="test" type="opened"`,
+		},
+		{
+			name: "member-only custom trigger",
+			agent: model.Agent{
+				Triggers: []model.AgentTrigger{{Source: SourceCustom, Type: "problem"}},
+			},
+			wantErr: `trigger 1: event type "custom"/"problem" requires public: its events have no actor, so a member-only selection never matches`,
+		},
+		{
+			name: "member-only custom link event",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "custom.url", Events: []model.AgentLinkEvent{{Type: "problem"}}}},
+			},
+			wantErr: `link kind "custom.url": event type "custom"/"problem" requires public: its events have no actor, so a member-only selection never matches`,
+		},
+		{
+			name: "trigger link to an unknown kind",
+			agent: model.Agent{
+				Triggers: []model.AgentTrigger{{Source: "test", Type: "comment", Link: "owned-pr"}},
+				Links:    []model.AgentLink{{Type: "test.pr"}},
+			},
+			wantErr: `trigger 1: unknown link kind "owned-pr"`,
+		},
+		{
+			name: "trigger link to a kind its event type doesn't declare",
+			agent: model.Agent{
+				Triggers: []model.AgentTrigger{{Source: "test", Type: "review", Link: "test.issue"}},
+				Links:    []model.AgentLink{{Type: "test.issue"}},
+			},
+			wantErr: `trigger 1: event type "test"/"review" doesn't declare link type "test.issue" of kind "test.issue"`,
+		},
+		{
+			name: "trigger link on an event type without link types",
+			agent: model.Agent{
+				Triggers: []model.AgentTrigger{{Source: "test", Type: "push", Link: "test.pr"}},
+				Links:    []model.AgentLink{{Type: "test.pr"}},
+			},
+			wantErr: `trigger 1: event type "test"/"push" doesn't declare link type "test.pr" of kind "test.pr"`,
+		},
+		{
+			name: "unknown link type",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "test.issue"}, {Type: "test.run"}},
+			},
+			wantErr: `link 2: unknown link type "test.run"`,
+		},
+		{
+			name: "duplicate kind",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "test.pr"}, {Type: "test.pr", Events: []model.AgentLinkEvent{{Type: "review"}}}},
+			},
+			wantErr: `link 2: duplicate kind "test.pr"`,
+		},
+		{
+			name: "explicit kind duplicating a defaulted one",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "test.pr"}, {Type: "test.issue", Kind: "test.pr"}},
+			},
+			wantErr: `link 2: duplicate kind "test.pr"`,
+		},
+		{
+			name: "link event of an unknown type",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "test.pr", Kind: "owned-pr", Events: []model.AgentLinkEvent{{Type: "merged"}}}},
+			},
+			wantErr: `link kind "owned-pr": unknown event type: source="test" type="merged"`,
+		},
+		{
+			name: "link event that doesn't declare the link type",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "test.issue", Events: []model.AgentLinkEvent{{Type: "comment"}, {Type: "review"}}}},
+			},
+			wantErr: `link kind "test.issue": event type "test"/"review" doesn't declare link type "test.issue"`,
+		},
+		{
+			name: "link event listed twice",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "test.pr", Events: []model.AgentLinkEvent{{Type: "review"}, {Type: "review"}}}},
+			},
+			wantErr: `link kind "test.pr": duplicate event type "review"`,
+		},
+		{
+			name: "link event condition on an attr its type lacks",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "test.pr", Events: []model.AgentLinkEvent{{
+					Type:       "review",
+					Conditions: []model.Condition{{Attr: "mention", Op: "equals", Value: "gritz"}},
+				}}}},
+			},
+			wantErr: `link kind "test.pr": event type "review": attr "mention" not valid for event type "test"/"review"`,
+		},
+		{
+			name: "link event condition with an unknown op",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "test.pr", Events: []model.AgentLinkEvent{{
+					Type:       "comment",
+					Conditions: []model.Condition{{Attr: "mention", Op: "regex", Value: "gritz"}},
+				}}}},
+			},
+			wantErr: `link kind "test.pr": event type "comment": unknown op "regex" on attr "mention"`,
+		},
+		{
+			name: "link event of another source",
+			agent: model.Agent{
+				Links: []model.AgentLink{{Type: "custom.url", Events: []model.AgentLinkEvent{{Type: "comment"}}}},
+			},
+			wantErr: `link kind "custom.url": unknown event type: source="custom" type="comment"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := reg.ValidateAgent(&tt.agent)
+			if tt.wantErr != "" {
+				assert.Error(t, err, tt.wantErr)
 			} else {
 				assert.NilError(t, err)
 			}

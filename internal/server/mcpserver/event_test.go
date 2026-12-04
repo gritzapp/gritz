@@ -30,7 +30,7 @@ func TestListEvents(t *testing.T) {
 					CreatedAt: timestamppb.New(created),
 					Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 						Source:      "github",
-						Type:        "issue_comment",
+						Type:        "pull_request_comment",
 						Description: "octocat commented on PR #1",
 						Url:         "https://github.com/o/r/pull/1",
 						Data:        "please fix the tests",
@@ -57,7 +57,7 @@ func TestListEvents(t *testing.T) {
 		"id":          float64(5),
 		"task_id":     float64(42),
 		"source":      "github",
-		"type":        "issue_comment",
+		"type":        "pull_request_comment",
 		"description": "octocat commented on PR #1",
 		"url":         "https://github.com/o/r/pull/1",
 		"created_at":  "2026-11-08T12:00:00Z",
@@ -150,6 +150,7 @@ func TestPutCustomEventType(t *testing.T) {
 				Source: "custom",
 				Type:   "incident",
 				Label:  "New",
+				Public: true,
 				Attrs:  []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity", Label: "Severity"}},
 			}},
 		},
@@ -160,6 +161,7 @@ func TestPutCustomEventType(t *testing.T) {
 				Source: "custom",
 				Type:   "alert",
 				Label:  "New",
+				Public: true,
 				Attrs:  []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity", Label: "Severity"}},
 			}, deploy},
 		},
@@ -254,7 +256,7 @@ func TestDeleteCustomEventType_FailedPrecondition(t *testing.T) {
 			return &gritzv1.GetCustomEventTypesResponse{EventTypes: []*gritzv1.EventTypeDef{{Source: "custom", Type: "alert"}}}, nil
 		},
 		SetCustomEventTypesFunc: func(ctx context.Context, req *gritzv1.SetCustomEventTypesRequest) (*gritzv1.SetCustomEventTypesResponse, error) {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(`routing rule 1: unknown event type "custom:alert"`))
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(`agent 3 (responder): trigger 1: unknown event type "custom:alert"`))
 		},
 	}
 	session := setupSession(t, client)
@@ -268,7 +270,7 @@ func TestDeleteCustomEventType_FailedPrecondition(t *testing.T) {
 	// Assert
 	assert.NilError(t, err)
 	assert.Assert(t, result.IsError)
-	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), `routing rule 1: unknown event type "custom:alert"`))
+	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), `agent 3 (responder): trigger 1: unknown event type "custom:alert"`))
 }
 
 func TestTestEvent(t *testing.T) {
@@ -276,7 +278,7 @@ func TestTestEvent(t *testing.T) {
 	client := &gritzclient.ClientMock{
 		TestEventFunc: func(ctx context.Context, req *gritzv1.TestEventRequest) (*gritzv1.TestEventResponse, error) {
 			return &gritzv1.TestEventResponse{
-				Matches: []*gritzv1.TestEventMatch{{OrgId: 7, RuleIndex: 2, WouldWake: true}},
+				Agents: []*gritzv1.TestEventAgent{{AgentId: 7, TriggerIndex: 2}},
 			}, nil
 		},
 	}
@@ -311,7 +313,7 @@ func TestTestEvent(t *testing.T) {
 	var got map[string]any
 	mcptest.UnmarshalCallToolResult(t, result, &got)
 	assert.DeepEqual(t, got, map[string]any{
-		"matches": []any{map[string]any{"orgId": "7", "ruleIndex": float64(2), "wouldWake": true}},
+		"agents": []any{map[string]any{"agentId": "7", "triggerIndex": float64(2)}},
 	})
 }
 

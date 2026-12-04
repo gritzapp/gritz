@@ -7,7 +7,7 @@ describe('taskLabel', () => {
   })
 
   it('falls back to the id while the task is still unnamed', () => {
-    expect(taskLabel({ id: 42n, name: '' })).toBe('Unnamed - 42')
+    expect(taskLabel({ id: 42n, name: '' })).toBe('#42')
   })
 })
 
@@ -20,7 +20,7 @@ describe('taskSearchValue', () => {
   })
 
   it('keeps the id searchable for unnamed tasks', () => {
-    expect(taskSearchValue({ id: 7n, name: '' })).toBe('Unnamed - 7 7')
+    expect(taskSearchValue({ id: 7n, name: '' })).toBe('#7 7')
   })
 })
 

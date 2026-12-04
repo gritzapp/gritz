@@ -25,7 +25,6 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/store"
-	"github.com/gritzapp/gritz/internal/taskvar"
 )
 
 //go:generate go tool moq -out store_moq_test.go . Store
@@ -39,8 +38,8 @@ type Store interface {
 	CreateTask(ctx context.Context, tx *sql.Tx, task *model.Task) error
 	CreateEvent(ctx context.Context, tx *sql.Tx, event *model.Event) error
 	AdvanceSchedule(ctx context.Context, tx *sql.Tx, id int64, orgID int64, adv store.ScheduleAdvance) error
-	UpdateSchedule(ctx context.Context, tx *sql.Tx, sched *model.Schedule) error
-	GetWorkspaceVariables(ctx context.Context, tx *sql.Tx, runnerID, name string, orgID int64) ([]taskvar.Decl, error)
+	GetAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) (*model.Agent, error)
+	LockLiveAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) error
 }
 
 // DefaultInterval is how often the scheduler tick fires when no override is set.
@@ -134,8 +133,8 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	}
 	// Publish only after the fire is durable, so a subscriber that reacts (the Web
 	// UI, the runner wake channel) never observes a task the tick later rolled back.
-	for i := range notifications {
-		s.publish(ctx, notifications[i])
+	for _, n := range notifications {
+		s.publish(ctx, n)
 	}
 	if len(notifications) > 0 {
 		s.log.Info("scheduler fired schedules", "count", len(notifications))
@@ -143,121 +142,72 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	return nil
 }
 
-// invalidError is a schedule Validate rejects: an invalid cron expression,
-// timezone or variable, or a workspace that isn't registered on its runner.
-type invalidError struct {
-	err error
-}
-
-func (e *invalidError) Error() string { return e.err.Error() }
-
-func (e *invalidError) Unwrap() error { return e.err }
-
-// IsInvalidError reports whether err is Validate rejecting the schedule, as
-// opposed to failing to check it.
-func IsInvalidError(err error) bool {
-	_, ok := errors.AsType[*invalidError](err)
-	return ok
-}
-
-// Validate checks a schedule before it is saved: its cron expression and
-// timezone, that its workspace is registered, and its variables against the
-// workspace's declarations. IsInvalidError tells a rejection from a store error.
-func Validate(ctx context.Context, tx *sql.Tx, st Store, sched *model.Schedule) error {
-	if err := sched.Validate(); err != nil {
-		return &invalidError{err: err}
+// fire materializes one schedule occurrence inside tx: it creates a task of
+// the schedule's agent, named after the schedule, seeds its events
+// (Pending/Start, a created event attributed to model.ScheduleActor, then the
+// agent's prompt and the schedule's as separate instructions, each only when
+// set), then advances the schedule to its next occurrence. The next fire
+// is computed as the first occurrence strictly after now, never after the
+// stored next_run_at, so any occurrences missed while the scheduler was down
+// collapse into this single fire (skip-only, never backfill). It returns the
+// change notification to publish once the tick commits.
+func (s *Scheduler) fire(ctx context.Context, tx *sql.Tx, sched *model.Schedule) (model.Notification, error) {
+	now := time.Now()
+	// Share-lock the agent until tx ends so a concurrent DeleteAgent sees the
+	// task about to be created of it. Deleting an agent deletes its schedules,
+	// so the agent is live.
+	if err := s.store.LockLiveAgent(ctx, tx, sched.OrgID, sched.AgentID); err != nil {
+		return model.Notification{}, fmt.Errorf("agent %d: %w", sched.AgentID, err)
 	}
-	decls, err := st.GetWorkspaceVariables(ctx, tx, sched.Runner, sched.Workspace, sched.OrgID)
+	agent, err := s.store.GetAgent(ctx, tx, sched.OrgID, sched.AgentID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return &invalidError{err: fmt.Errorf("workspace %q not found on runner %q", sched.Workspace, sched.Runner)}
+		return model.Notification{}, fmt.Errorf("agent %d: %w", sched.AgentID, err)
+	}
+	// Insert the task, then seed its events (Events needs the assigned
+	// task.ID), so a scheduled task is indistinguishable from a hand-created
+	// one downstream.
+	task := agent.Task(sched.Name)
+	if err := s.store.CreateTask(ctx, tx, task); err != nil {
+		return model.Notification{}, err
+	}
+	for _, ev := range agent.Events(task, model.ScheduleActor, sched.Prompt) {
+		if err := s.store.CreateEvent(ctx, tx, ev); err != nil {
+			return model.Notification{}, err
 		}
-		return err
 	}
-	if _, err := taskvar.Resolve(decls, sched.Variables); err != nil {
-		return &invalidError{err: fmt.Errorf("workspace %q: %w", sched.Workspace, err)}
-	}
-	return nil
-}
 
-// Fire materializes one schedule occurrence inside tx: it creates the template
-// task and seeds its events exactly as CreateTask does (Pending/Start, a created
-// event attributed to model.ScheduleActor, one instruction event per template
-// instruction), and returns the created task plus the change notification to
-// publish once tx commits. It writes nothing to the schedule row — the caller
-// decides what, if anything, happens to the cadence: the worker's Scheduler.fire
-// advances next_run_at via AdvanceSchedule, while a one-off manual run
-// (RunSchedule) records nothing on the schedule at all. Sharing this function is
-// what makes a manual run and a scheduled run produce a byte-for-byte identical
-// task.
-func Fire(ctx context.Context, tx *sql.Tx, st Store, sched *model.Schedule) (*model.Task, model.Notification, error) {
-	// The schedule owns the template -> task/events mapping. Insert the task, then
-	// seed its events (Events needs the assigned task.ID), so a scheduled task is
-	// indistinguishable from a hand-created one downstream.
-	task := sched.Task()
-	if err := st.CreateTask(ctx, tx, task); err != nil {
-		return nil, model.Notification{}, err
+	adv := store.ScheduleAdvance{LastRunAt: new(now.UTC()), LastTaskID: &task.ID}
+	if next, err := sched.Next(now); err != nil {
+		// The spec was valid when written, so this only happens if the tz database
+		// dropped the schedule's timezone under us, or the expression's dates ran
+		// out. Rather than let the row wedge as
+		// permanently due, leave NextRunAt nil, which disables it, so the claim
+		// query skips it. The due occurrence still fired above — creating its task
+		// never needed Next(); only advancing did.
+		s.log.Error("scheduler disabling schedule with unresolvable next occurrence", "id", sched.ID, "err", err)
+	} else {
+		adv.NextRunAt = &next
 	}
-	for _, ev := range sched.Events(task) {
-		if err := st.CreateEvent(ctx, tx, ev); err != nil {
-			return nil, model.Notification{}, err
-		}
+	if err := s.store.AdvanceSchedule(ctx, tx, sched.ID, sched.OrgID, adv); err != nil {
+		return model.Notification{}, err
 	}
+
 	// The same "change" notification the manual create path emits: task created +
 	// task_events appended, with the runner set so its wake channel picks the new
 	// task up immediately. There is no user, so UserID / ClientID are left empty.
-	return task, model.Notification{
+	// The fire moves the schedule's last and next run, which its agent shows.
+	return model.Notification{
 		Type: "change",
 		Resources: []model.NotificationResource{
 			{Action: "created", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
+			{Action: "updated", Type: "agent", ID: agent.ID},
 		},
 		OrgID:          task.OrgID,
 		Runner:         task.PendingRunner(),
 		Time:           time.Now(),
 		ChannelMessage: fmt.Sprintf("Task %d created on %s/%s.", task.ID, task.Runner, task.Workspace),
 	}, nil
-}
-
-// fire materializes one schedule occurrence via Fire, then advances the schedule
-// to its next occurrence. The next fire is computed as the first occurrence
-// strictly after now, never after the stored next_run_at, so any occurrences
-// missed while the scheduler was down collapse into this single fire (skip-only,
-// never backfill). It returns the change notification to publish once the tick
-// commits.
-func (s *Scheduler) fire(ctx context.Context, tx *sql.Tx, sched *model.Schedule) (model.Notification, error) {
-	now := time.Now()
-	task, note, err := Fire(ctx, tx, s.store, sched)
-	if err != nil {
-		return model.Notification{}, err
-	}
-
-	// The task is fired either way; only the schedule write differs.
-	if next, err := sched.Next(now); err != nil {
-		// The spec was valid when written, so this only happens if the tz database
-		// dropped the schedule's timezone under us. Rather than let the row wedge as
-		// permanently due, disable it and clear next_run_at so the claim query skips
-		// it. The due occurrence still fired above — creating its task never needed
-		// Next(); only advancing did.
-		s.log.Error("scheduler disabling schedule with unresolvable next occurrence", "id", sched.ID, "err", err)
-		sched.Enabled = false
-		sched.NextRunAt = nil
-		sched.LastRunAt = new(now.UTC())
-		sched.LastTaskID = &task.ID
-		if err := s.store.UpdateSchedule(ctx, tx, sched); err != nil {
-			return model.Notification{}, err
-		}
-	} else {
-		if err := s.store.AdvanceSchedule(ctx, tx, sched.ID, sched.OrgID, store.ScheduleAdvance{
-			NextRunAt:  &next,
-			LastRunAt:  new(now.UTC()),
-			LastTaskID: &task.ID,
-		}); err != nil {
-			return model.Notification{}, err
-		}
-	}
-
-	return note, nil
 }
 
 func (s *Scheduler) publish(ctx context.Context, n model.Notification) {

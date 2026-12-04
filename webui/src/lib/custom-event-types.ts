@@ -73,6 +73,8 @@ export function formValuesFromEventTypeDef(def: EventTypeDef): CustomEventTypeFo
 export function buildEventTypeDef(values: CustomEventTypeFormValues): EventTypeDef {
   return create(EventTypeDefSchema, {
     source: CUSTOM_SOURCE,
+    // Custom events have no actor, so only public selections match them.
+    public: true,
     type: values.type.trim(),
     label: values.label.trim(),
     attrs: values.attrs.map((a) => ({
@@ -88,10 +90,22 @@ export function isValidCustomName(name: string): boolean {
   return NAME_RE.test(name.trim())
 }
 
-export function isCustomEventTypeFormValid(values: CustomEventTypeFormValues): boolean {
-  if (!isValidCustomName(values.type) || values.label.trim() === '') return false
+// customEventTypeFormError returns why the draft can't be saved, or null. The
+// server validates the type fully; this catches bad names and duplicate keys
+// before sending.
+export function customEventTypeFormError(values: CustomEventTypeFormValues): string | null {
+  if (!values.type.trim()) return 'Give the type a name.'
+  if (!isValidCustomName(values.type)) {
+    return 'The type must start with a letter and use lowercase letters, digits and underscores.'
+  }
+  if (!values.label.trim()) return 'Give the type a label.'
   const keys = values.attrs.map((a) => a.key.trim())
-  return keys.every(isValidCustomName) && new Set(keys).size === keys.length
+  if (keys.some((k) => !k)) return 'Every attribute needs a key.'
+  const bad = keys.find((k) => !isValidCustomName(k))
+  if (bad) return `Attribute key "${bad}" must use lowercase letters, digits and underscores.`
+  const dup = keys.find((k, i) => keys.indexOf(k) !== i)
+  if (dup) return `Attribute "${dup}" is defined twice.`
+  return null
 }
 
 // Returns a draft 2020-12 JSON Schema for the envelope /webhook/custom
@@ -129,7 +143,7 @@ export function jsonSchema(def: EventTypeDef): Record<string, unknown> {
         type: 'object',
         additionalProperties: false,
         properties: attrs,
-        description: 'Values routing rules can match on. Each value is a list of strings.',
+        description: 'Values triggers can match on. Each value is a list of strings.',
       },
       details: {
         type: 'object',
@@ -141,8 +155,8 @@ export function jsonSchema(def: EventTypeDef): Record<string, unknown> {
 }
 
 // Mutation that replaces the org's whole custom type list. On success it
-// invalidates both the custom type list and getEventTypes, so the routing rule
-// editor and test-event form see the change.
+// invalidates both the custom type list and getEventTypes, so the
+// test-event form sees the change.
 export function useSetCustomEventTypes() {
   const queryClient = useQueryClient()
   return useMutation(setCustomEventTypes, {

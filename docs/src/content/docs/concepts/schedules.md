@@ -1,47 +1,50 @@
 ---
 title: Schedules
-description: Create tasks on a cron schedule, in a timezone, and run a schedule's task on demand with run now.
+description: Create tasks of an agent on a cron schedule, in a timezone.
 sidebar:
   order: 7
 ---
 
 A schedule creates a task on a cron schedule: a nightly dependency bump, a weekly
-report, an hourly check. Each time it fires it creates a new task from its
-template, the same as one you create by hand, and the task starts at once.
+report, an hourly check. Each time it fires it creates a new task of the
+[agent](/concepts/agents/) it names, starting with the agent's prompt and then
+the schedule's own, and the task starts at once.
 
-Schedules belong to the organisation, not to the member who created them. They
-are on the **Schedules** page of the [Web UI](/using/web-ui/#schedules).
+A schedule belongs to its agent, and is edited with it: under **Starts on** in
+the agent form on the [Web UI](/using/web-ui/#agents)'s **Agents** page, or
+with [`put_agent`](/integrations/mcp/#agents).
 
 ## Creating a schedule
 
-**Schedules → + Schedule** asks for:
+**Add schedule** under the agent form's **Starts on** adds one, saved with the
+agent. Each schedule has:
 
 - **Name**: the name of every task it creates. Optional.
-- **Runner** and **Workspace** for its tasks.
-- **Variables**: one field per [variable](#variables) the workspace declares.
-- **Instructions**: the instruction every task starts with.
 - **Cron expression**: when to fire. See below.
 - **Timezone**: the timezone the cron expression is read in. Defaults to your
   browser's.
-- **Namespace**: the [namespace](/concepts/namespaces/) of its tasks. Optional.
-- **Auto-archive**: its tasks' [auto-archive](/concepts/tasks/#auto-archive)
-  delay. Scheduled tasks often have no one watching them, so a short delay keeps
-  them from piling up.
-- **Enabled**: a disabled schedule is saved but doesn't fire.
+- **Prompt**: an instruction for the tasks this schedule creates, after the
+  agent's prompt. Optional.
+- **On/off**: the switch on the schedule's header. A schedule that is off is
+  saved but doesn't fire.
 
-## Variables
+## The agent
 
-If the workspace declares [variables](/operators/workspaces-yaml/#variables), a
-schedule sets the same values on every task it creates. They are checked against
-the workspace when you save the schedule, as when you create a task by hand.
-Leave an optional variable empty to use the workspace's default when each task
-starts.
+A schedule names one [agent](/concepts/agents/), and each task it creates
+takes the agent's runner, workspace,
+[auto-archive](/concepts/tasks/#auto-archive) delay, variables and features. Its
+instructions are the agent's prompt, then the schedule's, each only when it is
+set. A task whose agent and schedule both have no prompt starts with no
+instruction.
 
-The runner checks a task's variables again when it starts the task. If the
-workspace's `variables:` changed after you saved the schedule, and no longer
-accepts its values (a new required variable, or one the schedule sets that the
+The agent is read each time the schedule fires, so a change to the agent applies
+to the schedule's next task. Deleting the agent deletes its schedules.
+
+The runner checks a task's variables when it starts the task. If the
+workspace's `variables:` changed after the agent was saved, and no longer
+accepts its values (a new required variable, or one the agent sets that the
 workspace no longer declares), the schedule still fires, and the task fails with
-the reason on its timeline. Edit the schedule to fix it.
+the reason on its timeline. Fix the agent's variables to fix it.
 
 ## Cron expressions
 
@@ -69,19 +72,20 @@ from the next due time.
 
 Every time a schedule fires it creates a new task. It doesn't reuse or wait for
 the previous one, so if the last run is still going, the two run side by side.
-The **Schedules** list shows each schedule's next run, and links to the task it
-created the last time it fired.
+The agent form shows each saved schedule's next run, and links to the task it
+created the last time it fired. The **Agents** list shows an agent's schedules,
+with their next runs, under **Starts on**.
 
 ## Run now
 
-The run button on a schedule's row creates a task from the schedule straight
-away, the same task it would create when it fires. It works on disabled
-schedules too, and it doesn't change the schedule's next run or its last run.
+To run a schedule's agent without waiting for the schedule, use the agent's
+**Run** button, on the **Agents** page or the agent's page in the Web UI: it opens a new task of the agent
+with its prompt filled in. The schedule's next run and last run don't change.
 
 ## Editing, disabling and deleting
 
-Changes to a schedule apply to the tasks it creates from then on; tasks it
-already created keep their settings. Changing the cron expression or timezone
+Changes to a schedule, or to its agent, apply to the tasks it creates from then
+on; tasks it already created keep their settings. Changing the cron expression or timezone
 moves its next run. Turning a schedule off clears its next run; turning it back
 on schedules the next due time from now, without catching up on the runs it
 missed. Deleting a schedule doesn't touch the tasks it created.

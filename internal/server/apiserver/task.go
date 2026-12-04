@@ -28,6 +28,7 @@ func (s *Server) ListTasks(ctx context.Context, req *gritzv1.ListTasksRequest) (
 		PageSize:  req.PageSize,
 		PageToken: req.PageToken,
 		Archived:  req.Archived,
+		AgentIDs:  req.AgentIds,
 	})
 	if err != nil {
 		code := connect.CodeInternal
@@ -48,39 +49,57 @@ func (s *Server) ListTasks(ctx context.Context, req *gritzv1.ListTasksRequest) (
 
 func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest) (*gritzv1.CreateTaskResponse, error) {
 	caller := apiauth.MustCaller(ctx)
-	// No row exists yet, so authorize directly on the request attributes — the
+	// Coarse, fail-fast capability gate before the agent read (AllowOp ignores
+	// predicates); the narrow create scope is checked on the agent's target.
+	if !caller.Scopes.AllowOp(authscope.OpTaskCreate) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot create task"))
+	}
+	agent, err := s.store.GetAgent(ctx, nil, caller.OrgID, req.AgentId)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", req.AgentId))
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	// No task row exists yet, so authorize directly on the agent's target — the
 	// narrow create scope (workspace/runner) a privileged caller holds. The
 	// literal task.archived:"false" satisfies the minted scope's archived
-	// predicate: a freshly created task is never archived. There is no row read to
-	// fail fast before, so no AllowOp pre-gate is needed.
+	// predicate: a freshly created task is never archived.
 	if !caller.Scopes.Allow(authscope.OpTaskCreate,
-		authscope.WithTaskWorkspace(req.Workspace),
-		authscope.WithTaskRunner(req.Runner),
+		authscope.WithTaskWorkspace(agent.Workspace),
+		authscope.WithTaskRunner(agent.Runner),
 		authscope.WithTaskArchived(false),
 	) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot create task"))
 	}
-	decls, err := s.store.GetWorkspaceVariables(ctx, nil, req.Runner, req.Workspace, caller.OrgID)
+	// The agent was checked against its workspace when it was saved, but the
+	// workspace may have been unregistered or changed its declarations since.
+	ws, err := s.store.GetWorkspace(ctx, nil, agent.Runner, agent.Workspace, caller.OrgID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("workspace %q not found on runner %q", req.Workspace, req.Runner))
+			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %d: workspace %q not found on runner %q", agent.ID, agent.Workspace, agent.Runner))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	variables, err := taskvar.Resolve(decls, req.Variables)
+	variables, err := taskvar.Resolve(ws.Variables, agent.Variables)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("workspace %q: %w", req.Workspace, err))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %d: workspace %q: %w", agent.ID, agent.Workspace, err))
+	}
+	if err := ws.CheckFeatures(agent.Features); err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %d: workspace %q: %w", agent.ID, agent.Workspace, err))
 	}
 	task := &model.Task{
-		Name:      req.Name,
-		Runner:    req.Runner,
-		Workspace: req.Workspace,
-		Namespace: req.Namespace,
-		Status:    model.TaskStatusPending,
-		Command:   model.TaskCommandStart,
-		Version:   1,
-		OrgID:     caller.OrgID,
-		Variables: variables,
+		Name:        req.Name,
+		Runner:      agent.Runner,
+		Workspace:   agent.Workspace,
+		AgentID:     agent.ID,
+		Status:      model.TaskStatusPending,
+		Command:     model.TaskCommandStart,
+		Version:     1,
+		OrgID:       caller.OrgID,
+		AutoArchive: agent.AutoArchive,
+		Variables:   variables,
+		Features:    agent.Features,
 	}
 	// A draft has no command and no run — no runner picks it up and nothing is
 	// launched. Version 0 is "never provisioned", so its first start is run 1.
@@ -89,10 +108,14 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 		task.Command = model.TaskCommandNone
 		task.Version = 0
 	}
-	if req.AutoArchive != nil {
-		task.AutoArchive = req.AutoArchive.AsDuration()
-	}
 	err = s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+		// Hold the agent so a concurrent DeleteAgent sees this task.
+		if err := s.store.LockLiveAgent(ctx, tx, task.OrgID, task.AgentID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", task.AgentID))
+			}
+			return err
+		}
 		if err := s.store.CreateTask(ctx, tx, task); err != nil {
 			return err
 		}
@@ -135,6 +158,9 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 		return tx.Commit()
 	})
 	if err != nil {
+		if connect.CodeOf(err) != connect.CodeUnknown {
+			return nil, err
+		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "task created", "id", task.ID, "runner", task.Runner, "workspace", task.Workspace)
@@ -375,6 +401,14 @@ func (s *Server) UnarchiveTask(ctx context.Context, req *gritzv1.UnarchiveTaskRe
 		if !task.Unarchive() {
 			return fmt.Errorf("cannot unarchive task: not archived")
 		}
+		// An unarchived task's agent is live: hold it so a concurrent
+		// DeleteAgent sees this task, and refuse a task of a deleted agent.
+		if err := s.store.LockLiveAgent(ctx, tx, task.OrgID, task.AgentID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task %d's agent %d is deleted", task.ID, task.AgentID))
+			}
+			return err
+		}
 		if err := s.store.UpdateTask(ctx, tx, task); err != nil {
 			return err
 		}
@@ -558,4 +592,80 @@ func (s *Server) RestartTask(ctx context.Context, req *gritzv1.RestartTaskReques
 	s.log.InfoContext(ctx, "task restarted", "id", req.Id)
 	s.publish(notification)
 	return &gritzv1.RestartTaskResponse{}, nil
+}
+
+// ResetSandbox asks the task's runner to delete its sandbox, so that the next
+// start creates a fresh one. Only a finished task with no command in flight can
+// be reset; its status and version are unchanged. Authorization mirrors
+// RestartTask.
+func (s *Server) ResetSandbox(ctx context.Context, req *gritzv1.ResetSandboxRequest) (*gritzv1.ResetSandboxResponse, error) {
+	caller := apiauth.MustCaller(ctx)
+	// Coarse, fail-fast capability gate before entering the transaction (AllowOp
+	// ignores predicates); the per-instance check runs inside the tx against the
+	// row it already loads.
+	if !caller.Scopes.AllowOp(authscope.OpTaskWrite) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
+	}
+	notification := model.Notification{
+		Type:     "change",
+		OrgID:    caller.OrgID,
+		UserID:   caller.ID,
+		ClientID: caller.ClientID,
+		Time:     time.Now(),
+	}
+	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+		task, err := s.store.GetTaskForUpdate(ctx, tx, req.TaskId, caller.OrgID)
+		if err != nil {
+			return err
+		}
+		if !caller.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
+		}
+		from := task.Clone()
+		if !task.Reset() {
+			return connect.NewError(connect.CodeFailedPrecondition,
+				fmt.Errorf("cannot reset sandbox of task with status %s, command %s, archived %t: task must be finished with no command in flight",
+					task.Status, task.Command, task.Archived))
+		}
+		if err := s.store.UpdateTask(ctx, tx, task); err != nil {
+			return err
+		}
+		if err := s.store.CreateEvent(ctx, tx, &model.Event{
+			TaskID: task.ID,
+			OrgID:  task.OrgID,
+			Payload: &model.LifecyclePayload{
+				Kind:       model.LifecycleKindResetRequested,
+				Actor:      model.UserActor(caller.AuditName()),
+				FromStatus: from.Status.Label(),
+				ToStatus:   task.Status.Label(),
+			},
+		}); err != nil {
+			return err
+		}
+		if ev, ok := task.CommandEvent(from); ok {
+			if err := s.store.CreateEvent(ctx, tx, ev); err != nil {
+				return err
+			}
+		}
+		notification.Runner = task.PendingRunner()
+		notification.Resources = []model.NotificationResource{
+			{Action: "reset", Type: "task", ID: task.ID},
+			{Action: "appended", Type: "task_events", ID: task.ID},
+		}
+		return tx.Commit()
+	})
+	if err != nil {
+		// The in-tx checks return typed connect errors; surface any of them
+		// as-is rather than re-wrapping them as Internal.
+		if connect.CodeOf(err) != connect.CodeUnknown {
+			return nil, err
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	s.log.InfoContext(ctx, "task sandbox reset requested", "id", req.TaskId)
+	s.publish(notification)
+	return &gritzv1.ResetSandboxResponse{}, nil
 }

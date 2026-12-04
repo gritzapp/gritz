@@ -1,5 +1,304 @@
 # Changelog
 
+## [5.10.0](https://github.com/gritzapp/gritz/compare/v5.9.0...v5.10.0) (2026-12-03)
+
+
+### Features
+
+* **atlassian:** add priority and reporter attrs to Jira issue events ([#2550](https://github.com/gritzapp/gritz/issues/2550)) ([a412861](https://github.com/gritzapp/gritz/commit/a41286199f2b2a0f5d5da6b3f379cb2613b4e291))
+* **atlassian:** parse Jira issue priority and reporter ([#2545](https://github.com/gritzapp/gritz/issues/2545)) ([8f24d1b](https://github.com/gritzapp/gritz/commit/8f24d1ba4367df9c111bb1021ff78a2e113595d3))
+
+
+### Miscellaneous
+
+* document Jira priority and reporter attributes ([#2551](https://github.com/gritzapp/gritz/issues/2551)) ([d86e7c3](https://github.com/gritzapp/gritz/commit/d86e7c3c467a4161b7fadd93e8ef6c049bec25d2))
+
+## [5.9.0](https://github.com/gritzapp/gritz/compare/v5.8.0...v5.9.0) (2026-12-01)
+
+
+### Features
+
+* add PagerDuty webhook RPCs ([#2530](https://github.com/gritzapp/gritz/issues/2530)) ([b357062](https://github.com/gritzapp/gritz/commit/b35706265b7cce2365565a0ca7a95ecf0c208e57))
+* add pagerduty_webhooks table and store queries ([#2523](https://github.com/gritzapp/gritz/issues/2523)) ([cd18ce7](https://github.com/gritzapp/gritz/commit/cd18ce71a890a0b54920e11c0c5dfac2f980f630))
+* add x/pagerduty webhook parsing and verification ([#2520](https://github.com/gritzapp/gritz/issues/2520)) ([ccac917](https://github.com/gritzapp/gritz/commit/ccac91774d81734945b080057a438967fb06e91f))
+* declare enum values on event attributes ([#2493](https://github.com/gritzapp/gritz/issues/2493)) ([fa9931a](https://github.com/gritzapp/gritz/commit/fa9931a1c6c900580b48c9fe00e440f6726e9aeb))
+* let an event type's schema require public ([#2492](https://github.com/gritzapp/gritz/issues/2492)) ([b8dab1d](https://github.com/gritzapp/gritz/commit/b8dab1dd28c00e3435db8bf25761ed16ed0357dd))
+* receive PagerDuty webhooks ([#2529](https://github.com/gritzapp/gritz/issues/2529)) ([f88a2a3](https://github.com/gritzapp/gritz/commit/f88a2a3c9a38df85d5d699c57889713fcae12a88))
+* register PagerDuty event and link types ([#2522](https://github.com/gritzapp/gritz/issues/2522)) ([f405836](https://github.com/gritzapp/gritz/commit/f405836788cb8f1204820e7bd6a4d42ec550b410))
+* require public on GitHub check-run event types ([#2496](https://github.com/gritzapp/gritz/issues/2496)) ([4fdbf65](https://github.com/gritzapp/gritz/commit/4fdbf65b204b0fe63908f3aa6ec344d5c4eead34))
+* **runner:** accept a mapping form for workspace setup commands ([#2506](https://github.com/gritzapp/gritz/issues/2506)) ([44fcf0f](https://github.com/gritzapp/gritz/commit/44fcf0f3d22f38297a918e8a56b830d56bb913ed))
+* **runner:** add the OpenCode agent ([#2528](https://github.com/gritzapp/gritz/issues/2528)) ([1b2e8d2](https://github.com/gritzapp/gritz/commit/1b2e8d203310b6d458dc9d45737bd6447643e25e))
+* **runner:** configure the OpenCode agent from workspaces.yaml ([#2531](https://github.com/gritzapp/gritz/issues/2531)) ([317071e](https://github.com/gritzapp/gritz/commit/317071ebbe93d05729d2637421c8a4096fbcc9e5))
+* **runner:** retry failed setup commands in the driver ([#2507](https://github.com/gritzapp/gritz/issues/2507)) ([152e082](https://github.com/gritzapp/gritz/commit/152e082b3e62699206f2f3a9b95c4b92b0ef3d0c))
+* **webui:** add PagerDuty settings and event rendering ([#2532](https://github.com/gritzapp/gritz/issues/2532)) ([c67b873](https://github.com/gritzapp/gritz/commit/c67b8730519be11c4f6b6a48cb89ec9e7a64aff2))
+
+
+### Bug Fixes
+
+* **github:** match mentions GitHub links and lowercase them ([#2498](https://github.com/gritzapp/gritz/issues/2498)) ([d3cc339](https://github.com/gritzapp/gritz/commit/d3cc3390904dc0f278ceb21a404b9b3c3ab13384)), closes [#2497](https://github.com/gritzapp/gritz/issues/2497)
+* **webui:** show the new task's agent in the sidebar header ([#2489](https://github.com/gritzapp/gritz/issues/2489)) ([149d1dd](https://github.com/gritzapp/gritz/commit/149d1ddde459b51138cfa6cc339dca40a6ac5e7e))
+
+
+### Miscellaneous
+
+* document retries for workspace setup commands ([#2508](https://github.com/gritzapp/gritz/issues/2508)) ([547685d](https://github.com/gritzapp/gritz/commit/547685d5fa9aa1938720cf2a0d9e817c7df0bfd9))
+* document the PagerDuty integration ([#2533](https://github.com/gritzapp/gritz/issues/2533)) ([7ea24e7](https://github.com/gritzapp/gritz/commit/7ea24e77ca604e8deab164fb56845e6e046f27b8))
+* document the pull_request_push GitHub event ([#2485](https://github.com/gritzapp/gritz/issues/2485)) ([5929fa5](https://github.com/gritzapp/gritz/commit/5929fa55ee7e258872ee7264d45261e31e0c5e0f))
+* note that GitHub mention values are lowercased ([#2499](https://github.com/gritzapp/gritz/issues/2499)) ([e85fa09](https://github.com/gritzapp/gritz/commit/e85fa09a63fc01764958732a26d7686ac5f3688e))
+* require public on GitHub check-run event types ([#2500](https://github.com/gritzapp/gritz/issues/2500)) ([9bfa2c5](https://github.com/gritzapp/gritz/commit/9bfa2c5f475e1c95868655de054857d31606b486))
+* require public on link kind event types for custom events ([#2494](https://github.com/gritzapp/gritz/issues/2494)) ([920d1aa](https://github.com/gritzapp/gritz/commit/920d1aac7a875c743e27339b5cfc68ca2370aefc))
+
+## [5.8.0](https://github.com/gritzapp/gritz/compare/v5.7.0...v5.8.0) (2026-11-30)
+
+
+### Features
+
+* **github:** add a pull_request_push event for commits pushed to a PR ([#2483](https://github.com/gritzapp/gritz/issues/2483)) ([bb2df6a](https://github.com/gritzapp/gritz/commit/bb2df6a9d37b38a7707b26c75efb5602b2541c2c))
+
+## [5.7.0](https://github.com/gritzapp/gritz/compare/v5.6.0...v5.7.0) (2026-11-30)
+
+
+### Features
+
+* **github:** add a repo attribute to every GitHub event type ([#2478](https://github.com/gritzapp/gritz/issues/2478)) ([9a5ff88](https://github.com/gritzapp/gritz/commit/9a5ff88f85f01f4b1cddec769b2c63f71d2e1d19))
+
+
+### Bug Fixes
+
+* **webui:** show an attribute by its key when it has no label ([#2481](https://github.com/gritzapp/gritz/issues/2481)) ([1df0d63](https://github.com/gritzapp/gritz/commit/1df0d6395622f2c75dcdf8675453ab30c6180fe7))
+* **webui:** skip field help icons when tabbing through inputs ([#2482](https://github.com/gritzapp/gritz/issues/2482)) ([436bbf4](https://github.com/gritzapp/gritz/commit/436bbf467642096304b668b2ae8ffe7196bdfaad)), closes [#2473](https://github.com/gritzapp/gritz/issues/2473)
+
+
+### Miscellaneous
+
+* document the repo attribute on every GitHub event type ([#2480](https://github.com/gritzapp/gritz/issues/2480)) ([9eb4a3a](https://github.com/gritzapp/gritz/commit/9eb4a3afa23dd9d50bbdd0d19878e0774d862fc9))
+
+## [5.6.0](https://github.com/gritzapp/gritz/compare/v5.5.0...v5.6.0) (2026-11-29)
+
+
+### Features
+
+* **webui:** create a link kind from a trigger's link select ([dd7427a](https://github.com/gritzapp/gritz/commit/dd7427a39278167295c4cac31137b00852e36b25))
+
+
+### Bug Fixes
+
+* **webui:** clear a trigger's link when its link kind is removed ([db7a6de](https://github.com/gritzapp/gritz/commit/db7a6de9a966c70c23aa010a830efbceee6c4824))
+
+
+### Miscellaneous
+
+* describe an agent's monogram colour and emoji ([#2467](https://github.com/gritzapp/gritz/issues/2467)) ([0b04eda](https://github.com/gritzapp/gritz/commit/0b04edaf917305af7f7e43b5023febcb093743f3))
+
+## [5.5.0](https://github.com/gritzapp/gritz/compare/v5.4.0...v5.5.0) (2026-11-28)
+
+
+### Features
+
+* customise an agent's monogram colour and emoji ([#2466](https://github.com/gritzapp/gritz/issues/2466)) ([5c85abc](https://github.com/gritzapp/gritz/commit/5c85abc431ea2a4ec78275dd8c2241a99e5b3a05))
+* **webui:** make the whole agents list row open the agent ([d234ed5](https://github.com/gritzapp/gritz/commit/d234ed5d7e39898eacc1acbb046cfe94607de9c2))
+* **webui:** make the whole task row open the task ([9774bdd](https://github.com/gritzapp/gritz/commit/9774bdd3b261deec24d2e16bae217e4a15bdbb26))
+* **webui:** merge the task list's agent and task columns ([372bdb3](https://github.com/gritzapp/gritz/commit/372bdb30f784302a6b3480e7b0aa44ce4806b1f4))
+* **webui:** move the task's agent into the sidebar's top bar ([1b79597](https://github.com/gritzapp/gritz/commit/1b7959745c3f5f815f7166360eaa9608b6c6747a))
+* **webui:** show the task id in place of "Unnamed" ([93c3c6a](https://github.com/gritzapp/gritz/commit/93c3c6a41d23ffa8222b0096626cc9434d49c88b))
+
+
+### Bug Fixes
+
+* **webui:** hide the agents list's Starts on column on narrow screens ([b4a5a48](https://github.com/gritzapp/gritz/commit/b4a5a482d3dd823bc42d98ba00fdaaad8f11ef42))
+
+
+### Miscellaneous
+
+* catch up with v5.3.0 and v5.4.0 ([#2462](https://github.com/gritzapp/gritz/issues/2462)) ([d0be59f](https://github.com/gritzapp/gritz/commit/d0be59f210ccdcbb2de680607c426e6974130a71))
+* describe the task list's merged Task column ([#2464](https://github.com/gritzapp/gritz/issues/2464)) ([42e52ae](https://github.com/gritzapp/gritz/commit/42e52aea882d65ced106f369090b6bc294ef1715))
+* the whole agents list row opens the agent ([#2465](https://github.com/gritzapp/gritz/issues/2465)) ([dfff98f](https://github.com/gritzapp/gritz/commit/dfff98f97919f67939a83e84457f92886c8f9fd2))
+
+## [5.4.0](https://github.com/gritzapp/gritz/compare/v5.3.0...v5.4.0) (2026-11-27)
+
+
+### Features
+
+* add a description field to agent link kinds ([#2455](https://github.com/gritzapp/gritz/issues/2455)) ([3c07cdb](https://github.com/gritzapp/gritz/commit/3c07cdb72a17136f1b80cfd365e2d9e855ab1e48))
+* add a negate field to conditions ([#2456](https://github.com/gritzapp/gritz/issues/2456)) ([713fa5e](https://github.com/gritzapp/gritz/commit/713fa5e2e9e692f051a8f69d007ad3e8ad3b46a5))
+* add issue_opened and issue_closed GitHub event types ([#2458](https://github.com/gritzapp/gritz/issues/2458)) ([6901810](https://github.com/gritzapp/gritz/commit/6901810950c6f597efacd43714534cfb0e3a324a))
+* add issue_status_changed Jira event type ([#2457](https://github.com/gritzapp/gritz/issues/2457)) ([aaa462a](https://github.com/gritzapp/gritz/commit/aaa462aff89ef8105af1986f2c4b113683e2acb8))
+* add pull_request_review_requested GitHub event type ([#2453](https://github.com/gritzapp/gritz/issues/2453)) ([6c9db91](https://github.com/gritzapp/gritz/commit/6c9db91460e75f4ff8b7edb0fe8299c08ac2af1b))
+* **webui:** add a Clone action to the agent page ([#2461](https://github.com/gritzapp/gritz/issues/2461)) ([d3ccff6](https://github.com/gritzapp/gritz/commit/d3ccff6366ae7d2e0dc1628b717a7f319da0cf19))
+* **webui:** move the agent to the first column of the task list ([03a5230](https://github.com/gritzapp/gritz/commit/03a5230c6a4b1e6b3db5253e64cfdf6592b2509f))
+* **webui:** show a task's agent as the agents list does ([faef878](https://github.com/gritzapp/gritz/commit/faef8789ebb30f6e2184ce44ae2c45211c6353a7))
+
+## [5.3.0](https://github.com/gritzapp/gritz/compare/v5.2.0...v5.3.0) (2026-11-27)
+
+
+### Features
+
+* require a kind on every link ([#2452](https://github.com/gritzapp/gritz/issues/2452)) ([0421e3b](https://github.com/gritzapp/gritz/commit/0421e3b0e1e09df78147d1662ebc5fe304866e9e))
+* split GitHub label_added and issue_comment by issue and PR ([#2450](https://github.com/gritzapp/gritz/issues/2450)) ([e27e414](https://github.com/gritzapp/gritz/commit/e27e414d816d9b285e5efb279f6df97ea2478ced))
+
+
+### Miscellaneous
+
+* catch up with v5.1.0 and v5.2.0 ([#2448](https://github.com/gritzapp/gritz/issues/2448)) ([70656e4](https://github.com/gritzapp/gritz/commit/70656e4d7f5fea039341168dfb65b56209daf17c))
+* split GitHub label and comment event types by issue and PR ([#2451](https://github.com/gritzapp/gritz/issues/2451)) ([b914508](https://github.com/gritzapp/gritz/commit/b914508e5d6cf8ad288cb61a1271e52950a997a2))
+
+## [5.2.0](https://github.com/gritzapp/gritz/compare/v5.1.0...v5.2.0) (2026-11-27)
+
+
+### Features
+
+* **webui:** redesign the web UI's lists, detail pages and task timeline ([#2446](https://github.com/gritzapp/gritz/issues/2446)) ([835060a](https://github.com/gritzapp/gritz/commit/835060a4417be9c5ae392646e95713101e4302f1))
+
+## [5.1.0](https://github.com/gritzapp/gritz/compare/v5.0.0...v5.1.0) (2026-11-27)
+
+
+### Features
+
+* filter the task list by several agents ([#2443](https://github.com/gritzapp/gritz/issues/2443)) ([7960b9b](https://github.com/gritzapp/gritz/commit/7960b9b383696640eab3298c820f41b3a89eada6))
+* per-schedule prompts for agents ([#2438](https://github.com/gritzapp/gritz/issues/2438)) ([92e81d1](https://github.com/gritzapp/gritz/commit/92e81d1bc9f1457b3ebde1ce2e052eef68aee652))
+* per-trigger prompts for agents ([#2436](https://github.com/gritzapp/gritz/issues/2436)) ([0d43c1a](https://github.com/gritzapp/gritz/commit/0d43c1a5c8f4fd9d47186c9986971d850d9fb096))
+* public per event entry of an agent's link kinds ([#2441](https://github.com/gritzapp/gritz/issues/2441)) ([bb15291](https://github.com/gritzapp/gritz/commit/bb15291f0122b23f66ff135d8d82d7d3f9beff2d))
+* wake per event entry of an agent's link kinds ([#2445](https://github.com/gritzapp/gritz/issues/2445)) ([76379be](https://github.com/gritzapp/gritz/commit/76379beaf1697fa03bfec8cdbe10e999778b4c84))
+
+
+### Miscellaneous
+
+* describe agents in CLAUDE.md and the gritz skills ([828eb3d](https://github.com/gritzapp/gritz/commit/828eb3d6afcb9d1ed0ab463c06aaf743deb0baa9))
+
+## [5.0.0](https://github.com/gritzapp/gritz/compare/v4.11.0...v5.0.0) (2026-11-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* the schedule RPCs and MCP tools are removed; edit schedules with UpdateAgent (put_agent).
+* schedules lose their instructions; a schedule whose instructions differed from its agent's prompt needs its agent's prompt updated.
+* conditions on the events a link kind delivers ([#2391](https://github.com/gritzapp/gritz/issues/2391))
+* schedules name an agent ([#2372](https://github.com/gritzapp/gritz/issues/2372))
+* route events through agents ([#2371](https://github.com/gritzapp/gritz/issues/2371))
+
+### Features
+
+* agent features ([#2425](https://github.com/gritzapp/gritz/issues/2425)) ([04367ae](https://github.com/gritzapp/gritz/commit/04367aeec43f34aef39a636bf7d74c858afc2b22))
+* **agent:** link kinds in the first-run brief ([#2375](https://github.com/gritzapp/gritz/issues/2375)) ([f0d12d0](https://github.com/gritzapp/gritz/commit/f0d12d0fcfd043a38d7b15684be3622bf03917af))
+* conditions on the events a link kind delivers ([#2391](https://github.com/gritzapp/gritz/issues/2391)) ([6be1c8c](https://github.com/gritzapp/gritz/commit/6be1c8cbb51e3f33080883ac285a51a22f92283c))
+* **eventrouter:** link types in the schema registry ([#2366](https://github.com/gritzapp/gritz/issues/2366)) ([2aeb813](https://github.com/gritzapp/gritz/commit/2aeb813459bc6b1f1bfa1cd0d749826ffe761dc9))
+* features in the CLI and server MCP tools ([#2427](https://github.com/gritzapp/gritz/issues/2427)) ([ec684db](https://github.com/gritzapp/gritz/commit/ec684db0b07842875e1989990e961fddeb0a0125))
+* filter the task list by agent ([#2390](https://github.com/gritzapp/gritz/issues/2390)) ([5c76c04](https://github.com/gritzapp/gritz/commit/5c76c047ab5ba7ba48c557b3d3bcd5d90dae4e40))
+* **mcp:** agent tools ([#2380](https://github.com/gritzapp/gritz/issues/2380)) ([7683486](https://github.com/gritzapp/gritz/commit/7683486008216fa5fad150c67d4eb9d2073ecda4))
+* register workspace feature declarations with the server ([#2423](https://github.com/gritzapp/gritz/issues/2423)) ([f0531e3](https://github.com/gritzapp/gritz/commit/f0531e36e0af479103b1a91eb0f7ff8108042fb8))
+* remove the standalone schedule API ([#2421](https://github.com/gritzapp/gritz/issues/2421)) ([09843cf](https://github.com/gritzapp/gritz/commit/09843cf0d99523d265c2b6f1234077cd278ba8d9))
+* route events through agents ([#2371](https://github.com/gritzapp/gritz/issues/2371)) ([bbc5acd](https://github.com/gritzapp/gritz/commit/bbc5acd6a807fb6b62b7b740b951baf08f0baed4))
+* **runner:** declare workspace features in workspaces.yaml ([#2416](https://github.com/gritzapp/gritz/issues/2416)) ([59d8e40](https://github.com/gritzapp/gritz/commit/59d8e408a13ef3ceeff9b163112943520d0fbe82))
+* **runner:** fold a task's workspace features into its workspace ([#2419](https://github.com/gritzapp/gritz/issues/2419)) ([142f886](https://github.com/gritzapp/gritz/commit/142f8861e779e5e0783e95b0eaa1f8947a4d508d))
+* schedules in the agent ([#2406](https://github.com/gritzapp/gritz/issues/2406)) ([dcd281b](https://github.com/gritzapp/gritz/commit/dcd281be4bb648b516b253f682982b756d65a4a0))
+* schedules name an agent ([#2372](https://github.com/gritzapp/gritz/issues/2372)) ([be87d56](https://github.com/gritzapp/gritz/commit/be87d56891cb62ce8c59746710d95c211abaf99a))
+* **server:** agent validation and RPCs ([#2369](https://github.com/gritzapp/gritz/issues/2369)) ([7cdbd37](https://github.com/gritzapp/gritz/commit/7cdbd37671e36e1274336ca7eded95ea3ca91eb9))
+* start scheduled tasks with their agent's prompt ([#2404](https://github.com/gritzapp/gritz/issues/2404)) ([3e90095](https://github.com/gritzapp/gritz/commit/3e90095a3b0218d658c8ed0a07ead33d231ec4f5))
+* **store:** agents table and store ([#2368](https://github.com/gritzapp/gritz/issues/2368)) ([f4fc474](https://github.com/gritzapp/gritz/commit/f4fc47419e2a33d87f5e547f2aff7f0293b05960))
+* task features ([#2426](https://github.com/gritzapp/gritz/issues/2426)) ([5aa5aa9](https://github.com/gritzapp/gritz/commit/5aa5aa94d30c83f2809e1fd918f9b4ce17911e4a))
+* **webui:** agents page, agent pickers and per-agent test-event report ([#2382](https://github.com/gritzapp/gritz/issues/2382)) ([d49bbbc](https://github.com/gritzapp/gritz/commit/d49bbbc4fb4516f453a38823b0b32584a38c4759))
+* **webui:** describe a schedule's cron expression in words ([#2424](https://github.com/gritzapp/gritz/issues/2424)) ([2d4589c](https://github.com/gritzapp/gritz/commit/2d4589c5b1261101877fdf9ddf1175113afdcbc1))
+* **webui:** edit an agent's schedules in the agent editor ([#2418](https://github.com/gritzapp/gritz/issues/2418)) ([2b5d4dc](https://github.com/gritzapp/gritz/commit/2b5d4dc1135dfdedc6bf426ac1721c97ad51723a))
+* **webui:** merge the new task page into the task page ([69221c5](https://github.com/gritzapp/gritz/commit/69221c552f0c48ddbbb803322ca123a869c060b0))
+* **webui:** redesign the agent page ([#2392](https://github.com/gritzapp/gritz/issues/2392)) ([d93e142](https://github.com/gritzapp/gritz/commit/d93e142279f9a78fbf5eb2db00945eae55feea14))
+* **webui:** redesign the custom event type form ([aebf5c4](https://github.com/gritzapp/gritz/commit/aebf5c484a4f865fccadd844278021d603a24c9a))
+* **webui:** rename the link kinds heading to Links ([dab5892](https://github.com/gritzapp/gritz/commit/dab5892c9e1838a049e08884fec93add794bcd40))
+* **webui:** show link kinds above triggers on the agent page ([b89a32b](https://github.com/gritzapp/gritz/commit/b89a32bfa218f0e9383063a3505bc655492af963))
+* **webui:** show the agent in the task list ([4dd40df](https://github.com/gritzapp/gritz/commit/4dd40df0198626a898e1d8c1ddb82b7bed73ec0b))
+* **webui:** workspace features in the agent editor and workspaces page ([#2430](https://github.com/gritzapp/gritz/issues/2430)) ([85f2d82](https://github.com/gritzapp/gritz/commit/85f2d82615c58750b3a5cfb62eab4aed2ff1e68b))
+
+
+### Bug Fixes
+
+* reject cron expressions that never occur ([#2429](https://github.com/gritzapp/gritz/issues/2429)) ([c576120](https://github.com/gritzapp/gritz/commit/c5761208ce9ac993901b3d06e86a47cb38c0dd0b)), closes [#2428](https://github.com/gritzapp/gritz/issues/2428)
+* **webui:** keep the editor save bar pinned ([733df07](https://github.com/gritzapp/gritz/commit/733df07910c37d1590c5157544e13cad0de1b25e))
+
+
+### Miscellaneous
+
+* agent MCP tools ([#2381](https://github.com/gritzapp/gritz/issues/2381)) ([be54d69](https://github.com/gritzapp/gritz/commit/be54d695f1b39145b426f5cd35fcc960d6bcd75a))
+* agent schedules and deleting an agent with schedules ([#2417](https://github.com/gritzapp/gritz/issues/2417)) ([f1d07da](https://github.com/gritzapp/gritz/commit/f1d07da7d881c24398ff2b9964274b8913300e55))
+* agents are told their link kinds ([#2379](https://github.com/gritzapp/gritz/issues/2379)) ([f85acf0](https://github.com/gritzapp/gritz/commit/f85acf013096d26bfe983108fd223274ac68c4bd))
+* agents replace routing rules and namespaces ([#2387](https://github.com/gritzapp/gritz/issues/2387)) ([a92ba01](https://github.com/gritzapp/gritz/commit/a92ba01251d2b3e6de35b8c256e0f60821390add))
+* conditions on the events a link kind delivers ([#2393](https://github.com/gritzapp/gritz/issues/2393)) ([3bb8303](https://github.com/gritzapp/gritz/commit/3bb83035385b478546c57bca7a355a1bc7167262))
+* **driverclient:** raise the test idle timeout to 1s ([#2376](https://github.com/gritzapp/gritz/issues/2376)) ([38f7414](https://github.com/gritzapp/gritz/commit/38f7414ff2a1822cc373bce356c04e73b9317f85))
+* drop the removed schedule MCP tools and run_schedule ([#2422](https://github.com/gritzapp/gritz/issues/2422)) ([e0bf44d](https://github.com/gritzapp/gritz/commit/e0bf44dde0db782384e63e770fdf4e7f5ae2c596))
+* edit schedules in the agent form and run an agent from the Agents list ([#2420](https://github.com/gritzapp/gritz/issues/2420)) ([37ff3b3](https://github.com/gritzapp/gritz/commit/37ff3b39345dda0b45d541f7c99acd3fd5751967))
+* give the test Postgres service a health start period ([#2377](https://github.com/gritzapp/gritz/issues/2377)) ([cd8dc48](https://github.com/gritzapp/gritz/commit/cd8dc48188747a2520cd7a6596e906e5fb7d5f6d))
+* run all tests uncached on master ([#2378](https://github.com/gritzapp/gritz/issues/2378)) ([a2a71fd](https://github.com/gritzapp/gritz/commit/a2a71fdb67eaae14ee1e5e0981cbedb0103e8c09))
+* schedules name an agent ([#2374](https://github.com/gritzapp/gritz/issues/2374)) ([bf7cea3](https://github.com/gritzapp/gritz/commit/bf7cea3522cd25565cafa38e4efc32c841b2dcfe))
+* start scheduled tasks with their agent's prompt ([#2405](https://github.com/gritzapp/gritz/issues/2405)) ([c69f5b4](https://github.com/gritzapp/gritz/commit/c69f5b479a1fdc75e92efcd1cb592066c6813b6a))
+* the new task page creates the task on the first instruction ([#2397](https://github.com/gritzapp/gritz/issues/2397)) ([ee784c8](https://github.com/gritzapp/gritz/commit/ee784c8c5301f8768d75982e1651a233fb3f3bf6))
+* the task list's agent column ([#2398](https://github.com/gritzapp/gritz/issues/2398)) ([64e04c5](https://github.com/gritzapp/gritz/commit/64e04c5c230e8f376ab3d3e69b181b2af0cb6a2d))
+* the task list's agent filter ([#2394](https://github.com/gritzapp/gritz/issues/2394)) ([21231d7](https://github.com/gritzapp/gritz/commit/21231d7f149184eca25b2b512e3b8a782077132e))
+* workspace features ([#2431](https://github.com/gritzapp/gritz/issues/2431)) ([feb626c](https://github.com/gritzapp/gritz/commit/feb626c4f7b6f8fa62dadad99b2f60d4e76c7b07))
+
+## [4.11.0](https://github.com/gritzapp/gritz/compare/v4.10.0...v4.11.0) (2026-11-21)
+
+
+### Features
+
+* **agent:** add gritzrpc agent type ([#2349](https://github.com/gritzapp/gritz/issues/2349)) ([8dcf5a1](https://github.com/gritzapp/gritz/commit/8dcf5a14d5eb84857b2dbf09595b6403edb4ce50))
+* **agent:** add gritzrpc wire package ([#2346](https://github.com/gritzapp/gritz/issues/2346)) ([e26df4d](https://github.com/gritzapp/gritz/commit/e26df4d404729067c25d467468aade7139494410))
+* **workspace:** configure the gritzrpc agent type ([#2350](https://github.com/gritzapp/gritz/issues/2350)) ([0e5a614](https://github.com/gritzapp/gritz/commit/0e5a614a1db4c7be2dae1db696c4f21386724776))
+
+
+### Miscellaneous
+
+* **agent:** widen Agent.Prompt to take a Turn ([#2345](https://github.com/gritzapp/gritz/issues/2345)) ([cf2130e](https://github.com/gritzapp/gritz/commit/cf2130e4b40db0e7bff478afe8eb812e2f5d7369))
+* document the gritzrpc agent type ([#2351](https://github.com/gritzapp/gritz/issues/2351)) ([4b51e2c](https://github.com/gritzapp/gritz/commit/4b51e2ce262b3102651969373e801714804e9a3f))
+* generate docs from push events instead of in code PRs ([#2352](https://github.com/gritzapp/gritz/issues/2352)) ([17b7c36](https://github.com/gritzapp/gritz/commit/17b7c3658ad7e470c04a8a286c9acb471ccbbc05))
+* **skills:** add a release-notes skill ([#2337](https://github.com/gritzapp/gritz/issues/2337)) ([60e47c2](https://github.com/gritzapp/gritz/commit/60e47c2ccb446917da417f6daf8d0fb9545b887b))
+
+## [4.10.0](https://github.com/gritzapp/gritz/compare/v4.9.0...v4.10.0) (2026-11-21)
+
+
+### Features
+
+* **events:** add a glob condition op to routing rules ([#2277](https://github.com/gritzapp/gritz/issues/2277)) ([d3b586a](https://github.com/gritzapp/gritz/commit/d3b586ac336d280753fb8ee0f1384db24e51af65))
+* **events:** extract github push events ([#2280](https://github.com/gritzapp/gritz/issues/2280)) ([218e0ae](https://github.com/gritzapp/gritz/commit/218e0aef7486d8cdc6efab4d08cf4d5975a5f06f))
+* **events:** register the github push event type ([#2284](https://github.com/gritzapp/gritz/issues/2284)) ([7216cab](https://github.com/gritzapp/gritz/commit/7216cab3863f921cf2065fe8996cf87578ad6177))
+* **github:** emit check_run_completed for completed check runs ([#2329](https://github.com/gritzapp/gritz/issues/2329)) ([fa78548](https://github.com/gritzapp/gritz/commit/fa78548a812b3fc841cec3800b70039ef0e26ac9))
+* **github:** emit pull_request_check_run_completed per same-repo PR ([#2332](https://github.com/gritzapp/gritz/issues/2332)) ([1c0667c](https://github.com/gritzapp/gritz/commit/1c0667c38f5aecf63523d32e674d480f9b74dade))
+* **github:** group an Actions workflow run's jobs under one routing key ([#2331](https://github.com/gritzapp/gritz/issues/2331)) ([c60139c](https://github.com/gritzapp/gritz/commit/c60139c3f65fc37000055bf323167a23f71ebf13))
+* **mcp:** add reset_sandbox tool ([#2336](https://github.com/gritzapp/gritz/issues/2336)) ([ffa5eef](https://github.com/gritzapp/gritz/commit/ffa5eef045f79a029e2d6c8d393ef3340de21fe8))
+* **proto:** add the reset command, lifecycle kinds and ResetSandbox messages ([#2252](https://github.com/gritzapp/gritz/issues/2252)) ([063f082](https://github.com/gritzapp/gritz/commit/063f082af74f975c34b3fce80d7243081e7b83c9))
+* **runner:** add the auto_reset workspace option ([#2294](https://github.com/gritzapp/gritz/issues/2294)) ([c263c05](https://github.com/gritzapp/gritz/commit/c263c05d7e787a339490436b3db8b7567affb22a))
+* **runner:** handle the reset command ([#2270](https://github.com/gritzapp/gritz/issues/2270)) ([06585b1](https://github.com/gritzapp/gritz/commit/06585b138a1792a79ebd67bfe59a8b2a19a8f549))
+* **runner:** record an automatic reset with the reset runner event ([#2296](https://github.com/gritzapp/gritz/issues/2296)) ([412829d](https://github.com/gritzapp/gritz/commit/412829d82e588d242a6558e88b30d03eec7c142c))
+* **runner:** replace a gone sandbox at boot with auto_reset ([#2304](https://github.com/gritzapp/gritz/issues/2304)) ([d124fda](https://github.com/gritzapp/gritz/commit/d124fda35ee41f357ccd90c1d487ada75dee4929))
+* **server:** add the ResetSandbox RPC ([#2276](https://github.com/gritzapp/gritz/issues/2276)) ([274cc3e](https://github.com/gritzapp/gritz/commit/274cc3e57566936a74e5d3b3742c4fe590e58d23))
+* **server:** cap the number of orgs per user ([#2268](https://github.com/gritzapp/gritz/issues/2268)) ([1d997ff](https://github.com/gritzapp/gritz/commit/1d997ff2a43458187a4e4ba0a975b235b322560e))
+* **webui:** add a Reset sandbox task action ([#2279](https://github.com/gritzapp/gritz/issues/2279)) ([c139bea](https://github.com/gritzapp/gritz/commit/c139bea7df5670297b780c04ef2d13e9bac49492))
+* **webui:** give sandbox reset timeline entries their own category ([#2288](https://github.com/gritzapp/gritz/issues/2288)) ([5bf3768](https://github.com/gritzapp/gritz/commit/5bf3768fcb57157882b396cbed685cfa46818176))
+* **webui:** offer the glob op in the routing rule form ([#2278](https://github.com/gritzapp/gritz/issues/2278)) ([65b6ad6](https://github.com/gritzapp/gritz/commit/65b6ad648ff7261943244f28060a3031c804eac5))
+
+
+### Bug Fixes
+
+* **runner:** report each restored task's state once on startup ([#2301](https://github.com/gritzapp/gritz/issues/2301)) ([54e8c9a](https://github.com/gritzapp/gritz/commit/54e8c9a62628c40071765e5782bd3c218d1b327f))
+* **runner:** sync the task log before runners act at startup ([#2311](https://github.com/gritzapp/gritz/issues/2311)) ([a683392](https://github.com/gritzapp/gritz/commit/a683392b90a605aa606fdf7c305b4f80405f0bb6))
+* **server:** report client-cancelled RPCs as Canceled, not Internal ([#2330](https://github.com/gritzapp/gritz/issues/2330)) ([50238b1](https://github.com/gritzapp/gritz/commit/50238b12493da1a68c11ab5853b9d2d88a09cb2f)), closes [#2328](https://github.com/gritzapp/gritz/issues/2328)
+* **shell:** start the debug shell with the run's environment ([#2305](https://github.com/gritzapp/gritz/issues/2305)) ([c0da23b](https://github.com/gritzapp/gritz/commit/c0da23b4d898d5110a53d9c0f2b3a572fbb6f7dd))
+
+
+### Miscellaneous
+
+* describe the gritz shell run environment ([#2306](https://github.com/gritzapp/gritz/issues/2306)) ([fcc33ea](https://github.com/gritzapp/gritz/commit/fcc33ea0e9d0159d42ecb60d4191f7c1b7ffc150)), closes [#2303](https://github.com/gritzapp/gritz/issues/2303)
+* **docker:** remove test containers with a live context ([#2254](https://github.com/gritzapp/gritz/issues/2254)) ([d546bc2](https://github.com/gritzapp/gritz/commit/d546bc2154bb7bff94cdd643eabb61b3d926b48e))
+* **docker:** run sandbox tests in parallel ([#2256](https://github.com/gritzapp/gritz/issues/2256)) ([54f4aaa](https://github.com/gritzapp/gritz/commit/54f4aaaff14a322f888a4b7599a56e2b74f12816))
+* **docs:** publish gh-pages as a single orphan commit ([#2295](https://github.com/gritzapp/gritz/issues/2295)) ([c4cde10](https://github.com/gritzapp/gritz/commit/c4cde10eddf470816abb6950c3ef7484ad5d38ab)), closes [#2289](https://github.com/gritzapp/gritz/issues/2289)
+* document auto_reset for a gone sandbox ([#2313](https://github.com/gritzapp/gritz/issues/2313)) ([9859da1](https://github.com/gritzapp/gritz/commit/9859da18e66d3e941af331586aa1e287b94c034f))
+* document GitHub check run events ([#2333](https://github.com/gritzapp/gritz/issues/2333)) ([7d14f94](https://github.com/gritzapp/gritz/commit/7d14f9471ce830ff221b75f26fd98475f70b85a1))
+* document github push events and the glob op ([#2287](https://github.com/gritzapp/gritz/issues/2287)) ([42dadc5](https://github.com/gritzapp/gritz/commit/42dadc593480e2c498163e6513e828744511549e))
+* document resetting a task's sandbox ([#2283](https://github.com/gritzapp/gritz/issues/2283)) ([5d902eb](https://github.com/gritzapp/gritz/commit/5d902eb2929c48f52a9a1fc151d6fc479741c13e))
+* **e2e:** filter a task's events with Task.FilterEvents ([#2314](https://github.com/gritzapp/gritz/issues/2314)) ([8e44a9e](https://github.com/gritzapp/gritz/commit/8e44a9eb905b56447d15f67fc8fce502274559cd))
+* **e2e:** move the harness into internal/e2e/harness ([#2258](https://github.com/gritzapp/gritz/issues/2258)) ([62d45a1](https://github.com/gritzapp/gritz/commit/62d45a1806886ab924d1bd1a75e1278606f3cc66))
+* **github:** extract a slice of events per webhook delivery ([#2327](https://github.com/gritzapp/gritz/issues/2327)) ([86c14a7](https://github.com/gritzapp/gritz/commit/86c14a7473f1be1ef5679f8dbbf40827eacdc9ad))
+* **runner:** start restored runners as Load finds them ([#2262](https://github.com/gritzapp/gritz/issues/2262)) ([f3d415b](https://github.com/gritzapp/gritz/commit/f3d415b4d7765b39fe24ac46d1b548211a089c3c))
+* skip Go tests on docs-only changes ([#2316](https://github.com/gritzapp/gritz/issues/2316)) ([5482898](https://github.com/gritzapp/gritz/commit/548289875bb21fe3d663326c53a1c9ea5ba1687f))
+* **test:** run test Postgres without durability ([#2257](https://github.com/gritzapp/gritz/issues/2257)) ([8bef76b](https://github.com/gritzapp/gritz/commit/8bef76b173bc2eb7b442d5f1f52dfa15dff4a1d8))
+
 ## [4.9.0](https://github.com/gritzapp/gritz/compare/v4.8.0...v4.9.0) (2026-11-19)
 
 

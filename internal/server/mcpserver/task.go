@@ -24,7 +24,7 @@ const (
 func (h *handlers) addTaskTools(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_workspaces",
-		Description: "List available workspaces",
+		Description: "List available workspaces, with the features each declares for its agents to select",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint: true,
 		},
@@ -32,7 +32,7 @@ func (h *handlers) addTaskTools(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_task",
-		Description: "Create a new task and start it, or create it as a draft that update_task with start set starts later",
+		Description: "Create a new task of an agent and start it, or create it as a draft that update_task with start set starts later. The task gets the agent's variables and features.",
 	}, h.createTask)
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -67,6 +67,11 @@ func (h *handlers) addTaskTools(server *mcp.Server) {
 	}, h.restartTask)
 
 	mcp.AddTool(server, &mcp.Tool{
+		Name:        "reset_sandbox",
+		Description: "Reset a task's sandbox: delete the finished task's sandbox so its next run starts in a fresh one. The task's status, instructions, events and links are kept. Not available while the task is running or has a pending command.",
+	}, h.resetSandbox)
+
+	mcp.AddTool(server, &mcp.Tool{
 		Name:        "archive_task",
 		Description: "Archive a task. The task must be in a terminal state (completed, failed, or cancelled) — running or pending tasks cannot be archived.",
 	}, h.archiveTask)
@@ -86,7 +91,7 @@ func (h *handlers) addTaskTools(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_link",
-		Description: "Link an external resource, such as a pull request or an issue, to a task. With subscribe, the resource's events are routed to the task.",
+		Description: "Link an external resource, such as a pull request or an issue, to a task. kind is required and must be a link kind of the task's agent: the resource's events that the kind lists are delivered to the task. An invalid kind fails with the list of valid ones.",
 	}, h.createLink)
 }
 
@@ -98,10 +103,15 @@ func (h *handlers) listWorkspaces(ctx context.Context, req *mcp.CallToolRequest,
 	if err != nil {
 		return mcpx.ErrorResult("failed to list workspaces: %v", err), nil, nil
 	}
-	type workspace struct {
+	type feature struct {
 		Name        string `json:"name"`
-		Description string `json:"description"`
-		RunnerID    string `json:"runner_id"`
+		Description string `json:"description,omitempty"`
+	}
+	type workspace struct {
+		Name        string    `json:"name"`
+		Description string    `json:"description"`
+		RunnerID    string    `json:"runner_id"`
+		Features    []feature `json:"features,omitempty"`
 	}
 	result := make([]workspace, len(resp.Workspaces))
 	for i, ws := range resp.Workspaces {
@@ -110,19 +120,18 @@ func (h *handlers) listWorkspaces(ctx context.Context, req *mcp.CallToolRequest,
 			Description: ws.Description,
 			RunnerID:    ws.RunnerId,
 		}
+		for _, f := range ws.Features {
+			result[i].Features = append(result[i].Features, feature{Name: f.Name, Description: f.Description})
+		}
 	}
 	return mcpx.JSONResult(result), nil, nil
 }
 
 type createTaskInput struct {
-	Name        string            `json:"name,omitempty" jsonschema:"A short name for the task"`
-	Workspace   string            `json:"workspace" jsonschema:"The workspace to run the task in"`
-	Instruction string            `json:"instruction,omitempty" jsonschema:"The instruction text for the task. Required unless draft is set."`
-	Runner      string            `json:"runner" jsonschema:"Runner ID to target"`
-	AutoArchive string            `json:"auto_archive,omitempty" jsonschema:"Auto-archive the task this long after it reaches a terminal status, as a Go duration string (e.g. \"30m\", \"1h\"). \"0\" = never, a negative value like \"-1s\" = archive immediately on terminal status, positive = delay. When omitted, the server default is used."`
-	Namespace   string            `json:"namespace,omitempty" jsonschema:"The task's namespace: only routing rules in the same namespace see its subscriptions. Empty is the default namespace. It can't be changed later."`
-	Draft       bool              `json:"draft,omitempty" jsonschema:"Create the task as a draft, which doesn't run until update_task starts it"`
-	Variables   map[string]string `json:"variables,omitempty" jsonschema:"The task's variables, by name. Each must be declared by the workspace; declared defaults fill the rest. The task's sandbox sees variable NAME as the environment variable GRITZ_VAR_NAME. They can't be changed later."`
+	Name        string `json:"name,omitempty" jsonschema:"A short name for the task"`
+	AgentID     int64  `json:"agent_id" jsonschema:"The ID of the agent the task belongs to (see list_agents). The task runs in the agent's workspace and runner, with its auto-archive delay, variables and features."`
+	Instruction string `json:"instruction,omitempty" jsonschema:"The instruction text for the task. Required unless draft is set."`
+	Draft       bool   `json:"draft,omitempty" jsonschema:"Create the task as a draft, which doesn't run until update_task starts it"`
 }
 
 func (h *handlers) createTask(ctx context.Context, _ *mcp.CallToolRequest, input createTaskInput) (*mcp.CallToolResult, any, error) {
@@ -131,23 +140,12 @@ func (h *handlers) createTask(ctx context.Context, _ *mcp.CallToolRequest, input
 		return mcpx.ErrorResult("instruction is required unless draft is set"), nil, nil
 	}
 	req := &gritzv1.CreateTaskRequest{
-		Name:        input.Name,
-		Workspace:   input.Workspace,
-		Runner:      input.Runner,
-		Namespace:   input.Namespace,
-		Draft:       input.Draft,
-		AutoArchive: h.defaultAutoArchive,
-		Variables:   input.Variables,
+		Name:    input.Name,
+		AgentId: input.AgentID,
+		Draft:   input.Draft,
 	}
 	if input.Instruction != "" {
 		req.Instructions = []*gritzv1.Instruction{{Text: input.Instruction}}
-	}
-	if input.AutoArchive != "" {
-		d, err := parseAutoArchive(input.AutoArchive)
-		if err != nil {
-			return mcpx.ErrorResult("%v", err), nil, nil
-		}
-		req.AutoArchive = d
 	}
 	resp, err := service.CreateTask(ctx, req)
 	if err != nil {
@@ -166,7 +164,8 @@ type taskLink struct {
 	Relevance string `json:"relevance"`
 	URL       string `json:"url"`
 	Title     string `json:"title,omitempty"`
-	Subscribe bool   `json:"subscribe"`
+	Kind      string `json:"kind,omitempty"`
+	Claim     string `json:"claim,omitempty"`
 }
 
 func taskLinkOf(l *gritzv1.TaskLink) taskLink {
@@ -175,7 +174,8 @@ func taskLinkOf(l *gritzv1.TaskLink) taskLink {
 		Relevance: l.Relevance,
 		URL:       l.Url,
 		Title:     l.Title,
-		Subscribe: l.Subscribe,
+		Kind:      l.Kind,
+		Claim:     l.Claim,
 	}
 }
 
@@ -204,6 +204,7 @@ func (h *handlers) getTask(ctx context.Context, req *mcp.CallToolRequest, input 
 		Restart   bool `json:"restart"`
 		Start     bool `json:"start"`
 		Unarchive bool `json:"unarchive"`
+		Reset     bool `json:"reset"`
 	}
 	type taskDetails struct {
 		taskSummary
@@ -222,6 +223,7 @@ func (h *handlers) getTask(ctx context.Context, req *mcp.CallToolRequest, input 
 			Restart:   a.GetRestart(),
 			Start:     a.GetStart(),
 			Unarchive: a.GetUnarchive(),
+			Reset:     a.GetReset_(),
 		},
 	}
 	if task.AutoArchive != nil {
@@ -335,6 +337,14 @@ func (h *handlers) restartTask(ctx context.Context, req *mcp.CallToolRequest, in
 	return taskResult(ctx, service, input.ID), nil, nil
 }
 
+func (h *handlers) resetSandbox(ctx context.Context, req *mcp.CallToolRequest, input taskIDInput) (*mcp.CallToolResult, any, error) {
+	service := h.service()
+	if _, err := service.ResetSandbox(ctx, &gritzv1.ResetSandboxRequest{TaskId: input.ID}); err != nil {
+		return mcpx.ErrorResult("failed to reset sandbox: %v", err), nil, nil
+	}
+	return taskResult(ctx, service, input.ID), nil, nil
+}
+
 func (h *handlers) archiveTask(ctx context.Context, req *mcp.CallToolRequest, input taskIDInput) (*mcp.CallToolResult, any, error) {
 	service := h.service()
 	if _, err := service.ArchiveTask(ctx, &gritzv1.ArchiveTaskRequest{Id: input.ID}); err != nil {
@@ -430,7 +440,7 @@ type createLinkInput struct {
 	URL       string `json:"url" jsonschema:"The resource's URL"`
 	Title     string `json:"title,omitempty" jsonschema:"A title for the link"`
 	Relevance string `json:"relevance" jsonschema:"Why the resource matters to the task, such as \"PR for the fix\""`
-	Subscribe bool   `json:"subscribe,omitempty" jsonschema:"Route the resource's events, such as PR comments, to the task"`
+	Kind      string `json:"kind" jsonschema:"Required. A link kind of the task's agent: the resource's events the kind lists, such as PR comments, are delivered to the task."`
 }
 
 func (h *handlers) createLink(ctx context.Context, req *mcp.CallToolRequest, input createLinkInput) (*mcp.CallToolResult, any, error) {
@@ -440,7 +450,7 @@ func (h *handlers) createLink(ctx context.Context, req *mcp.CallToolRequest, inp
 		Url:       input.URL,
 		Title:     input.Title,
 		Relevance: input.Relevance,
-		Subscribe: input.Subscribe,
+		Kind:      input.Kind,
 	})
 	if err != nil {
 		return mcpx.ErrorResult("failed to create link: %v", err), nil, nil

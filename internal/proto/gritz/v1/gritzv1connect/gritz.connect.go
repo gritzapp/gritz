@@ -143,12 +143,12 @@ const (
 	// GritzServiceGenerateAtlassianWebhookSecretProcedure is the fully-qualified name of the
 	// GritzService's GenerateAtlassianWebhookSecret RPC.
 	GritzServiceGenerateAtlassianWebhookSecretProcedure = "/gritz.v1.GritzService/GenerateAtlassianWebhookSecret"
-	// GritzServiceGetRoutingRulesProcedure is the fully-qualified name of the GritzService's
-	// GetRoutingRules RPC.
-	GritzServiceGetRoutingRulesProcedure = "/gritz.v1.GritzService/GetRoutingRules"
-	// GritzServiceSetRoutingRulesProcedure is the fully-qualified name of the GritzService's
-	// SetRoutingRules RPC.
-	GritzServiceSetRoutingRulesProcedure = "/gritz.v1.GritzService/SetRoutingRules"
+	// GritzServiceAddPagerDutyWebhookProcedure is the fully-qualified name of the GritzService's
+	// AddPagerDutyWebhook RPC.
+	GritzServiceAddPagerDutyWebhookProcedure = "/gritz.v1.GritzService/AddPagerDutyWebhook"
+	// GritzServiceDeletePagerDutyWebhookProcedure is the fully-qualified name of the GritzService's
+	// DeletePagerDutyWebhook RPC.
+	GritzServiceDeletePagerDutyWebhookProcedure = "/gritz.v1.GritzService/DeletePagerDutyWebhook"
 	// GritzServiceGetEventTypesProcedure is the fully-qualified name of the GritzService's
 	// GetEventTypes RPC.
 	GritzServiceGetEventTypesProcedure = "/gritz.v1.GritzService/GetEventTypes"
@@ -163,27 +163,19 @@ const (
 	// GritzServiceCreateGitHubTokenProcedure is the fully-qualified name of the GritzService's
 	// CreateGitHubToken RPC.
 	GritzServiceCreateGitHubTokenProcedure = "/gritz.v1.GritzService/CreateGitHubToken"
-	// GritzServiceCreateScheduleProcedure is the fully-qualified name of the GritzService's
-	// CreateSchedule RPC.
-	GritzServiceCreateScheduleProcedure = "/gritz.v1.GritzService/CreateSchedule"
-	// GritzServiceGetScheduleProcedure is the fully-qualified name of the GritzService's GetSchedule
+	// GritzServiceCreateAgentProcedure is the fully-qualified name of the GritzService's CreateAgent
 	// RPC.
-	GritzServiceGetScheduleProcedure = "/gritz.v1.GritzService/GetSchedule"
-	// GritzServiceListSchedulesProcedure is the fully-qualified name of the GritzService's
-	// ListSchedules RPC.
-	GritzServiceListSchedulesProcedure = "/gritz.v1.GritzService/ListSchedules"
-	// GritzServiceUpdateScheduleProcedure is the fully-qualified name of the GritzService's
-	// UpdateSchedule RPC.
-	GritzServiceUpdateScheduleProcedure = "/gritz.v1.GritzService/UpdateSchedule"
-	// GritzServiceDeleteScheduleProcedure is the fully-qualified name of the GritzService's
-	// DeleteSchedule RPC.
-	GritzServiceDeleteScheduleProcedure = "/gritz.v1.GritzService/DeleteSchedule"
-	// GritzServiceSetScheduleEnabledProcedure is the fully-qualified name of the GritzService's
-	// SetScheduleEnabled RPC.
-	GritzServiceSetScheduleEnabledProcedure = "/gritz.v1.GritzService/SetScheduleEnabled"
-	// GritzServiceRunScheduleProcedure is the fully-qualified name of the GritzService's RunSchedule
+	GritzServiceCreateAgentProcedure = "/gritz.v1.GritzService/CreateAgent"
+	// GritzServiceGetAgentProcedure is the fully-qualified name of the GritzService's GetAgent RPC.
+	GritzServiceGetAgentProcedure = "/gritz.v1.GritzService/GetAgent"
+	// GritzServiceListAgentsProcedure is the fully-qualified name of the GritzService's ListAgents RPC.
+	GritzServiceListAgentsProcedure = "/gritz.v1.GritzService/ListAgents"
+	// GritzServiceUpdateAgentProcedure is the fully-qualified name of the GritzService's UpdateAgent
 	// RPC.
-	GritzServiceRunScheduleProcedure = "/gritz.v1.GritzService/RunSchedule"
+	GritzServiceUpdateAgentProcedure = "/gritz.v1.GritzService/UpdateAgent"
+	// GritzServiceDeleteAgentProcedure is the fully-qualified name of the GritzService's DeleteAgent
+	// RPC.
+	GritzServiceDeleteAgentProcedure = "/gritz.v1.GritzService/DeleteAgent"
 )
 
 // GritzServiceClient is a client for the gritz.v1.GritzService service.
@@ -200,6 +192,8 @@ type GritzServiceClient interface {
 	GetTask(context.Context, *v1.GetTaskRequest) (*v1.GetTaskResponse, error)
 	UpdateTask(context.Context, *v1.UpdateTaskRequest) (*v1.UpdateTaskResponse, error)
 	ArchiveTask(context.Context, *v1.ArchiveTaskRequest) (*v1.ArchiveTaskResponse, error)
+	// UnarchiveTask fails with `failed_precondition` when the task's agent is
+	// deleted.
 	UnarchiveTask(context.Context, *v1.UnarchiveTaskRequest) (*v1.UnarchiveTaskResponse, error)
 	CancelTask(context.Context, *v1.CancelTaskRequest) (*v1.CancelTaskResponse, error)
 	RestartTask(context.Context, *v1.RestartTaskRequest) (*v1.RestartTaskResponse, error)
@@ -248,8 +242,14 @@ type GritzServiceClient interface {
 	ListOrgMembers(context.Context, *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error)
 	GetOrgSettings(context.Context, *v1.GetOrgSettingsRequest) (*v1.GetOrgSettingsResponse, error)
 	GenerateAtlassianWebhookSecret(context.Context, *v1.GenerateAtlassianWebhookSecretRequest) (*v1.GenerateAtlassianWebhookSecretResponse, error)
-	GetRoutingRules(context.Context, *v1.GetRoutingRulesRequest) (*v1.GetRoutingRulesResponse, error)
-	SetRoutingRules(context.Context, *v1.SetRoutingRulesRequest) (*v1.SetRoutingRulesResponse, error)
+	// AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+	// secret for the org. It fails with `invalid_argument` without a label or a
+	// secret, and with `resource_exhausted` when the org already has 20.
+	AddPagerDutyWebhook(context.Context, *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error)
+	// DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+	// Deliveries signed only with it are refused from then on. Deleting an id
+	// the org doesn't have succeeds and changes nothing.
+	DeletePagerDutyWebhook(context.Context, *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error)
 	GetEventTypes(context.Context, *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error)
 	GetCustomEventTypes(context.Context, *v1.GetCustomEventTypesRequest) (*v1.GetCustomEventTypesResponse, error)
 	SetCustomEventTypes(context.Context, *v1.SetCustomEventTypesRequest) (*v1.SetCustomEventTypesResponse, error)
@@ -257,13 +257,18 @@ type GritzServiceClient interface {
 	// Called from a task's sandbox to get a GitHub token. The server doesn't
 	// issue these tokens yet: every call fails with `unimplemented`.
 	CreateGitHubToken(context.Context, *v1.CreateGitHubTokenRequest) (*v1.CreateGitHubTokenResponse, error)
-	CreateSchedule(context.Context, *v1.CreateScheduleRequest) (*v1.CreateScheduleResponse, error)
-	GetSchedule(context.Context, *v1.GetScheduleRequest) (*v1.GetScheduleResponse, error)
-	ListSchedules(context.Context, *v1.ListSchedulesRequest) (*v1.ListSchedulesResponse, error)
-	UpdateSchedule(context.Context, *v1.UpdateScheduleRequest) (*v1.UpdateScheduleResponse, error)
-	DeleteSchedule(context.Context, *v1.DeleteScheduleRequest) (*v1.DeleteScheduleResponse, error)
-	SetScheduleEnabled(context.Context, *v1.SetScheduleEnabledRequest) (*v1.SetScheduleEnabledResponse, error)
-	RunSchedule(context.Context, *v1.RunScheduleRequest) (*v1.RunScheduleResponse, error)
+	// CreateAgent and UpdateAgent fail with `invalid_argument` if the agent's
+	// workspace isn't registered on its runner, the workspace doesn't accept its
+	// variables, or a trigger or link kind doesn't check out against the org's
+	// event and link types.
+	CreateAgent(context.Context, *v1.CreateAgentRequest) (*v1.CreateAgentResponse, error)
+	GetAgent(context.Context, *v1.GetAgentRequest) (*v1.GetAgentResponse, error)
+	ListAgents(context.Context, *v1.ListAgentsRequest) (*v1.ListAgentsResponse, error)
+	UpdateAgent(context.Context, *v1.UpdateAgentRequest) (*v1.UpdateAgentResponse, error)
+	// DeleteAgent deletes the agent and its schedules. It fails with
+	// `failed_precondition` while an unarchived task belongs to the agent. A
+	// deleted agent is gone from every agent RPC; its archived tasks keep its id.
+	DeleteAgent(context.Context, *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error)
 }
 
 // NewGritzServiceClient constructs a client for the gritz.v1.GritzService service. By default, it
@@ -535,16 +540,16 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(gritzServiceMethods.ByName("GenerateAtlassianWebhookSecret")),
 			connect.WithClientOptions(opts...),
 		),
-		getRoutingRules: connect.NewClient[v1.GetRoutingRulesRequest, v1.GetRoutingRulesResponse](
+		addPagerDutyWebhook: connect.NewClient[v1.AddPagerDutyWebhookRequest, v1.AddPagerDutyWebhookResponse](
 			httpClient,
-			baseURL+GritzServiceGetRoutingRulesProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("GetRoutingRules")),
+			baseURL+GritzServiceAddPagerDutyWebhookProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("AddPagerDutyWebhook")),
 			connect.WithClientOptions(opts...),
 		),
-		setRoutingRules: connect.NewClient[v1.SetRoutingRulesRequest, v1.SetRoutingRulesResponse](
+		deletePagerDutyWebhook: connect.NewClient[v1.DeletePagerDutyWebhookRequest, v1.DeletePagerDutyWebhookResponse](
 			httpClient,
-			baseURL+GritzServiceSetRoutingRulesProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("SetRoutingRules")),
+			baseURL+GritzServiceDeletePagerDutyWebhookProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("DeletePagerDutyWebhook")),
 			connect.WithClientOptions(opts...),
 		),
 		getEventTypes: connect.NewClient[v1.GetEventTypesRequest, v1.GetEventTypesResponse](
@@ -577,46 +582,34 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(gritzServiceMethods.ByName("CreateGitHubToken")),
 			connect.WithClientOptions(opts...),
 		),
-		createSchedule: connect.NewClient[v1.CreateScheduleRequest, v1.CreateScheduleResponse](
+		createAgent: connect.NewClient[v1.CreateAgentRequest, v1.CreateAgentResponse](
 			httpClient,
-			baseURL+GritzServiceCreateScheduleProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("CreateSchedule")),
+			baseURL+GritzServiceCreateAgentProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("CreateAgent")),
 			connect.WithClientOptions(opts...),
 		),
-		getSchedule: connect.NewClient[v1.GetScheduleRequest, v1.GetScheduleResponse](
+		getAgent: connect.NewClient[v1.GetAgentRequest, v1.GetAgentResponse](
 			httpClient,
-			baseURL+GritzServiceGetScheduleProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("GetSchedule")),
+			baseURL+GritzServiceGetAgentProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("GetAgent")),
 			connect.WithClientOptions(opts...),
 		),
-		listSchedules: connect.NewClient[v1.ListSchedulesRequest, v1.ListSchedulesResponse](
+		listAgents: connect.NewClient[v1.ListAgentsRequest, v1.ListAgentsResponse](
 			httpClient,
-			baseURL+GritzServiceListSchedulesProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("ListSchedules")),
+			baseURL+GritzServiceListAgentsProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("ListAgents")),
 			connect.WithClientOptions(opts...),
 		),
-		updateSchedule: connect.NewClient[v1.UpdateScheduleRequest, v1.UpdateScheduleResponse](
+		updateAgent: connect.NewClient[v1.UpdateAgentRequest, v1.UpdateAgentResponse](
 			httpClient,
-			baseURL+GritzServiceUpdateScheduleProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("UpdateSchedule")),
+			baseURL+GritzServiceUpdateAgentProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("UpdateAgent")),
 			connect.WithClientOptions(opts...),
 		),
-		deleteSchedule: connect.NewClient[v1.DeleteScheduleRequest, v1.DeleteScheduleResponse](
+		deleteAgent: connect.NewClient[v1.DeleteAgentRequest, v1.DeleteAgentResponse](
 			httpClient,
-			baseURL+GritzServiceDeleteScheduleProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("DeleteSchedule")),
-			connect.WithClientOptions(opts...),
-		),
-		setScheduleEnabled: connect.NewClient[v1.SetScheduleEnabledRequest, v1.SetScheduleEnabledResponse](
-			httpClient,
-			baseURL+GritzServiceSetScheduleEnabledProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("SetScheduleEnabled")),
-			connect.WithClientOptions(opts...),
-		),
-		runSchedule: connect.NewClient[v1.RunScheduleRequest, v1.RunScheduleResponse](
-			httpClient,
-			baseURL+GritzServiceRunScheduleProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("RunSchedule")),
+			baseURL+GritzServiceDeleteAgentProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("DeleteAgent")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -667,20 +660,18 @@ type gritzServiceClient struct {
 	listOrgMembers                 *connect.Client[v1.ListOrgMembersRequest, v1.ListOrgMembersResponse]
 	getOrgSettings                 *connect.Client[v1.GetOrgSettingsRequest, v1.GetOrgSettingsResponse]
 	generateAtlassianWebhookSecret *connect.Client[v1.GenerateAtlassianWebhookSecretRequest, v1.GenerateAtlassianWebhookSecretResponse]
-	getRoutingRules                *connect.Client[v1.GetRoutingRulesRequest, v1.GetRoutingRulesResponse]
-	setRoutingRules                *connect.Client[v1.SetRoutingRulesRequest, v1.SetRoutingRulesResponse]
+	addPagerDutyWebhook            *connect.Client[v1.AddPagerDutyWebhookRequest, v1.AddPagerDutyWebhookResponse]
+	deletePagerDutyWebhook         *connect.Client[v1.DeletePagerDutyWebhookRequest, v1.DeletePagerDutyWebhookResponse]
 	getEventTypes                  *connect.Client[v1.GetEventTypesRequest, v1.GetEventTypesResponse]
 	getCustomEventTypes            *connect.Client[v1.GetCustomEventTypesRequest, v1.GetCustomEventTypesResponse]
 	setCustomEventTypes            *connect.Client[v1.SetCustomEventTypesRequest, v1.SetCustomEventTypesResponse]
 	testEvent                      *connect.Client[v1.TestEventRequest, v1.TestEventResponse]
 	createGitHubToken              *connect.Client[v1.CreateGitHubTokenRequest, v1.CreateGitHubTokenResponse]
-	createSchedule                 *connect.Client[v1.CreateScheduleRequest, v1.CreateScheduleResponse]
-	getSchedule                    *connect.Client[v1.GetScheduleRequest, v1.GetScheduleResponse]
-	listSchedules                  *connect.Client[v1.ListSchedulesRequest, v1.ListSchedulesResponse]
-	updateSchedule                 *connect.Client[v1.UpdateScheduleRequest, v1.UpdateScheduleResponse]
-	deleteSchedule                 *connect.Client[v1.DeleteScheduleRequest, v1.DeleteScheduleResponse]
-	setScheduleEnabled             *connect.Client[v1.SetScheduleEnabledRequest, v1.SetScheduleEnabledResponse]
-	runSchedule                    *connect.Client[v1.RunScheduleRequest, v1.RunScheduleResponse]
+	createAgent                    *connect.Client[v1.CreateAgentRequest, v1.CreateAgentResponse]
+	getAgent                       *connect.Client[v1.GetAgentRequest, v1.GetAgentResponse]
+	listAgents                     *connect.Client[v1.ListAgentsRequest, v1.ListAgentsResponse]
+	updateAgent                    *connect.Client[v1.UpdateAgentRequest, v1.UpdateAgentResponse]
+	deleteAgent                    *connect.Client[v1.DeleteAgentRequest, v1.DeleteAgentResponse]
 }
 
 // Ping calls gritz.v1.GritzService.Ping.
@@ -1070,18 +1061,18 @@ func (c *gritzServiceClient) GenerateAtlassianWebhookSecret(ctx context.Context,
 	return nil, err
 }
 
-// GetRoutingRules calls gritz.v1.GritzService.GetRoutingRules.
-func (c *gritzServiceClient) GetRoutingRules(ctx context.Context, req *v1.GetRoutingRulesRequest) (*v1.GetRoutingRulesResponse, error) {
-	response, err := c.getRoutingRules.CallUnary(ctx, connect.NewRequest(req))
+// AddPagerDutyWebhook calls gritz.v1.GritzService.AddPagerDutyWebhook.
+func (c *gritzServiceClient) AddPagerDutyWebhook(ctx context.Context, req *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error) {
+	response, err := c.addPagerDutyWebhook.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
 	return nil, err
 }
 
-// SetRoutingRules calls gritz.v1.GritzService.SetRoutingRules.
-func (c *gritzServiceClient) SetRoutingRules(ctx context.Context, req *v1.SetRoutingRulesRequest) (*v1.SetRoutingRulesResponse, error) {
-	response, err := c.setRoutingRules.CallUnary(ctx, connect.NewRequest(req))
+// DeletePagerDutyWebhook calls gritz.v1.GritzService.DeletePagerDutyWebhook.
+func (c *gritzServiceClient) DeletePagerDutyWebhook(ctx context.Context, req *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error) {
+	response, err := c.deletePagerDutyWebhook.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1133,63 +1124,45 @@ func (c *gritzServiceClient) CreateGitHubToken(ctx context.Context, req *v1.Crea
 	return nil, err
 }
 
-// CreateSchedule calls gritz.v1.GritzService.CreateSchedule.
-func (c *gritzServiceClient) CreateSchedule(ctx context.Context, req *v1.CreateScheduleRequest) (*v1.CreateScheduleResponse, error) {
-	response, err := c.createSchedule.CallUnary(ctx, connect.NewRequest(req))
+// CreateAgent calls gritz.v1.GritzService.CreateAgent.
+func (c *gritzServiceClient) CreateAgent(ctx context.Context, req *v1.CreateAgentRequest) (*v1.CreateAgentResponse, error) {
+	response, err := c.createAgent.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
 	return nil, err
 }
 
-// GetSchedule calls gritz.v1.GritzService.GetSchedule.
-func (c *gritzServiceClient) GetSchedule(ctx context.Context, req *v1.GetScheduleRequest) (*v1.GetScheduleResponse, error) {
-	response, err := c.getSchedule.CallUnary(ctx, connect.NewRequest(req))
+// GetAgent calls gritz.v1.GritzService.GetAgent.
+func (c *gritzServiceClient) GetAgent(ctx context.Context, req *v1.GetAgentRequest) (*v1.GetAgentResponse, error) {
+	response, err := c.getAgent.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
 	return nil, err
 }
 
-// ListSchedules calls gritz.v1.GritzService.ListSchedules.
-func (c *gritzServiceClient) ListSchedules(ctx context.Context, req *v1.ListSchedulesRequest) (*v1.ListSchedulesResponse, error) {
-	response, err := c.listSchedules.CallUnary(ctx, connect.NewRequest(req))
+// ListAgents calls gritz.v1.GritzService.ListAgents.
+func (c *gritzServiceClient) ListAgents(ctx context.Context, req *v1.ListAgentsRequest) (*v1.ListAgentsResponse, error) {
+	response, err := c.listAgents.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
 	return nil, err
 }
 
-// UpdateSchedule calls gritz.v1.GritzService.UpdateSchedule.
-func (c *gritzServiceClient) UpdateSchedule(ctx context.Context, req *v1.UpdateScheduleRequest) (*v1.UpdateScheduleResponse, error) {
-	response, err := c.updateSchedule.CallUnary(ctx, connect.NewRequest(req))
+// UpdateAgent calls gritz.v1.GritzService.UpdateAgent.
+func (c *gritzServiceClient) UpdateAgent(ctx context.Context, req *v1.UpdateAgentRequest) (*v1.UpdateAgentResponse, error) {
+	response, err := c.updateAgent.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
 	return nil, err
 }
 
-// DeleteSchedule calls gritz.v1.GritzService.DeleteSchedule.
-func (c *gritzServiceClient) DeleteSchedule(ctx context.Context, req *v1.DeleteScheduleRequest) (*v1.DeleteScheduleResponse, error) {
-	response, err := c.deleteSchedule.CallUnary(ctx, connect.NewRequest(req))
-	if response != nil {
-		return response.Msg, err
-	}
-	return nil, err
-}
-
-// SetScheduleEnabled calls gritz.v1.GritzService.SetScheduleEnabled.
-func (c *gritzServiceClient) SetScheduleEnabled(ctx context.Context, req *v1.SetScheduleEnabledRequest) (*v1.SetScheduleEnabledResponse, error) {
-	response, err := c.setScheduleEnabled.CallUnary(ctx, connect.NewRequest(req))
-	if response != nil {
-		return response.Msg, err
-	}
-	return nil, err
-}
-
-// RunSchedule calls gritz.v1.GritzService.RunSchedule.
-func (c *gritzServiceClient) RunSchedule(ctx context.Context, req *v1.RunScheduleRequest) (*v1.RunScheduleResponse, error) {
-	response, err := c.runSchedule.CallUnary(ctx, connect.NewRequest(req))
+// DeleteAgent calls gritz.v1.GritzService.DeleteAgent.
+func (c *gritzServiceClient) DeleteAgent(ctx context.Context, req *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error) {
+	response, err := c.deleteAgent.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1210,6 +1183,8 @@ type GritzServiceHandler interface {
 	GetTask(context.Context, *v1.GetTaskRequest) (*v1.GetTaskResponse, error)
 	UpdateTask(context.Context, *v1.UpdateTaskRequest) (*v1.UpdateTaskResponse, error)
 	ArchiveTask(context.Context, *v1.ArchiveTaskRequest) (*v1.ArchiveTaskResponse, error)
+	// UnarchiveTask fails with `failed_precondition` when the task's agent is
+	// deleted.
 	UnarchiveTask(context.Context, *v1.UnarchiveTaskRequest) (*v1.UnarchiveTaskResponse, error)
 	CancelTask(context.Context, *v1.CancelTaskRequest) (*v1.CancelTaskResponse, error)
 	RestartTask(context.Context, *v1.RestartTaskRequest) (*v1.RestartTaskResponse, error)
@@ -1258,8 +1233,14 @@ type GritzServiceHandler interface {
 	ListOrgMembers(context.Context, *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error)
 	GetOrgSettings(context.Context, *v1.GetOrgSettingsRequest) (*v1.GetOrgSettingsResponse, error)
 	GenerateAtlassianWebhookSecret(context.Context, *v1.GenerateAtlassianWebhookSecretRequest) (*v1.GenerateAtlassianWebhookSecretResponse, error)
-	GetRoutingRules(context.Context, *v1.GetRoutingRulesRequest) (*v1.GetRoutingRulesResponse, error)
-	SetRoutingRules(context.Context, *v1.SetRoutingRulesRequest) (*v1.SetRoutingRulesResponse, error)
+	// AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+	// secret for the org. It fails with `invalid_argument` without a label or a
+	// secret, and with `resource_exhausted` when the org already has 20.
+	AddPagerDutyWebhook(context.Context, *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error)
+	// DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+	// Deliveries signed only with it are refused from then on. Deleting an id
+	// the org doesn't have succeeds and changes nothing.
+	DeletePagerDutyWebhook(context.Context, *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error)
 	GetEventTypes(context.Context, *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error)
 	GetCustomEventTypes(context.Context, *v1.GetCustomEventTypesRequest) (*v1.GetCustomEventTypesResponse, error)
 	SetCustomEventTypes(context.Context, *v1.SetCustomEventTypesRequest) (*v1.SetCustomEventTypesResponse, error)
@@ -1267,13 +1248,18 @@ type GritzServiceHandler interface {
 	// Called from a task's sandbox to get a GitHub token. The server doesn't
 	// issue these tokens yet: every call fails with `unimplemented`.
 	CreateGitHubToken(context.Context, *v1.CreateGitHubTokenRequest) (*v1.CreateGitHubTokenResponse, error)
-	CreateSchedule(context.Context, *v1.CreateScheduleRequest) (*v1.CreateScheduleResponse, error)
-	GetSchedule(context.Context, *v1.GetScheduleRequest) (*v1.GetScheduleResponse, error)
-	ListSchedules(context.Context, *v1.ListSchedulesRequest) (*v1.ListSchedulesResponse, error)
-	UpdateSchedule(context.Context, *v1.UpdateScheduleRequest) (*v1.UpdateScheduleResponse, error)
-	DeleteSchedule(context.Context, *v1.DeleteScheduleRequest) (*v1.DeleteScheduleResponse, error)
-	SetScheduleEnabled(context.Context, *v1.SetScheduleEnabledRequest) (*v1.SetScheduleEnabledResponse, error)
-	RunSchedule(context.Context, *v1.RunScheduleRequest) (*v1.RunScheduleResponse, error)
+	// CreateAgent and UpdateAgent fail with `invalid_argument` if the agent's
+	// workspace isn't registered on its runner, the workspace doesn't accept its
+	// variables, or a trigger or link kind doesn't check out against the org's
+	// event and link types.
+	CreateAgent(context.Context, *v1.CreateAgentRequest) (*v1.CreateAgentResponse, error)
+	GetAgent(context.Context, *v1.GetAgentRequest) (*v1.GetAgentResponse, error)
+	ListAgents(context.Context, *v1.ListAgentsRequest) (*v1.ListAgentsResponse, error)
+	UpdateAgent(context.Context, *v1.UpdateAgentRequest) (*v1.UpdateAgentResponse, error)
+	// DeleteAgent deletes the agent and its schedules. It fails with
+	// `failed_precondition` while an unarchived task belongs to the agent. A
+	// deleted agent is gone from every agent RPC; its archived tasks keep its id.
+	DeleteAgent(context.Context, *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error)
 }
 
 // NewGritzServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1541,16 +1527,16 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(gritzServiceMethods.ByName("GenerateAtlassianWebhookSecret")),
 		connect.WithHandlerOptions(opts...),
 	)
-	gritzServiceGetRoutingRulesHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceGetRoutingRulesProcedure,
-		svc.GetRoutingRules,
-		connect.WithSchema(gritzServiceMethods.ByName("GetRoutingRules")),
+	gritzServiceAddPagerDutyWebhookHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceAddPagerDutyWebhookProcedure,
+		svc.AddPagerDutyWebhook,
+		connect.WithSchema(gritzServiceMethods.ByName("AddPagerDutyWebhook")),
 		connect.WithHandlerOptions(opts...),
 	)
-	gritzServiceSetRoutingRulesHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceSetRoutingRulesProcedure,
-		svc.SetRoutingRules,
-		connect.WithSchema(gritzServiceMethods.ByName("SetRoutingRules")),
+	gritzServiceDeletePagerDutyWebhookHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceDeletePagerDutyWebhookProcedure,
+		svc.DeletePagerDutyWebhook,
+		connect.WithSchema(gritzServiceMethods.ByName("DeletePagerDutyWebhook")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gritzServiceGetEventTypesHandler := connect.NewUnaryHandlerSimple(
@@ -1583,46 +1569,34 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(gritzServiceMethods.ByName("CreateGitHubToken")),
 		connect.WithHandlerOptions(opts...),
 	)
-	gritzServiceCreateScheduleHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceCreateScheduleProcedure,
-		svc.CreateSchedule,
-		connect.WithSchema(gritzServiceMethods.ByName("CreateSchedule")),
+	gritzServiceCreateAgentHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceCreateAgentProcedure,
+		svc.CreateAgent,
+		connect.WithSchema(gritzServiceMethods.ByName("CreateAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
-	gritzServiceGetScheduleHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceGetScheduleProcedure,
-		svc.GetSchedule,
-		connect.WithSchema(gritzServiceMethods.ByName("GetSchedule")),
+	gritzServiceGetAgentHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceGetAgentProcedure,
+		svc.GetAgent,
+		connect.WithSchema(gritzServiceMethods.ByName("GetAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
-	gritzServiceListSchedulesHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceListSchedulesProcedure,
-		svc.ListSchedules,
-		connect.WithSchema(gritzServiceMethods.ByName("ListSchedules")),
+	gritzServiceListAgentsHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceListAgentsProcedure,
+		svc.ListAgents,
+		connect.WithSchema(gritzServiceMethods.ByName("ListAgents")),
 		connect.WithHandlerOptions(opts...),
 	)
-	gritzServiceUpdateScheduleHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceUpdateScheduleProcedure,
-		svc.UpdateSchedule,
-		connect.WithSchema(gritzServiceMethods.ByName("UpdateSchedule")),
+	gritzServiceUpdateAgentHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceUpdateAgentProcedure,
+		svc.UpdateAgent,
+		connect.WithSchema(gritzServiceMethods.ByName("UpdateAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
-	gritzServiceDeleteScheduleHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceDeleteScheduleProcedure,
-		svc.DeleteSchedule,
-		connect.WithSchema(gritzServiceMethods.ByName("DeleteSchedule")),
-		connect.WithHandlerOptions(opts...),
-	)
-	gritzServiceSetScheduleEnabledHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceSetScheduleEnabledProcedure,
-		svc.SetScheduleEnabled,
-		connect.WithSchema(gritzServiceMethods.ByName("SetScheduleEnabled")),
-		connect.WithHandlerOptions(opts...),
-	)
-	gritzServiceRunScheduleHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceRunScheduleProcedure,
-		svc.RunSchedule,
-		connect.WithSchema(gritzServiceMethods.ByName("RunSchedule")),
+	gritzServiceDeleteAgentHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceDeleteAgentProcedure,
+		svc.DeleteAgent,
+		connect.WithSchema(gritzServiceMethods.ByName("DeleteAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/gritz.v1.GritzService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1713,10 +1687,10 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceGetOrgSettingsHandler.ServeHTTP(w, r)
 		case GritzServiceGenerateAtlassianWebhookSecretProcedure:
 			gritzServiceGenerateAtlassianWebhookSecretHandler.ServeHTTP(w, r)
-		case GritzServiceGetRoutingRulesProcedure:
-			gritzServiceGetRoutingRulesHandler.ServeHTTP(w, r)
-		case GritzServiceSetRoutingRulesProcedure:
-			gritzServiceSetRoutingRulesHandler.ServeHTTP(w, r)
+		case GritzServiceAddPagerDutyWebhookProcedure:
+			gritzServiceAddPagerDutyWebhookHandler.ServeHTTP(w, r)
+		case GritzServiceDeletePagerDutyWebhookProcedure:
+			gritzServiceDeletePagerDutyWebhookHandler.ServeHTTP(w, r)
 		case GritzServiceGetEventTypesProcedure:
 			gritzServiceGetEventTypesHandler.ServeHTTP(w, r)
 		case GritzServiceGetCustomEventTypesProcedure:
@@ -1727,20 +1701,16 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceTestEventHandler.ServeHTTP(w, r)
 		case GritzServiceCreateGitHubTokenProcedure:
 			gritzServiceCreateGitHubTokenHandler.ServeHTTP(w, r)
-		case GritzServiceCreateScheduleProcedure:
-			gritzServiceCreateScheduleHandler.ServeHTTP(w, r)
-		case GritzServiceGetScheduleProcedure:
-			gritzServiceGetScheduleHandler.ServeHTTP(w, r)
-		case GritzServiceListSchedulesProcedure:
-			gritzServiceListSchedulesHandler.ServeHTTP(w, r)
-		case GritzServiceUpdateScheduleProcedure:
-			gritzServiceUpdateScheduleHandler.ServeHTTP(w, r)
-		case GritzServiceDeleteScheduleProcedure:
-			gritzServiceDeleteScheduleHandler.ServeHTTP(w, r)
-		case GritzServiceSetScheduleEnabledProcedure:
-			gritzServiceSetScheduleEnabledHandler.ServeHTTP(w, r)
-		case GritzServiceRunScheduleProcedure:
-			gritzServiceRunScheduleHandler.ServeHTTP(w, r)
+		case GritzServiceCreateAgentProcedure:
+			gritzServiceCreateAgentHandler.ServeHTTP(w, r)
+		case GritzServiceGetAgentProcedure:
+			gritzServiceGetAgentHandler.ServeHTTP(w, r)
+		case GritzServiceListAgentsProcedure:
+			gritzServiceListAgentsHandler.ServeHTTP(w, r)
+		case GritzServiceUpdateAgentProcedure:
+			gritzServiceUpdateAgentHandler.ServeHTTP(w, r)
+		case GritzServiceDeleteAgentProcedure:
+			gritzServiceDeleteAgentHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1922,12 +1892,12 @@ func (UnimplementedGritzServiceHandler) GenerateAtlassianWebhookSecret(context.C
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.GenerateAtlassianWebhookSecret is not implemented"))
 }
 
-func (UnimplementedGritzServiceHandler) GetRoutingRules(context.Context, *v1.GetRoutingRulesRequest) (*v1.GetRoutingRulesResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.GetRoutingRules is not implemented"))
+func (UnimplementedGritzServiceHandler) AddPagerDutyWebhook(context.Context, *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.AddPagerDutyWebhook is not implemented"))
 }
 
-func (UnimplementedGritzServiceHandler) SetRoutingRules(context.Context, *v1.SetRoutingRulesRequest) (*v1.SetRoutingRulesResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.SetRoutingRules is not implemented"))
+func (UnimplementedGritzServiceHandler) DeletePagerDutyWebhook(context.Context, *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DeletePagerDutyWebhook is not implemented"))
 }
 
 func (UnimplementedGritzServiceHandler) GetEventTypes(context.Context, *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error) {
@@ -1950,30 +1920,22 @@ func (UnimplementedGritzServiceHandler) CreateGitHubToken(context.Context, *v1.C
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.CreateGitHubToken is not implemented"))
 }
 
-func (UnimplementedGritzServiceHandler) CreateSchedule(context.Context, *v1.CreateScheduleRequest) (*v1.CreateScheduleResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.CreateSchedule is not implemented"))
+func (UnimplementedGritzServiceHandler) CreateAgent(context.Context, *v1.CreateAgentRequest) (*v1.CreateAgentResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.CreateAgent is not implemented"))
 }
 
-func (UnimplementedGritzServiceHandler) GetSchedule(context.Context, *v1.GetScheduleRequest) (*v1.GetScheduleResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.GetSchedule is not implemented"))
+func (UnimplementedGritzServiceHandler) GetAgent(context.Context, *v1.GetAgentRequest) (*v1.GetAgentResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.GetAgent is not implemented"))
 }
 
-func (UnimplementedGritzServiceHandler) ListSchedules(context.Context, *v1.ListSchedulesRequest) (*v1.ListSchedulesResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.ListSchedules is not implemented"))
+func (UnimplementedGritzServiceHandler) ListAgents(context.Context, *v1.ListAgentsRequest) (*v1.ListAgentsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.ListAgents is not implemented"))
 }
 
-func (UnimplementedGritzServiceHandler) UpdateSchedule(context.Context, *v1.UpdateScheduleRequest) (*v1.UpdateScheduleResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.UpdateSchedule is not implemented"))
+func (UnimplementedGritzServiceHandler) UpdateAgent(context.Context, *v1.UpdateAgentRequest) (*v1.UpdateAgentResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.UpdateAgent is not implemented"))
 }
 
-func (UnimplementedGritzServiceHandler) DeleteSchedule(context.Context, *v1.DeleteScheduleRequest) (*v1.DeleteScheduleResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DeleteSchedule is not implemented"))
-}
-
-func (UnimplementedGritzServiceHandler) SetScheduleEnabled(context.Context, *v1.SetScheduleEnabledRequest) (*v1.SetScheduleEnabledResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.SetScheduleEnabled is not implemented"))
-}
-
-func (UnimplementedGritzServiceHandler) RunSchedule(context.Context, *v1.RunScheduleRequest) (*v1.RunScheduleResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.RunSchedule is not implemented"))
+func (UnimplementedGritzServiceHandler) DeleteAgent(context.Context, *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DeleteAgent is not implemented"))
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"log/slog"
@@ -19,6 +20,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	"github.com/gritzapp/gritz/internal/server/mcpserver"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/shellserver"
 	"github.com/gritzapp/gritz/internal/shell"
@@ -35,6 +37,7 @@ type Server struct {
 	github    *githubserver.Server
 	atlassian *atlassianserver.Server
 	custom    *customserver.Server
+	pagerduty *pagerdutyserver.Server
 	baseURL   string
 	oauth     *oauthflow.Auth
 	cors      bool
@@ -50,6 +53,7 @@ type Options struct {
 	GitHub        *githubserver.Server
 	Atlassian     *atlassianserver.Server
 	Custom        *customserver.Server
+	PagerDuty     *pagerdutyserver.Server
 	BaseURL       string
 	EncryptionKey []byte
 	OAuth         *oauthflow.Auth
@@ -60,6 +64,8 @@ type Options struct {
 	// OrgResolver authorizes cookie-authenticated (browser) operators on the
 	// shell attach leg, the same way it does for the SSE stream.
 	OrgResolver shellserver.OrgResolver
+	// MaxOrgsPerUser caps the orgs a user can be a member of.
+	MaxOrgsPerUser int
 	// Wrap, when set, wraps the RPC implementation behind the Connect
 	// interceptors and the MCP endpoint, so callers are authenticated before
 	// it runs. Tests use it to mock RPCs.
@@ -67,10 +73,7 @@ type Options struct {
 }
 
 func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := cmp.Or(opts.Log, slog.Default())
 	// When a debug-shell rendezvous tears down, clear the task's shell_session so
 	// a later restart of that task boots the agent rather than another shell. Best
 	// effort: log a warning on error, never fail teardown on it.
@@ -87,19 +90,22 @@ func New(opts Options) *Server {
 		OrgResolver:      opts.OrgResolver,
 	})
 	apiOpts := apiserver.Options{
-		Log:       log,
-		Store:     opts.Store,
-		BaseURL:   opts.BaseURL,
-		Publisher: opts.Publisher,
-		Atlassian: opts.Atlassian,
-		AppKey:    opts.AppKey,
-		Shells:    shell,
-		// Router powers TestEvent's dry-run matcher. It only reads (Router.Plan),
-		// so OnRouteOutcome is intentionally left unset.
+		Log:            log,
+		Store:          opts.Store,
+		BaseURL:        opts.BaseURL,
+		Publisher:      opts.Publisher,
+		Atlassian:      opts.Atlassian,
+		PagerDuty:      opts.PagerDuty,
+		AppKey:         opts.AppKey,
+		Shells:         shell,
+		MaxOrgsPerUser: opts.MaxOrgsPerUser,
+		// Router powers TestEvent. It fires no outbound side effects, so
+		// OnRouteOutcome is intentionally left unset.
 		Router: &eventrouter.Router{
 			Log:       log,
 			Store:     opts.Store,
 			Publisher: opts.Publisher,
+			Registry:  eventrouter.DefaultSchemaRegistry,
 		},
 	}
 	// Only populate GitHub when configured: assigning a typed-nil
@@ -119,6 +125,7 @@ func New(opts Options) *Server {
 		github:    opts.GitHub,
 		atlassian: opts.Atlassian,
 		custom:    opts.Custom,
+		pagerduty: opts.PagerDuty,
 		baseURL:   opts.BaseURL,
 		oauth:     opts.OAuth,
 		cors:      opts.CORS,
@@ -146,7 +153,7 @@ func (s *Server) Handler() http.Handler {
 		s.log.Error("failed to create otelconnect interceptor", "err", err)
 	}
 	path, handler := gritzv1connect.NewGritzServiceHandler(s.api,
-		connect.WithInterceptors(otelInterceptor, apiauth.RequireUserInterceptor(), apiauth.ObservabilityInterceptor()),
+		connect.WithInterceptors(otelInterceptor, RequestContextInterceptor(), apiauth.RequireUserInterceptor(), apiauth.ObservabilityInterceptor()),
 	)
 	mux.Handle(path, alice.New(s.auth.CheckAuth()).Then(handler))
 	// SSE endpoint (protected)
@@ -167,6 +174,9 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("/atlassian/callback", alice.New(s.auth.RequireAuth()).ThenFunc(link.HandleCallback))
 		mux.Handle("/webhook/atlassian", s.atlassian.WebhookHandler())
 	}
+	// PagerDuty webhooks (public: each delivery is signed with a secret the
+	// org stored)
+	mux.Handle("POST /webhook/pagerduty", s.pagerduty.WebhookHandler())
 	// Custom event routes (Bearer auth only: no cookie session, no login
 	// redirect; conditionally registered)
 	if s.custom != nil {

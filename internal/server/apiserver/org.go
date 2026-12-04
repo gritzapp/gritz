@@ -12,7 +12,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 )
 
 func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (*gritzv1.CreateOrgResponse, error) {
@@ -28,6 +28,14 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		Owner: caller.ID,
 	}
 	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+		// Not locked: concurrent adds can overshoot the cap slightly.
+		n, err := s.store.CountOrgMembershipsByUser(ctx, tx, caller.ID)
+		if err != nil {
+			return err
+		}
+		if n >= int64(s.maxOrgsPerUser) {
+			return connect.NewError(connect.CodeResourceExhausted, fmt.Errorf("user is already in the maximum of %d orgs", s.maxOrgsPerUser))
+		}
 		if err := s.store.CreateOrg(ctx, tx, org); err != nil {
 			return err
 		}
@@ -41,6 +49,9 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		return tx.Commit()
 	})
 	if err != nil {
+		if connect.CodeOf(err) != connect.CodeUnknown {
+			return nil, err
+		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "org created", "id", org.ID, "name", org.Name, "owner", caller.ID)
@@ -137,7 +148,24 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 		UserID: user.ID,
 		Role:   "member",
 	}
-	if err := s.store.AddOrgMember(ctx, nil, member); err != nil {
+	err = s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+		// Not locked: concurrent adds can overshoot the cap slightly.
+		n, err := s.store.CountOrgMembershipsByUser(ctx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		if n >= int64(s.maxOrgsPerUser) {
+			return connect.NewError(connect.CodeResourceExhausted, fmt.Errorf("user %q is already in the maximum of %d orgs", req.Email, s.maxOrgsPerUser))
+		}
+		if err := s.store.AddOrgMember(ctx, tx, member); err != nil {
+			return err
+		}
+		return tx.Commit()
+	})
+	if err != nil {
+		if connect.CodeOf(err) != connect.CodeUnknown {
+			return nil, err
+		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "org member added", "user_id", user.ID, "email", req.Email)
@@ -215,7 +243,13 @@ func (s *Server) GetOrgSettings(ctx context.Context, req *gritzv1.GetOrgSettings
 		McpUrl:               s.baseURL + "/mcp",
 		CustomWebhookUrl:     s.baseURL + "/webhook/custom",
 		GithubInstallationId: org.GitHubInstallationID,
+		PagerdutyWebhookUrl:  s.pagerduty.WebhookURL(caller.OrgID),
 	}
+	webhooks, err := s.store.ListPagerDutyWebhooks(ctx, nil, caller.OrgID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	resp.PagerdutyWebhooks = model.ProtoMap(webhooks)
 	if s.atlassian != nil {
 		resp.AtlassianWebhookSecret = org.AtlassianWebhookSecret
 		resp.AtlassianWebhookUrl = s.atlassian.WebhookURL(caller.OrgID)
@@ -241,6 +275,38 @@ func (s *Server) GenerateAtlassianWebhookSecret(ctx context.Context, req *gritzv
 	}, nil
 }
 
+func (s *Server) AddPagerDutyWebhook(ctx context.Context, req *gritzv1.AddPagerDutyWebhookRequest) (*gritzv1.AddPagerDutyWebhookResponse, error) {
+	caller := apiauth.MustCaller(ctx)
+	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
+	}
+	if req.Label == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("label is required"))
+	}
+	if req.Secret == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("secret is required"))
+	}
+	webhook, err := s.pagerduty.AddWebhook(ctx, caller.OrgID, req.Label, req.Secret)
+	if errors.Is(err, pagerdutyserver.ErrTooManyWebhooks) {
+		return nil, connect.NewError(connect.CodeResourceExhausted, err)
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return &gritzv1.AddPagerDutyWebhookResponse{Webhook: webhook.Proto()}, nil
+}
+
+func (s *Server) DeletePagerDutyWebhook(ctx context.Context, req *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error) {
+	caller := apiauth.MustCaller(ctx)
+	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
+	}
+	if err := s.pagerduty.DeleteWebhook(ctx, caller.OrgID, req.Id); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return &gritzv1.DeletePagerDutyWebhookResponse{}, nil
+}
+
 func (s *Server) UnlinkGitHubAccount(ctx context.Context, req *gritzv1.UnlinkGitHubAccountRequest) (*gritzv1.UnlinkGitHubAccountResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	if !caller.Scopes.Allow(authscope.OpAccountWrite) {
@@ -263,69 +329,4 @@ func (s *Server) UnlinkAtlassianAccount(ctx context.Context, req *gritzv1.Unlink
 	}
 	s.log.InfoContext(ctx, "atlassian account unlinked", "owner", caller.ID)
 	return &gritzv1.UnlinkAtlassianAccountResponse{}, nil
-}
-
-func (s *Server) GetRoutingRules(ctx context.Context, req *gritzv1.GetRoutingRulesRequest) (*gritzv1.GetRoutingRulesResponse, error) {
-	caller := apiauth.MustCaller(ctx)
-	if !caller.Scopes.Allow(authscope.OpOrgRead) {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot read org"))
-	}
-	rules, err := s.store.GetOrgRoutingRules(ctx, nil, caller.OrgID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	pb := make([]*gritzv1.RoutingRule, len(rules))
-	for i := range rules {
-		pb[i] = rules[i].Proto()
-	}
-	return &gritzv1.GetRoutingRulesResponse{Rules: pb}, nil
-}
-
-// SetRoutingRules replaces the caller's org's routing rules. Every rule is
-// validated under the org lock against the built-in event types plus the org's
-// custom ones, so a rule can't be saved against a custom type that a concurrent
-// SetCustomEventTypes is deleting, and a create-task rule's variables against
-// its workspace's declarations.
-func (s *Server) SetRoutingRules(ctx context.Context, req *gritzv1.SetRoutingRulesRequest) (*gritzv1.SetRoutingRulesResponse, error) {
-	caller := apiauth.MustCaller(ctx)
-	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
-	}
-	rules := make([]model.RoutingRule, len(req.Rules))
-	for i, r := range req.Rules {
-		rules[i] = model.RoutingRuleFromProto(r)
-	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		if err := s.store.LockOrg(ctx, tx, caller.OrgID); err != nil {
-			return err
-		}
-		custom, err := s.store.GetOrgCustomEventTypes(ctx, tx, caller.OrgID)
-		if err != nil {
-			return err
-		}
-		reg := eventrouter.DefaultSchemaRegistry.With(custom...)
-		for i, rule := range rules {
-			if err := eventrouter.ValidateRule(ctx, tx, s.store, reg, caller.OrgID, rule); err != nil {
-				if eventrouter.IsInvalidError(err) {
-					return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("routing rule %d: %w", i+1, err))
-				}
-				return err
-			}
-		}
-		if err := s.store.SetOrgRoutingRules(ctx, tx, caller.OrgID, rules); err != nil {
-			return err
-		}
-		return tx.Commit()
-	})
-	if err != nil {
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	pb := make([]*gritzv1.RoutingRule, len(rules))
-	for i := range rules {
-		pb[i] = rules[i].Proto()
-	}
-	return &gritzv1.SetRoutingRulesResponse{Rules: pb}, nil
 }

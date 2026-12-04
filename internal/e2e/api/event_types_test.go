@@ -30,41 +30,49 @@ func TestGetEventTypes(t *testing.T) {
 	// RPC surfaces it.
 	issueComment, ok := byKey["github:issue_comment"]
 	assert.Assert(t, ok, "expected github/issue_comment to be registered")
-	assert.Equal(t, issueComment.Label, "GitHub: Issue/PR Comment")
+	assert.Equal(t, issueComment.Label, "GitHub: Issue Comment")
 	var keys []string
 	for _, a := range issueComment.Attrs {
 		keys = append(keys, a.Key)
 	}
-	assert.DeepEqual(t, keys, []string{"body", "url", "mention", "user"})
+	assert.DeepEqual(t, keys, []string{"body", "url", "repo", "mention", "user"})
+	assert.DeepEqual(t, issueComment.LinkTypes, []string{"github.issue"})
 
 	// One type asserted whole to prove the AttrDef -> proto conversion carries
-	// every display field (label/placeholder/help), not just the key.
-	labelAdded, ok := byKey["github:label_added"]
-	assert.Assert(t, ok, "expected github/label_added to be registered")
-	assert.DeepEqual(t, labelAdded.Attrs, []*gritzv1.AttrDef{
+	// every display field (label/placeholder/help/values), not just the key.
+	prClosed, ok := byKey["github:pull_request_closed"]
+	assert.Assert(t, ok, "expected github/pull_request_closed to be registered")
+	assert.DeepEqual(t, prClosed.Attrs, []*gritzv1.AttrDef{
 		{
 			Key:         "body",
-			Label:       "Issue/PR Body",
+			Label:       "PR Description",
 			Placeholder: "gritz:",
-			Help:        "Matched against the description of the labeled issue or PR.",
+			Help:        "Matched against the description of the closed pull request.",
 		},
 		{
 			Key:         "url",
-			Label:       "Issue/PR URL",
-			Placeholder: "https://github.com/owner/repo/",
-			Help:        "Matched against the labeled issue or PR URL, e.g. to scope a rule to a single repo.",
+			Label:       "PR URL",
+			Placeholder: "https://github.com/owner/repo/pull/123",
+			Help:        "Matched against the closed PR URL.",
 		},
 		{
-			Key:         "label",
-			Label:       "Label",
-			Placeholder: "gritz",
-			Help:        "The label added to the issue or PR.",
+			Key:         "repo",
+			Label:       "Repository",
+			Placeholder: "owner/repo",
+			Help:        "The repository of the closed pull request, as owner/name.",
+		},
+		{
+			Key:         "state",
+			Label:       "Merged or Closed",
+			Placeholder: "merged",
+			Help:        `"merged" if the PR was merged, "closed" if it was closed without merging.`,
+			Values:      []string{"merged", "closed"},
 		},
 		{
 			Key:         "user",
 			Label:       "User",
 			Placeholder: "octocat",
-			Help:        "The GitHub username of the user who added the label (no leading @).",
+			Help:        "The GitHub username of the user who closed the pull request (no leading @).",
 		},
 	}, protocmp.Transform())
 
@@ -72,6 +80,17 @@ func TestGetEventTypes(t *testing.T) {
 	// whole global registry, not just one source.
 	_, ok = byKey["atlassian:comment_created"]
 	assert.Assert(t, ok, "expected atlassian/comment_created to be registered")
+
+	// Every registered link type comes through, with its source and label, in
+	// registration order.
+	assert.DeepEqual(t, resp.LinkTypes, []*gritzv1.LinkTypeDef{
+		{Name: "pagerduty.incident", Source: "pagerduty", Label: "PagerDuty: Incident"},
+		{Name: "jira.issue", Source: "atlassian", Label: "Jira: Issue"},
+		{Name: "custom.url", Source: "custom", Label: "Custom: URL"},
+		{Name: "github.issue", Source: "github", Label: "GitHub: Issue"},
+		{Name: "github.pr", Source: "github", Label: "GitHub: Pull Request"},
+		{Name: "github.workflow_run", Source: "github", Label: "GitHub: Workflow Run"},
+	}, protocmp.Transform())
 }
 
 func TestGetEventTypes_IncludesOrgCustomTypes(t *testing.T) {
@@ -83,6 +102,7 @@ func TestGetEventTypes_IncludesOrgCustomTypes(t *testing.T) {
 		Source: "custom",
 		Type:   "problem",
 		Label:  "Monitoring: Problem",
+		Public: true,
 		Attrs: []*gritzv1.AttrDef{
 			{Key: "body", Label: "Description"},
 			{Key: "url", Label: "Problem URL"},

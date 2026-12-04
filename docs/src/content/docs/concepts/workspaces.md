@@ -12,12 +12,16 @@ one, and it decides everything the agent starts with:
   needs.
 - **Setup commands**, such as cloning the repositories the task works on. They
   run once, before the task's first run.
-- **The agent**: Claude Code, Codex, Cursor or Copilot, its model, the directory
+- **The agent**: Claude Code, Codex, Cursor, Copilot or OpenCode, its model, the directory
   it starts in, and any standing instructions for that repository.
 - **MCP servers** the agent can use, in addition to the
   [gritz tools](/using/agent-tools/) every agent gets.
 - **Credentials**, such as a GitHub or model provider token, passed in as
   secrets.
+
+A workspace can also declare **features**, optional extras such as an MCP server
+and its token, or a different agent. The task's
+[agent](/concepts/agents/#the-template) decides which of them it gets.
 
 ## Picking a workspace
 

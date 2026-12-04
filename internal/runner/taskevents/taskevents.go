@@ -63,22 +63,12 @@ func New(opts Options) *Log {
 	}
 }
 
-// Run reports every stored unarchived task on Tasks(), then replicates until
-// ctx ends: it syncs with the server, then waits for a Wake or the poll
-// interval, and repeats. A failed fetch is logged and retried at the next
-// sync; a store error ends Run.
+// Run replicates until ctx ends: it syncs with the server, then waits for a
+// Wake or the poll interval, and repeats. A failed fetch is logged and
+// retried at the next sync; a store error ends Run.
 func (l *Log) Run(ctx context.Context) error {
-	tasks, err := l.store.UnarchivedTasks(ctx)
-	if err != nil {
-		return err
-	}
-	for _, t := range tasks {
-		if err := l.report(ctx, t); err != nil {
-			return err
-		}
-	}
 	for {
-		if err := l.sync(ctx); err != nil {
+		if _, err := l.sync(ctx, true); err != nil {
 			return err
 		}
 		// A page with more == false means nothing is readable right now, not
@@ -94,12 +84,33 @@ func (l *Log) Run(ctx context.Context) error {
 	}
 }
 
-// sync stores every page the server has after the stored cursor. It returns
-// only store and ctx errors; a failed fetch is logged and ends the sync.
-func (l *Log) sync(ctx context.Context) error {
+// Sync stores every page the server has after the stored cursor, without
+// reporting any on Tasks(), and returns once the replica has caught up: it is
+// for startup, before Run, when nothing reads Tasks(). After a failed fetch it
+// waits the poll interval and tries again. It returns only store and ctx
+// errors.
+func (l *Log) Sync(ctx context.Context) error {
+	for {
+		done, err := l.sync(ctx, false)
+		if err != nil || done {
+			return err
+		}
+		select {
+		case <-time.After(l.interval):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// sync stores every page the server has after the stored cursor and, if
+// report is set, reports each page's changes on Tasks() once it is stored. It
+// returns whether it reached the last page, and only store and ctx errors; a
+// failed fetch is logged and ends the sync.
+func (l *Log) sync(ctx context.Context, report bool) (bool, error) {
 	cursor, err := l.store.EventReplicationCursor(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	req := &gritzv1.ListRunnerEventsRequest{Runner: l.runnerID, PageToken: cursor}
 	for resp, err := range gritzclient.ListRunnerEvents(ctx, l.client, req) {
@@ -107,23 +118,26 @@ func (l *Log) sync(ctx context.Context) error {
 			if ctx.Err() == nil {
 				l.log.Warn("taskevents: fetch runner events", "err", err)
 			}
-			return nil
+			return false, nil
 		}
 		if len(resp.GetEvents()) == 0 {
 			continue
 		}
 		changes, err := l.store.AppendEvents(ctx, resp.GetEvents(), resp.GetNextPageToken())
 		if err != nil {
-			return err
+			return false, err
 		}
 		l.stored.Wake()
+		if !report {
+			continue
+		}
 		for _, c := range changes {
 			if err := l.report(ctx, c); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
-	return nil
+	return true, nil
 }
 
 // report sends c on Tasks(), blocking until it is received or ctx ends.
@@ -142,11 +156,11 @@ func (l *Log) Wake() {
 	l.wake.Wake()
 }
 
-// Tasks reports the full state of tasks: every unarchived stored task when Run
-// starts, then each task with a command or archive event in a stored page,
-// after that page. A report may repeat a task's current state, so the
-// consumer must apply them idempotently. Run blocks until each report is
-// received.
+// Tasks reports the full state of each task with a command or archive event
+// in a page Run stores, after that page. Tasks already stored when Run
+// starts, those Sync stored included, are not reported. A report may repeat a
+// task's current state, so the consumer must apply them idempotently. Run
+// blocks until each report is received.
 func (l *Log) Tasks() <-chan runnerstore.TaskChange {
 	return l.tasks
 }

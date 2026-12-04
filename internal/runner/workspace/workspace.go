@@ -1,6 +1,9 @@
 package workspace
 
 import (
+	"cmp"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -8,10 +11,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/docker/docker/api/types/network"
 	"github.com/gritzapp/gritz/internal/auth/agentauth"
 	"github.com/gritzapp/gritz/internal/configfile"
+	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/runner/agent"
 	"github.com/gritzapp/gritz/internal/runner/agent/puppet"
 	"github.com/gritzapp/gritz/internal/taskvar"
@@ -91,7 +96,7 @@ type Workspace struct {
 	Container     Container      `yaml:"container"`
 	LambdaMicroVM *LambdaMicroVM `yaml:"lambda_microvm,omitempty"`
 	Agent         Agent          `yaml:"agent"`
-	Commands      []string       `yaml:"commands"`
+	Commands      []Command      `yaml:"commands"`
 	// Capabilities grant agents in this workspace additional capabilities, such
 	// as "github_token" to issue GitHub App installation tokens. None are
 	// granted unless explicitly listed.
@@ -107,6 +112,174 @@ type Workspace struct {
 	// Variables declares the per-task values a task may set, injected as
 	// GRITZ_VAR_<NAME>.
 	Variables map[string]VariableConfig `yaml:"variables,omitempty"`
+	// AutoReset makes a run whose sandbox is gone at boot start in a fresh
+	// sandbox instead of failing; without it, the run fails and the next start
+	// creates a fresh sandbox.
+	AutoReset bool `yaml:"auto_reset"`
+	// Features are what an agent's tasks can get on top of the workspace, by
+	// name.
+	Features Features `yaml:"features,omitempty"`
+}
+
+// Feature is a features: entry; the map key is the feature's name. It is
+// what a task that selects it gets on top of the workspace.
+type Feature struct {
+	Description string                     `yaml:"description"`
+	Environment map[string]string          `yaml:"environment"`
+	Secrets     map[string]string          `yaml:"secrets"`
+	McpServers  map[string]agent.McpServer `yaml:"mcp_servers"`
+	Commands    []Command                  `yaml:"commands"`
+	// Agent, when set, replaces the workspace's agent config as a whole.
+	Agent *Agent `yaml:"agent,omitempty"`
+}
+
+// Features are a workspace's features by name.
+type Features map[string]Feature
+
+// Decls returns the features' declarations, sorted by name.
+func (f Features) Decls() []model.FeatureDecl {
+	var decls []model.FeatureDecl
+	for _, name := range slices.Sorted(maps.Keys(f)) {
+		decls = append(decls, model.FeatureDecl{Name: name, Description: f[name].Description})
+	}
+	return decls
+}
+
+// WithFeatures returns a copy of w with the named features applied in the
+// order of names, later wins. The result is an ordinary workspace whose own
+// fields hold the merged config:
+//
+//   - A feature's environment is set in the container's and the Lambda
+//     MicroVM's environment, and its secrets in Secrets. A name set in one is
+//     removed from the other, so the later feature decides both the value and
+//     whether it is a secret.
+//   - The agent: of the last feature that has one replaces Agent as a whole.
+//     Each feature's mcp_servers are then merged into Agent.McpServers.
+//   - Each feature's commands are appended to Commands.
+//
+// The copy is shallow: only the maps and slices it writes to are copied, and
+// it shares the rest with w. It fails on a name w doesn't declare.
+func (w *Workspace) WithFeatures(names []string) (*Workspace, error) {
+	var features []Feature
+	for _, name := range names {
+		f, ok := w.Features[name]
+		if !ok {
+			return nil, fmt.Errorf("unknown feature %q", name)
+		}
+		features = append(features, f)
+	}
+	ws := *w
+	for _, f := range features {
+		if f.Agent != nil {
+			ws.Agent = *f.Agent
+		}
+	}
+	servers := ws.Agent.McpServers
+	ws.Agent.McpServers = make(map[string]agent.McpServer, len(servers))
+	maps.Copy(ws.Agent.McpServers, servers)
+	ws.Secrets = make(map[string]string, len(w.Secrets))
+	maps.Copy(ws.Secrets, w.Secrets)
+	ws.Container.Environment = make(map[string]string, len(w.Container.Environment))
+	maps.Copy(ws.Container.Environment, w.Container.Environment)
+	if w.LambdaMicroVM != nil {
+		l := *w.LambdaMicroVM
+		l.Environment = make(map[string]string, len(w.LambdaMicroVM.Environment))
+		maps.Copy(l.Environment, w.LambdaMicroVM.Environment)
+		ws.LambdaMicroVM = &l
+	}
+	ws.Commands = slices.Clone(w.Commands)
+	for _, f := range features {
+		for name, value := range f.Environment {
+			ws.Container.Environment[name] = value
+			if ws.LambdaMicroVM != nil {
+				ws.LambdaMicroVM.Environment[name] = value
+			}
+			delete(ws.Secrets, name)
+		}
+		for name, value := range f.Secrets {
+			ws.Secrets[name] = value
+			delete(ws.Container.Environment, name)
+			if ws.LambdaMicroVM != nil {
+				delete(ws.LambdaMicroVM.Environment, name)
+			}
+		}
+		maps.Copy(ws.Agent.McpServers, f.McpServers)
+		ws.Commands = append(ws.Commands, f.Commands...)
+	}
+	return &ws, nil
+}
+
+// Command limits and defaults; see Command.
+const (
+	defaultCommandAttempts = 1
+	maxCommandAttempts     = 10
+	defaultCommandDelay    = 5 * time.Second
+	maxCommandDelay        = 5 * time.Minute
+)
+
+// Command is a commands: entry: a string, or a mapping with retries.
+type Command struct {
+	// Run is the command, run with sh -c.
+	Run string `yaml:"run"`
+	// Attempts is how many times to try Run; 0 means 1.
+	Attempts int `yaml:"attempts"`
+	// Delay is the wait between attempts; 0 means 5s.
+	Delay time.Duration `yaml:"delay"`
+}
+
+// UnmarshalYAML decodes a Command from a string or a mapping.
+func (c *Command) UnmarshalYAML(node *yaml.Node) error {
+	switch node.Kind {
+	case yaml.ScalarNode:
+		*c = Command{}
+		return node.Decode(&c.Run)
+	case yaml.MappingNode:
+		// The alias has no UnmarshalYAML, so this doesn't recurse.
+		type command Command
+		var v command
+		if err := node.Decode(&v); err != nil {
+			return err
+		}
+		*c = Command(v)
+		return nil
+	default:
+		return fmt.Errorf("line %d: a command must be a string or a mapping", node.Line)
+	}
+}
+
+// Validate checks Run, Attempts and Delay.
+func (c *Command) Validate() error {
+	if strings.TrimSpace(c.Run) == "" {
+		return errors.New("run is required")
+	}
+	if c.Attempts < 0 || c.Attempts > maxCommandAttempts {
+		return fmt.Errorf("attempts must be between 1 and %d, got %d", maxCommandAttempts, c.Attempts)
+	}
+	if c.Delay < 0 || c.Delay > maxCommandDelay {
+		return fmt.Errorf("delay must be between 0s and %s, got %s", maxCommandDelay, c.Delay)
+	}
+	if c.Delay != 0 && c.Attempts <= 1 {
+		return errors.New("delay requires attempts above 1")
+	}
+	return nil
+}
+
+// agentCommand returns c as the driver runs it, with the defaults filled in.
+func (c *Command) agentCommand() agent.Command {
+	return agent.Command{
+		Run:      c.Run,
+		Attempts: cmp.Or(c.Attempts, defaultCommandAttempts),
+		Delay:    cmp.Or(c.Delay, defaultCommandDelay),
+	}
+}
+
+func validateCommands(commands []Command) error {
+	for i, c := range commands {
+		if err := c.Validate(); err != nil {
+			return fmt.Errorf("commands[%d]: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // VariableConfig is a variables: entry; the map key is the variable's name.
@@ -141,8 +314,10 @@ type Agent struct {
 	Codex      *CodexConfig               `yaml:"codex,omitempty"`
 	Copilot    *CopilotConfig             `yaml:"copilot,omitempty"`
 	Cursor     *CursorConfig              `yaml:"cursor,omitempty"`
+	OpenCode   *OpenCodeConfig            `yaml:"opencode,omitempty"`
 	Sloppy     *SloppyConfig              `yaml:"sloppy,omitempty"`
 	Process    *ProcessConfig             `yaml:"process,omitempty"`
+	GritzRPC   *GritzRPCConfig            `yaml:"gritzrpc,omitempty"`
 	Dummy      *DummyConfig               `yaml:"dummy,omitempty"`
 	Puppet     *PuppetConfig              `yaml:"puppet,omitempty"`
 }
@@ -171,6 +346,16 @@ type CursorConfig struct {
 	Bin   string `yaml:"bin"`
 }
 
+// OpenCodeConfig contains OpenCode-specific agent configuration.
+type OpenCodeConfig struct {
+	// Model is the provider/model passed as --model.
+	Model string `yaml:"model"`
+	Bin   string `yaml:"bin"`
+	// Config is passed through to OpenCode as inline config, merged with its
+	// opencode.json files. gritz sets mcp, permission and autoupdate in it.
+	Config map[string]any `yaml:"config"`
+}
+
 // SloppyConfig contains Sloppy-specific agent configuration.
 type SloppyConfig struct {
 	Bin string `yaml:"bin"`
@@ -180,6 +365,14 @@ type SloppyConfig struct {
 type ProcessConfig struct {
 	// Command is the argv to run: the executable followed by its arguments.
 	Command []string `yaml:"command"`
+}
+
+// GritzRPCConfig contains gritzrpc-specific agent configuration.
+type GritzRPCConfig struct {
+	// Command is the executable to run.
+	Command string `yaml:"command"`
+	// Args are the arguments passed to Command.
+	Args []string `yaml:"args"`
 }
 
 // DummyConfig contains Dummy-specific agent configuration.
@@ -208,6 +401,9 @@ func (w *Workspace) Validate() error {
 	if err := w.Agent.Validate(); err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}
+	if err := validateCommands(w.Commands); err != nil {
+		return err
+	}
 	for _, capability := range w.Capabilities {
 		if !agentauth.ValidCapability(capability) {
 			return fmt.Errorf("unknown capability %q", capability)
@@ -218,10 +414,60 @@ func (w *Workspace) Validate() error {
 			return fmt.Errorf("variables: %w", err)
 		}
 	}
+	for _, name := range slices.Sorted(maps.Keys(w.Features)) {
+		f := w.Features[name]
+		if err := f.validate(); err != nil {
+			return fmt.Errorf("features.%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func (f *Feature) validate() error {
+	if err := validateCommands(f.Commands); err != nil {
+		return err
+	}
+	for name, srv := range f.McpServers {
+		if err := srv.Validate(); err != nil {
+			return fmt.Errorf("mcp_servers.%s: %w", name, err)
+		}
+	}
+	if f.Agent != nil {
+		if err := f.Agent.Validate(); err != nil {
+			return fmt.Errorf("agent: %w", err)
+		}
+	}
 	return nil
 }
 
 func (a *Agent) Validate() error {
+	if a.Type == agent.TypeGritzRPC {
+		if a.GritzRPC == nil || a.GritzRPC.Command == "" {
+			return errors.New("gritzrpc.command is required")
+		}
+		if a.Prompt != "" {
+			return errors.New("prompt is not supported by the gritzrpc agent")
+		}
+		if a.Verbose {
+			return errors.New("verbose is not supported by the gritzrpc agent")
+		}
+	}
+	if a.OpenCode != nil {
+		if a.Type != agent.TypeOpenCode {
+			return fmt.Errorf("opencode options are not supported by the %q agent", a.Type)
+		}
+		if a.OpenCode.Model != "" && !strings.Contains(a.OpenCode.Model, "/") {
+			return fmt.Errorf("opencode.model must be provider/model, got %q", a.OpenCode.Model)
+		}
+		for _, key := range []string{"mcp", "permission"} {
+			if _, ok := a.OpenCode.Config[key]; ok {
+				return fmt.Errorf("opencode.config.%s is set by gritz; use mcp_servers for MCP servers", key)
+			}
+		}
+		if _, err := json.Marshal(a.OpenCode.Config); err != nil {
+			return fmt.Errorf("opencode.config: %w", err)
+		}
+	}
 	for name, srv := range a.McpServers {
 		if err := srv.Validate(); err != nil {
 			return fmt.Errorf("mcp_servers.%s: %w", name, err)
@@ -401,7 +647,6 @@ func (w *Workspace) AgentConfig() agent.Config {
 		Prompt:       w.Agent.Prompt,
 		Verbose:      w.Agent.Verbose,
 		McpServers:   make(map[string]agent.McpServer),
-		Commands:     w.Commands,
 		Capabilities: w.Capabilities,
 	}
 	if w.Agent.Claude != nil {
@@ -428,6 +673,13 @@ func (w *Workspace) AgentConfig() agent.Config {
 			Bin:   w.Agent.Cursor.Bin,
 		}
 	}
+	if w.Agent.OpenCode != nil {
+		cfg.OpenCode = &agent.OpenCodeOptions{
+			Model:  w.Agent.OpenCode.Model,
+			Bin:    w.Agent.OpenCode.Bin,
+			Config: w.Agent.OpenCode.Config,
+		}
+	}
 	if w.Agent.Sloppy != nil {
 		cfg.Sloppy = &agent.SloppyOptions{
 			Bin: w.Agent.Sloppy.Bin,
@@ -436,6 +688,12 @@ func (w *Workspace) AgentConfig() agent.Config {
 	if w.Agent.Process != nil {
 		cfg.Process = &agent.ProcessOptions{
 			Command: w.Agent.Process.Command,
+		}
+	}
+	if w.Agent.GritzRPC != nil {
+		cfg.GritzRPC = &agent.GritzRPCOptions{
+			Command: w.Agent.GritzRPC.Command,
+			Args:    w.Agent.GritzRPC.Args,
 		}
 	}
 	if w.Agent.Dummy != nil {
@@ -450,6 +708,9 @@ func (w *Workspace) AgentConfig() agent.Config {
 		cfg.Puppet = &puppet.Options{
 			URL: w.Agent.Puppet.URL,
 		}
+	}
+	for _, c := range w.Commands {
+		cfg.Commands = append(cfg.Commands, c.agentCommand())
 	}
 	maps.Copy(cfg.McpServers, w.Agent.McpServers)
 	return cfg

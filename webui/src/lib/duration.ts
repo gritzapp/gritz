@@ -1,26 +1,5 @@
 import type { Duration } from '@bufbuild/protobuf/wkt'
 
-// durationFromHours parses an integer string number of hours into a protobuf
-// Duration, or returns undefined for empty / "never". Used by the auto-archive
-// controls (Create Task screen, routing-rule editor) so created tasks archive
-// the same way.
-export function durationFromHours(value: string): Duration | undefined {
-  if (!value || value === 'never') return undefined
-  const hours = Number.parseInt(value, 10)
-  if (!Number.isFinite(hours) || hours <= 0) return undefined
-  return { seconds: BigInt(hours * 3600), nanos: 0, $typeName: 'google.protobuf.Duration' }
-}
-
-// hoursFromDuration is the inverse of durationFromHours: it renders a stored
-// Duration back to the whole-hours string the auto-archive Select uses, or ''
-// (never) when unset or non-positive.
-export function hoursFromDuration(d: Duration | undefined): string {
-  if (!d) return ''
-  const hours = Number(d.seconds) / 3600
-  if (!Number.isFinite(hours) || hours <= 0) return ''
-  return String(Math.round(hours))
-}
-
 // durationToMillis converts a protobuf Duration to milliseconds.
 export function durationToMillis(d: Duration): number {
   return Number(d.seconds) * 1000 + d.nanos / 1_000_000
@@ -46,6 +25,17 @@ export function autoArchiveSelectValue(d: Duration | undefined): string {
   if (d.seconds === 0n && d.nanos === 0) return AUTO_ARCHIVE_NEVER
   return String(d.seconds)
 }
+
+// The auto-archive presets offered in the picker. Positive values are keyed by
+// their whole-second count to match autoArchiveSelectValue's lossless encoding.
+export const AUTO_ARCHIVE_PRESETS: { value: string; label: string }[] = [
+  { value: AUTO_ARCHIVE_NEVER, label: 'Never' },
+  { value: AUTO_ARCHIVE_IMMEDIATE, label: 'Immediately' },
+  { value: String(60 * 60), label: '1 hour' },
+  { value: String(6 * 60 * 60), label: '6 hours' },
+  { value: String(24 * 60 * 60), label: '24 hours' },
+  { value: String(7 * 24 * 60 * 60), label: '7 days' },
+]
 
 // durationFromAutoArchiveSelect is the inverse of autoArchiveSelectValue for the
 // update path. It always returns a concrete Duration (never undefined): UpdateTask

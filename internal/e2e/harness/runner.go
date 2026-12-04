@@ -25,11 +25,21 @@ type RunnerOptions struct {
 	// Concurrency is the runner's slots; default 2.
 	Concurrency int
 	// Commands are the workspace's setup commands.
-	Commands []string
+	Commands []workspace.Command
 	// Secrets are the workspace's secrets.
 	Secrets map[string]string
 	// Variables are the workspace's task variable declarations.
 	Variables map[string]workspace.VariableConfig
+	// AgentVariables are the variables of the org's DefaultAgent; it must
+	// set every required one of Variables.
+	AgentVariables map[string]string
+	// Features are the workspace's features.
+	Features workspace.Features
+	// AgentFeatures are the features of the org's DefaultAgent, in merge
+	// order; each must be one of Features.
+	AgentFeatures []string
+	// AutoReset is the workspace's auto_reset.
+	AutoReset bool
 	// PollInterval is the runner's; default 1s, a backstop to notifications.
 	PollInterval time.Duration
 }
@@ -65,6 +75,8 @@ func newRunner(t *testing.T, org *Org, b *Backend, a *Agent, opts *RunnerOptions
 				Commands:  opts.Commands,
 				Secrets:   opts.Secrets,
 				Variables: opts.Variables,
+				Features:  opts.Features,
+				AutoReset: opts.AutoReset,
 			},
 		}},
 		RunnerID:     DefaultRunner,

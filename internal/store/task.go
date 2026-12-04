@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
@@ -17,6 +18,10 @@ func (s *Store) CreateTask(ctx context.Context, tx *sql.Tx, task *model.Task) er
 	// json/v2 encodes a nil map as {}: tasks.variables holds an object even
 	// when the task has none.
 	variables, err := json.Marshal(task.Variables)
+	if err != nil {
+		return err
+	}
+	features, err := json.Marshal(task.Features)
 	if err != nil {
 		return err
 	}
@@ -33,8 +38,9 @@ func (s *Store) CreateTask(ctx context.Context, tx *sql.Tx, task *model.Task) er
 		Archived:     task.Archived,
 		AutoArchive:  task.AutoArchive.Microseconds(),
 		ShellSession: task.ShellSession,
-		Namespace:    task.Namespace,
+		AgentID:      task.AgentID,
 		Variables:    variables,
+		Features:     features,
 	})
 	if err != nil {
 		return err
@@ -81,23 +87,25 @@ func (s *Store) HasUnarchivedTasks(ctx context.Context, tx *sql.Tx, orgID int64)
 }
 
 // taskCursor is the keyset a task page token encodes. created_at is not
-// unique, so id is the tiebreaker. Archived binds the token to the filter it
-// was minted under so a cursor can't be silently replayed across filters; the
-// omitempty tag keeps the common (false) token byte-compatible with tokens
-// minted before the archived filter existed.
+// unique, so id is the tiebreaker. Archived and AgentID bind the token to the
+// filters it was minted under so a cursor can't be silently replayed across
+// filters; the omitempty tags keep the unfiltered token byte-compatible with
+// tokens minted before the filters existed.
 type taskCursor struct {
 	CreatedAt time.Time `json:"c"`
 	ID        int64     `json:"i"`
 	Archived  bool      `json:"a,omitempty"`
+	AgentIDs  []int64   `json:"g,omitempty"`
 }
 
 // ListTasksPageParams mirrors the RPC's pagination fields as plain values so
 // the handler can pass them through untouched.
 type ListTasksPageParams struct {
 	OrgID     int64
-	PageSize  int32  // 0 means the default (50); max 100
-	PageToken string // opaque token from a previous page; empty for the first page
-	Archived  bool   // include archived tasks alongside active ones
+	PageSize  int32   // 0 means the default (50); max 100
+	PageToken string  // opaque token from a previous page; empty for the first page
+	Archived  bool    // include archived tasks alongside active ones
+	AgentIDs  []int64 // only tasks of these agents; empty for every agent
 }
 
 // taskSource implements pagination.CursorSource for the tasks table, walking
@@ -109,15 +117,20 @@ type taskSource struct {
 }
 
 func (src taskSource) Query(ctx context.Context, after *taskCursor, limit int) ([]*model.Task, error) {
-	// The token binds the filter it was minted under: a cursor whose Archived
-	// stamp disagrees with this request is a cross-filter replay, rejected as a
-	// bad request (→ CodeInvalidArgument) rather than silently resumed.
+	// The token binds the filters it was minted under: a cursor whose Archived
+	// or AgentIDs stamp disagrees with this request is a cross-filter replay,
+	// rejected as a bad request (→ CodeInvalidArgument) rather than silently
+	// resumed.
 	if after != nil && after.Archived != src.params.Archived {
 		return nil, fmt.Errorf("%w: page token does not match archived filter", pagination.ErrInvalidRequest)
+	}
+	if after != nil && !slices.Equal(after.AgentIDs, src.params.AgentIDs) {
+		return nil, fmt.Errorf("%w: page token does not match agent filter", pagination.ErrInvalidRequest)
 	}
 	args := sqlc.ListTasksPageParams{
 		OrgID:     src.params.OrgID,
 		Archived:  src.params.Archived,
+		AgentIds:  append([]int64{}, src.params.AgentIDs...), // nil would encode as SQL NULL, which the cardinality(...) = 0 guard does not match
 		UseCursor: after != nil,
 		PageLimit: int32(limit), // int32 only at the sqlc boundary
 	}
@@ -133,16 +146,17 @@ func (src taskSource) Query(ctx context.Context, after *taskCursor, limit int) (
 }
 
 func (src taskSource) Cursor(t *model.Task) taskCursor {
-	return taskCursor{CreatedAt: t.CreatedAt, ID: t.ID, Archived: src.params.Archived}
+	return taskCursor{CreatedAt: t.CreatedAt, ID: t.ID, Archived: src.params.Archived, AgentIDs: src.params.AgentIDs}
 }
 
 // ListTasksPage returns a keyset-paginated page of tasks for the org, newest
 // first, plus the token for the next page (empty after the last). By default
 // only active tasks are returned; p.Archived includes archived tasks
-// interleaved by the same created_at DESC, id DESC ordering. It owns everything
+// interleaved by the same created_at DESC, id DESC ordering; a non-empty
+// p.AgentIDs keeps only those agents' tasks. It owns everything
 // pagination-related: the cursor keyset (created_at, id), the page-size bounds,
 // and the opaque token format. A bad PageSize, an undecodable PageToken, or a
-// token whose archived filter disagrees with the request surfaces as a wrapped
+// token whose filters disagree with the request surfaces as a wrapped
 // pagination.ErrInvalidRequest; query failures surface as-is.
 func (s *Store) ListTasksPage(ctx context.Context, tx *sql.Tx, p ListTasksPageParams) (*pagination.ListPage[*model.Task], error) {
 	return pagination.List(ctx, taskSource{store: s, tx: tx, params: p}, pagination.Options{
@@ -219,6 +233,13 @@ func toModelTask(row sqlc.Task) (*model.Task, error) {
 	if len(variables) == 0 {
 		variables = nil
 	}
+	var features []string
+	if err := json.Unmarshal(row.Features, &features); err != nil {
+		return nil, fmt.Errorf("decode task %d features: %w", row.ID, err)
+	}
+	if len(features) == 0 {
+		features = nil
+	}
 	return &model.Task{
 		ID:           row.ID,
 		Name:         row.Name,
@@ -233,8 +254,9 @@ func toModelTask(row sqlc.Task) (*model.Task, error) {
 		UpdatedAt:    row.UpdatedAt,
 		AutoArchive:  time.Duration(row.AutoArchive) * time.Microsecond,
 		ShellSession: row.ShellSession,
-		Namespace:    row.Namespace,
+		AgentID:      row.AgentID,
 		Variables:    variables,
+		Features:     features,
 	}, nil
 }
 

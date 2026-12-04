@@ -21,6 +21,10 @@ export function canRestartTask(task: TaskLike): boolean {
   return task.actions?.restart ?? false
 }
 
+export function canResetTask(task: TaskLike): boolean {
+  return task.actions?.reset ?? false
+}
+
 export function isArchivedTask(task: TaskLike): boolean {
   return task.archived
 }
@@ -55,7 +59,7 @@ export function canOpenShell(task: TaskLike): boolean {
 // around to naming it, so unnamed tasks fall back to their id rather than
 // rendering as an empty row.
 export function taskLabel(task: Pick<Task, 'id' | 'name'>): string {
-  return task.name || `Unnamed - ${task.id}`
+  return task.name || `#${task.id}`
 }
 
 // taskSearchValue is what the quick-switch palette fuzzy-matches a task

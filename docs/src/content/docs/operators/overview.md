@@ -14,24 +14,25 @@ a sandbox per task, and a driver inside each sandbox runs the agent.
 ## Components
 
 **Server** (`gritz server`) is the control plane. It serves the API, the Web UI,
-the user-facing MCP endpoint and the webhooks for GitHub, Jira and custom events,
+the user-facing MCP endpoint and the webhooks for GitHub, Jira, PagerDuty and custom events,
 and it stores tasks, events and logs in PostgreSQL. See [Server](/operators/server/).
 
 **Runner** (`gritz runner`) runs tasks. It authenticates to the server with an API
 key, registers the workspaces in its [`workspaces.yaml`](/operators/workspaces-yaml/),
 and picks up the tasks that users create for it. For each task it creates a
 sandbox through its [backend](/operators/backends/), starts the task's runs, and
-destroys the sandbox when the task is archived. See [Runner](/operators/runner/).
+destroys the sandbox when the task is archived or the sandbox is reset. See [Runner](/operators/runner/).
 
 **Sandbox** is where a task's agent runs: a Docker container named
 `gritz-<task-id>`, or an AWS Lambda MicroVM. A task keeps its sandbox from its
-first run until it is archived, so files the agent leaves behind are still there
+first run until it is archived or its sandbox is
+[reset](/concepts/tasks/#resetting-the-sandbox), so files the agent leaves behind are still there
 when an event wakes the task up.
 
 **Driver** (`gritz driver`) is the sandbox's main process. The runner copies the
 gritz binary into the sandbox and starts each run over the driver protocol. The
 driver runs the workspace's setup commands, then the agent CLI (Claude Code,
-Codex, Cursor or Copilot), and ships the run's log to the server as it goes.
+Codex, Cursor, Copilot or OpenCode), and ships the run's log to the server as it goes.
 
 **Agent MCP server** (`gritz tool agent-mcp`) is added to every agent's MCP
 servers. It gives the agent the tools to read and update its own task, link
@@ -42,7 +43,7 @@ resources to it and report progress.
 | From | To | How |
 | --- | --- | --- |
 | Browsers, the `gritz` CLI, MCP clients | Server | HTTPS: an SSO session, an API key or an OAuth token |
-| GitHub, Jira, other systems | Server | Webhooks |
+| GitHub, Jira, PagerDuty, other systems | Server | Webhooks |
 | Server | PostgreSQL | `--db` connection string |
 | Runner | Server | HTTPS with an API key: it holds a notification stream open for new work, and polls as a fallback |
 | Runner | Driver | Through the backend: a `docker exec` tunnel to `/gritz/driver.sock` for Docker, AWS's managed proxy for Lambda MicroVMs |
@@ -69,8 +70,10 @@ on the [diagrams site](/diagrams/).
 ## Data model
 
 The server keeps its state in PostgreSQL. Everything belongs to an **org**
-(`orgs`, with `users` joined through `org_members`). **Tasks** (`tasks`) carry the
-workspace and runner they run on, and their status. **Links** (`task_links`)
+(`orgs`, with `users` joined through `org_members`). **Agents** (`agents`) hold
+the template, triggers and link kinds tasks are created from. **Tasks** (`tasks`)
+each belong to an agent, and carry the workspace and runner they run on, and
+their status. **Links** (`task_links`)
 attach external resources to a task, and a subscribed link routes **events**
 (`events`) to it. **Workspaces** (`workspaces`) are what runners register from
 their `workspaces.yaml`, and **API keys** (`keys`) authenticate runners and

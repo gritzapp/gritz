@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store"
-	"github.com/gritzapp/gritz/internal/taskvar"
 	"sync"
 )
 
@@ -34,11 +33,11 @@ var _ Store = &StoreMock{}
 //			CreateTaskFunc: func(ctx context.Context, tx *sql.Tx, task *model.Task) error {
 //				panic("mock out the CreateTask method")
 //			},
-//			GetWorkspaceVariablesFunc: func(ctx context.Context, tx *sql.Tx, runnerID string, name string, orgID int64) ([]taskvar.Decl, error) {
-//				panic("mock out the GetWorkspaceVariables method")
+//			GetAgentFunc: func(ctx context.Context, tx *sql.Tx, orgID int64, id int64) (*model.Agent, error) {
+//				panic("mock out the GetAgent method")
 //			},
-//			UpdateScheduleFunc: func(ctx context.Context, tx *sql.Tx, sched *model.Schedule) error {
-//				panic("mock out the UpdateSchedule method")
+//			LockLiveAgentFunc: func(ctx context.Context, tx *sql.Tx, orgID int64, id int64) error {
+//				panic("mock out the LockLiveAgent method")
 //			},
 //			WithTxFunc: func(ctx context.Context, tx *sql.Tx, f func(tx *sql.Tx) error) error {
 //				panic("mock out the WithTx method")
@@ -62,11 +61,11 @@ type StoreMock struct {
 	// CreateTaskFunc mocks the CreateTask method.
 	CreateTaskFunc func(ctx context.Context, tx *sql.Tx, task *model.Task) error
 
-	// GetWorkspaceVariablesFunc mocks the GetWorkspaceVariables method.
-	GetWorkspaceVariablesFunc func(ctx context.Context, tx *sql.Tx, runnerID string, name string, orgID int64) ([]taskvar.Decl, error)
+	// GetAgentFunc mocks the GetAgent method.
+	GetAgentFunc func(ctx context.Context, tx *sql.Tx, orgID int64, id int64) (*model.Agent, error)
 
-	// UpdateScheduleFunc mocks the UpdateSchedule method.
-	UpdateScheduleFunc func(ctx context.Context, tx *sql.Tx, sched *model.Schedule) error
+	// LockLiveAgentFunc mocks the LockLiveAgent method.
+	LockLiveAgentFunc func(ctx context.Context, tx *sql.Tx, orgID int64, id int64) error
 
 	// WithTxFunc mocks the WithTx method.
 	WithTxFunc func(ctx context.Context, tx *sql.Tx, f func(tx *sql.Tx) error) error
@@ -113,27 +112,27 @@ type StoreMock struct {
 			// Task is the task argument value.
 			Task *model.Task
 		}
-		// GetWorkspaceVariables holds details about calls to the GetWorkspaceVariables method.
-		GetWorkspaceVariables []struct {
+		// GetAgent holds details about calls to the GetAgent method.
+		GetAgent []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
 			Tx *sql.Tx
-			// RunnerID is the runnerID argument value.
-			RunnerID string
-			// Name is the name argument value.
-			Name string
 			// OrgID is the orgID argument value.
 			OrgID int64
+			// ID is the id argument value.
+			ID int64
 		}
-		// UpdateSchedule holds details about calls to the UpdateSchedule method.
-		UpdateSchedule []struct {
+		// LockLiveAgent holds details about calls to the LockLiveAgent method.
+		LockLiveAgent []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
 			Tx *sql.Tx
-			// Sched is the sched argument value.
-			Sched *model.Schedule
+			// OrgID is the orgID argument value.
+			OrgID int64
+			// ID is the id argument value.
+			ID int64
 		}
 		// WithTx holds details about calls to the WithTx method.
 		WithTx []struct {
@@ -145,13 +144,13 @@ type StoreMock struct {
 			F func(tx *sql.Tx) error
 		}
 	}
-	lockAdvanceSchedule       sync.RWMutex
-	lockClaimDueSchedules     sync.RWMutex
-	lockCreateEvent           sync.RWMutex
-	lockCreateTask            sync.RWMutex
-	lockGetWorkspaceVariables sync.RWMutex
-	lockUpdateSchedule        sync.RWMutex
-	lockWithTx                sync.RWMutex
+	lockAdvanceSchedule   sync.RWMutex
+	lockClaimDueSchedules sync.RWMutex
+	lockCreateEvent       sync.RWMutex
+	lockCreateTask        sync.RWMutex
+	lockGetAgent          sync.RWMutex
+	lockLockLiveAgent     sync.RWMutex
+	lockWithTx            sync.RWMutex
 }
 
 // AdvanceSchedule calls AdvanceScheduleFunc.
@@ -322,91 +321,91 @@ func (mock *StoreMock) CreateTaskCalls() []struct {
 	return calls
 }
 
-// GetWorkspaceVariables calls GetWorkspaceVariablesFunc.
-func (mock *StoreMock) GetWorkspaceVariables(ctx context.Context, tx *sql.Tx, runnerID string, name string, orgID int64) ([]taskvar.Decl, error) {
-	if mock.GetWorkspaceVariablesFunc == nil {
-		panic("StoreMock.GetWorkspaceVariablesFunc: method is nil but Store.GetWorkspaceVariables was just called")
-	}
-	callInfo := struct {
-		Ctx      context.Context
-		Tx       *sql.Tx
-		RunnerID string
-		Name     string
-		OrgID    int64
-	}{
-		Ctx:      ctx,
-		Tx:       tx,
-		RunnerID: runnerID,
-		Name:     name,
-		OrgID:    orgID,
-	}
-	mock.lockGetWorkspaceVariables.Lock()
-	mock.calls.GetWorkspaceVariables = append(mock.calls.GetWorkspaceVariables, callInfo)
-	mock.lockGetWorkspaceVariables.Unlock()
-	return mock.GetWorkspaceVariablesFunc(ctx, tx, runnerID, name, orgID)
-}
-
-// GetWorkspaceVariablesCalls gets all the calls that were made to GetWorkspaceVariables.
-// Check the length with:
-//
-//	len(mockedStore.GetWorkspaceVariablesCalls())
-func (mock *StoreMock) GetWorkspaceVariablesCalls() []struct {
-	Ctx      context.Context
-	Tx       *sql.Tx
-	RunnerID string
-	Name     string
-	OrgID    int64
-} {
-	var calls []struct {
-		Ctx      context.Context
-		Tx       *sql.Tx
-		RunnerID string
-		Name     string
-		OrgID    int64
-	}
-	mock.lockGetWorkspaceVariables.RLock()
-	calls = mock.calls.GetWorkspaceVariables
-	mock.lockGetWorkspaceVariables.RUnlock()
-	return calls
-}
-
-// UpdateSchedule calls UpdateScheduleFunc.
-func (mock *StoreMock) UpdateSchedule(ctx context.Context, tx *sql.Tx, sched *model.Schedule) error {
-	if mock.UpdateScheduleFunc == nil {
-		panic("StoreMock.UpdateScheduleFunc: method is nil but Store.UpdateSchedule was just called")
+// GetAgent calls GetAgentFunc.
+func (mock *StoreMock) GetAgent(ctx context.Context, tx *sql.Tx, orgID int64, id int64) (*model.Agent, error) {
+	if mock.GetAgentFunc == nil {
+		panic("StoreMock.GetAgentFunc: method is nil but Store.GetAgent was just called")
 	}
 	callInfo := struct {
 		Ctx   context.Context
 		Tx    *sql.Tx
-		Sched *model.Schedule
+		OrgID int64
+		ID    int64
 	}{
 		Ctx:   ctx,
 		Tx:    tx,
-		Sched: sched,
+		OrgID: orgID,
+		ID:    id,
 	}
-	mock.lockUpdateSchedule.Lock()
-	mock.calls.UpdateSchedule = append(mock.calls.UpdateSchedule, callInfo)
-	mock.lockUpdateSchedule.Unlock()
-	return mock.UpdateScheduleFunc(ctx, tx, sched)
+	mock.lockGetAgent.Lock()
+	mock.calls.GetAgent = append(mock.calls.GetAgent, callInfo)
+	mock.lockGetAgent.Unlock()
+	return mock.GetAgentFunc(ctx, tx, orgID, id)
 }
 
-// UpdateScheduleCalls gets all the calls that were made to UpdateSchedule.
+// GetAgentCalls gets all the calls that were made to GetAgent.
 // Check the length with:
 //
-//	len(mockedStore.UpdateScheduleCalls())
-func (mock *StoreMock) UpdateScheduleCalls() []struct {
+//	len(mockedStore.GetAgentCalls())
+func (mock *StoreMock) GetAgentCalls() []struct {
 	Ctx   context.Context
 	Tx    *sql.Tx
-	Sched *model.Schedule
+	OrgID int64
+	ID    int64
 } {
 	var calls []struct {
 		Ctx   context.Context
 		Tx    *sql.Tx
-		Sched *model.Schedule
+		OrgID int64
+		ID    int64
 	}
-	mock.lockUpdateSchedule.RLock()
-	calls = mock.calls.UpdateSchedule
-	mock.lockUpdateSchedule.RUnlock()
+	mock.lockGetAgent.RLock()
+	calls = mock.calls.GetAgent
+	mock.lockGetAgent.RUnlock()
+	return calls
+}
+
+// LockLiveAgent calls LockLiveAgentFunc.
+func (mock *StoreMock) LockLiveAgent(ctx context.Context, tx *sql.Tx, orgID int64, id int64) error {
+	if mock.LockLiveAgentFunc == nil {
+		panic("StoreMock.LockLiveAgentFunc: method is nil but Store.LockLiveAgent was just called")
+	}
+	callInfo := struct {
+		Ctx   context.Context
+		Tx    *sql.Tx
+		OrgID int64
+		ID    int64
+	}{
+		Ctx:   ctx,
+		Tx:    tx,
+		OrgID: orgID,
+		ID:    id,
+	}
+	mock.lockLockLiveAgent.Lock()
+	mock.calls.LockLiveAgent = append(mock.calls.LockLiveAgent, callInfo)
+	mock.lockLockLiveAgent.Unlock()
+	return mock.LockLiveAgentFunc(ctx, tx, orgID, id)
+}
+
+// LockLiveAgentCalls gets all the calls that were made to LockLiveAgent.
+// Check the length with:
+//
+//	len(mockedStore.LockLiveAgentCalls())
+func (mock *StoreMock) LockLiveAgentCalls() []struct {
+	Ctx   context.Context
+	Tx    *sql.Tx
+	OrgID int64
+	ID    int64
+} {
+	var calls []struct {
+		Ctx   context.Context
+		Tx    *sql.Tx
+		OrgID int64
+		ID    int64
+	}
+	mock.lockLockLiveAgent.RLock()
+	calls = mock.calls.LockLiveAgent
+	mock.lockLockLiveAgent.RUnlock()
 	return calls
 }
 

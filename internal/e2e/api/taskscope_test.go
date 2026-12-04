@@ -67,7 +67,7 @@ func TestTaskScope_CreateTask_Denied(t *testing.T) {
 
 	// Act
 	_, err := token.Client.CreateTask(t.Context(), &gritzv1.CreateTaskRequest{
-		Runner: harness.DefaultRunner, Workspace: harness.DefaultWorkspace,
+		AgentId: h.Org.DefaultAgent.Id,
 	})
 
 	// Assert
@@ -184,6 +184,10 @@ func TestTaskScope_WrongInstanceDenied(t *testing.T) {
 		}},
 		{"RestartTask", func(ctx context.Context, c gritzclient.Client, id int64) error {
 			_, err := c.RestartTask(ctx, &gritzv1.RestartTaskRequest{Id: id})
+			return err
+		}},
+		{"ResetSandbox", func(ctx context.Context, c gritzclient.Client, id int64) error {
+			_, err := c.ResetSandbox(ctx, &gritzv1.ResetSandboxRequest{TaskId: id})
 			return err
 		}},
 		{"CreateLink", func(ctx context.Context, c gritzclient.Client, id int64) error {

@@ -21,6 +21,10 @@ type Org struct {
 	Owner *Member
 	// Client is shorthand for Owner.Client.
 	Client gritzclient.Client
+	// DefaultAgent is the org's agent on DefaultRunner and DefaultWorkspace,
+	// with no triggers or links. CreateTask uses it when the request names no
+	// agent. Nil for an org whose workspace isn't registered.
+	DefaultAgent *gritzv1.Agent
 
 	server *Server
 	// runnerKey is the org's runner key, and runner calls the server with it.
@@ -40,8 +44,8 @@ type Member struct {
 	Resp *gritzv1.AddOrgMemberResponse
 }
 
-// CreateTask creates a task, as the new-task page does. It fills the harness
-// defaults where req leaves them unset: the org's e2e runner and workspace.
+// CreateTask creates a task, as the new-task page does. It fills the org's
+// DefaultAgent where req names no agent.
 // Draft passes through as given, so a request with instructions and no Draft
 // creates a started task. req may be nil.
 func (o *Org) CreateTask(req *gritzv1.CreateTaskRequest) *Task {
@@ -52,8 +56,7 @@ func (o *Org) CreateTask(req *gritzv1.CreateTaskRequest) *Task {
 	} else {
 		req = proto.CloneOf(req)
 	}
-	req.Runner = cmp.Or(req.Runner, DefaultRunner)
-	req.Workspace = cmp.Or(req.Workspace, DefaultWorkspace)
+	req.AgentId = cmp.Or(req.AgentId, o.DefaultAgent.GetId())
 	resp, err := o.Client.CreateTask(t.Context(), req)
 	if err != nil {
 		t.Fatalf("CreateTask: %v", err)
@@ -254,6 +257,17 @@ func (o *Org) CreateLink(req *gritzv1.CreateLinkRequest) *gritzv1.TaskLink {
 	return resp.Link
 }
 
+// ListLinks returns a task's links, as the task page shows them.
+func (o *Org) ListLinks(req *gritzv1.ListLinksRequest) []*gritzv1.TaskLink {
+	t := o.server.t
+	t.Helper()
+	resp, err := o.Client.ListLinks(t.Context(), req)
+	if err != nil {
+		t.Fatalf("ListLinks: %v", err)
+	}
+	return resp.Links
+}
+
 // ListKeys returns the org's keys.
 func (o *Org) ListKeys(req *gritzv1.ListKeysRequest) []*gritzv1.Key {
 	t := o.server.t
@@ -293,31 +307,8 @@ func (o *Org) ListTasks(req *gritzv1.ListTasksRequest) []*gritzv1.Task {
 	return resp.Tasks
 }
 
-// SetRoutingRules replaces the org's routing rules, as the routing rules page
-// does, and returns the rules as stored.
-func (o *Org) SetRoutingRules(req *gritzv1.SetRoutingRulesRequest) []*gritzv1.RoutingRule {
-	t := o.server.t
-	t.Helper()
-	resp, err := o.Client.SetRoutingRules(t.Context(), req)
-	if err != nil {
-		t.Fatalf("SetRoutingRules: %v", err)
-	}
-	return resp.Rules
-}
-
-// GetRoutingRules returns the org's routing rules.
-func (o *Org) GetRoutingRules(req *gritzv1.GetRoutingRulesRequest) []*gritzv1.RoutingRule {
-	t := o.server.t
-	t.Helper()
-	resp, err := o.Client.GetRoutingRules(t.Context(), req)
-	if err != nil {
-		t.Fatalf("GetRoutingRules: %v", err)
-	}
-	return resp.Rules
-}
-
-// TestEvent routes a synthetic event through the org's routing rules, as the
-// test event dialog does. With Fire set it writes external events to the tasks
+// TestEvent routes a synthetic event through the org's agents, as the test
+// event dialog does. With Fire set it writes external events to the tasks
 // it routes to, the same way a webhook-born event does; it is the only RPC that
 // does.
 func (o *Org) TestEvent(req *gritzv1.TestEventRequest) *gritzv1.TestEventResponse {
@@ -384,44 +375,6 @@ func (o *Org) ListLogChunksByTask(req *gritzv1.ListLogChunksByTaskRequest) []*gr
 	return resp.Chunks
 }
 
-// CreateSchedule creates a schedule, as the schedules page does. It fills the
-// harness defaults where req leaves them unset: the org's e2e runner and
-// workspace.
-func (o *Org) CreateSchedule(req *gritzv1.CreateScheduleRequest) *gritzv1.Schedule {
-	t := o.server.t
-	t.Helper()
-	req = proto.CloneOf(req)
-	req.Runner = cmp.Or(req.Runner, DefaultRunner)
-	req.Workspace = cmp.Or(req.Workspace, DefaultWorkspace)
-	resp, err := o.Client.CreateSchedule(t.Context(), req)
-	if err != nil {
-		t.Fatalf("CreateSchedule: %v", err)
-	}
-	return resp.Schedule
-}
-
-// GetSchedule returns the schedule.
-func (o *Org) GetSchedule(req *gritzv1.GetScheduleRequest) *gritzv1.Schedule {
-	t := o.server.t
-	t.Helper()
-	resp, err := o.Client.GetSchedule(t.Context(), req)
-	if err != nil {
-		t.Fatalf("GetSchedule: %v", err)
-	}
-	return resp.Schedule
-}
-
-// ListSchedules returns the org's schedules.
-func (o *Org) ListSchedules(req *gritzv1.ListSchedulesRequest) []*gritzv1.Schedule {
-	t := o.server.t
-	t.Helper()
-	resp, err := o.Client.ListSchedules(t.Context(), req)
-	if err != nil {
-		t.Fatalf("ListSchedules: %v", err)
-	}
-	return resp.Schedules
-}
-
 // WaitTask waits until cond accepts task id, and returns it.
 func (o *Org) WaitTask(id int64, cond func(*gritzv1.Task) bool) *gritzv1.Task {
 	t := o.server.t
@@ -436,7 +389,7 @@ func (o *Org) WaitTask(id int64, cond func(*gritzv1.Task) bool) *gritzv1.Task {
 		if cond(task) {
 			return poll.Success()
 		}
-		events, err := o.events(id)
+		events, err := o.events(id, nil)
 		if err != nil {
 			return poll.Error(err)
 		}
@@ -451,7 +404,7 @@ func (o *Org) WaitEvent(id int64, match func(*gritzv1.Event) bool) *gritzv1.Even
 	t.Helper()
 	var found *gritzv1.Event
 	poll.WaitOn(t, func(poll.LogT) poll.Result {
-		events, err := o.events(id)
+		events, err := o.events(id, nil)
 		if err != nil {
 			return poll.Error(err)
 		}
@@ -470,8 +423,9 @@ func (o *Org) pollOps() []poll.SettingOp {
 	return []poll.SettingOp{poll.WithTimeout(o.server.timeout), poll.WithDelay(20 * time.Millisecond)}
 }
 
-// events returns every event of task id, oldest first.
-func (o *Org) events(id int64) ([]*gritzv1.Event, error) {
+// events returns the events of task id of the given payload types, or every
+// event if types is empty, oldest first.
+func (o *Org) events(id int64, types []string) ([]*gritzv1.Event, error) {
 	var events []*gritzv1.Event
 	token := ""
 	for {
@@ -479,6 +433,7 @@ func (o *Org) events(id int64) ([]*gritzv1.Event, error) {
 			TaskId:    id,
 			PageSize:  200,
 			PageToken: token,
+			Types:     types,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("ListEventsByTask %d: %w", id, err)
@@ -498,4 +453,37 @@ func formatEvents(events []*gritzv1.Event) string {
 		b.WriteString(prototext.MarshalOptions{}.Format(e))
 	}
 	return b.String()
+}
+
+// CreateAgent creates an agent, as the agents page does.
+func (o *Org) CreateAgent(req *gritzv1.CreateAgentRequest) *gritzv1.Agent {
+	t := o.server.t
+	t.Helper()
+	resp, err := o.Client.CreateAgent(t.Context(), req)
+	if err != nil {
+		t.Fatalf("CreateAgent: %v", err)
+	}
+	return resp.Agent
+}
+
+// ListAgents returns the org's agents, as the agents page lists them.
+func (o *Org) ListAgents(req *gritzv1.ListAgentsRequest) []*gritzv1.Agent {
+	t := o.server.t
+	t.Helper()
+	resp, err := o.Client.ListAgents(t.Context(), req)
+	if err != nil {
+		t.Fatalf("ListAgents: %v", err)
+	}
+	return resp.Agents
+}
+
+// GetAgent returns the agent.
+func (o *Org) GetAgent(req *gritzv1.GetAgentRequest) *gritzv1.Agent {
+	t := o.server.t
+	t.Helper()
+	resp, err := o.Client.GetAgent(t.Context(), req)
+	if err != nil {
+		t.Fatalf("GetAgent: %v", err)
+	}
+	return resp.Agent
 }

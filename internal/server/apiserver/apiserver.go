@@ -1,6 +1,7 @@
 package apiserver
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/version"
@@ -35,6 +37,7 @@ type Server struct {
 	baseURL   string
 	publisher pubsub.Publisher
 	atlassian *atlassianserver.Server
+	pagerduty *pagerdutyserver.Server
 	github    GithubServer
 	// appKey signs the app JWTs minted by CreateTaskToken; it is the same key the
 	// auth layer uses for every other app JWT, so the minted token verifies on the
@@ -47,6 +50,9 @@ type Server struct {
 	// dry-run path. May be nil in tests that don't exercise TestEvent; the
 	// handler errors if it's called without one.
 	router *eventrouter.Router
+	// maxOrgsPerUser caps the orgs a user can be a member of. CreateOrg and
+	// AddOrgMember refuse to add a membership beyond it.
+	maxOrgsPerUser int
 }
 
 // ShellRegistry registers a debug-shell rendezvous session so the driver and
@@ -62,27 +68,31 @@ type Options struct {
 	BaseURL   string
 	Publisher pubsub.Publisher
 	Atlassian *atlassianserver.Server
+	PagerDuty *pagerdutyserver.Server
 	GitHub    GithubServer
 	AppKey    ed25519.PrivateKey
 	Shells    ShellRegistry
 	Router    *eventrouter.Router
+	// MaxOrgsPerUser defaults to DefaultMaxOrgsPerUser when zero.
+	MaxOrgsPerUser int
 }
 
+// DefaultMaxOrgsPerUser is the default cap on the orgs a user can be a member of.
+const DefaultMaxOrgsPerUser = 20
+
 func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
 	return &Server{
-		log:       log,
-		store:     opts.Store,
-		baseURL:   opts.BaseURL,
-		publisher: opts.Publisher,
-		atlassian: opts.Atlassian,
-		github:    opts.GitHub,
-		appKey:    opts.AppKey,
-		shells:    opts.Shells,
-		router:    opts.Router,
+		log:            cmp.Or(opts.Log, slog.Default()),
+		store:          opts.Store,
+		baseURL:        opts.BaseURL,
+		publisher:      opts.Publisher,
+		atlassian:      opts.Atlassian,
+		pagerduty:      opts.PagerDuty,
+		github:         opts.GitHub,
+		appKey:         opts.AppKey,
+		shells:         opts.Shells,
+		router:         opts.Router,
+		maxOrgsPerUser: cmp.Or(opts.MaxOrgsPerUser, DefaultMaxOrgsPerUser),
 	}
 }
 

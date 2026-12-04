@@ -11,25 +11,23 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as AgentsIndexRouteImport } from './routes/agents.index'
+import { Route as AgentsIdRouteImport } from './routes/agents.$id'
+import { Route as AgentsNewRouteImport } from './routes/agents.new'
+import { Route as AgentsTestEventRouteImport } from './routes/agents.test-event'
 import { Route as CustomEventTypesTypeRouteImport } from './routes/custom-event-types.$type'
 import { Route as CustomEventTypesNewRouteImport } from './routes/custom-event-types.new'
 import { Route as EventsIndexRouteImport } from './routes/events.index'
 import { Route as EventsIdRouteImport } from './routes/events.$id'
 import { Route as GithubSetupRouteImport } from './routes/github.setup'
 import { Route as KeysIndexRouteImport } from './routes/keys.index'
-import { Route as KeysNewRouteImport } from './routes/keys.new'
 import { Route as MembersIndexRouteImport } from './routes/members.index'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
-import { Route as RoutingIndexRouteImport } from './routes/routing.$index'
-import { Route as RoutingNewRouteImport } from './routes/routing.new'
-import { Route as RoutingTesteventRouteImport } from './routes/routing.testevent'
-import { Route as SchedulesIndexRouteImport } from './routes/schedules.index'
-import { Route as SchedulesNewRouteImport } from './routes/schedules.new'
 import { Route as TasksIndexRouteImport } from './routes/tasks.index'
 import { Route as TasksIdRouteImport } from './routes/tasks.$id'
 import { Route as TasksNewRouteImport } from './routes/tasks.new'
 import { Route as WorkspacesIndexRouteImport } from './routes/workspaces.index'
-import { Route as SchedulesIdEditRouteImport } from './routes/schedules.$id.edit'
+import { Route as WorkspacesRunnerNameRouteImport } from './routes/workspaces.$runner.$name'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -39,6 +37,26 @@ const IndexRoute = IndexRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsIndexRoute = AgentsIndexRouteImport.update({
+  id: '/agents/',
+  path: '/agents/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsIdRoute = AgentsIdRouteImport.update({
+  id: '/agents/$id',
+  path: '/agents/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsNewRoute = AgentsNewRouteImport.update({
+  id: '/agents/new',
+  path: '/agents/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsTestEventRoute = AgentsTestEventRouteImport.update({
+  id: '/agents/test-event',
+  path: '/agents/test-event',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomEventTypesTypeRoute = CustomEventTypesTypeRouteImport.update({
@@ -71,11 +89,6 @@ const KeysIndexRoute = KeysIndexRouteImport.update({
   path: '/keys/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const KeysNewRoute = KeysNewRouteImport.update({
-  id: '/keys/new',
-  path: '/keys/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const MembersIndexRoute = MembersIndexRouteImport.update({
   id: '/members/',
   path: '/members/',
@@ -84,31 +97,6 @@ const MembersIndexRoute = MembersIndexRouteImport.update({
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
   id: '/oauth/authorize',
   path: '/oauth/authorize',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RoutingIndexRoute = RoutingIndexRouteImport.update({
-  id: '/routing/$index',
-  path: '/routing/$index',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RoutingNewRoute = RoutingNewRouteImport.update({
-  id: '/routing/new',
-  path: '/routing/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RoutingTesteventRoute = RoutingTesteventRouteImport.update({
-  id: '/routing/testevent',
-  path: '/routing/testevent',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SchedulesIndexRoute = SchedulesIndexRouteImport.update({
-  id: '/schedules/',
-  path: '/schedules/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SchedulesNewRoute = SchedulesNewRouteImport.update({
-  id: '/schedules/new',
-  path: '/schedules/new',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TasksIndexRoute = TasksIndexRouteImport.update({
@@ -131,176 +119,162 @@ const WorkspacesIndexRoute = WorkspacesIndexRouteImport.update({
   path: '/workspaces/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SchedulesIdEditRoute = SchedulesIdEditRouteImport.update({
-  id: '/schedules/$id/edit',
-  path: '/schedules/$id/edit',
+const WorkspacesRunnerNameRoute = WorkspacesRunnerNameRouteImport.update({
+  id: '/workspaces/$runner/$name',
+  path: '/workspaces/$runner/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
+  '/agents/$id': typeof AgentsIdRoute
+  '/agents/new': typeof AgentsNewRoute
+  '/agents/test-event': typeof AgentsTestEventRoute
   '/custom-event-types/$type': typeof CustomEventTypesTypeRoute
   '/custom-event-types/new': typeof CustomEventTypesNewRoute
   '/events/$id': typeof EventsIdRoute
   '/github/setup': typeof GithubSetupRoute
-  '/keys/new': typeof KeysNewRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
-  '/routing/$index': typeof RoutingIndexRoute
-  '/routing/new': typeof RoutingNewRoute
-  '/routing/testevent': typeof RoutingTesteventRoute
-  '/schedules/new': typeof SchedulesNewRoute
   '/tasks/$id': typeof TasksIdRoute
   '/tasks/new': typeof TasksNewRoute
+  '/agents/': typeof AgentsIndexRoute
   '/events/': typeof EventsIndexRoute
   '/keys/': typeof KeysIndexRoute
   '/members/': typeof MembersIndexRoute
-  '/schedules/': typeof SchedulesIndexRoute
   '/tasks/': typeof TasksIndexRoute
   '/workspaces/': typeof WorkspacesIndexRoute
-  '/schedules/$id/edit': typeof SchedulesIdEditRoute
+  '/workspaces/$runner/$name': typeof WorkspacesRunnerNameRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
+  '/agents/$id': typeof AgentsIdRoute
+  '/agents/new': typeof AgentsNewRoute
+  '/agents/test-event': typeof AgentsTestEventRoute
   '/custom-event-types/$type': typeof CustomEventTypesTypeRoute
   '/custom-event-types/new': typeof CustomEventTypesNewRoute
   '/events/$id': typeof EventsIdRoute
   '/github/setup': typeof GithubSetupRoute
-  '/keys/new': typeof KeysNewRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
-  '/routing/$index': typeof RoutingIndexRoute
-  '/routing/new': typeof RoutingNewRoute
-  '/routing/testevent': typeof RoutingTesteventRoute
-  '/schedules/new': typeof SchedulesNewRoute
   '/tasks/$id': typeof TasksIdRoute
   '/tasks/new': typeof TasksNewRoute
+  '/agents': typeof AgentsIndexRoute
   '/events': typeof EventsIndexRoute
   '/keys': typeof KeysIndexRoute
   '/members': typeof MembersIndexRoute
-  '/schedules': typeof SchedulesIndexRoute
   '/tasks': typeof TasksIndexRoute
   '/workspaces': typeof WorkspacesIndexRoute
-  '/schedules/$id/edit': typeof SchedulesIdEditRoute
+  '/workspaces/$runner/$name': typeof WorkspacesRunnerNameRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
+  '/agents/$id': typeof AgentsIdRoute
+  '/agents/new': typeof AgentsNewRoute
+  '/agents/test-event': typeof AgentsTestEventRoute
   '/custom-event-types/$type': typeof CustomEventTypesTypeRoute
   '/custom-event-types/new': typeof CustomEventTypesNewRoute
   '/events/$id': typeof EventsIdRoute
   '/github/setup': typeof GithubSetupRoute
-  '/keys/new': typeof KeysNewRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
-  '/routing/$index': typeof RoutingIndexRoute
-  '/routing/new': typeof RoutingNewRoute
-  '/routing/testevent': typeof RoutingTesteventRoute
-  '/schedules/new': typeof SchedulesNewRoute
   '/tasks/$id': typeof TasksIdRoute
   '/tasks/new': typeof TasksNewRoute
+  '/agents/': typeof AgentsIndexRoute
   '/events/': typeof EventsIndexRoute
   '/keys/': typeof KeysIndexRoute
   '/members/': typeof MembersIndexRoute
-  '/schedules/': typeof SchedulesIndexRoute
   '/tasks/': typeof TasksIndexRoute
   '/workspaces/': typeof WorkspacesIndexRoute
-  '/schedules/$id/edit': typeof SchedulesIdEditRoute
+  '/workspaces/$runner/$name': typeof WorkspacesRunnerNameRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/settings'
+    | '/agents/$id'
+    | '/agents/new'
+    | '/agents/test-event'
     | '/custom-event-types/$type'
     | '/custom-event-types/new'
     | '/events/$id'
     | '/github/setup'
-    | '/keys/new'
     | '/oauth/authorize'
-    | '/routing/$index'
-    | '/routing/new'
-    | '/routing/testevent'
-    | '/schedules/new'
     | '/tasks/$id'
     | '/tasks/new'
+    | '/agents/'
     | '/events/'
     | '/keys/'
     | '/members/'
-    | '/schedules/'
     | '/tasks/'
     | '/workspaces/'
-    | '/schedules/$id/edit'
+    | '/workspaces/$runner/$name'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/settings'
+    | '/agents/$id'
+    | '/agents/new'
+    | '/agents/test-event'
     | '/custom-event-types/$type'
     | '/custom-event-types/new'
     | '/events/$id'
     | '/github/setup'
-    | '/keys/new'
     | '/oauth/authorize'
-    | '/routing/$index'
-    | '/routing/new'
-    | '/routing/testevent'
-    | '/schedules/new'
     | '/tasks/$id'
     | '/tasks/new'
+    | '/agents'
     | '/events'
     | '/keys'
     | '/members'
-    | '/schedules'
     | '/tasks'
     | '/workspaces'
-    | '/schedules/$id/edit'
+    | '/workspaces/$runner/$name'
   id:
     | '__root__'
     | '/'
     | '/settings'
+    | '/agents/$id'
+    | '/agents/new'
+    | '/agents/test-event'
     | '/custom-event-types/$type'
     | '/custom-event-types/new'
     | '/events/$id'
     | '/github/setup'
-    | '/keys/new'
     | '/oauth/authorize'
-    | '/routing/$index'
-    | '/routing/new'
-    | '/routing/testevent'
-    | '/schedules/new'
     | '/tasks/$id'
     | '/tasks/new'
+    | '/agents/'
     | '/events/'
     | '/keys/'
     | '/members/'
-    | '/schedules/'
     | '/tasks/'
     | '/workspaces/'
-    | '/schedules/$id/edit'
+    | '/workspaces/$runner/$name'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SettingsRoute: typeof SettingsRoute
+  AgentsIdRoute: typeof AgentsIdRoute
+  AgentsNewRoute: typeof AgentsNewRoute
+  AgentsTestEventRoute: typeof AgentsTestEventRoute
   CustomEventTypesTypeRoute: typeof CustomEventTypesTypeRoute
   CustomEventTypesNewRoute: typeof CustomEventTypesNewRoute
   EventsIdRoute: typeof EventsIdRoute
   GithubSetupRoute: typeof GithubSetupRoute
-  KeysNewRoute: typeof KeysNewRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
-  RoutingIndexRoute: typeof RoutingIndexRoute
-  RoutingNewRoute: typeof RoutingNewRoute
-  RoutingTesteventRoute: typeof RoutingTesteventRoute
-  SchedulesNewRoute: typeof SchedulesNewRoute
   TasksIdRoute: typeof TasksIdRoute
   TasksNewRoute: typeof TasksNewRoute
+  AgentsIndexRoute: typeof AgentsIndexRoute
   EventsIndexRoute: typeof EventsIndexRoute
   KeysIndexRoute: typeof KeysIndexRoute
   MembersIndexRoute: typeof MembersIndexRoute
-  SchedulesIndexRoute: typeof SchedulesIndexRoute
   TasksIndexRoute: typeof TasksIndexRoute
   WorkspacesIndexRoute: typeof WorkspacesIndexRoute
-  SchedulesIdEditRoute: typeof SchedulesIdEditRoute
+  WorkspacesRunnerNameRoute: typeof WorkspacesRunnerNameRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -317,6 +291,34 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents/': {
+      id: '/agents/'
+      path: '/agents'
+      fullPath: '/agents/'
+      preLoaderRoute: typeof AgentsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents/$id': {
+      id: '/agents/$id'
+      path: '/agents/$id'
+      fullPath: '/agents/$id'
+      preLoaderRoute: typeof AgentsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents/new': {
+      id: '/agents/new'
+      path: '/agents/new'
+      fullPath: '/agents/new'
+      preLoaderRoute: typeof AgentsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents/test-event': {
+      id: '/agents/test-event'
+      path: '/agents/test-event'
+      fullPath: '/agents/test-event'
+      preLoaderRoute: typeof AgentsTestEventRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/custom-event-types/$type': {
@@ -361,13 +363,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof KeysIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/keys/new': {
-      id: '/keys/new'
-      path: '/keys/new'
-      fullPath: '/keys/new'
-      preLoaderRoute: typeof KeysNewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/members/': {
       id: '/members/'
       path: '/members'
@@ -380,41 +375,6 @@ declare module '@tanstack/react-router' {
       path: '/oauth/authorize'
       fullPath: '/oauth/authorize'
       preLoaderRoute: typeof OauthAuthorizeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/routing/$index': {
-      id: '/routing/$index'
-      path: '/routing/$index'
-      fullPath: '/routing/$index'
-      preLoaderRoute: typeof RoutingIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/routing/new': {
-      id: '/routing/new'
-      path: '/routing/new'
-      fullPath: '/routing/new'
-      preLoaderRoute: typeof RoutingNewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/routing/testevent': {
-      id: '/routing/testevent'
-      path: '/routing/testevent'
-      fullPath: '/routing/testevent'
-      preLoaderRoute: typeof RoutingTesteventRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/schedules/': {
-      id: '/schedules/'
-      path: '/schedules'
-      fullPath: '/schedules/'
-      preLoaderRoute: typeof SchedulesIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/schedules/new': {
-      id: '/schedules/new'
-      path: '/schedules/new'
-      fullPath: '/schedules/new'
-      preLoaderRoute: typeof SchedulesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tasks/': {
@@ -445,11 +405,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/schedules/$id/edit': {
-      id: '/schedules/$id/edit'
-      path: '/schedules/$id/edit'
-      fullPath: '/schedules/$id/edit'
-      preLoaderRoute: typeof SchedulesIdEditRouteImport
+    '/workspaces/$runner/$name': {
+      id: '/workspaces/$runner/$name'
+      path: '/workspaces/$runner/$name'
+      fullPath: '/workspaces/$runner/$name'
+      preLoaderRoute: typeof WorkspacesRunnerNameRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -458,25 +418,23 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SettingsRoute: SettingsRoute,
+  AgentsIdRoute: AgentsIdRoute,
+  AgentsNewRoute: AgentsNewRoute,
+  AgentsTestEventRoute: AgentsTestEventRoute,
   CustomEventTypesTypeRoute: CustomEventTypesTypeRoute,
   CustomEventTypesNewRoute: CustomEventTypesNewRoute,
   EventsIdRoute: EventsIdRoute,
   GithubSetupRoute: GithubSetupRoute,
-  KeysNewRoute: KeysNewRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
-  RoutingIndexRoute: RoutingIndexRoute,
-  RoutingNewRoute: RoutingNewRoute,
-  RoutingTesteventRoute: RoutingTesteventRoute,
-  SchedulesNewRoute: SchedulesNewRoute,
   TasksIdRoute: TasksIdRoute,
   TasksNewRoute: TasksNewRoute,
+  AgentsIndexRoute: AgentsIndexRoute,
   EventsIndexRoute: EventsIndexRoute,
   KeysIndexRoute: KeysIndexRoute,
   MembersIndexRoute: MembersIndexRoute,
-  SchedulesIndexRoute: SchedulesIndexRoute,
   TasksIndexRoute: TasksIndexRoute,
   WorkspacesIndexRoute: WorkspacesIndexRoute,
-  SchedulesIdEditRoute: SchedulesIdEditRoute,
+  WorkspacesRunnerNameRoute: WorkspacesRunnerNameRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

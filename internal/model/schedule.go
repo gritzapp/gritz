@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
-	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -21,100 +20,32 @@ var cronParser = cron.NewParser(
 	cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor,
 )
 
-// ScheduleInstruction is a single to-agent instruction stored in a schedule's
-// template. It is structurally identical to InstructionPayload (the instruction
-// event body) but is a distinct type: a template DTO, not an event payload. On
-// every occurrence it is seeded onto the new task as an InstructionPayload
-// event, so the field names round-trip through the instructions JSONB column as
-// [{text, url}].
-type ScheduleInstruction struct {
-	Text string `json:"text"`
-	URL  string `json:"url,omitempty"`
-}
-
-// Schedule is a stored task template plus a cron spec. A server-side scheduler
-// worker materializes a real task run on each occurrence (see
-// docs/src/content/docs/proposals/implemented/scheduled-tasks.md). A schedule
-// belongs to an org, not a user — CreatedBy is attribution only and carries no
-// permission semantics.
+// Schedule names an agent and a cron spec. A server-side scheduler worker
+// creates a task of the agent on each occurrence, starting with the agent's
+// prompt and then its own (see
+// docs/src/content/docs/proposals/implemented/agent-schedules.md).
 type Schedule struct {
-	ID        int64  `json:"id"`
-	OrgID     int64  `json:"org_id"`
-	CreatedBy string `json:"created_by"`
-	Name      string `json:"name"`
+	ID    int64  `json:"id"`
+	OrgID int64  `json:"org_id"`
+	Name  string `json:"name"`
 
-	// Task template — the same shape CreateTask takes.
-	Workspace    string                `json:"workspace"`
-	Runner       string                `json:"runner"`
-	Namespace    string                `json:"namespace,omitempty"`
-	Instructions []ScheduleInstruction `json:"instructions"`
-	AutoArchive  time.Duration         `json:"auto_archive,omitempty"`
-	Variables    map[string]string     `json:"variables,omitempty"`
+	// AgentID is the agent the schedule's tasks belong to; they take its
+	// template.
+	AgentID int64 `json:"agent_id"`
 
 	// Schedule spec.
 	CronExpr string `json:"cron_expr"`
 	Timezone string `json:"timezone"`
 	Enabled  bool   `json:"enabled"`
 
+	// Prompt is static text each task gets as an instruction after the
+	// agent's prompt. Empty adds none.
+	Prompt string `json:"prompt,omitempty"`
+
 	// Scheduler bookkeeping.
 	NextRunAt  *time.Time `json:"next_run_at,omitempty"` // UTC; nil when disabled/paused
 	LastRunAt  *time.Time `json:"last_run_at,omitempty"` // UTC
 	LastTaskID *int64     `json:"last_task_id,omitempty"`
-
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-// Task builds the occurrence task from the schedule's template: a fresh
-// pending/start task carrying the template's runner/workspace/namespace and
-// auto-archive. It is the schedule -> task half of a fire; the scheduler inserts
-// it, then seeds Events(task). The result is byte-for-byte the shape CreateTask
-// produces, so a scheduled task is indistinguishable from a hand-created one.
-func (s *Schedule) Task() *Task {
-	return &Task{
-		Name:        s.Name,
-		Runner:      s.Runner,
-		Workspace:   s.Workspace,
-		Namespace:   s.Namespace,
-		Status:      TaskStatusPending,
-		Command:     TaskCommandStart,
-		Version:     1,
-		OrgID:       s.OrgID,
-		AutoArchive: s.AutoArchive,
-		Variables:   s.Variables,
-	}
-}
-
-// Events returns the events to seed onto task for one occurrence: a
-// LifecycleKindCreated event attributed to ScheduleActor and the task's start
-// command event, then one wake-carrying InstructionPayload event per template
-// instruction (created event first, so the timeline ordered by event id shows
-// "Created" first). Call it after the task has been inserted so task.ID is
-// populated.
-func (s *Schedule) Events(task *Task) []*Event {
-	var events []*Event
-	events = append(events, &Event{
-		TaskID: task.ID,
-		OrgID:  task.OrgID,
-		Payload: &LifecyclePayload{
-			Kind:     LifecycleKindCreated,
-			Actor:    ScheduleActor,
-			ToStatus: task.Status.Label(),
-		},
-	})
-	if ev, ok := task.CommandEvent(nil); ok {
-		events = append(events, ev)
-	}
-	for _, inst := range s.Instructions {
-		payload := InstructionPayload(inst)
-		events = append(events, &Event{
-			TaskID:  task.ID,
-			OrgID:   task.OrgID,
-			Wake:    true,
-			Payload: &payload,
-		})
-	}
-	return events
 }
 
 // Next returns the first occurrence strictly after `after`, evaluated in the
@@ -122,7 +53,8 @@ func (s *Schedule) Events(task *Task) []*Event {
 // fields; the returned instant is absolute. Evaluating in the location on every
 // call (never by adding a fixed 24h) keeps local-time semantics correct across
 // DST transitions. Returns the zero value and a user-facing error if the cron
-// expression or timezone is invalid.
+// expression or timezone is invalid, or if the expression names a date that
+// never occurs (such as 30 February).
 func (s *Schedule) Next(after time.Time) (time.Time, error) {
 	sched, err := cronParser.Parse(s.CronExpr)
 	if err != nil {
@@ -132,44 +64,61 @@ func (s *Schedule) Next(after time.Time) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("invalid timezone %q: %w", s.Timezone, err)
 	}
-	return sched.Next(after.In(loc)).UTC(), nil
+	// robfig/cron returns the zero time when nothing matches within five years.
+	next := sched.Next(after.In(loc))
+	if next.IsZero() {
+		return time.Time{}, fmt.Errorf("cron expression %q never occurs", s.CronExpr)
+	}
+	return next.UTC(), nil
 }
 
-// Validate parses cron_expr and loads the timezone, returning a user-facing
-// error on failure. Callers surface the error as connect.CodeInvalidArgument so
-// an invalid schedule can never be stored.
+// Validate checks that the schedule has a next occurrence, returning Next's
+// user-facing error otherwise. Callers surface the error as
+// connect.CodeInvalidArgument so an invalid schedule can never be stored.
 func (s *Schedule) Validate() error {
-	if _, err := cronParser.Parse(s.CronExpr); err != nil {
-		return fmt.Errorf("invalid cron expression %q: %w", s.CronExpr, err)
+	_, err := s.Next(time.Now())
+	return err
+}
+
+// Reschedule carries prev's run state onto s, which replaces prev in its
+// agent; prev is nil for a new schedule. The last run is always prev's.
+// NextRunAt stays prev's while the cron expression, timezone and enabled flag
+// are unchanged, so saving an agent never drops a due occurrence; otherwise it
+// realigns to the next occurrence after now, or nil when s is disabled.
+func (s *Schedule) Reschedule(prev *Schedule, now time.Time) error {
+	s.NextRunAt, s.LastRunAt, s.LastTaskID = nil, nil, nil
+	if prev != nil {
+		if prev.ID != s.ID {
+			panic(fmt.Sprintf("model: schedule %d rescheduled from schedule %d", s.ID, prev.ID))
+		}
+		s.LastRunAt, s.LastTaskID = prev.LastRunAt, prev.LastTaskID
+		if s.CronExpr == prev.CronExpr && s.Timezone == prev.Timezone && s.Enabled == prev.Enabled {
+			s.NextRunAt = prev.NextRunAt
+			return nil
+		}
 	}
-	if _, err := time.LoadLocation(s.Timezone); err != nil {
-		return fmt.Errorf("invalid timezone %q: %w", s.Timezone, err)
+	if !s.Enabled {
+		return nil
 	}
+	next, err := s.Next(now)
+	if err != nil {
+		return err
+	}
+	s.NextRunAt = &next
 	return nil
 }
 
-// Proto converts a Schedule to its protobuf representation. A nil next/last-run
-// timestamp (disabled or never fired) maps to an unset proto field; a nil
-// LastTaskID maps to 0 ("never run").
-func (s *Schedule) Proto() *gritzv1.Schedule {
-	pb := &gritzv1.Schedule{
-		Id:           s.ID,
-		Name:         s.Name,
-		Workspace:    s.Workspace,
-		Runner:       s.Runner,
-		Namespace:    s.Namespace,
-		Instructions: make([]*gritzv1.Instruction, len(s.Instructions)),
-		CronExpr:     s.CronExpr,
-		Timezone:     s.Timezone,
-		Enabled:      s.Enabled,
-		AutoArchive:  durationpb.New(s.AutoArchive),
-		CreatedBy:    s.CreatedBy,
-		CreatedAt:    timestamppb.New(s.CreatedAt),
-		UpdatedAt:    timestamppb.New(s.UpdatedAt),
-		Variables:    s.Variables,
-	}
-	for i, inst := range s.Instructions {
-		pb.Instructions[i] = &gritzv1.Instruction{Text: inst.Text, Url: inst.URL}
+// AgentProto converts s to the AgentSchedule of its agent's protobuf
+// representation. A nil next/last-run timestamp (disabled or never fired) maps
+// to an unset proto field; a nil LastTaskID maps to 0 ("never run").
+func (s *Schedule) AgentProto() *gritzv1.AgentSchedule {
+	pb := &gritzv1.AgentSchedule{
+		Id:       s.ID,
+		Name:     s.Name,
+		CronExpr: s.CronExpr,
+		Timezone: s.Timezone,
+		Enabled:  s.Enabled,
+		Prompt:   s.Prompt,
 	}
 	if s.NextRunAt != nil {
 		pb.NextRunAt = timestamppb.New(*s.NextRunAt)
@@ -181,14 +130,4 @@ func (s *Schedule) Proto() *gritzv1.Schedule {
 		pb.LastTaskId = *s.LastTaskID
 	}
 	return pb
-}
-
-// ScheduleInstructionsFromProto converts proto Instruction messages to the
-// schedule's template DTOs (the [{text, url}] JSONB shape).
-func ScheduleInstructionsFromProto(instructions []*gritzv1.Instruction) []ScheduleInstruction {
-	out := make([]ScheduleInstruction, len(instructions))
-	for i, inst := range instructions {
-		out[i] = ScheduleInstruction{Text: inst.Text, URL: inst.Url}
-	}
-	return out
 }

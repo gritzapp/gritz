@@ -59,9 +59,9 @@ func TestLifecyclePayload_Summary(t *testing.T) {
 			want:    "Created by icholy",
 		},
 		{
-			name:    "created by routing rule",
+			name:    "created by trigger",
 			payload: LifecyclePayload{Kind: LifecycleKindCreated, Actor: RouterActor},
-			want:    "Created by routing rule",
+			want:    "Created by trigger",
 		},
 		{
 			name:    "cancelled no actor name",
@@ -96,6 +96,15 @@ func TestLifecyclePayload_Summary(t *testing.T) {
 			name:    "sandbox reset",
 			payload: LifecyclePayload{Kind: LifecycleKindSandboxReset, Actor: RunnerActor},
 			want:    "Sandbox reset",
+		},
+		{
+			name: "sandbox reset with message",
+			payload: LifecyclePayload{
+				Kind:    LifecycleKindSandboxReset,
+				Actor:   RunnerActor,
+				Message: "previous sandbox gone: backend: sandbox is gone",
+			},
+			want: "Sandbox reset: previous sandbox gone: backend: sandbox is gone",
 		},
 		{
 			name: "updated with fields by user",

@@ -10,7 +10,6 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/store"
-	"github.com/gritzapp/gritz/internal/taskvar"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -22,132 +21,174 @@ func passthroughTx(_ context.Context, tx *sql.Tx, f func(tx *sql.Tx) error) erro
 }
 
 // TestScheduler_Tick_FiresDueSchedule is the happy path: a due schedule claimed
-// in the tick creates one task (a created event attributed to ScheduleActor, then
-// one instruction event per template instruction), advances next_run_at to the
-// first occurrence after now (skip-only), and the change notification is published
-// after the transaction.
+// in the tick creates one task of its agent (a created event attributed to
+// ScheduleActor, then the agent's prompt and the schedule's as separate
+// instructions, each only when set), advances next_run_at to the first occurrence after
+// now (skip-only), and the change notification is published after the
+// transaction.
 func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 	t.Parallel()
-	ctx := t.Context()
-
-	before := time.Now()
-	// A stale next_run_at three days back: the fire must realign to the future
-	// rather than to the occurrence after the stored time.
-	stale := before.Add(-72 * time.Hour)
-	sched := &model.Schedule{
-		ID:        1,
-		OrgID:     7,
-		Name:      "nightly",
-		Workspace: "w",
-		Runner:    "r",
-		Instructions: []model.ScheduleInstruction{
-			{Text: "bump deps", URL: "https://example.com/deps"},
-			{Text: "groom changelog"},
+	tests := []struct {
+		name           string
+		agentPrompt    string
+		schedulePrompt string
+		want           []string
+	}{
+		{name: "neither"},
+		{name: "agent only", agentPrompt: "Bump outdated dependencies.", want: []string{"Bump outdated dependencies."}},
+		{name: "schedule only", schedulePrompt: "Start with Go modules.", want: []string{"Start with Go modules."}},
+		{
+			name:           "both",
+			agentPrompt:    "Bump outdated dependencies.",
+			schedulePrompt: "Start with Go modules.",
+			want:           []string{"Bump outdated dependencies.", "Start with Go modules."},
 		},
-		CronExpr:  "0 9 * * *",
-		Timezone:  "UTC",
-		Enabled:   true,
-		NextRunAt: &stale,
-		Variables: map[string]string{"JIRA_ISSUE": "APP-142"},
 	}
-	st := &StoreMock{
-		WithTxFunc: passthroughTx,
-		ClaimDueSchedulesFunc: func(_ context.Context, _ *sql.Tx, _ int) ([]*model.Schedule, error) {
-			return []*model.Schedule{sched}, nil
-		},
-		CreateTaskFunc: func(_ context.Context, _ *sql.Tx, task *model.Task) error {
-			task.ID = 42 // the store assigns the id the events and advance then reference
-			return nil
-		},
-		CreateEventFunc:     func(_ context.Context, _ *sql.Tx, _ *model.Event) error { return nil },
-		AdvanceScheduleFunc: func(_ context.Context, _ *sql.Tx, _, _ int64, _ store.ScheduleAdvance) error { return nil },
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+
+			before := time.Now()
+			// A stale next_run_at three days back: the fire must realign to the future
+			// rather than to the occurrence after the stored time.
+			stale := before.Add(-72 * time.Hour)
+			sched := &model.Schedule{
+				ID:        1,
+				OrgID:     7,
+				AgentID:   3,
+				Name:      "nightly",
+				CronExpr:  "0 9 * * *",
+				Timezone:  "UTC",
+				Enabled:   true,
+				NextRunAt: &stale,
+				Prompt:    tt.schedulePrompt,
+			}
+			agent := &model.Agent{
+				ID:          3,
+				OrgID:       7,
+				Name:        "deps",
+				Workspace:   "w",
+				Runner:      "r",
+				Prompt:      tt.agentPrompt,
+				AutoArchive: time.Hour,
+				Variables:   map[string]string{"JIRA_ISSUE": "APP-142"},
+				Features:    []string{"jira", "codex"},
+			}
+			st := &StoreMock{
+				WithTxFunc: passthroughTx,
+				ClaimDueSchedulesFunc: func(_ context.Context, _ *sql.Tx, _ int) ([]*model.Schedule, error) {
+					return []*model.Schedule{sched}, nil
+				},
+				LockLiveAgentFunc: func(context.Context, *sql.Tx, int64, int64) error { return nil },
+				GetAgentFunc: func(_ context.Context, _ *sql.Tx, orgID, id int64) (*model.Agent, error) {
+					return agent, nil
+				},
+				CreateTaskFunc: func(_ context.Context, _ *sql.Tx, task *model.Task) error {
+					task.ID = 42 // the store assigns the id the events and advance then reference
+					return nil
+				},
+				CreateEventFunc:     func(_ context.Context, _ *sql.Tx, _ *model.Event) error { return nil },
+				AdvanceScheduleFunc: func(_ context.Context, _ *sql.Tx, _, _ int64, _ store.ScheduleAdvance) error { return nil },
+			}
+			pub := &pubsub.PublisherMock{
+				PublishFunc: func(_ context.Context, _ model.Notification) error { return nil },
+			}
+
+			sc := New(Options{Store: st, Publisher: pub})
+			assert.NilError(t, sc.Tick(ctx))
+
+			// The agent is share-locked and read in the schedule's org.
+			lockCalls := st.LockLiveAgentCalls()
+			assert.Assert(t, cmp.Len(lockCalls, 1))
+			assert.Equal(t, lockCalls[0].OrgID, int64(7))
+			assert.Equal(t, lockCalls[0].ID, int64(3))
+			agentCalls := st.GetAgentCalls()
+			assert.Assert(t, cmp.Len(agentCalls, 1))
+			assert.Equal(t, agentCalls[0].OrgID, int64(7))
+			assert.Equal(t, agentCalls[0].ID, int64(3))
+
+			// Exactly one pending/start task of the agent, with its template and the
+			// schedule's name.
+			taskCalls := st.CreateTaskCalls()
+			assert.Assert(t, cmp.Len(taskCalls, 1))
+			assert.DeepEqual(t, taskCalls[0].Task, &model.Task{
+				ID:          42,
+				Name:        "nightly",
+				Runner:      "r",
+				Workspace:   "w",
+				Status:      model.TaskStatusPending,
+				Command:     model.TaskCommandStart,
+				Version:     1,
+				OrgID:       7,
+				AgentID:     3,
+				AutoArchive: time.Hour,
+				Variables:   map[string]string{"JIRA_ISSUE": "APP-142"},
+				Features:    []string{"jira", "codex"},
+			})
+
+			// The created event first (ScheduleActor) and the start command, then one
+			// wake instruction event per prompt, all against the assigned task id.
+			want := []*model.Event{
+				{
+					TaskID: 42,
+					OrgID:  7,
+					Payload: &model.LifecyclePayload{
+						Kind:     model.LifecycleKindCreated,
+						Actor:    model.ScheduleActor,
+						ToStatus: model.TaskStatusPending.Label(),
+					},
+				},
+				{
+					TaskID: 42,
+					OrgID:  7,
+					Payload: &model.CommandPayload{
+						Command:   model.TaskCommandStart,
+						Version:   1,
+						Runner:    "r",
+						Workspace: "w",
+					},
+				},
+			}
+			for _, text := range tt.want {
+				want = append(want, &model.Event{
+					TaskID:  42,
+					OrgID:   7,
+					Wake:    true,
+					Payload: &model.InstructionPayload{Text: text},
+				})
+			}
+			assert.DeepEqual(t, eventPayloads(st.CreateEventCalls()), want)
+
+			// The schedule is advanced (not disabled): next_run_at realigns to the future
+			// and last_task_id points at the new task.
+			advCalls := st.AdvanceScheduleCalls()
+			assert.Assert(t, cmp.Len(advCalls, 1))
+			assert.Equal(t, advCalls[0].ID, int64(1))
+			assert.Equal(t, advCalls[0].OrgID, int64(7))
+			assert.Assert(t, advCalls[0].Adv.NextRunAt != nil)
+			assert.Assert(t, advCalls[0].Adv.NextRunAt.After(before), "next_run_at must realign to the future (skip-only)")
+			assert.Assert(t, advCalls[0].Adv.LastTaskID != nil)
+			assert.Equal(t, *advCalls[0].Adv.LastTaskID, int64(42))
+
+			// The change notification is published after the transaction, and
+			// names the agent, whose schedule's run state moved.
+			pubCalls := pub.PublishCalls()
+			assert.Assert(t, cmp.Len(pubCalls, 1))
+			assert.Equal(t, pubCalls[0].N.OrgID, int64(7))
+			assert.DeepEqual(t, pubCalls[0].N.Resources, []model.NotificationResource{
+				{Action: "created", Type: "task", ID: 42},
+				{Action: "appended", Type: "task_events", ID: 42},
+				{Action: "updated", Type: "agent", ID: 3},
+			})
+		})
 	}
-	pub := &pubsub.PublisherMock{
-		PublishFunc: func(_ context.Context, _ model.Notification) error { return nil },
-	}
-
-	sc := New(Options{Store: st, Publisher: pub})
-	assert.NilError(t, sc.Tick(ctx))
-
-	// Exactly one pending/start task carrying the template.
-	taskCalls := st.CreateTaskCalls()
-	assert.Assert(t, cmp.Len(taskCalls, 1))
-	assert.DeepEqual(t, taskCalls[0].Task, &model.Task{
-		ID:        42,
-		Name:      "nightly",
-		Runner:    "r",
-		Workspace: "w",
-		Status:    model.TaskStatusPending,
-		Command:   model.TaskCommandStart,
-		Version:   1,
-		OrgID:     7,
-		Variables: map[string]string{"JIRA_ISSUE": "APP-142"},
-	})
-
-	// The created event first (ScheduleActor) and the start command, then one
-	// wake instruction event per template instruction, all against the assigned
-	// task id.
-	assert.DeepEqual(t, eventPayloads(st.CreateEventCalls()), []*model.Event{
-		{
-			TaskID: 42,
-			OrgID:  7,
-			Payload: &model.LifecyclePayload{
-				Kind:     model.LifecycleKindCreated,
-				Actor:    model.ScheduleActor,
-				ToStatus: model.TaskStatusPending.Label(),
-			},
-		},
-		{
-			TaskID: 42,
-			OrgID:  7,
-			Payload: &model.CommandPayload{
-				Command:   model.TaskCommandStart,
-				Version:   1,
-				Runner:    "r",
-				Workspace: "w",
-			},
-		},
-		{
-			TaskID:  42,
-			OrgID:   7,
-			Wake:    true,
-			Payload: &model.InstructionPayload{Text: "bump deps", URL: "https://example.com/deps"},
-		},
-		{
-			TaskID:  42,
-			OrgID:   7,
-			Wake:    true,
-			Payload: &model.InstructionPayload{Text: "groom changelog"},
-		},
-	})
-
-	// The schedule is advanced (not disabled): next_run_at realigns to the future
-	// and last_task_id points at the new task.
-	advCalls := st.AdvanceScheduleCalls()
-	assert.Assert(t, cmp.Len(advCalls, 1))
-	assert.Equal(t, advCalls[0].ID, int64(1))
-	assert.Equal(t, advCalls[0].OrgID, int64(7))
-	assert.Assert(t, advCalls[0].Adv.NextRunAt != nil)
-	assert.Assert(t, advCalls[0].Adv.NextRunAt.After(before), "next_run_at must realign to the future (skip-only)")
-	assert.Assert(t, advCalls[0].Adv.LastTaskID != nil)
-	assert.Equal(t, *advCalls[0].Adv.LastTaskID, int64(42))
-	assert.Assert(t, cmp.Len(st.UpdateScheduleCalls(), 0))
-
-	// The change notification is published after the transaction.
-	pubCalls := pub.PublishCalls()
-	assert.Assert(t, cmp.Len(pubCalls, 1))
-	assert.Equal(t, pubCalls[0].N.OrgID, int64(7))
-	assert.DeepEqual(t, pubCalls[0].N.Resources, []model.NotificationResource{
-		{Action: "created", Type: "task", ID: 42},
-		{Action: "appended", Type: "task_events", ID: 42},
-	})
 }
 
 // TestScheduler_Tick_DisablesInvalidSchedule covers the invalid-at-fire-time edge
 // case: when Next fails (a timezone that can no longer be resolved) the due
-// occurrence still fires, then the schedule is disabled via UpdateSchedule
-// (enabled=false, next_run_at=nil) rather than advanced — and no report event is
-// emitted.
+// occurrence still fires, then the schedule is advanced with a nil next_run_at,
+// which disables it — and no report event is emitted.
 func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -156,9 +197,8 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 	sched := &model.Schedule{
 		ID:        5,
 		OrgID:     7,
+		AgentID:   3,
 		Name:      "nightly",
-		Workspace: "w",
-		Runner:    "r",
 		CronExpr:  "0 9 * * *",
 		Timezone:  "Nowhere/Bad",
 		Enabled:   true,
@@ -169,9 +209,13 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 		ClaimDueSchedulesFunc: func(_ context.Context, _ *sql.Tx, _ int) ([]*model.Schedule, error) {
 			return []*model.Schedule{sched}, nil
 		},
-		CreateTaskFunc:     func(_ context.Context, _ *sql.Tx, task *model.Task) error { task.ID = 99; return nil },
-		CreateEventFunc:    func(_ context.Context, _ *sql.Tx, _ *model.Event) error { return nil },
-		UpdateScheduleFunc: func(_ context.Context, _ *sql.Tx, _ *model.Schedule) error { return nil },
+		LockLiveAgentFunc: func(context.Context, *sql.Tx, int64, int64) error { return nil },
+		GetAgentFunc: func(context.Context, *sql.Tx, int64, int64) (*model.Agent, error) {
+			return &model.Agent{ID: 3, OrgID: 7, Workspace: "w", Runner: "r"}, nil
+		},
+		CreateTaskFunc:      func(_ context.Context, _ *sql.Tx, task *model.Task) error { task.ID = 99; return nil },
+		CreateEventFunc:     func(_ context.Context, _ *sql.Tx, _ *model.Event) error { return nil },
+		AdvanceScheduleFunc: func(_ context.Context, _ *sql.Tx, _, _ int64, _ store.ScheduleAdvance) error { return nil },
 	}
 	pub := &pubsub.PublisherMock{
 		PublishFunc: func(_ context.Context, _ model.Notification) error { return nil },
@@ -187,13 +231,12 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 		assert.Assert(t, !isReport, "the invalid-fire path must not emit a report event")
 	}
 
-	// Disabled, not advanced.
-	assert.Assert(t, cmp.Len(st.AdvanceScheduleCalls(), 0))
-	updCalls := st.UpdateScheduleCalls()
-	assert.Assert(t, cmp.Len(updCalls, 1))
-	assert.Assert(t, !updCalls[0].Sched.Enabled, "an unresolvable schedule must be disabled")
-	assert.Assert(t, updCalls[0].Sched.NextRunAt == nil, "a disabled schedule must have a nil next_run_at")
-	assert.Assert(t, updCalls[0].Sched.LastTaskID != nil, "the fire that triggered the disable is still recorded")
+	// Disabled: advanced with no next occurrence.
+	advCalls := st.AdvanceScheduleCalls()
+	assert.Assert(t, cmp.Len(advCalls, 1))
+	assert.Assert(t, advCalls[0].Adv.NextRunAt == nil, "an unresolvable schedule must be disabled")
+	assert.Assert(t, advCalls[0].Adv.LastTaskID != nil, "the fire that triggered the disable is still recorded")
+	assert.Equal(t, *advCalls[0].Adv.LastTaskID, int64(99))
 }
 
 // TestScheduler_Tick_ErrorPropagatesWithoutPublishing proves publish-after-commit:
@@ -207,8 +250,7 @@ func TestScheduler_Tick_ErrorPropagatesWithoutPublishing(t *testing.T) {
 	sched := &model.Schedule{
 		ID:        3,
 		OrgID:     7,
-		Workspace: "w",
-		Runner:    "r",
+		AgentID:   3,
 		CronExpr:  "* * * * *",
 		Timezone:  "UTC",
 		Enabled:   true,
@@ -219,6 +261,10 @@ func TestScheduler_Tick_ErrorPropagatesWithoutPublishing(t *testing.T) {
 		WithTxFunc: passthroughTx,
 		ClaimDueSchedulesFunc: func(_ context.Context, _ *sql.Tx, _ int) ([]*model.Schedule, error) {
 			return []*model.Schedule{sched}, nil
+		},
+		LockLiveAgentFunc: func(context.Context, *sql.Tx, int64, int64) error { return nil },
+		GetAgentFunc: func(context.Context, *sql.Tx, int64, int64) (*model.Agent, error) {
+			return &model.Agent{ID: 3, OrgID: 7, Workspace: "w", Runner: "r"}, nil
 		},
 		CreateTaskFunc: func(_ context.Context, _ *sql.Tx, _ *model.Task) error { return boom },
 	}
@@ -244,65 +290,4 @@ func eventPayloads(calls []struct {
 		events[i] = c.Event
 	}
 	return events
-}
-
-func TestValidate(t *testing.T) {
-	t.Parallel()
-	storeErr := errors.New("db down")
-	tests := []struct {
-		name  string
-		sched *model.Schedule
-		decls []taskvar.Decl
-		err   error
-		check func(t *testing.T, err error)
-	}{
-		{
-			name:  "valid",
-			sched: &model.Schedule{CronExpr: "@daily", Timezone: "UTC", Variables: map[string]string{"JIRA_ISSUE": "APP-142"}},
-			decls: []taskvar.Decl{{Name: "JIRA_ISSUE", Required: true}},
-			check: func(t *testing.T, err error) { assert.NilError(t, err) },
-		},
-		{
-			name:  "invalid cron",
-			sched: &model.Schedule{CronExpr: "nonsense", Timezone: "UTC"},
-			check: func(t *testing.T, err error) { assert.Assert(t, IsInvalidError(err), err) },
-		},
-		{
-			name:  "invalid variable",
-			sched: &model.Schedule{CronExpr: "@daily", Timezone: "UTC", Variables: map[string]string{"JIRA": "APP-142"}},
-			check: func(t *testing.T, err error) {
-				assert.Assert(t, IsInvalidError(err), err)
-				assert.ErrorContains(t, err, `variable "JIRA": not declared by the workspace`)
-			},
-		},
-		{
-			name:  "unregistered workspace",
-			sched: &model.Schedule{CronExpr: "@daily", Timezone: "UTC", Runner: "r", Workspace: "w"},
-			err:   sql.ErrNoRows,
-			check: func(t *testing.T, err error) {
-				assert.Assert(t, IsInvalidError(err), err)
-				assert.Error(t, err, `workspace "w" not found on runner "r"`)
-			},
-		},
-		{
-			name:  "store error",
-			sched: &model.Schedule{CronExpr: "@daily", Timezone: "UTC"},
-			err:   storeErr,
-			check: func(t *testing.T, err error) {
-				assert.ErrorIs(t, err, storeErr)
-				assert.Assert(t, !IsInvalidError(err))
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			st := &StoreMock{
-				GetWorkspaceVariablesFunc: func(context.Context, *sql.Tx, string, string, int64) ([]taskvar.Decl, error) {
-					return tt.decls, tt.err
-				},
-			}
-			tt.check(t, Validate(t.Context(), nil, st, tt.sched))
-		})
-	}
 }

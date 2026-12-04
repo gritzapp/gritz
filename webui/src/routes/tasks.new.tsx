@@ -1,204 +1,112 @@
 import { useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMutation, useQuery } from '@connectrpc/connect-query'
-import { createTask, listWorkspaces } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
+import { useMutation } from '@connectrpc/connect-query'
+import { createTask } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
 import { useOrgId } from '@/hooks/use-org-id'
 import { useOrgLocalStorage } from '@/hooks/use-org-local-storage'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { useTaskSidebarCollapsed } from '@/hooks/use-task-sidebar-collapsed'
+import { AgentSelect, useAgent } from '@/components/agent-select'
+import { NewTaskSidebar } from '@/components/task-sidebar'
 import { Label } from '@/components/ui/label'
-import { Card, CardContent } from '@/components/ui/card'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { VariableFields } from '@/components/variable-fields'
-import { durationFromHours } from '@/lib/duration'
-import { variablesToSet } from '@/lib/variables'
+import { TaskComposer } from '@/components/task-composer'
+
+// agent pre-selects an agent and pre-fills the first instruction with its
+// prompt, as the Agents list's run button does.
+type NewTaskSearch = { agent?: string }
 
 export const Route = createFileRoute('/tasks/new')({
+  // Another org's agent doesn't apply.
+  staticData: { orgSwitchRedirect: '/tasks/new' },
+  validateSearch: (search: Record<string, unknown>): NewTaskSearch => ({
+    agent: typeof search.agent === 'string' ? search.agent : undefined,
+  }),
   component: NewTaskPage,
 })
 
+// NewTaskPage is the task page before its task exists: the same sidebar
+// and composer, with the agent picker where the timeline will be. Sending
+// the first instruction creates the task and swaps in its own page.
 function NewTaskPage() {
   const navigate = useNavigate()
   const orgId = useOrgId()
+  const [sidebarCollapsed, toggleSidebar] = useTaskSidebarCollapsed()
 
   const [name, setName] = useState('')
-  const [runner, setRunner] = useOrgLocalStorage('gritz-last-runner', '')
-  const [workspace, setWorkspace] = useOrgLocalStorage('gritz-last-workspace', '')
-  const [namespace, setNamespace] = useState('')
-  const [autoArchive, setAutoArchive] = useState<string>('') // empty = never
-  const [variables, setVariables] = useState<Record<string, string>>({})
-
-  const { data: workspacesData } = useQuery(listWorkspaces, {})
-
-  // Derive unique runners from workspaces
-  const runners = [...new Set(workspacesData?.workspaces.map((ws) => ws.runnerId) ?? [])]
-
-  // Filter workspaces by selected runner
-  const workspaces = workspacesData?.workspaces.filter((ws) => ws.runnerId === runner) ?? []
-  const variableDecls = workspaces.find((ws) => ws.name === workspace)?.variables ?? []
-
-  const handleRunnerChange = (newRunner: string) => {
-    setRunner(newRunner)
-    setWorkspace('')
-    setVariables({})
+  const search = Route.useSearch()
+  const [lastAgentId, setLastAgentId] = useOrgLocalStorage('gritz-last-agent', '')
+  // The agent from the URL wins over the remembered one until another is picked.
+  const [pickedAgentId, setPickedAgentId] = useState(search.agent)
+  const agentId = pickedAgentId ?? lastAgentId
+  const setAgentId = (id: string) => {
+    setPickedAgentId(undefined)
+    setLastAgentId(id)
   }
-
-  const handleWorkspaceChange = (newWorkspace: string) => {
-    setWorkspace(newWorkspace)
-    setVariables({})
-  }
+  // The remembered agent may have been deleted since.
+  const agent = useAgent(agentIdBigInt(agentId))
+  // The URL's agent's prompt, once the agents have loaded. Picking another
+  // agent doesn't change it.
+  const urlAgent = useAgent(agentIdBigInt(search.agent ?? ''))
 
   const mutation = useMutation(createTask, {
     onSuccess: (data) => {
-      if (data.task) {
-        navigate({
-          to: '/tasks/$id',
-          params: { id: String(data.task.id) },
-          search: { org: orgId },
-        })
-      } else {
-        navigate({ to: '/tasks', search: { org: orgId } })
-      }
+      // Replace, so Back from the task doesn't return to an empty new-task page.
+      navigate({
+        to: '/tasks/$id',
+        params: { id: String(data.task!.id) },
+        search: { org: orgId },
+        replace: true,
+      })
     },
   })
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!runner.trim() || !workspace.trim()) return
-
-    // Created as a draft: nothing is launched for it. The first instruction is
-    // sent from the composer on the task page, which is where every instruction
-    // after it goes anyway.
-    await mutation.mutateAsync({
-      name: name.trim(),
-      runner: runner.trim(),
-      workspace: workspace.trim(),
-      namespace: namespace.trim(),
-      draft: true,
-      autoArchive: durationFromHours(autoArchive),
-      variables: variablesToSet(variables),
-    })
-  }
-
   return (
-    <div className="container mx-auto py-8 px-4 space-y-6">
-      <h1 className="text-2xl font-bold mb-6">Create New Task</h1>
+    <div className="relative flex h-full min-h-0">
+      <NewTaskSidebar
+        name={name}
+        onNameChange={setName}
+        agent={agent}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebar}
+      />
 
-      <Card>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-6">
+      <main className="flex min-w-0 flex-1 flex-col">
+        {/* The agent picker takes the place of the timeline the task doesn't have yet. */}
+        <div className="flex min-h-0 flex-1 overflow-y-auto p-6">
+          <div className="m-auto w-full max-w-md space-y-6">
             <div className="space-y-2">
-              <Label htmlFor="name">Name (optional)</Label>
-              <Input
-                id="name"
-                placeholder="Enter task name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="runner">Runner</Label>
-              <Select value={runner} onValueChange={handleRunnerChange} required>
-                <SelectTrigger id="runner">
-                  <SelectValue placeholder="Select a runner" />
-                </SelectTrigger>
-                <SelectContent>
-                  {runners.map((r) => (
-                    <SelectItem key={r} value={r}>
-                      {r}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="workspace">Workspace</Label>
-              <Select
-                value={workspace}
-                onValueChange={handleWorkspaceChange}
-                required
-                disabled={!runner}
-              >
-                <SelectTrigger id="workspace">
-                  <SelectValue
-                    placeholder={runner ? 'Select a workspace' : 'Select a runner first'}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {workspaces.map((ws) => (
-                    <SelectItem key={ws.name} value={ws.name}>
-                      <span>{ws.name}</span>
-                      {ws.description && (
-                        <span className="text-muted-foreground text-xs ml-2">{ws.description}</span>
-                      )}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <VariableFields decls={variableDecls} values={variables} onChange={setVariables} />
-
-            <div className="space-y-2">
-              <Label htmlFor="namespace">Namespace (optional)</Label>
-              <Input
-                id="namespace"
-                placeholder="Default namespace"
-                value={namespace}
-                onChange={(e) => setNamespace(e.target.value)}
-              />
+              <Label htmlFor="agent">Agent</Label>
+              <AgentSelect id="agent" value={agentId} onChange={setAgentId} />
               <p className="text-muted-foreground text-xs">
-                Partitions subscription matching for routing rules. Leave empty for the default
-                namespace.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="auto-archive">Auto-archive (optional)</Label>
-              <Select value={autoArchive} onValueChange={setAutoArchive}>
-                <SelectTrigger id="auto-archive">
-                  <SelectValue placeholder="Never (default)" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="never">Never</SelectItem>
-                  <SelectItem value="1">1 hour</SelectItem>
-                  <SelectItem value="24">24 hours</SelectItem>
-                  <SelectItem value="168">7 days</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-muted-foreground text-xs">
-                Once the task reaches a terminal status (completed, failed, cancelled), the server
-                will archive it after this delay so the container is reclaimed.
+                The task runs with the agent&apos;s workspace, runner, auto-archive delay and
+                variables.
               </p>
             </div>
 
             {mutation.error && (
               <div className="text-destructive text-sm">Error: {mutation.error.message}</div>
             )}
+          </div>
+        </div>
 
-            <div className="flex gap-2">
-              <Button type="submit" disabled={mutation.isPending}>
-                {mutation.isPending ? 'Creating...' : 'Create Task'}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => navigate({ to: '/tasks', search: { org: orgId } })}
-              >
-                Cancel
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+        <div className="shrink-0 border-t p-4">
+          <TaskComposer
+            onSend={(text) =>
+              mutation.mutateAsync({
+                name: name.trim(),
+                agentId: agent!.id,
+                instructions: [{ text, url: '' }],
+              })
+            }
+            pending={mutation.isPending}
+            disabled={!agent}
+            initialInstruction={urlAgent?.prompt}
+          />
+        </div>
+      </main>
     </div>
   )
+}
+
+function agentIdBigInt(id: string): bigint {
+  return /^\d+$/.test(id) ? BigInt(id) : 0n
 }

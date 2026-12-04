@@ -24,6 +24,7 @@ export type LifecycleCategory =
   | 'failed'
   | 'cancelled'
   | 'archived'
+  | 'reset'
   | 'updated'
 
 // A single entry in the unified task timeline. The discriminated `kind` decides
@@ -77,7 +78,9 @@ export type TimelineItem =
       // inferred from the URL via sourceFromUrl.
       source: string
       relevance?: string
-      subscribed?: boolean
+      // The link's kind and claim; empty for a link stored without a kind.
+      linkKind: string
+      claim: string
     }
 
 // Hostname suffixes of Dynatrace SaaS and Managed environments. Self-hosted
@@ -97,7 +100,45 @@ export function sourceFromUrl(url: string): string {
   if (/github\.com/i.test(url)) return 'github'
   if (/atlassian\.net|jira/i.test(url)) return 'jira'
   if (dynatraceHostSuffixes.some((suffix) => hostname(url).endsWith(suffix))) return 'dynatrace'
+  if (isPagerDutyAccountHost(hostname(url))) return 'pagerduty'
   return 'other'
+}
+
+// linkTypeFromUrl infers the link type a URL would be linked as (github.pr,
+// github.issue, github.workflow_run, jira.issue, pagerduty.incident), or '' when it isn't
+// recognized. Links don't carry their type, only their kind, which an agent may
+// name anything.
+export function linkTypeFromUrl(url: string): string {
+  switch (sourceFromUrl(url)) {
+    case 'github':
+      if (/\/pull\/\d+/.test(url)) return 'github.pr'
+      if (/\/issues\/\d+/.test(url)) return 'github.issue'
+      if (/\/actions\/runs\/\d+/.test(url)) return 'github.workflow_run'
+      return ''
+    case 'jira':
+      return 'jira.issue'
+    case 'pagerduty':
+      return /^\/incidents\/[A-Z0-9]+(\/|$)/.test(pathname(url)) ? 'pagerduty.incident' : ''
+    default:
+      return ''
+  }
+}
+
+// isPagerDutyAccountHost reports whether host is a PagerDuty account's web app,
+// <subdomain>.pagerduty.com or <subdomain>.eu.pagerduty.com, rather than one of
+// PagerDuty's own hosts (api., app., events.).
+function isPagerDutyAccountHost(host: string): boolean {
+  const m = /^([a-z0-9-]+)\.(?:eu\.)?pagerduty\.com$/.exec(host)
+  return m !== null && !['api', 'app', 'events', 'eu', 'www'].includes(m[1])
+}
+
+// pathname returns the URL's path, or '' if it doesn't parse.
+function pathname(url: string): string {
+  try {
+    return new URL(url).pathname
+  } catch {
+    return ''
+  }
 }
 
 // hostname returns the URL's lowercased hostname, or '' if it doesn't parse.
@@ -110,7 +151,7 @@ function hostname(url: string): string {
 }
 
 // lifecycleSummary turns a lifecycle event into a readable activity line, e.g.
-// "Created by icholy", "Created by routing rule", "Cancelled", "Sandbox exited",
+// "Created by icholy", "Created by trigger", "Cancelled", "Sandbox exited",
 // "Sandbox failed: <message>". It mirrors the Go-side LifecyclePayload.Summary,
 // minus the status transition the Go side appends to "Sandbox exited".
 export function lifecycleSummary(p: LifecyclePayload): string {
@@ -148,11 +189,18 @@ export function lifecycleSummary(p: LifecyclePayload): string {
       s = 'Sandbox failed'
       if (p.message) s += `: ${p.message}`
       break
+    case LifecycleKind.RESET_REQUESTED:
+      s = 'Sandbox reset requested'
+      break
+    case LifecycleKind.SANDBOX_RESET:
+      s = 'Sandbox reset'
+      if (p.message) s += `: ${p.message}`
+      break
     default:
       s = 'Lifecycle event'
   }
   if (p.actor?.kind === 'user' && p.actor.name) s += ` by ${p.actor.name}`
-  else if (p.actor?.kind === 'router') s += ' by routing rule'
+  else if (p.actor?.kind === 'router') s += ' by trigger'
   return s
 }
 
@@ -175,6 +223,8 @@ function lifecycleCategory(p: LifecyclePayload): LifecycleCategory {
     case LifecycleKind.UNARCHIVED:
     case LifecycleKind.AUTO_ARCHIVED:
       return 'archived'
+    case LifecycleKind.SANDBOX_RESET:
+      return 'reset'
     default:
       return 'updated'
   }
@@ -245,7 +295,8 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           url: v.url,
           source: sourceFromUrl(v.url),
           relevance: v.relevance || undefined,
-          subscribed: v.subscribe,
+          linkKind: v.kind,
+          claim: v.claim,
         })
         break
       }

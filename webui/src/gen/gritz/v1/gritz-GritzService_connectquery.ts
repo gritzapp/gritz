@@ -54,6 +54,9 @@ export const updateTask = GritzService.method.updateTask;
 export const archiveTask = GritzService.method.archiveTask;
 
 /**
+ * UnarchiveTask fails with `failed_precondition` when the task's agent is
+ * deleted.
+ *
  * @generated from rpc gritz.v1.GritzService.UnarchiveTask
  */
 export const unarchiveTask = GritzService.method.unarchiveTask;
@@ -244,14 +247,22 @@ export const getOrgSettings = GritzService.method.getOrgSettings;
 export const generateAtlassianWebhookSecret = GritzService.method.generateAtlassianWebhookSecret;
 
 /**
- * @generated from rpc gritz.v1.GritzService.GetRoutingRules
+ * AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+ * secret for the org. It fails with `invalid_argument` without a label or a
+ * secret, and with `resource_exhausted` when the org already has 20.
+ *
+ * @generated from rpc gritz.v1.GritzService.AddPagerDutyWebhook
  */
-export const getRoutingRules = GritzService.method.getRoutingRules;
+export const addPagerDutyWebhook = GritzService.method.addPagerDutyWebhook;
 
 /**
- * @generated from rpc gritz.v1.GritzService.SetRoutingRules
+ * DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+ * Deliveries signed only with it are refused from then on. Deleting an id
+ * the org doesn't have succeeds and changes nothing.
+ *
+ * @generated from rpc gritz.v1.GritzService.DeletePagerDutyWebhook
  */
-export const setRoutingRules = GritzService.method.setRoutingRules;
+export const deletePagerDutyWebhook = GritzService.method.deletePagerDutyWebhook;
 
 /**
  * @generated from rpc gritz.v1.GritzService.GetEventTypes
@@ -282,36 +293,35 @@ export const testEvent = GritzService.method.testEvent;
 export const createGitHubToken = GritzService.method.createGitHubToken;
 
 /**
- * @generated from rpc gritz.v1.GritzService.CreateSchedule
+ * CreateAgent and UpdateAgent fail with `invalid_argument` if the agent's
+ * workspace isn't registered on its runner, the workspace doesn't accept its
+ * variables, or a trigger or link kind doesn't check out against the org's
+ * event and link types.
+ *
+ * @generated from rpc gritz.v1.GritzService.CreateAgent
  */
-export const createSchedule = GritzService.method.createSchedule;
+export const createAgent = GritzService.method.createAgent;
 
 /**
- * @generated from rpc gritz.v1.GritzService.GetSchedule
+ * @generated from rpc gritz.v1.GritzService.GetAgent
  */
-export const getSchedule = GritzService.method.getSchedule;
+export const getAgent = GritzService.method.getAgent;
 
 /**
- * @generated from rpc gritz.v1.GritzService.ListSchedules
+ * @generated from rpc gritz.v1.GritzService.ListAgents
  */
-export const listSchedules = GritzService.method.listSchedules;
+export const listAgents = GritzService.method.listAgents;
 
 /**
- * @generated from rpc gritz.v1.GritzService.UpdateSchedule
+ * @generated from rpc gritz.v1.GritzService.UpdateAgent
  */
-export const updateSchedule = GritzService.method.updateSchedule;
+export const updateAgent = GritzService.method.updateAgent;
 
 /**
- * @generated from rpc gritz.v1.GritzService.DeleteSchedule
+ * DeleteAgent deletes the agent and its schedules. It fails with
+ * `failed_precondition` while an unarchived task belongs to the agent. A
+ * deleted agent is gone from every agent RPC; its archived tasks keep its id.
+ *
+ * @generated from rpc gritz.v1.GritzService.DeleteAgent
  */
-export const deleteSchedule = GritzService.method.deleteSchedule;
-
-/**
- * @generated from rpc gritz.v1.GritzService.SetScheduleEnabled
- */
-export const setScheduleEnabled = GritzService.method.setScheduleEnabled;
-
-/**
- * @generated from rpc gritz.v1.GritzService.RunSchedule
- */
-export const runSchedule = GritzService.method.runSchedule;
+export const deleteAgent = GritzService.method.deleteAgent;

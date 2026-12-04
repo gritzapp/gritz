@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner/agent/puppet"
 )
 
@@ -25,21 +26,38 @@ const (
 	TypeCodex   = "codex"
 	TypeCopilot = "copilot"
 	TypeCursor  = "cursor"
-	TypeSloppy  = "sloppy"
-	TypeProcess = "process"
-	TypeDummy   = "dummy"
-	TypePuppet  = "puppet"
+	// TypeOpenCode runs the OpenCode CLI.
+	TypeOpenCode = "opencode"
+	TypeSloppy   = "sloppy"
+	TypeProcess  = "process"
+	// TypeGritzRPC runs a user-supplied process that speaks gritzrpc.
+	TypeGritzRPC = "gritzrpc"
+	TypeDummy    = "dummy"
+	TypePuppet   = "puppet"
 )
+
+// Turn is the input of one run.
+type Turn struct {
+	// Prompt is the rendered prompt.
+	Prompt string
+	// Resume is true when the agent should continue from the previous session.
+	Resume bool
+	// Task is the task the run belongs to.
+	Task *gritzv1.Task
+	// Events are the events the prompt was rendered with.
+	Events []*gritzv1.Event
+	// Links are the task's links; nil unless this is the task's first run.
+	Links []*gritzv1.TaskLink
+}
 
 // Agent abstracts the underlying agent implementation (e.g., Claude Code, Cursor).
 type Agent interface {
-	// Prompt sends a prompt to the agent and waits for completion.
-	// If resume is true, the agent should continue from the previous session.
+	// Prompt runs one turn and waits for completion.
 	//
 	// If the provided context is cancelled, the returned error must have
 	// context.Canceled in its error chain (i.e., errors.Is(err, context.Canceled)
 	// must return true).
-	Prompt(ctx context.Context, prompt string, resume bool) error
+	Prompt(ctx context.Context, turn Turn) error
 
 	// Close releases any resources held by the agent.
 	Close() error
@@ -60,8 +78,10 @@ type Options struct {
 	Codex      *CodexOptions
 	Copilot    *CopilotOptions
 	Cursor     *CursorOptions
+	OpenCode   *OpenCodeOptions
 	Sloppy     *SloppyOptions
 	Process    *ProcessOptions
+	GritzRPC   *GritzRPCOptions
 	Dummy      *DummyOptions
 	Puppet     *puppet.Options
 }
@@ -90,6 +110,16 @@ type CursorOptions struct {
 	Bin   string
 }
 
+// OpenCodeOptions contains OpenCode-specific agent options.
+type OpenCodeOptions struct {
+	// Model is the provider/model passed as --model; empty uses OpenCode's configured model.
+	Model string `json:"model,omitempty"`
+	// Bin is the CLI to run; empty means "opencode".
+	Bin string `json:"bin,omitempty"`
+	// Config is merged into the inline OpenCode config the agent passes in OPENCODE_CONFIG_CONTENT.
+	Config map[string]any `json:"config,omitempty"`
+}
+
 // SloppyOptions contains Sloppy-specific agent options.
 type SloppyOptions struct {
 	Bin string
@@ -99,6 +129,14 @@ type SloppyOptions struct {
 type ProcessOptions struct {
 	// Command is the argv to run: the executable followed by its arguments.
 	Command []string
+}
+
+// GritzRPCOptions contains gritzrpc-specific agent options.
+type GritzRPCOptions struct {
+	// Command is the executable to run.
+	Command string `json:"command"`
+	// Args are the arguments passed to Command.
+	Args []string `json:"args,omitempty"`
 }
 
 // DummyOptions contains Dummy-specific agent options.
@@ -161,6 +199,15 @@ func NewAgent(opts Options) (Agent, error) {
 			mcpServers: opts.McpServers,
 			options:    opts.Cursor,
 		}, nil
+	case TypeOpenCode:
+		return &OpenCodeAgent{
+			log:        log,
+			cwd:        cmp.Or(opts.Cwd, "."),
+			env:        opts.Env,
+			verbose:    opts.Verbose,
+			mcpServers: opts.McpServers,
+			options:    cmp.Or(opts.OpenCode, &OpenCodeOptions{}),
+		}, nil
 	case TypeSloppy:
 		return &SloppyAgent{
 			log:        log,
@@ -175,6 +222,18 @@ func NewAgent(opts Options) (Agent, error) {
 			cwd:     cmp.Or(opts.Cwd, "."),
 			env:     opts.Env,
 			options: opts.Process,
+		}, nil
+	case TypeGritzRPC:
+		if opts.GritzRPC == nil || opts.GritzRPC.Command == "" {
+			panic("gritzrpc agent: workspace validation guarantees gritzrpc.command")
+		}
+		return &GritzRPCAgent{
+			log:         log,
+			cwd:         cmp.Or(opts.Cwd, "."),
+			env:         opts.Env,
+			mcpServers:  opts.McpServers,
+			options:     opts.GritzRPC,
+			cancelGrace: gritzrpcCancelGrace,
 		}, nil
 	case TypeDummy:
 		return &DummyAgent{

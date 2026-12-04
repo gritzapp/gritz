@@ -1,19 +1,21 @@
 ---
 title: Tasks
-description: What a task is, how instructions and events start its runs, the task statuses, restarting and cancelling, archiving and auto-archive, and the task log.
+description: What a task is, how instructions and events start its runs, the task statuses, restarting and cancelling, resetting the sandbox, archiving and auto-archive, and the task log.
 sidebar:
   order: 1
 ---
 
 import Diagram from '../../../components/Diagram.astro';
 
-A task is one piece of work for one agent. It names a
-[runner](/concepts/runners/) and a [workspace](/concepts/workspaces/), and holds
+A task is one piece of work for one agent. It belongs to an
+[agent](/concepts/agents/), which gives it a [runner](/concepts/runners/) and a
+[workspace](/concepts/workspaces/), and it holds
 the instructions and events the agent works from. Each task gets a sandbox of its
-own, which it keeps until it is archived.
+own, which it keeps until it is archived or its sandbox is
+[reset](#resetting-the-sandbox).
 
 Tasks are created from the [Web UI](/using/web-ui/), the [CLI](/using/cli/), an
-MCP client, a [routing rule](/concepts/routing-rules/) or a
+MCP client, an agent's [trigger](/concepts/agents/#triggers) or a
 [schedule](/concepts/schedules/). A task created any of these ways is the same
 kind of task.
 
@@ -37,8 +39,8 @@ Two things start a run:
   doesn't interrupt it: the task runs again as soon as the current run ends.
 - **An event.** An event on a resource the task is
   [subscribed to](/concepts/events-and-links/), such as a review comment on its
-  pull request, starts it the same way, if the
-  [routing rule](/concepts/routing-rules/) that matched the event wakes tasks.
+  pull request, starts it the same way, if the link's
+  [kind](/concepts/agents/#link-kinds) lists the event's type.
 
 Agents don't stop by themselves to ask for input. A task that needs an answer
 from you completes, and the agent says what it needs in its report or on the
@@ -55,7 +57,7 @@ there runs the agent and reports the run's status to the server.
 
 | Status | |
 | --- | --- |
-| `draft` | Created without starting. Tasks created in the Web UI start as drafts, until you send the first instruction. |
+| `draft` | Created without starting. A draft starts when it is sent its first instruction. |
 | `pending` | Waiting for its runner to start the run. A task stays pending while its runner is offline. |
 | `running` | The agent is running. |
 | `restarting` | A restart was requested; the runner is stopping the current run to start a new one. |
@@ -69,7 +71,7 @@ task isn't over: an instruction or an event starts it again, from where it left
 off.
 
 Next to the status, the Web UI shows the task's pending **command**, if any:
-`command:start`, `command:restart` or `command:stop`. It is what the runner has
+`command:start`, `command:restart`, `command:stop` or `command:reset`. It is what the runner has
 been asked to do and hasn't done yet. A `command:start` on a running task is an
 instruction or event waiting for the current run to end.
 
@@ -83,6 +85,39 @@ instruction or event waiting for the current run to end.
   restarting one goes through `cancelling` while the runner stops the agent. The
   sandbox is kept, so the task can still be started again.
 
+## Resetting the sandbox
+
+**Reset sandbox** deletes a finished task's sandbox, and with it any files the
+agent left there. Use it when the sandbox can no longer start, so every run
+fails the same way, or when its contents have gone bad: a broken checkout, a
+confused agent session, an outdated image.
+
+A reset doesn't start the task, and its status stays what it was. The task
+keeps its instructions, events, links and subscriptions. Its next run, started
+by an instruction, an event or **Restart**, gets a new sandbox set up from the
+workspace as it is then, and is run like a first run: the setup commands run
+again, and the agent starts a new session with the whole task.
+
+A reset is available on a finished task with no pending command. To reset a
+running task, cancel it first. The timeline records the request, and the
+reset itself once the runner has deleted the sandbox.
+
+### A gone sandbox
+
+A sandbox can disappear without a reset: a Lambda MicroVM is terminated at the
+end of its [lifetime](/operators/backends/#lambda-microvms), and a container can
+be removed outside gritz. The task's next run can't start in it:
+
+- By default, the run fails with the reason on the timeline, and the run after
+  it gets a new sandbox.
+- In a workspace with [`auto_reset: true`](/operators/workspaces-yaml/#workspace-fields),
+  the run starts in a new sandbox instead, and the timeline shows
+  "Sandbox reset: previous sandbox gone: …" before it.
+
+Either way, the new sandbox is set up as after a reset: the setup commands run
+again, and the agent starts a new session with the whole task. A sandbox that
+disappears during a run fails that run, with or without `auto_reset`.
+
 ## Archiving
 
 Archive a task when you are done with it. Archiving:
@@ -90,7 +125,8 @@ Archive a task when you are done with it. Archiving:
 - destroys its sandbox, and with it any files the agent left there;
 - removes it from the task list (turn on **Show archived** to see it);
 - stops events from reaching it: an event on one of its links no longer wakes
-  it, and a routing rule that creates tasks creates a new one instead.
+  it, and it releases its [claims](/concepts/agents/#claims), so a trigger that
+  yielded to it creates a new task instead.
 
 A task can be archived when it is finished or a draft, and has no pending
 command. **Unarchive** brings it back to the task list, but not its sandbox.
@@ -103,9 +139,8 @@ finishes, which suits tasks whose result lives elsewhere, such as a pull
 request. The delay counts from the task's last change, so a task that is woken
 up again starts over. The server checks for due tasks about once a minute.
 
-Set it when you create the task, in the task page's sidebar, with
-`--auto-archive` on the [CLI](/using/cli/), on a routing rule that creates
-tasks, or on a schedule. Unarchiving a task sets its delay back to never. Agents
+Set it on the task's [agent](/concepts/agents/#the-template), which every
+task of the agent starts with, or in the task page's sidebar. Unarchiving a task sets its delay back to never. Agents
 can't change their own task's delay.
 
 ## The timeline and the log

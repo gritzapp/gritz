@@ -1,23 +1,13 @@
 import { useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { useQuery, useMutation } from '@connectrpc/connect-query'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { useQuery } from '@connectrpc/connect-query'
 import { keepPreviousData } from '@tanstack/react-query'
-import {
-  listTasks,
-  archiveTask,
-  unarchiveTask,
-} from '@/gen/gritz/v1/gritz-GritzService_connectquery'
-import type { Task } from '@/gen/gritz/v1/gritz_pb'
-import { timestampDate } from '@bufbuild/protobuf/wkt'
-import { canArchiveTask, canUnarchiveTask } from '@/lib/task'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { listAgents, listTasks } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
+import { agentMonogram } from '@/lib/agents'
+import { AgentMonogram } from '@/components/agent-overview'
+import { ListTable } from '@/components/list-table'
+import { TaskHeads, TaskRow } from '@/components/task-row'
+import { TableBody } from '@/components/ui/table'
 import {
   Select,
   SelectContent,
@@ -25,29 +15,60 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { StatusBadge } from '@/components/status-badge'
-import { ArchivedBadge } from '@/components/archived-badge'
-import { ArchiveButton } from '@/components/archive-button'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
-import { RelativeTime } from '@/components/relative-time'
-import { CommandBadge } from '@/components/command-badge'
-import { Plus } from 'lucide-react'
+import { ChevronDown, Plus } from 'lucide-react'
 import { useOrgId } from '@/hooks/use-org-id'
 import { useOrgLocalStorage, useOrgLocalStorageBoolean } from '@/hooks/use-org-local-storage'
 
 const PAGE_SIZE_OPTIONS = ['10', '20', '50', '100']
 
+// The stored agent filter for every agent; otherwise it's a comma-separated
+// list of agent decimal IDs.
+const ALL_AGENTS = 'all'
+
+// agent filters the list to one agent, as the Agents list's Recent column
+// links do.
+type TasksSearch = { agent?: string }
+
 export const Route = createFileRoute('/tasks/')({
+  validateSearch: (search: Record<string, unknown>): TasksSearch => ({
+    agent:
+      typeof search.agent === 'string' && /^\d+$/.test(search.agent) ? search.agent : undefined,
+  }),
   component: TasksPage,
 })
 
 function TasksPage() {
   const orgId = useOrgId()
+  const navigate = useNavigate()
+  const search = Route.useSearch()
 
   const [pageSize, setPageSize] = useOrgLocalStorage('tasks-page-size', '20')
   const [archived, setArchived] = useOrgLocalStorageBoolean('tasks-show-archived', false)
+  const [storedAgents, setStoredAgents] = useOrgLocalStorage('tasks-agents', ALL_AGENTS)
+
+  const { data: agentsData, isLoading: agentsLoading } = useQuery(listAgents, {})
+  const agents = agentsData?.agents ?? []
+  // Remembered agents that have since been deleted filter nothing; an empty
+  // selection is every agent.
+  // The agent from the URL wins over the remembered ones until the filter is
+  // changed.
+  const selectedAgents = (
+    search.agent !== undefined
+      ? [search.agent]
+      : storedAgents === ALL_AGENTS
+        ? []
+        : storedAgents.split(',')
+  ).filter((id) => agentsLoading || agents.some((a) => String(a.id) === id))
 
   // Stack of page tokens for the pages navigated past the first. The current
   // page's token is the top of the stack; an empty stack is the first page.
@@ -56,10 +77,16 @@ function TasksPage() {
 
   const { data, isLoading, error, isPlaceholderData, refetch } = useQuery(
     listTasks,
-    { pageSize: Number(pageSize), pageToken, archived },
+    {
+      pageSize: Number(pageSize),
+      pageToken,
+      archived,
+      agentIds: selectedAgents.map(BigInt),
+    },
     {
       placeholderData: keepPreviousData,
       refetchInterval: 60000,
+      enabled: !agentsLoading,
     },
   )
 
@@ -78,6 +105,24 @@ function TasksPage() {
     setTokens([])
   }
 
+  const setSelectedAgents = (ids: string[]) => {
+    setStoredAgents(ids.length === 0 ? ALL_AGENTS : ids.join(','))
+    setTokens([])
+    if (search.agent !== undefined) {
+      void navigate({
+        to: '/tasks',
+        search: (prev) => ({ ...prev, agent: undefined }),
+        replace: true,
+      })
+    }
+  }
+
+  const handleAgentToggle = (id: string, checked: boolean) => {
+    setSelectedAgents(
+      checked ? [...selectedAgents, id] : selectedAgents.filter((selected) => selected !== id),
+    )
+  }
+
   const nextPageToken = data?.nextPageToken ?? ''
   const pageNumber = tokens.length + 1
   const goFirst = () => setTokens([])
@@ -86,7 +131,7 @@ function TasksPage() {
   }
   const goPrev = () => setTokens((t) => t.slice(0, -1))
 
-  if (isLoading) {
+  if (isLoading || agentsLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-muted-foreground">Loading tasks...</div>
@@ -103,6 +148,12 @@ function TasksPage() {
   }
 
   const tasks = data?.tasks ?? []
+  const agentFilterLabel =
+    selectedAgents.length === 0
+      ? 'All agents'
+      : selectedAgents.length === 1
+        ? (agents.find((a) => String(a.id) === selectedAgents[0])?.name ?? '1 agent')
+        : `${selectedAgents.length} agents`
 
   return (
     <div className="px-4 md:px-8 py-6">
@@ -117,6 +168,39 @@ function TasksPage() {
               onCheckedChange={handleShowArchivedChange}
             />
           </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                className="w-56 justify-between font-normal"
+                aria-label="Agents"
+              >
+                <span className="truncate">{agentFilterLabel}</span>
+                <ChevronDown className="opacity-50" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuCheckboxItem
+                checked={selectedAgents.length === 0}
+                onCheckedChange={() => setSelectedAgents([])}
+                onSelect={(e) => e.preventDefault()}
+              >
+                All agents
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator />
+              {agents.map((a) => (
+                <DropdownMenuCheckboxItem
+                  key={String(a.id)}
+                  checked={selectedAgents.includes(String(a.id))}
+                  onCheckedChange={(checked) => handleAgentToggle(String(a.id), checked)}
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  <AgentMonogram {...agentMonogram(a)} className="size-5 rounded text-[9px]" />
+                  <span className="truncate">{a.name}</span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Select value={pageSize} onValueChange={handlePageSizeChange}>
             <SelectTrigger className="w-32">
               <SelectValue />
@@ -140,23 +224,13 @@ function TasksPage() {
       {tasks.length === 0 ? (
         <div className="text-muted-foreground text-center py-8">No tasks found</div>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead className="hidden md:table-cell">Runner</TableHead>
-              <TableHead className="hidden md:table-cell">Workspace</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="hidden md:table-cell">Created</TableHead>
-              <TableHead className="hidden md:table-cell"></TableHead>
-            </TableRow>
-          </TableHeader>
+        <ListTable header={<TaskHeads archive />}>
           <TableBody>
             {tasks.map((task) => (
-              <TaskRow key={String(task.id)} task={task} onUpdate={refetch} />
+              <TaskRow key={String(task.id)} task={task} onArchive={refetch} />
             ))}
           </TableBody>
-        </Table>
+        </ListTable>
       )}
       {(tokens.length > 0 || nextPageToken) && (
         <div className="flex items-center justify-center gap-2 py-6">
@@ -173,57 +247,5 @@ function TasksPage() {
         </div>
       )}
     </div>
-  )
-}
-
-function TaskRow({ task, onUpdate }: { task: Task; onUpdate: () => void }) {
-  const orgId = useOrgId()
-  const archiveMutation = useMutation(archiveTask, { onSuccess: () => onUpdate() })
-  const unarchiveMutation = useMutation(unarchiveTask, { onSuccess: () => onUpdate() })
-
-  const handleArchive = async () => {
-    await archiveMutation.mutateAsync({ id: task.id })
-  }
-
-  const handleUnarchive = async () => {
-    await unarchiveMutation.mutateAsync({ id: task.id })
-  }
-
-  return (
-    <TableRow className={task.archived ? 'text-muted-foreground' : undefined}>
-      <TableCell>
-        <Link
-          to="/tasks/$id"
-          search={{ org: orgId }}
-          params={{ id: String(task.id) }}
-          className="text-primary hover:underline"
-        >
-          {task.name || `Unnamed - ${task.id}`}
-        </Link>
-      </TableCell>
-      <TableCell className="hidden md:table-cell">{task.runner}</TableCell>
-      <TableCell className="hidden md:table-cell">{task.workspace}</TableCell>
-      <TableCell>
-        <span className="flex items-center gap-2">
-          <StatusBadge task={task} />
-          <CommandBadge task={task} />
-          <ArchivedBadge task={task} />
-        </span>
-      </TableCell>
-      <TableCell className="hidden md:table-cell text-muted-foreground">
-        {task.createdAt ? <RelativeTime date={timestampDate(task.createdAt)} /> : '-'}
-      </TableCell>
-      <TableCell className="hidden md:table-cell">
-        {(canArchiveTask(task) || canUnarchiveTask(task)) && (
-          <ArchiveButton
-            task={task}
-            onArchive={handleArchive}
-            onUnarchive={handleUnarchive}
-            pending={archiveMutation.isPending || unarchiveMutation.isPending}
-            compact
-          />
-        )}
-      </TableCell>
-    </TableRow>
   )
 }

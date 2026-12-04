@@ -1,33 +1,35 @@
 package eventrouter
 
 import (
-	"context"
-	"database/sql"
-	"errors"
-	"fmt"
 	"strings"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/store"
-	"github.com/gritzapp/gritz/internal/taskvar"
 )
 
-// Match reports whether the rule matches the event. The matcher is generic: it
-// never switches on the event source and does no source-specific parsing. Empty
-// Source/Type are wildcards. Each condition holds when any value the event
-// carries for cond.Attr satisfies (op, value); a condition on an attr the event
-// does not carry fails. Conditions AND together.
-//
-// It operates on model.RoutingRule / model.Condition directly (the canonical
-// conditions types) and matches against the InputEvent it is given.
-func Match(rule model.RoutingRule, event InputEvent) bool {
-	if rule.Source != "" && rule.Source != event.Source {
+// Match reports whether the trigger's selector matches the event. The matcher
+// is generic: it never switches on the event source and does no
+// source-specific parsing. Empty Source/Type are wildcards. Each condition
+// holds when any value the event carries for cond.Attr satisfies (op, value);
+// a condition on an attr the event does not carry fails. A negated condition
+// holds exactly when it would not without Negate: when no value satisfies (op,
+// value), including when the event lacks the attr. Conditions AND
+// together. Public is admission, not matching: the caller checks it.
+func Match(trigger model.AgentTrigger, event InputEvent) bool {
+	if trigger.Source != "" && trigger.Source != event.Source {
 		return false
 	}
-	if rule.Type != "" && rule.Type != event.Type {
+	if trigger.Type != "" && trigger.Type != event.Type {
 		return false
 	}
-	for _, cond := range rule.Conditions {
+	return conditionsHold(trigger.Conditions, event)
+}
+
+// conditionsHold reports whether every one of conds holds for the event: as
+// in Match, a condition holds when any value the event carries for its attr
+// satisfies it, or with Negate, when none does.
+func conditionsHold(conds []model.Condition, event InputEvent) bool {
+	for _, cond := range conds {
 		if !conditionMatch(cond, event.Attr(cond.Attr)) {
 			return false
 		}
@@ -35,11 +37,19 @@ func Match(rule model.RoutingRule, event InputEvent) bool {
 	return true
 }
 
-// conditionMatch reports whether any of the given values (the event's values for
-// the condition's attr) satisfies the condition's op against its value. Passing
-// an empty slice — an attr the event does not carry — always fails. Unknown ops
-// never match.
+// conditionMatch reports whether the condition holds for the given values (the
+// event's values for the condition's attr): whether any of them satisfies the
+// condition's op against its value, inverted when the condition is negated. An
+// empty slice — an attr the event does not carry — satisfies no op, so it fails
+// a condition and holds for a negated one. An unknown op satisfies no value;
+// ValidateAgent rejects one before a trigger is saved.
 func conditionMatch(c model.Condition, values []string) bool {
+	return anyValueMatches(c, values) != c.Negate
+}
+
+// anyValueMatches reports whether any of values satisfies c's op against
+// c.Value, ignoring c.Negate.
+func anyValueMatches(c model.Condition, values []string) bool {
 	for _, v := range values {
 		switch c.Op {
 		case "equals":
@@ -54,49 +64,13 @@ func conditionMatch(c model.Condition, values []string) bool {
 			if strings.Contains(v, c.Value) {
 				return true
 			}
+		case "glob":
+			// ValidateAgent rejects malformed patterns before a trigger is saved;
+			// MatchUnvalidated reports false for one rather than erroring.
+			if doublestar.MatchUnvalidated(c.Value, v) {
+				return true
+			}
 		}
 	}
 	return false
-}
-
-// invalidError is a rule ValidateRule rejects: one its event-type registry
-// rejects, or a create action whose workspace isn't registered on its runner
-// or whose variables the workspace doesn't accept.
-type invalidError struct {
-	err error
-}
-
-func (e *invalidError) Error() string { return e.err.Error() }
-
-func (e *invalidError) Unwrap() error { return e.err }
-
-// IsInvalidError reports whether err is ValidateRule rejecting the rule, as
-// opposed to failing to check it.
-func IsInvalidError(err error) bool {
-	_, ok := errors.AsType[*invalidError](err)
-	return ok
-}
-
-// ValidateRule checks a rule of org orgID before it is saved: against reg, and,
-// for a rule that creates tasks, that its workspace is registered and its
-// variables against the workspace's declarations. IsInvalidError tells a
-// rejection from a store error.
-func ValidateRule(ctx context.Context, tx *sql.Tx, st *store.Store, reg *SchemaRegistry, orgID int64, rule model.RoutingRule) error {
-	if err := reg.Validate(rule); err != nil {
-		return &invalidError{err: err}
-	}
-	if rule.Create == nil {
-		return nil
-	}
-	decls, err := st.GetWorkspaceVariables(ctx, tx, rule.Create.Runner, rule.Create.Workspace, orgID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return &invalidError{err: fmt.Errorf("workspace %q not found on runner %q", rule.Create.Workspace, rule.Create.Runner)}
-		}
-		return err
-	}
-	if _, err := taskvar.Resolve(decls, rule.Create.Variables); err != nil {
-		return &invalidError{err: fmt.Errorf("workspace %q: %w", rule.Create.Workspace, err)}
-	}
-	return nil
 }

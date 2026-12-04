@@ -121,10 +121,11 @@ type AtlassianMeta struct {
 // form a contract between the extractor (producer) and any consumer that
 // dispatches on InputEvent.Type.
 const (
-	EventTypeCommentCreated = "comment_created"
-	EventTypeIssueCreated   = "issue_created"
-	EventTypeLabelAdded     = "label_added"
-	EventTypeIssueAssigned  = "issue_assigned"
+	EventTypeCommentCreated     = "comment_created"
+	EventTypeIssueCreated       = "issue_created"
+	EventTypeLabelAdded         = "label_added"
+	EventTypeIssueAssigned      = "issue_assigned"
+	EventTypeIssueStatusChanged = "issue_status_changed"
 )
 
 // toInputEvents extracts the routable events from a Jira webhook payload: one
@@ -203,11 +204,11 @@ func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error)
 			Description: fmt.Sprintf("%s created %s", displayName, payload.Issue.Key),
 			Data:        strings.TrimSpace(payload.Issue.Fields.Description),
 			URL:         url,
-			Attrs: eventrouter.Attrs{
+			Attrs: issueAttrs(payload.Issue, eventrouter.Attrs{
 				"label":    payload.Issue.Fields.Labels,
 				"assignee": assignee,
 				"user":     {accountID},
-			},
+			}),
 		}}, AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: displayName}, nil
 
 	case atlassian.WebhookEventIssueUpdated:
@@ -229,14 +230,14 @@ func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error)
 		description := strings.TrimSpace(payload.Issue.Fields.Description)
 		var events []eventrouter.InputEvent
 		// Emit a single event carrying all added labels in the "label" attr so
-		// routing rules can match a specific label via a label condition.
+		// triggers can match a specific label via a label condition.
 		if added := payload.AddedLabels(); len(added) > 0 {
 			events = append(events, eventrouter.InputEvent{
 				Source:      "atlassian",
 				Type:        EventTypeLabelAdded,
 				Description: fmt.Sprintf("%s added label(s) %s to %s", displayName, strings.Join(quote(added), ", "), payload.Issue.Key),
 				Data:        description,
-				Attrs:       eventrouter.Attrs{"label": added, "user": {accountID}},
+				Attrs:       issueAttrs(payload.Issue, eventrouter.Attrs{"label": added, "user": {accountID}}),
 				URL:         url,
 			})
 		}
@@ -248,7 +249,19 @@ func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error)
 				Type:        EventTypeIssueAssigned,
 				Description: fmt.Sprintf("%s assigned %s to %s", displayName, payload.Issue.Key, assignee.DisplayName),
 				Data:        description,
-				Attrs:       eventrouter.Attrs{"assignee": {assignee.AccountID}, "user": {accountID}},
+				Attrs:       issueAttrs(payload.Issue, eventrouter.Attrs{"assignee": {assignee.AccountID}, "user": {accountID}}),
+				URL:         url,
+			})
+		}
+		// The "status" and "from" attrs are status names, as Jira shows them,
+		// so rules can match a transition into or out of a column.
+		if from, to, ok := payload.StatusChange(); ok {
+			events = append(events, eventrouter.InputEvent{
+				Source:      "atlassian",
+				Type:        EventTypeIssueStatusChanged,
+				Description: fmt.Sprintf("%s moved %s from %q to %q", displayName, payload.Issue.Key, from, to),
+				Data:        description,
+				Attrs:       issueAttrs(payload.Issue, eventrouter.Attrs{"status": {to}, "from": {from}, "user": {accountID}}),
 				URL:         url,
 			})
 		}
@@ -259,6 +272,20 @@ func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error)
 	}
 
 	return nil, AtlassianMeta{}, nil
+}
+
+// issueAttrs adds to attrs, and returns it, the attrs every issue event about
+// issue carries: the issue's priority name and its reporter's account id, as
+// they stand after the change the event reports. Each is omitted when the
+// issue has none.
+func issueAttrs(issue *atlassian.Issue, attrs eventrouter.Attrs) eventrouter.Attrs {
+	if p := issue.Fields.Priority; p != nil && p.Name != "" {
+		attrs["priority"] = []string{p.Name}
+	}
+	if r := issue.Fields.Reporter; r != nil && r.AccountID != "" {
+		attrs["reporter"] = []string{r.AccountID}
+	}
+	return attrs
 }
 
 // quote returns a copy of labels with each element wrapped in double quotes,

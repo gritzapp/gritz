@@ -10,20 +10,23 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 )
 
-// AttrDef is a self-describing attribute dimension a routing rule may condition
-// on. Key is the machine name conditions reference and that rule validation and
+// AttrDef is a self-describing attribute dimension a trigger may condition on.
+// Key is the machine name conditions reference and that agent validation and
 // the matcher check against; Label, Help, and Placeholder are display copy the
-// routing-rule editor renders straight from the schema (rather than hardcoding
-// it per attr/source).
+// trigger editor renders straight from the schema (rather than hardcoding it
+// per attr/source).
 type AttrDef struct {
 	Key         string `json:"key"`                   // machine name, e.g. "body", "mention"
 	Label       string `json:"label,omitempty"`       // human label for the attr dropdown, e.g. "Mention"
 	Help        string `json:"help,omitempty"`        // one-line help shown under the condition row
 	Placeholder string `json:"placeholder,omitempty"` // example value for the condition's value input
+	// Values lists every value the attr can take, when that set is closed,
+	// for the trigger editor to offer. Empty when any value is possible.
+	Values []string `json:"values,omitempty"`
 }
 
 // EventTypeDef declares a (Source, Type) event kind and the complete set of
-// attribute dimensions a rule may condition on for that kind. Attrs is that full
+// attribute dimensions a trigger may condition on for that kind. Attrs is that full
 // set: it always includes the derived views "body" and "url" (see
 // eventrouter.InputEvent.Attr) plus the type's own emitted dimensions. Each
 // AttrDef carries its own display copy so clients render
@@ -31,8 +34,36 @@ type AttrDef struct {
 type EventTypeDef struct {
 	Source string    `json:"source"`
 	Type   string    `json:"type"`
-	Label  string    `json:"label,omitempty"` // human label, e.g. "GitHub: Issue/PR Comment"
+	Label  string    `json:"label,omitempty"` // human label, e.g. "GitHub: PR Comment"
 	Attrs  []AttrDef `json:"attrs,omitempty"` // complete valid attr set, including derived body/url
+	// LinkTypes names the link types an event of this type's URL can name,
+	// e.g. github.pr for a PR comment. Empty when the URL names no linkable
+	// resource (a push's head commit).
+	LinkTypes []string `json:"link_types,omitempty"`
+	// Public marks a type whose events arrive without an actor, so
+	// only a public trigger or link kind event entry can ever admit them:
+	// selecting it requires public. Every custom event type sets it.
+	Public bool `json:"public,omitempty"`
+}
+
+// LinkTypeDef describes a resource that links can name, registered by the
+// integration that owns it beside its event types.
+type LinkTypeDef struct {
+	Name   string // e.g. "github.pr"
+	Source string // the event source of the integration, e.g. "github"
+	Label  string // human label, e.g. "GitHub: Pull Request"
+	// Canonical returns the resource's canonical URL, and false if raw isn't
+	// one. Every URL naming the same resource has the same canonical URL.
+	Canonical func(raw string) (string, bool)
+}
+
+// Proto converts def to its protobuf representation.
+func (def LinkTypeDef) Proto() *gritzv1.LinkTypeDef {
+	return &gritzv1.LinkTypeDef{
+		Name:   def.Name,
+		Source: def.Source,
+		Label:  def.Label,
+	}
 }
 
 // ValidateEvent checks an event of this type: url must be an absolute http or
@@ -83,13 +114,16 @@ func (def EventTypeDef) Proto() *gritzv1.EventTypeDef {
 			Label:       attr.Label,
 			Help:        attr.Help,
 			Placeholder: attr.Placeholder,
+			Values:      attr.Values,
 		}
 	}
 	return &gritzv1.EventTypeDef{
-		Source: def.Source,
-		Type:   def.Type,
-		Label:  def.Label,
-		Attrs:  attrs,
+		Source:    def.Source,
+		Type:      def.Type,
+		Label:     def.Label,
+		Attrs:     attrs,
+		LinkTypes: def.LinkTypes,
+		Public:    def.Public,
 	}
 }
 
@@ -97,9 +131,11 @@ func (def EventTypeDef) Proto() *gritzv1.EventTypeDef {
 // EventTypeDef.
 func EventTypeDefFromProto(pb *gritzv1.EventTypeDef) EventTypeDef {
 	def := EventTypeDef{
-		Source: pb.GetSource(),
-		Type:   pb.GetType(),
-		Label:  pb.GetLabel(),
+		Source:    pb.GetSource(),
+		Type:      pb.GetType(),
+		Label:     pb.GetLabel(),
+		LinkTypes: pb.GetLinkTypes(),
+		Public:    pb.GetPublic(),
 	}
 	if len(pb.GetAttrs()) > 0 {
 		def.Attrs = make([]AttrDef, len(pb.GetAttrs()))
@@ -109,6 +145,7 @@ func EventTypeDefFromProto(pb *gritzv1.EventTypeDef) EventTypeDef {
 				Label:       attr.GetLabel(),
 				Help:        attr.GetHelp(),
 				Placeholder: attr.GetPlaceholder(),
+				Values:      attr.GetValues(),
 			}
 		}
 	}

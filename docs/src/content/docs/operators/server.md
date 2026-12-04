@@ -96,16 +96,22 @@ Developer settings → GitHub Apps**, with:
   | --- | --- | --- |
   | Repository → Issues | Read and write | Issue and issue comment events, and reacting to them. |
   | Repository → Pull requests | Read and write | Pull request, review and review comment events, and reacting to them. |
+  | Repository → Contents | Read | Push events. |
+  | Repository → Checks | Read | Check run events. |
   | Organization → Members | Read | Checking that a user linking an installation is a member of its GitHub organisation. |
 
 - **Subscribe to events**: **Issues**, **Issue comment**, **Pull request**,
-  **Pull request review** and **Pull request review comment**. GitHub sends
-  `installation` events to every App without a subscription; gritz uses them to
-  unlink an installation when it is uninstalled.
+  **Pull request review**, **Pull request review comment**, **Push** and
+  **Check run**. GitHub
+  sends `installation` events to every App without a subscription; gritz uses
+  them to unlink an installation when it is uninstalled.
 - **Where can this GitHub App be installed?**: **Any account**, unless only your
   own account or organisation will use it.
 
 Then generate a private key on the App's page.
+
+When you add a permission to an existing App, each installation's owner has to
+accept it on GitHub before the App receives the events that need it.
 
 ### Configure the server
 
@@ -120,7 +126,7 @@ Then generate a private key on the App's page.
 
 The App ID, client ID and slug are on the App's page: the slug is the last part
 of its public URL, `https://github.com/apps/<slug>`. Without a slug, users have
-no **Install GitHub App** button and can only link an existing installation by
+no **Install** button for the GitHub App and can only link an existing installation by
 its ID. The server checks the App ID and private key when it starts, and fails
 to start if either is invalid.
 
@@ -154,6 +160,15 @@ URL per organisation.
 Auto-archive only happens when `--archive-poll` is set, for example to `1m`.
 Archiving a task makes its runner destroy the task's sandbox.
 
+## Limits
+
+| Flag | Environment variable | Default | |
+| --- | --- | --- | --- |
+| `--max-orgs-per-user` | `GRITZ_MAX_ORGS_PER_USER` | `20` | The most organisations a user can belong to. Deleted organisations don't count. |
+
+A user at the limit can't create an organisation or be added to one. A lower
+limit doesn't remove anyone's existing memberships.
+
 ## Endpoints
 
 | Path | |
@@ -166,6 +181,7 @@ Archiving a task makes its runner destroy the task's sandbox.
 | `/events` | The notification stream that runners and `gritz notify` hold open. |
 | `/webhook/github`, `/webhook/atlassian` | GitHub and Jira webhooks, when those integrations are enabled. |
 | `/webhook/custom` | Custom events, authenticated with an API key. See [Custom events](/integrations/custom-events/). |
+| `/webhook/pagerduty` | PagerDuty webhooks, always enabled. Each organisation adds its subscriptions' signing secrets; see [PagerDuty](/integrations/pagerduty/). |
 | `/github/login`, `/github/callback`, `/atlassian/login`, `/atlassian/callback` | Account linking. |
 | `/shell/driver`, `/shell/attach` | WebSocket relay for `gritz shell`: the driver dials one leg, the operator's terminal the other. |
 
