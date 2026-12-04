@@ -53,8 +53,7 @@ func (a *Agent) Link(kind string) (AgentLink, bool) {
 // Task builds a pending task of the agent named name, as a schedule or a run
 // creates it: the agent's runner, workspace, auto-archive, variables and
 // features, as saved; the runner resolves the variables and applies the
-// features when it starts it. The caller inserts it, then
-// seeds Events(task, ...).
+// features when it starts it.
 func (a *Agent) Task(name string) *Task {
 	return &Task{
 		Name:        name,
@@ -69,37 +68,6 @@ func (a *Agent) Task(name string) *Task {
 		Variables:   a.Variables,
 		Features:    a.Features,
 	}
-}
-
-// Events returns the events seeding task, a task Task built and the caller
-// inserted: a created lifecycle event attributed to actor, the task's start
-// command event, then a wake-carrying instruction with the agent's prompt and
-// another with prompt, each only when set. The created event goes first, so
-// the timeline ordered by event id shows "Created" first.
-func (a *Agent) Events(task *Task, actor Actor, prompt string) []*Event {
-	events := []*Event{{
-		TaskID: task.ID,
-		OrgID:  task.OrgID,
-		Payload: &LifecyclePayload{
-			Kind:     LifecycleKindCreated,
-			Actor:    actor,
-			ToStatus: task.Status.Label(),
-		},
-	}}
-	if ev, ok := task.CommandEvent(nil); ok {
-		events = append(events, ev)
-	}
-	for _, text := range []string{a.Prompt, prompt} {
-		if text != "" {
-			events = append(events, &Event{
-				TaskID:  task.ID,
-				OrgID:   task.OrgID,
-				Wake:    true,
-				Payload: &InstructionPayload{Text: text},
-			})
-		}
-	}
-	return events
 }
 
 // AgentTrigger creates a task of its agent when a matching event arrives. Source

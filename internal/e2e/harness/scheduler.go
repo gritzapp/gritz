@@ -17,8 +17,8 @@ func (o *Org) FireSchedule(agentID, id int64) {
 	t := o.server.t
 	t.Helper()
 	sched := scheduler.New(scheduler.Options{
-		Store:     claimOne{Store: o.server.Store, orgID: o.ID, agentID: agentID, id: id},
-		Publisher: o.server.publisher,
+		Store: claimOne{Store: o.server.Store, orgID: o.ID, agentID: agentID, id: id},
+		Tasks: o.server.tasks,
 	})
 	if err := sched.Tick(t.Context()); err != nil {
 		t.Fatalf("fire schedule %d: %v", id, err)

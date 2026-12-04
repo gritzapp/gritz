@@ -80,12 +80,13 @@ func New(t *testing.T, opts *Options) *Harness {
 		t.Fatal(err)
 	}
 	ps := pubsub.NewLocalPubSub()
+	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: ps})
 	s := &Server{
-		t:         t,
-		Store:     st,
-		appKey:    appKey,
-		publisher: ps,
-		timeout:   cmp.Or(opts.Timeout, 30*time.Second),
+		t:       t,
+		Store:   st,
+		appKey:  appKey,
+		tasks:   tasks,
+		timeout: cmp.Or(opts.Timeout, 30*time.Second),
 	}
 	// The server needs its own URL (the Atlassian webhook URL is built from
 	// it); an unstarted test server has already bound its listener.
@@ -96,7 +97,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		Store:     st,
 		Auth:      auth,
 		Publisher: ps,
-		Tasks:     taskservice.New(taskservice.Options{Store: st, Publisher: ps}),
+		Tasks:     tasks,
 		Atlassian: atlassianserver.New(atlassianserver.Options{
 			Store:     st,
 			BaseURL:   baseURL,
