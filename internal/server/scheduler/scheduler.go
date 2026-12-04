@@ -133,8 +133,8 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	}
 	// Publish only after the fire is durable, so a subscriber that reacts (the Web
 	// UI, the runner wake channel) never observes a task the tick later rolled back.
-	for i := range notifications {
-		s.publish(ctx, notifications[i])
+	for _, n := range notifications {
+		s.publish(ctx, n)
 	}
 	if len(notifications) > 0 {
 		s.log.Info("scheduler fired schedules", "count", len(notifications))
