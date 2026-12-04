@@ -39,7 +39,6 @@ func (s *Server) OpenShell(ctx context.Context, req *gritzv1.OpenShellRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	ref := taskservice.Ref{ID: req.TaskId, OrgID: caller.OrgID}
-	var seedErr error
 	err = s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
 		// Register the rendezvous before the task starts, so a failure to
 		// register aborts the transaction: nothing commits and nothing is
@@ -48,15 +47,11 @@ func (s *Server) OpenShell(ctx context.Context, req *gritzv1.OpenShellRequest) (
 		// task holding it. The sandbox takes seconds to boot, so the session
 		// is ready well before the driver dials.
 		if err := s.shells.Seed(sessionID, caller.OrgID, req.TaskId); err != nil {
-			seedErr = fmt.Errorf("register shell session: %w", err)
-			return seedErr
+			return fmt.Errorf("register shell session: %w", err)
 		}
 		_, err := tx.OpenShell(ctx, taskservice.User(caller), ref, sessionID)
 		return err
 	})
-	if seedErr != nil {
-		return nil, connect.NewError(connect.CodeInternal, seedErr)
-	}
 	if err != nil {
 		return nil, protoconv.TaskChangeError(err, req.TaskId)
 	}
