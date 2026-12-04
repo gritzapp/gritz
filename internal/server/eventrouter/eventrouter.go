@@ -471,9 +471,10 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEven
 	// The task gets the agent's variables and features as saved; the runner
 	// resolves and applies them when it starts it. An agent deleted since the
 	// plan creates nothing.
-	task, external, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
+	external := &model.Event{Payload: input.ExternalPayload()}
+	task, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 		Agent:        agent,
-		Trigger:      input.ExternalPayload(),
+		Trigger:      external,
 		Link:         link,
 		Instructions: instructions,
 		ChannelMessage: func(task *model.Task) string {

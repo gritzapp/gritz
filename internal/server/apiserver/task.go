@@ -95,7 +95,7 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 	var task *model.Task
 	err = s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
 		var err error
-		task, _, err = tx.Create(ctx, taskservice.User(caller), taskservice.CreateParams{
+		task, err = tx.Create(ctx, taskservice.User(caller), taskservice.CreateParams{
 			Agent:        agent,
 			Name:         req.Name,
 			Variables:    variables,

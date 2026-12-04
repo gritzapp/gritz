@@ -19,8 +19,8 @@ type CreateParams struct {
 	// Draft creates the task without starting it.
 	Draft bool
 	// Trigger, when set, is the external event that caused the task, written
-	// first.
-	Trigger *model.ExternalPayload
+	// first. Create sets its task and ID.
+	Trigger *model.Event
 	// Link, when set, is linked to the task before its instructions. Create
 	// sets its task and ID.
 	Link *model.Link
@@ -34,9 +34,8 @@ type CreateParams struct {
 // Create locks the agent, creates a task of it and seeds its stream: the
 // trigger's external event, the created lifecycle event, the start command
 // event, the link and its event, then one wake-carrying instruction event per
-// instruction. It returns the task and the trigger's event, nil without a
-// Trigger.
-func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task, *model.Event, error) {
+// instruction.
+func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task, error) {
 	st := tx.s.store
 	task := p.Agent.Task(p.Name)
 	if p.Variables != nil {
@@ -52,21 +51,21 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	// Hold the agent so a concurrent DeleteAgent sees this task.
 	if err := st.LockLiveAgent(ctx, tx.sql, task.OrgID, task.AgentID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil, fmt.Errorf("agent %d: %w", task.AgentID, ErrAgentDeleted)
+			return nil, fmt.Errorf("agent %d: %w", task.AgentID, ErrAgentDeleted)
 		}
-		return nil, nil, err
+		return nil, err
 	}
 	if err := st.CreateTask(ctx, tx.sql, task); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	// The trigger's event leads the timeline (ordered by event id), the same
 	// way it appears when an event wakes an existing task (see Attach): the
 	// event that caused the task precedes the "Created" it triggered.
-	var trigger *model.Event
 	if p.Trigger != nil {
-		trigger = &model.Event{TaskID: task.ID, OrgID: task.OrgID, Payload: p.Trigger}
-		if err := st.CreateEvent(ctx, tx.sql, trigger); err != nil {
-			return nil, nil, err
+		p.Trigger.TaskID = task.ID
+		p.Trigger.OrgID = task.OrgID
+		if err := st.CreateEvent(ctx, tx.sql, p.Trigger); err != nil {
+			return nil, err
 		}
 	}
 	// The created event goes before the link and instruction events, so the
@@ -81,24 +80,24 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 			ToStatus: task.Status.Label(),
 		},
 	}); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := tx.writeCommandEvent(ctx, nil, task); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	// task_links is the subscription projection and the link event the
 	// timeline's record of it; both are written here so they can't drift.
 	if p.Link != nil {
 		p.Link.TaskID = task.ID
 		if err := st.CreateLink(ctx, tx.sql, p.Link); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
 			Payload: p.Link.EventPayload(),
 		}); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	// Unless this is a draft, the task already starts via its start command;
@@ -110,7 +109,7 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 			Wake:    true,
 			Payload: &inst,
 		}); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	tx.s.log.InfoContext(ctx, "task created", "id", task.ID, "runner", task.Runner, "workspace", task.Workspace)
@@ -131,5 +130,5 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 		Time:           time.Now(),
 		ChannelMessage: message,
 	})
-	return task, trigger, nil
+	return task, nil
 }

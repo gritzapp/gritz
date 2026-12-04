@@ -149,7 +149,7 @@ func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.S
 			instructions = append(instructions, model.InstructionPayload{Text: text})
 		}
 	}
-	task, _, err := tx.Create(ctx, taskservice.ScheduleActor, taskservice.CreateParams{
+	task, err := tx.Create(ctx, taskservice.ScheduleActor, taskservice.CreateParams{
 		Agent:        agent,
 		Name:         sched.Name,
 		Instructions: instructions,
