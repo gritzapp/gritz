@@ -14,7 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthlink"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
 	"golang.org/x/oauth2"
@@ -27,7 +27,7 @@ type Server struct {
 	baseURL      string
 	clientID     string
 	clientSecret string
-	publisher    pubsub.Publisher
+	tasks        *taskservice.Service
 }
 
 // Options configures a Server.
@@ -37,7 +37,7 @@ type Options struct {
 	BaseURL      string
 	ClientID     string
 	ClientSecret string
-	Publisher    pubsub.Publisher
+	Tasks        *taskservice.Service
 }
 
 // New returns a new Server.
@@ -48,7 +48,7 @@ func New(opts Options) *Server {
 		baseURL:      opts.BaseURL,
 		clientID:     opts.ClientID,
 		clientSecret: opts.ClientSecret,
-		publisher:    opts.Publisher,
+		tasks:        opts.Tasks,
 	}
 }
 
@@ -97,7 +97,7 @@ func (s *Server) OAuthLink() *oauthlink.Handler {
 // WebhookHandler returns the HTTP handler for Atlassian/Jira webhook events.
 func (s *Server) WebhookHandler() http.Handler {
 	return &WebhookHandler{
-		Router: &eventrouter.Router{Log: s.log, Store: s.store, Publisher: s.publisher, Registry: eventrouter.DefaultSchemaRegistry},
+		Router: &eventrouter.Router{Log: s.log, Store: s.store, Tasks: s.tasks, Registry: eventrouter.DefaultSchemaRegistry},
 		Store:  s.store,
 	}
 }

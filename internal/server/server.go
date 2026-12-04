@@ -105,10 +105,10 @@ func New(opts Options) *Server {
 		// Router powers TestEvent. It fires no outbound side effects, so
 		// OnRouteOutcome is intentionally left unset.
 		Router: &eventrouter.Router{
-			Log:       log,
-			Store:     opts.Store,
-			Publisher: opts.Publisher,
-			Registry:  eventrouter.DefaultSchemaRegistry,
+			Log:      log,
+			Store:    opts.Store,
+			Tasks:    opts.Tasks,
+			Registry: eventrouter.DefaultSchemaRegistry,
 		},
 	}
 	// Only populate GitHub when configured: assigning a typed-nil

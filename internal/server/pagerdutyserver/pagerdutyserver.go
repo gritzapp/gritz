@@ -10,7 +10,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 )
 
@@ -24,34 +24,34 @@ var ErrTooManyWebhooks = fmt.Errorf("an org can have at most %d PagerDuty webhoo
 
 // Server handles the PagerDuty webhook route and the org's webhook secrets.
 type Server struct {
-	log       *slog.Logger
-	store     *store.Store
-	baseURL   string
-	publisher pubsub.Publisher
+	log     *slog.Logger
+	store   *store.Store
+	baseURL string
+	tasks   *taskservice.Service
 }
 
 // Options configures a Server.
 type Options struct {
-	Log       *slog.Logger
-	Store     *store.Store
-	BaseURL   string
-	Publisher pubsub.Publisher
+	Log     *slog.Logger
+	Store   *store.Store
+	BaseURL string
+	Tasks   *taskservice.Service
 }
 
 // New returns a new Server.
 func New(opts Options) *Server {
 	return &Server{
-		log:       cmp.Or(opts.Log, slog.Default()),
-		store:     opts.Store,
-		baseURL:   opts.BaseURL,
-		publisher: opts.Publisher,
+		log:     cmp.Or(opts.Log, slog.Default()),
+		store:   opts.Store,
+		baseURL: opts.BaseURL,
+		tasks:   opts.Tasks,
 	}
 }
 
 // WebhookHandler returns the HTTP handler for PagerDuty v3 webhooks.
 func (s *Server) WebhookHandler() http.Handler {
 	return &WebhookHandler{
-		Router: &eventrouter.Router{Log: s.log, Store: s.store, Publisher: s.publisher, Registry: eventrouter.DefaultSchemaRegistry},
+		Router: &eventrouter.Router{Log: s.log, Store: s.store, Tasks: s.tasks, Registry: eventrouter.DefaultSchemaRegistry},
 		Store:  s.store,
 	}
 }

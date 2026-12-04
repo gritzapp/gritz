@@ -8,30 +8,30 @@ import (
 	"net/http"
 
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 )
 
 // Server handles the custom event webhook route.
 type Server struct {
-	log       *slog.Logger
-	store     *store.Store
-	publisher pubsub.Publisher
+	log   *slog.Logger
+	store *store.Store
+	tasks *taskservice.Service
 }
 
 // Options configures a Server.
 type Options struct {
-	Log       *slog.Logger
-	Store     *store.Store
-	Publisher pubsub.Publisher
+	Log   *slog.Logger
+	Store *store.Store
+	Tasks *taskservice.Service
 }
 
 // New returns a new Server.
 func New(opts Options) *Server {
 	return &Server{
-		log:       cmp.Or(opts.Log, slog.Default()),
-		store:     opts.Store,
-		publisher: opts.Publisher,
+		log:   cmp.Or(opts.Log, slog.Default()),
+		store: opts.Store,
+		tasks: opts.Tasks,
 	}
 }
 
@@ -40,7 +40,7 @@ func New(opts Options) *Server {
 // response's routed count is the sender's feedback.
 func (s *Server) WebhookHandler() http.Handler {
 	return &WebhookHandler{
-		Router: &eventrouter.Router{Log: s.log, Store: s.store, Publisher: s.publisher, Registry: eventrouter.DefaultSchemaRegistry},
+		Router: &eventrouter.Router{Log: s.log, Store: s.store, Tasks: s.tasks, Registry: eventrouter.DefaultSchemaRegistry},
 		Store:  s.store,
 	}
 }
