@@ -270,6 +270,7 @@ var ServerCommand = &cli.Command{
 			return fmt.Errorf("failed to initialize oauth: %w", err)
 		}
 		ps := pubsub.NewLocalPubSub()
+		tasks := taskservice.New(taskservice.Options{Store: st, Publisher: ps})
 		notify := notifyserver.New(notifyserver.Options{
 			Subscriber:  ps,
 			OrgResolver: resolver,
@@ -282,7 +283,7 @@ var ServerCommand = &cli.Command{
 			OAuth:          oauth,
 			CORS:           cmd.Bool("cors"),
 			Publisher:      ps,
-			Tasks:          taskservice.New(taskservice.Options{Store: st, Publisher: ps}),
+			Tasks:          tasks,
 			Notify:         notify,
 			AppKey:         appKey,
 			OrgResolver:    resolver,
@@ -357,7 +358,7 @@ var ServerCommand = &cli.Command{
 		if interval := cmd.Duration("schedule-poll"); interval > 0 {
 			sched := scheduler.New(scheduler.Options{
 				Store:     st,
-				Publisher: ps,
+				Tasks:     tasks,
 				Interval:  interval,
 				BatchSize: cmd.Int("schedule-batch"),
 				Log:       slog.With("component", "scheduler"),
