@@ -64,6 +64,19 @@ func (e InputEvent) Attr(key string) []string {
 	}
 }
 
+// ExternalPayload returns the external event the event is recorded as on a
+// task.
+func (e InputEvent) ExternalPayload() *model.ExternalPayload {
+	return &model.ExternalPayload{
+		Description: e.Description,
+		URL:         e.URL,
+		Data:        e.Data,
+		Details:     e.Details,
+		Source:      e.Source,
+		EventType:   e.Type,
+	}
+}
+
 // Delivery is a task an event is delivered to through one of its subscribed
 // links, and the link kind that matched.
 type Delivery struct {
@@ -405,26 +418,13 @@ func (r *Router) Route(ctx context.Context, input InputEvent) (int, error) {
 	return n, nil
 }
 
-// externalPayload is the external event an input event is recorded as on a
-// task.
-func externalPayload(input InputEvent) *model.ExternalPayload {
-	return &model.ExternalPayload{
-		Description: input.Description,
-		URL:         input.URL,
-		Data:        input.Data,
-		Details:     input.Details,
-		Source:      input.Source,
-		EventType:   input.Type,
-	}
-}
-
 // attach adds the event to the delivery's task in tx, starting the task when
 // the delivery wakes (see taskservice.Tx.Attach).
 //
 // It returns the external event row it created so callers that report the
 // written rows (TestEvent's fire mode) can surface it.
 func (r *Router) attach(ctx context.Context, tx *taskservice.Tx, d Delivery, input InputEvent) (*model.Event, error) {
-	return tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, externalPayload(input), d.Wake)
+	return tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, input.ExternalPayload(), d.Wake)
 }
 
 // create creates a task of the matched trigger's agent in tx: the event as its
@@ -473,7 +473,7 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEven
 	// plan creates nothing.
 	task, external, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 		Agent:        agent,
-		Trigger:      externalPayload(input),
+		Trigger:      input.ExternalPayload(),
 		Link:         link,
 		Instructions: instructions,
 		ChannelMessage: func(task *model.Task) string {
