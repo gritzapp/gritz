@@ -32,6 +32,34 @@ func TestAgentLink(t *testing.T) {
 	}
 }
 
+func TestAgentMatchTrigger(t *testing.T) {
+	agent := &Agent{Triggers: []AgentTrigger{
+		{Source: "github", Type: "pull_request_closed"},
+		{Source: "github", Type: "issue_comment", Conditions: []Condition{{Attr: "body", Op: "prefix", Value: "gritz:"}}},
+		{Source: "github", Type: "issue_comment", Public: true},
+	}}
+	tests := []struct {
+		name   string
+		event  InputEvent
+		member bool
+		want   int
+		ok     bool
+	}{
+		{"first matching wins", InputEvent{Source: "github", Type: "issue_comment", Data: "gritz: fix it"}, true, 1, true},
+		{"skips non-matching", InputEvent{Source: "github", Type: "issue_comment", Data: "hello"}, true, 2, true},
+		{"skips non-admitting", InputEvent{Source: "github", Type: "issue_comment", Data: "gritz: fix it"}, false, 2, true},
+		{"none matches", InputEvent{Source: "github", Type: "push"}, true, 0, false},
+		{"none admits", InputEvent{Source: "github", Type: "pull_request_closed"}, false, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := agent.MatchTrigger(tt.event, tt.member)
+			assert.Equal(t, ok, tt.ok)
+			assert.Equal(t, got, tt.want)
+		})
+	}
+}
+
 // TestAgentTask pins the agent -> task mapping: a pending/start task carrying
 // the agent's template.
 func TestAgentTask(t *testing.T) {

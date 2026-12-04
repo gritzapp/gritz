@@ -205,18 +205,16 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 	}
 
 	for _, agent := range agents {
-		for i, trigger := range agent.Triggers {
-			if !trigger.Admits(member[agent.OrgID]) || !trigger.Match(input) {
-				continue
-			}
-			plan.Triggers = append(plan.Triggers, TriggerMatch{
-				OrgID:        agent.OrgID,
-				Agent:        agent,
-				TriggerIndex: i,
-				YieldedTo:    trigger.YieldedTo(linksByOrg[agent.OrgID]),
-			})
-			break
+		i, ok := agent.MatchTrigger(input, member[agent.OrgID])
+		if !ok {
+			continue
 		}
+		plan.Triggers = append(plan.Triggers, TriggerMatch{
+			OrgID:        agent.OrgID,
+			Agent:        agent,
+			TriggerIndex: i,
+			YieldedTo:    agent.Triggers[i].YieldedTo(linksByOrg[agent.OrgID]),
+		})
 	}
 	return plan, nil
 }

@@ -47,6 +47,19 @@ func (a *Agent) Link(kind string) (AgentLink, bool) {
 	return AgentLink{}, false
 }
 
+// MatchTrigger returns the index of the agent's first trigger that admits the
+// event's actor and matches the event, and false if none does. The first
+// matching trigger wins: later ones are not considered, even if they match.
+// member reports whether the actor is a member of the agent's org.
+func (a *Agent) MatchTrigger(event InputEvent, member bool) (int, bool) {
+	for i, t := range a.Triggers {
+		if t.Admits(member) && t.Match(event) {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
 // Task builds a pending task of the agent named name, as a schedule or a run
 // creates it: the agent's runner, workspace, auto-archive, variables and
 // features, as saved; the runner resolves the variables and applies the
