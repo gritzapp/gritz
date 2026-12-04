@@ -13,6 +13,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/taskvar"
 	"github.com/gritzapp/gritz/internal/x/pagination"
@@ -88,95 +89,28 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 	if err := ws.CheckFeatures(agent.Features); err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %d: workspace %q: %w", agent.ID, agent.Workspace, err))
 	}
-	task := &model.Task{
-		Name:        req.Name,
-		Runner:      agent.Runner,
-		Workspace:   agent.Workspace,
-		AgentID:     agent.ID,
-		Status:      model.TaskStatusPending,
-		Command:     model.TaskCommandStart,
-		Version:     1,
-		OrgID:       caller.OrgID,
-		AutoArchive: agent.AutoArchive,
-		Variables:   variables,
-		Features:    agent.Features,
+	instructions := make([]model.InstructionPayload, len(req.Instructions))
+	for i, inst := range req.Instructions {
+		instructions[i] = model.InstructionPayload{Text: inst.Text, URL: inst.Url}
 	}
-	// A draft has no command and no run — no runner picks it up and nothing is
-	// launched. Version 0 is "never provisioned", so its first start is run 1.
-	if req.Draft {
-		task.Status = model.TaskStatusDraft
-		task.Command = model.TaskCommandNone
-		task.Version = 0
-	}
-	err = s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		// Hold the agent so a concurrent DeleteAgent sees this task.
-		if err := s.store.LockLiveAgent(ctx, tx, task.OrgID, task.AgentID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", task.AgentID))
-			}
-			return err
-		}
-		if err := s.store.CreateTask(ctx, tx, task); err != nil {
-			return err
-		}
-		// Record the creation as a lifecycle event beside the new row (status is
-		// the materialized projection). A freshly created task has no prior status,
-		// so from is unspecified. Emit it before the instruction events so the
-		// timeline (ordered by event id) shows "Created" first.
-		if err := s.store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: task.ID,
-			OrgID:  task.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:     model.LifecycleKindCreated,
-				Actor:    model.UserActor(caller.AuditName()),
-				ToStatus: task.Status.Label(),
-			},
-		}); err != nil {
-			return err
-		}
-		if ev, ok := task.CommandEvent(nil); ok {
-			if err := s.store.CreateEvent(ctx, tx, ev); err != nil {
-				return err
-			}
-		}
-		// Seed the stream with the initial instructions as instruction events
-		// instead of a tasks.instructions column. Unless this is a draft, the task
-		// already starts via Command=Start above; instruction events always wake.
-		for _, inst := range req.Instructions {
-			if err := s.store.CreateEvent(ctx, tx, &model.Event{
-				TaskID: task.ID,
-				OrgID:  task.OrgID,
-				Wake:   true,
-				Payload: &model.InstructionPayload{
-					Text: inst.Text,
-					URL:  inst.Url,
-				},
-			}); err != nil {
-				return err
-			}
-		}
-		return tx.Commit()
+	var task *model.Task
+	err = s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		var err error
+		task, err = tx.Create(ctx, taskservice.User(caller), taskservice.CreateParams{
+			Agent:        agent,
+			Name:         req.Name,
+			Variables:    variables,
+			Draft:        req.Draft,
+			Instructions: instructions,
+		})
+		return err
 	})
 	if err != nil {
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
+		if errors.Is(err, taskservice.ErrAgentDeleted) {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", agent.ID))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	s.log.InfoContext(ctx, "task created", "id", task.ID, "runner", task.Runner, "workspace", task.Workspace)
-	s.publish(model.Notification{
-		Type: "change",
-		Resources: []model.NotificationResource{
-			{Action: "created", Type: "task", ID: task.ID},
-			{Action: "appended", Type: "task_events", ID: task.ID},
-		},
-		OrgID:          caller.OrgID,
-		Runner:         task.PendingRunner(),
-		UserID:         caller.ID,
-		ClientID:       caller.ClientID,
-		Time:           time.Now(),
-		ChannelMessage: fmt.Sprintf("Task %d created on %s/%s.", task.ID, task.Runner, task.Workspace),
-	})
 	return &gritzv1.CreateTaskResponse{
 		Task: task.Proto(s.baseURL),
 	}, nil

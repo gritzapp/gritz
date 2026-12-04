@@ -23,6 +23,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/shellserver"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/shell"
 	"github.com/gritzapp/gritz/internal/shell/shellrelay"
 	"github.com/gritzapp/gritz/internal/store"
@@ -59,6 +60,7 @@ type Options struct {
 	OAuth         *oauthflow.Auth
 	CORS          bool
 	Publisher     pubsub.Publisher
+	Tasks         *taskservice.Service
 	Notify        *notifyserver.Server
 	AppKey        ed25519.PrivateKey
 	// OrgResolver authorizes cookie-authenticated (browser) operators on the
@@ -94,6 +96,7 @@ func New(opts Options) *Server {
 		Store:          opts.Store,
 		BaseURL:        opts.BaseURL,
 		Publisher:      opts.Publisher,
+		Tasks:          opts.Tasks,
 		Atlassian:      opts.Atlassian,
 		PagerDuty:      opts.PagerDuty,
 		AppKey:         opts.AppKey,
