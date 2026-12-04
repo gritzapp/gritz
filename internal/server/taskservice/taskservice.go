@@ -76,6 +76,22 @@ func (s *Service) InTx(ctx context.Context, f func(tx *Tx) error) error {
 	return nil
 }
 
+// InTxValue is InTx for a function that returns a value, which it returns once
+// the transaction has committed.
+func (s *Service) InTxValue[T any](ctx context.Context, f func(tx *Tx) (T, error)) (T, error) {
+	var v T
+	err := s.InTx(ctx, func(tx *Tx) error {
+		var err error
+		v, err = f(tx)
+		return err
+	})
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return v, nil
+}
+
 func (s *Service) publish(n model.Notification) {
 	if n.Ignore {
 		return

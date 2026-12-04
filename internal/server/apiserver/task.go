@@ -92,17 +92,14 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 	for i, inst := range req.Instructions {
 		instructions[i] = model.InstructionPayload{Text: inst.Text, URL: inst.Url}
 	}
-	var task *model.Task
-	err = s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		var err error
-		task, err = tx.Create(ctx, taskservice.User(caller), taskservice.CreateParams{
+	task, err := s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Task, error) {
+		return tx.Create(ctx, taskservice.User(caller), taskservice.CreateParams{
 			Agent:        agent,
 			Name:         req.Name,
 			Variables:    variables,
 			Draft:        req.Draft,
 			Instructions: instructions,
 		})
-		return err
 	})
 	if err != nil {
 		if errors.Is(err, taskservice.ErrAgentDeleted) {

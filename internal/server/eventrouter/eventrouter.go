@@ -348,11 +348,8 @@ func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []Rout
 		return &outcomes[i]
 	}
 	for _, d := range plan.Deliveries {
-		var event *model.Event
-		err := r.Tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-			var err error
-			event, err = r.attach(ctx, tx, d, input)
-			return err
+		event, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Event, error) {
+			return r.attach(ctx, tx, d, input)
 		})
 		if err != nil {
 			r.Log.Error("failed to deliver event to task", "task_id", d.TaskID, "err", err)
@@ -364,11 +361,8 @@ func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []Rout
 	}
 	for _, m := range plan.Triggers {
 		if len(m.YieldedTo) == 0 {
-			var task *model.Task
-			err := r.Tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-				var err error
-				task, err = r.create(ctx, tx, input, m)
-				return err
+			task, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Task, error) {
+				return r.create(ctx, tx, input, m)
 			})
 			if err != nil {
 				r.Log.Error("failed to create task from trigger", "org_id", m.OrgID, "agent_id", m.Agent.ID, "err", err)
