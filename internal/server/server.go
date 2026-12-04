@@ -80,7 +80,10 @@ func New(opts Options) *Server {
 	// a later restart of that task boots the agent rather than another shell. Best
 	// effort: log a warning on error, never fail teardown on it.
 	onShellClose := func(session string, orgID int64) {
-		if err := opts.Store.ClearShellSession(context.Background(), nil, session, orgID); err != nil {
+		err := opts.Tasks.InTx(context.Background(), func(tx *taskservice.Tx) error {
+			return tx.ClearShellSession(context.Background(), session, orgID)
+		})
+		if err != nil {
 			log.Warn("failed to clear shell_session", "session", session, "org", orgID, "err", err)
 		}
 	}
