@@ -1,5 +1,35 @@
 # Changelog
 
+## [5.10.1](https://github.com/gritzapp/gritz/compare/v5.10.0...v5.10.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **apiserver:** return FailedPrecondition for rejected task transitions ([#2569](https://github.com/gritzapp/gritz/issues/2569)) ([3e10246](https://github.com/gritzapp/gritz/commit/3e10246b96ba35f7c83395884d7ba6a1501d1131))
+* return created_at from AddOrgMember and restore proto enum casts ([#2584](https://github.com/gritzapp/gritz/issues/2584)) ([0e78d42](https://github.com/gritzapp/gritz/commit/0e78d42b681157e5a4c2b0cbd3fc9d3511b26983))
+
+
+### Miscellaneous
+
+* add taskservice with Create, for the API ([#2566](https://github.com/gritzapp/gritz/issues/2566)) ([4013ba4](https://github.com/gritzapp/gritz/commit/4013ba45b6a3f0d3f8718fded662bbee423091e5))
+* **archiver:** auto-archive through taskservice ([#2579](https://github.com/gritzapp/gritz/issues/2579)) ([bed237b](https://github.com/gritzapp/gritz/commit/bed237b904ba40708a9d27071a361bdde107ecdf))
+* **eventrouter:** add Trigger type with Admits, Match and YieldedTo ([#2578](https://github.com/gritzapp/gritz/issues/2578)) ([60cf335](https://github.com/gritzapp/gritz/commit/60cf335e900e082c18d50467a7d509bb3c96437b))
+* **eventrouter:** inline Router.attach ([#2576](https://github.com/gritzapp/gritz/issues/2576)) ([690e2b4](https://github.com/gritzapp/gritz/commit/690e2b403859dcd43cecdc61222d367b9734ca2e))
+* **eventrouter:** route deliveries and creations through taskservice ([#2571](https://github.com/gritzapp/gritz/issues/2571)) ([c34e4be](https://github.com/gritzapp/gritz/commit/c34e4bee3f934c93bc3384c4653df7ace8e08d3e))
+* move first matching trigger onto Agent ([#2590](https://github.com/gritzapp/gritz/issues/2590)) ([deae7f9](https://github.com/gritzapp/gritz/commit/deae7f99214e9dc95352d1cc2f3b6d8d31728b1c))
+* move link kind admission onto AgentLinkEvent ([#2589](https://github.com/gritzapp/gritz/issues/2589)) ([40905af](https://github.com/gritzapp/gritz/commit/40905af12b6d12aafcfe88ce268395c36be3a45c))
+* move model proto conversions into protoconv ([#2582](https://github.com/gritzapp/gritz/issues/2582)) ([c444024](https://github.com/gritzapp/gritz/commit/c444024185f57bea198f2e1481c37fc268b771af))
+* move router matching rules onto model types ([#2588](https://github.com/gritzapp/gritz/issues/2588)) ([3ffe904](https://github.com/gritzapp/gritz/commit/3ffe9045e623884c17aa35b7c4b6df9a66c0ebdd))
+* move trigger link construction onto AgentLink ([#2591](https://github.com/gritzapp/gritz/issues/2591)) ([a3ce6d6](https://github.com/gritzapp/gritz/commit/a3ce6d601c10c3a7d10bdd5e7e5b06297f77983f))
+* move user task transitions into taskservice ([#2568](https://github.com/gritzapp/gritz/issues/2568)) ([f9af129](https://github.com/gritzapp/gritz/commit/f9af129a4934f158d1e788a3960f7785c1996332))
+* **pagerdutyserver:** default logger with cmp.Or ([#2556](https://github.com/gritzapp/gritz/issues/2556)) ([01352ad](https://github.com/gritzapp/gritz/commit/01352ad53c310f1c86c46e901446170759035ce6))
+* remove TestEvent created_event_id ([#2574](https://github.com/gritzapp/gritz/issues/2574)) ([480416b](https://github.com/gritzapp/gritz/commit/480416bc66e948e69c68fb95e6b8be0e54547b55)), closes [#2573](https://github.com/gritzapp/gritz/issues/2573)
+* **scheduler:** create scheduled tasks through taskservice ([#2570](https://github.com/gritzapp/gritz/issues/2570)) ([a857a73](https://github.com/gritzapp/gritz/commit/a857a73a33857b3befafd4244eba1741e4bf14f8))
+* **scheduler:** range over notifications by value ([#2554](https://github.com/gritzapp/gritz/issues/2554)) ([0854ad7](https://github.com/gritzapp/gritz/commit/0854ad71160b5199ba754f14ac7b0b5b322343e5))
+* **taskservice:** add InTxValue ([#2575](https://github.com/gritzapp/gritz/issues/2575)) ([ef71e9c](https://github.com/gritzapp/gritz/commit/ef71e9c59910a0eb230f98974b976bb221f21baf))
+* **taskservice:** move runner events and shell into taskservice ([#2577](https://github.com/gritzapp/gritz/issues/2577)) ([fb075b8](https://github.com/gritzapp/gritz/commit/fb075b840b517f1044056ecac9f805b67cff65b1))
+* use cmp.Or for zero-value defaults ([#2557](https://github.com/gritzapp/gritz/issues/2557)) ([fe0ec81](https://github.com/gritzapp/gritz/commit/fe0ec814bb50be40c2f874520a62543e29eb3536))
+
 ## [5.10.0](https://github.com/gritzapp/gritz/compare/v5.9.0...v5.10.0) (2026-12-03)
 
 
