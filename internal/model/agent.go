@@ -195,3 +195,16 @@ func (l AgentLink) Name() string {
 	}
 	return l.Type
 }
+
+// NewLink returns a new link of this kind on url, which must already be the
+// canonical URL of the kind's link type: it carries the kind's name and is
+// stamped with its claim.
+func (l AgentLink) NewLink(url, relevance string) *Link {
+	return &Link{
+		URL:       url,
+		Relevance: relevance,
+		Kind:      l.Name(),
+		Claim:     l.Claim,
+		CreatedAt: time.Now().UTC(),
+	}
+}

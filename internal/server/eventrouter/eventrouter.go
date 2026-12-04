@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
@@ -346,13 +345,7 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.Inp
 		if url, ok := lt.Canonical(input.URL); ok {
 			// Leave the title empty: the triggering event's description lives
 			// on the external event.
-			link = &model.Link{
-				URL:       url,
-				Relevance: "trigger",
-				Kind:      kind.Name(),
-				Claim:     kind.Claim,
-				CreatedAt: time.Now().UTC(),
-			}
+			link = kind.NewLink(url, "trigger")
 		}
 	}
 	// The agent's prompt, then the trigger's, as separate instructions. With
