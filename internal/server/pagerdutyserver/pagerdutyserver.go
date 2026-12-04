@@ -1,6 +1,7 @@
 package pagerdutyserver
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -39,11 +40,12 @@ type Options struct {
 
 // New returns a new Server.
 func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
+	return &Server{
+		log:       cmp.Or(opts.Log, slog.Default()),
+		store:     opts.Store,
+		baseURL:   opts.BaseURL,
+		publisher: opts.Publisher,
 	}
-	return &Server{log: log, store: opts.Store, baseURL: opts.BaseURL, publisher: opts.Publisher}
 }
 
 // WebhookHandler returns the HTTP handler for PagerDuty v3 webhooks.
