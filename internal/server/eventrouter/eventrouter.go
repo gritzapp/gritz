@@ -2,14 +2,13 @@ package eventrouter
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"slices"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 )
 
@@ -133,9 +132,11 @@ func (o RouteOutcome) Woke() bool {
 // Router routes events to the agents of the orgs they belong to: it delivers
 // them to subscribed tasks and creates tasks from triggers.
 type Router struct {
-	Log       *slog.Logger
-	Store     *store.Store
-	Publisher pubsub.Publisher
+	Log *slog.Logger
+	// Store serves Plan's reads.
+	Store *store.Store
+	// Tasks writes Apply's deliveries and creations.
+	Tasks *taskservice.Service
 	// Registry holds the built-in event and link types; an org's custom event
 	// types are read from the store.
 	Registry *SchemaRegistry
@@ -336,7 +337,12 @@ func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []Rout
 		return &outcomes[i]
 	}
 	for _, d := range plan.Deliveries {
-		event, err := r.attach(ctx, d.TaskID, input, d.OrgID, d.Wake)
+		var event *model.Event
+		err := r.Tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+			var err error
+			event, err = r.attach(ctx, tx, d, input)
+			return err
+		})
 		if err != nil {
 			r.Log.Error("failed to deliver event to task", "task_id", d.TaskID, "err", err)
 		} else {
@@ -347,7 +353,13 @@ func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []Rout
 	}
 	for _, m := range plan.Triggers {
 		if len(m.YieldedTo) == 0 {
-			task, event, err := r.create(ctx, input, m)
+			var task *model.Task
+			var event *model.Event
+			err := r.Tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+				var err error
+				task, event, err = r.create(ctx, tx, input, m)
+				return err
+			})
 			if err != nil {
 				r.Log.Error("failed to create task from trigger", "org_id", m.OrgID, "agent_id", m.Agent.ID, "err", err)
 			} else {
@@ -393,103 +405,37 @@ func (r *Router) Route(ctx context.Context, input InputEvent) (int, error) {
 	return n, nil
 }
 
-func (r *Router) publish(ctx context.Context, n model.Notification) {
-	if n.Ignore {
-		return
-	}
-	if r.Publisher == nil {
-		return
-	}
-	if err := r.Publisher.Publish(ctx, n); err != nil {
-		r.Log.Warn("failed to publish notification", "err", err)
+// externalPayload is the external event an input event is recorded as on a
+// task.
+func externalPayload(input InputEvent) *model.ExternalPayload {
+	return &model.ExternalPayload{
+		Description: input.Description,
+		URL:         input.URL,
+		Data:        input.Data,
+		Details:     input.Details,
+		Source:      input.Source,
+		EventType:   input.Type,
 	}
 }
 
-// attach adds an external event to a task, starts the task when wake is set,
-// and publishes a change notification. It sets the wake ChannelMessage only
-// when the attach restarts a task that had finished its run (IsDone); an empty
-// ChannelMessage keeps the agent channel silent for already-running /
-// already-queued tasks, and for an event that doesn't wake, while the FE still
-// receives the notification.
+// attach adds the event to the delivery's task in tx, starting the task when
+// the delivery wakes (see taskservice.Tx.Attach).
 //
 // It returns the external event row it created so callers that report the
 // written rows (TestEvent's fire mode) can surface it.
-func (r *Router) attach(ctx context.Context, taskID int64, input InputEvent, orgID int64, wake bool) (*model.Event, error) {
-	event := &model.Event{
-		TaskID: taskID,
-		OrgID:  orgID,
-		Wake:   wake,
-		Payload: &model.ExternalPayload{
-			Description: input.Description,
-			URL:         input.URL,
-			Data:        input.Data,
-			Details:     input.Details,
-			Source:      input.Source,
-			EventType:   input.Type,
-		},
-	}
-	notification := model.Notification{
-		Type:  "change",
-		OrgID: orgID,
-		Time:  time.Now(),
-	}
-	err := r.Store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		if err := r.Store.CreateEvent(ctx, tx, event); err != nil {
-			return err
-		}
-		notification.Resources = []model.NotificationResource{
-			{Action: "updated", Type: "task", ID: taskID},
-			{Action: "updated", Type: "event", ID: event.ID},
-			{Action: "appended", Type: "task_events", ID: taskID},
-		}
-		// An event that doesn't wake leaves the task as it is: the task sees
-		// it the next time something else wakes it.
-		if !wake {
-			return tx.Commit()
-		}
-		task, err := r.Store.GetTaskForUpdate(ctx, tx, taskID, event.OrgID)
-		if err != nil {
-			return err
-		}
-		wasDone := task.IsDone()
-		from := task.Clone()
-		task.Start()
-		if err := r.Store.UpdateTask(ctx, tx, task); err != nil {
-			return err
-		}
-		if ev, ok := task.CommandEvent(from); ok {
-			if err := r.Store.CreateEvent(ctx, tx, ev); err != nil {
-				return err
-			}
-		}
-		// The external event above already records the trigger that restarted the
-		// task, so a router-emitted RESTARTED lifecycle event would be redundant:
-		// the timeline already shows why the task woke. Restarted lifecycle events
-		// are reserved for user-initiated restarts (see RestartTask), where there's
-		// no external event to explain the transition.
-		notification.Runner = task.PendingRunner()
-		if wasDone {
-			notification.ChannelMessage = fmt.Sprintf("Task %d woken by event %d: %s (%s)", task.ID, event.ID, input.Description, input.URL)
-		}
-		return tx.Commit()
-	})
-	if err != nil {
-		return nil, err
-	}
-	r.publish(ctx, notification)
-	return event, nil
+func (r *Router) attach(ctx context.Context, tx *taskservice.Tx, d Delivery, input InputEvent) (*model.Event, error) {
+	return tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, externalPayload(input), d.Wake)
 }
 
-// create creates a task of the matched trigger's agent from the agent's
-// template, in a single transaction: the task, the event as its first event,
-// the trigger's link and the agent's prompt as its first instruction. The task
-// gets the trigger's link only when the link kind's type accepts the event's
-// URL.
+// create creates a task of the matched trigger's agent in tx: the event as its
+// first event, the trigger's link, and the agent's and the trigger's prompts as
+// its instructions. The task gets the trigger's link only when the link kind's
+// type accepts the event's URL.
 //
 // It returns the created task and the external (trigger) event row — the one
 // carrying the ExternalPayload — so callers that report the written rows
 // (TestEvent's fire mode) can surface them.
-func (r *Router) create(ctx context.Context, input InputEvent, match TriggerMatch) (*model.Task, *model.Event, error) {
+func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEvent, match TriggerMatch) (*model.Task, *model.Event, error) {
 	agent := match.Agent
 	trigger := match.Trigger()
 	var link *model.Link
@@ -514,126 +460,28 @@ func (r *Router) create(ctx context.Context, input InputEvent, match TriggerMatc
 			}
 		}
 	}
-	var notification model.Notification
-	var task *model.Task
-	var external *model.Event
-	err := r.Store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		// The agent's prompt, then the trigger's, as separate instructions.
-		// With neither, the task starts from the triggering event alone.
-		var prompts []string
-		if agent.Prompt != "" {
-			prompts = append(prompts, agent.Prompt)
+	// The agent's prompt, then the trigger's, as separate instructions. With
+	// neither, the task starts from the triggering event alone.
+	var instructions []model.InstructionPayload
+	for _, text := range []string{agent.Prompt, trigger.Prompt} {
+		if text != "" {
+			instructions = append(instructions, model.InstructionPayload{Text: text})
 		}
-		if trigger.Prompt != "" {
-			prompts = append(prompts, trigger.Prompt)
-		}
-		// Hold the agent so a concurrent DeleteAgent sees this task; one
-		// deleted since the plan creates nothing.
-		if err := r.Store.LockLiveAgent(ctx, tx, match.OrgID, agent.ID); err != nil {
-			return fmt.Errorf("lock agent %d: %w", agent.ID, err)
-		}
-		task = &model.Task{
-			Runner:      agent.Runner,
-			Workspace:   agent.Workspace,
-			Status:      model.TaskStatusPending,
-			Command:     model.TaskCommandStart,
-			Version:     1,
-			OrgID:       match.OrgID,
-			AgentID:     agent.ID,
-			AutoArchive: agent.AutoArchive,
-			// The task gets the agent's variables and features as saved; the
-			// runner resolves and applies them when it starts it.
-			Variables: agent.Variables,
-			Features:  agent.Features,
-		}
-		if err := r.Store.CreateTask(ctx, tx, task); err != nil {
-			return err
-		}
-		// Emit the external (trigger) event first so it leads the timeline (ordered
-		// by event id), the same way it appears when an event wakes an existing task
-		// (see attach). The event that caused the task to exist should precede the
-		// "Created" lifecycle event it triggered.
-		external = &model.Event{
-			TaskID: task.ID,
-			OrgID:  task.OrgID,
-			Payload: &model.ExternalPayload{
-				Description: input.Description,
-				URL:         input.URL,
-				Data:        input.Data,
-				Details:     input.Details,
-				Source:      input.Source,
-				EventType:   input.Type,
-			},
-		}
-		if err := r.Store.CreateEvent(ctx, tx, external); err != nil {
-			return err
-		}
-		// Record the creation as a lifecycle event. The router (not a user) created
-		// the task, so the actor is the router actor; a freshly created task has no
-		// prior status. Emit it after the external trigger but before the link and
-		// instruction events so the timeline reads
-		// External -> Created -> Link -> Instruction.
-		if err := r.Store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: task.ID,
-			OrgID:  task.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:     model.LifecycleKindCreated,
-				Actor:    model.RouterActor,
-				ToStatus: task.Status.Label(),
-			},
-		}); err != nil {
-			return err
-		}
-		if ev, ok := task.CommandEvent(nil); ok {
-			if err := r.Store.CreateEvent(ctx, tx, ev); err != nil {
-				return err
-			}
-		}
-		// task_links is the subscription/list projection; the link event is the
-		// timeline source of truth. Write both in the same tx so they can't drift
-		// (mirrors the apiserver CreateLink path).
-		if link != nil {
-			link.TaskID = task.ID
-			if err := r.Store.CreateLink(ctx, tx, link); err != nil {
-				return err
-			}
-			if err := r.Store.CreateEvent(ctx, tx, &model.Event{
-				TaskID:  task.ID,
-				OrgID:   task.OrgID,
-				Payload: link.EventPayload(),
-			}); err != nil {
-				return err
-			}
-		}
-		// Instruction events always wake; the task already starts once via
-		// Command=Start, and its first run reads every instruction this tx
-		// inserts.
-		for _, prompt := range prompts {
-			if err := r.Store.CreateEvent(ctx, tx, &model.Event{
-				TaskID:  task.ID,
-				OrgID:   task.OrgID,
-				Wake:    true,
-				Payload: &model.InstructionPayload{Text: prompt},
-			}); err != nil {
-				return err
-			}
-		}
-		notification = model.Notification{
-			Type:  "change",
-			OrgID: task.OrgID,
-			Time:  time.Now(),
-			Resources: []model.NotificationResource{
-				{Action: "created", Type: "task", ID: task.ID},
-				{Action: "appended", Type: "task_events", ID: task.ID},
-			},
-			Runner:         task.PendingRunner(),
-			ChannelMessage: fmt.Sprintf("Task %d created by agent %q for event: %s (%s)", task.ID, agent.Name, input.Description, input.URL),
-		}
-		return tx.Commit()
+	}
+	// The task gets the agent's variables and features as saved; the runner
+	// resolves and applies them when it starts it. An agent deleted since the
+	// plan creates nothing.
+	task, external, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
+		Agent:        agent,
+		Trigger:      externalPayload(input),
+		Link:         link,
+		Instructions: instructions,
+		ChannelMessage: func(task *model.Task) string {
+			return fmt.Sprintf("Task %d created by agent %q for event: %s (%s)", task.ID, agent.Name, input.Description, input.URL)
+		},
 	})
 	if err != nil {
 		return nil, nil, err
 	}
-	r.publish(ctx, notification)
 	return task, external, nil
 }

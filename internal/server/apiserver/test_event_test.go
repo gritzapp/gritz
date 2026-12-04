@@ -9,6 +9,8 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"gotest.tools/v3/assert"
 
@@ -27,6 +29,7 @@ func TestTestEventFireSkipsOutboundSideEffects(t *testing.T) {
 	var reacted bool
 	router := &eventrouter.Router{
 		Store:    st,
+		Tasks:    taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()}),
 		Registry: eventrouter.DefaultSchemaRegistry,
 		OnRouteOutcome: func(context.Context, eventrouter.RouteOutcome) {
 			reacted = true

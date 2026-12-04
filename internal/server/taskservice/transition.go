@@ -15,11 +15,15 @@ import (
 // record is what a change applied to a task records: its lifecycle event and
 // its notification.
 type record struct {
+	// kind is the lifecycle event's kind; LifecycleKindUnspecified writes none.
 	kind model.LifecycleKind
 	// fields lists the changed fields, for LifecycleKindUpdated.
 	fields []string
 	// action is the notification's task resource action.
 	action string
+	// resources, when set, replace the notification's resources built from
+	// action.
+	resources []model.NotificationResource
 	// message is the notification's channel message, if any.
 	message string
 }
@@ -47,30 +51,36 @@ func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, apply func(t *model.
 	if err := st.UpdateTask(ctx, tx.sql, task); err != nil {
 		return nil, err
 	}
-	if err := st.CreateEvent(ctx, tx.sql, &model.Event{
-		TaskID: task.ID,
-		OrgID:  task.OrgID,
-		Payload: &model.LifecyclePayload{
-			Kind:       rec.kind,
-			Actor:      a.Actor,
-			FromStatus: from.Status.Label(),
-			ToStatus:   task.Status.Label(),
-			Fields:     rec.fields,
-		},
-	}); err != nil {
-		return nil, err
+	if rec.kind != model.LifecycleKindUnspecified {
+		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
+			TaskID: task.ID,
+			OrgID:  task.OrgID,
+			Payload: &model.LifecyclePayload{
+				Kind:       rec.kind,
+				Actor:      a.Actor,
+				FromStatus: from.Status.Label(),
+				ToStatus:   task.Status.Label(),
+				Fields:     rec.fields,
+			},
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if ev, ok := task.CommandEvent(from); ok {
 		if err := st.CreateEvent(ctx, tx.sql, ev); err != nil {
 			return nil, err
 		}
 	}
-	tx.Notify(model.Notification{
-		Type: "change",
-		Resources: []model.NotificationResource{
+	resources := rec.resources
+	if resources == nil {
+		resources = []model.NotificationResource{
 			{Action: rec.action, Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
-		},
+		}
+	}
+	tx.Notify(model.Notification{
+		Type:           "change",
+		Resources:      resources,
 		OrgID:          task.OrgID,
 		Runner:         task.PendingRunner(),
 		UserID:         a.UserID,

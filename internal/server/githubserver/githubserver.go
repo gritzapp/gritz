@@ -16,7 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthlink"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/githubx"
 	"golang.org/x/oauth2"
@@ -35,22 +35,22 @@ type Config struct {
 
 // Server handles GitHub OAuth and webhook routes.
 type Server struct {
-	log       *slog.Logger
-	config    *Config
-	store     *store.Store
-	baseURL   string
-	publisher pubsub.Publisher
-	app       *ghinstallation.AppsTransport
-	tokens    *githubx.AppTokenCache
+	log     *slog.Logger
+	config  *Config
+	store   *store.Store
+	baseURL string
+	tasks   *taskservice.Service
+	app     *ghinstallation.AppsTransport
+	tokens  *githubx.AppTokenCache
 }
 
 // Options configures a Server.
 type Options struct {
-	Log       *slog.Logger
-	Config    *Config
-	Store     *store.Store
-	BaseURL   string
-	Publisher pubsub.Publisher
+	Log     *slog.Logger
+	Config  *Config
+	Store   *store.Store
+	BaseURL string
+	Tasks   *taskservice.Service
 }
 
 // New returns a new Server. The GitHub App ID and private key are parsed
@@ -77,13 +77,13 @@ func New(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("failed to create GitHub App token cache: %w", err)
 	}
 	return &Server{
-		log:       cmp.Or(opts.Log, slog.Default()),
-		config:    opts.Config,
-		store:     opts.Store,
-		baseURL:   opts.BaseURL,
-		publisher: opts.Publisher,
-		app:       ghinstallation.NewAppsTransportFromPrivateKey(http.DefaultTransport, appID, key),
-		tokens:    tokens,
+		log:     cmp.Or(opts.Log, slog.Default()),
+		config:  opts.Config,
+		store:   opts.Store,
+		baseURL: opts.BaseURL,
+		tasks:   opts.Tasks,
+		app:     ghinstallation.NewAppsTransportFromPrivateKey(http.DefaultTransport, appID, key),
+		tokens:  tokens,
 	}, nil
 }
 
@@ -161,10 +161,10 @@ func (s *Server) OAuthLink() *oauthlink.Handler {
 func (s *Server) WebhookHandler() http.Handler {
 	return &WebhookHandler{
 		Router: &eventrouter.Router{
-			Log:       s.log,
-			Store:     s.store,
-			Publisher: s.publisher,
-			Registry:  eventrouter.DefaultSchemaRegistry,
+			Log:      s.log,
+			Store:    s.store,
+			Tasks:    s.tasks,
+			Registry: eventrouter.DefaultSchemaRegistry,
 			OnRouteOutcome: func(ctx context.Context, o eventrouter.RouteOutcome) {
 				// react is synchronous; the goroutine + detached context +
 				// timeout keep a slow GitHub round-trip off the webhook path.

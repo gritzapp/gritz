@@ -123,8 +123,12 @@ func User(u *apiauth.UserInfo) Actor {
 	}
 }
 
-// ScheduleActor is the server-internal actor of a schedule's fire.
-var ScheduleActor = Actor{Actor: model.ScheduleActor}
+// RouterActor and ScheduleActor are the server-internal actors of the event
+// router and of a schedule's fire.
+var (
+	RouterActor   = Actor{Actor: model.RouterActor}
+	ScheduleActor = Actor{Actor: model.ScheduleActor}
+)
 
 // Ref names a task within an org.
 type Ref struct {

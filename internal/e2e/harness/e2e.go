@@ -99,18 +99,18 @@ func New(t *testing.T, opts *Options) *Harness {
 		Publisher: ps,
 		Tasks:     tasks,
 		Atlassian: atlassianserver.New(atlassianserver.Options{
-			Store:     st,
-			BaseURL:   baseURL,
-			Publisher: ps,
+			Store:   st,
+			BaseURL: baseURL,
+			Tasks:   tasks,
 		}),
 		Custom: customserver.New(customserver.Options{
-			Store:     st,
-			Publisher: ps,
+			Store: st,
+			Tasks: tasks,
 		}),
 		PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
-			Store:     st,
-			BaseURL:   baseURL,
-			Publisher: ps,
+			Store:   st,
+			BaseURL: baseURL,
+			Tasks:   tasks,
 		}),
 		Notify: notifyserver.New(notifyserver.Options{
 			Subscriber:  ps,

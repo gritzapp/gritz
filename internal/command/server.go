@@ -289,20 +289,20 @@ var ServerCommand = &cli.Command{
 			OrgResolver:    resolver,
 			MaxOrgsPerUser: cmd.Int("max-orgs-per-user"),
 			Custom: customserver.New(customserver.Options{
-				Store:     st,
-				Publisher: ps,
+				Store: st,
+				Tasks: tasks,
 			}),
 			PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
-				Store:     st,
-				BaseURL:   baseURL,
-				Publisher: ps,
+				Store:   st,
+				BaseURL: baseURL,
+				Tasks:   tasks,
 			}),
 		}
 		if cmd.IsSet("github-client-id") {
 			gh, err := githubserver.New(githubserver.Options{
-				Store:     st,
-				BaseURL:   baseURL,
-				Publisher: ps,
+				Store:   st,
+				BaseURL: baseURL,
+				Tasks:   tasks,
 				Config: &githubserver.Config{
 					AppID:         cmd.String("github-app-id"),
 					AppSlug:       cmd.String("github-app-slug"),
@@ -321,7 +321,7 @@ var ServerCommand = &cli.Command{
 			opts.Atlassian = atlassianserver.New(atlassianserver.Options{
 				Store:        st,
 				BaseURL:      baseURL,
-				Publisher:    ps,
+				Tasks:        tasks,
 				ClientID:     cmd.String("atlassian-client-id"),
 				ClientSecret: cmd.String("atlassian-client-secret"),
 			})
