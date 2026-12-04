@@ -64,3 +64,15 @@ func (e InputEvent) ExternalPayload() *ExternalPayload {
 		EventType:   e.Type,
 	}
 }
+
+// Satisfies reports whether every one of conds holds for the event: as in
+// AgentTrigger.Match, a condition holds when any value the event carries for
+// its attr satisfies it, or with Negate, when none does.
+func (e InputEvent) Satisfies(conds []Condition) bool {
+	for _, cond := range conds {
+		if !cond.Match(e.Attr(cond.Attr)) {
+			return false
+		}
+	}
+	return true
+}

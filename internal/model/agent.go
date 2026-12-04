@@ -107,7 +107,7 @@ func (t AgentTrigger) Match(event InputEvent) bool {
 	if t.Type != "" && t.Type != event.Type {
 		return false
 	}
-	return conditionsHold(t.Conditions, event)
+	return event.Satisfies(t.Conditions)
 }
 
 // YieldedTo returns the distinct tasks, in ascending order, holding a claim
@@ -156,7 +156,7 @@ type AgentLinkEvent struct {
 // event, as in AgentTrigger.Match. It does not compare the event's type: Event
 // selects the entry by type.
 func (e AgentLinkEvent) Match(event InputEvent) bool {
-	return conditionsHold(e.Conditions, event)
+	return event.Satisfies(e.Conditions)
 }
 
 // Event returns the entry whose type is typ, and false if l lists none.

@@ -57,15 +57,3 @@ func (c Condition) anyValueMatches(values []string) bool {
 	}
 	return false
 }
-
-// conditionsHold reports whether every one of conds holds for the event: as
-// in AgentTrigger.Match, a condition holds when any value the event carries for
-// its attr satisfies it, or with Negate, when none does.
-func conditionsHold(conds []Condition, event InputEvent) bool {
-	for _, cond := range conds {
-		if !cond.Match(event.Attr(cond.Attr)) {
-			return false
-		}
-	}
-	return true
-}
