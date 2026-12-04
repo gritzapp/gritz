@@ -1,0 +1,234 @@
+package taskservice
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/gritzapp/gritz/internal/auth/authscope"
+	"github.com/gritzapp/gritz/internal/model"
+)
+
+// record is what a change applied to a task records: its lifecycle event and
+// its notification.
+type record struct {
+	kind model.LifecycleKind
+	// fields lists the changed fields, for LifecycleKindUpdated.
+	fields []string
+	// action is the notification's task resource action.
+	action string
+	// message is the notification's channel message, if any.
+	message string
+}
+
+// change runs the sequence every transition shares: load the task FOR UPDATE,
+// authorize the actor, apply the change, write the row, write the lifecycle
+// and command events, and queue the notification.
+func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, apply func(t *model.Task) (record, error)) (*model.Task, error) {
+	st := tx.s.store
+	task, err := st.GetTaskForUpdate(ctx, tx.sql, ref.ID, ref.OrgID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("task %d: %w", ref.ID, ErrNotFound)
+		}
+		return nil, err
+	}
+	if a.Scopes != nil && !a.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
+		return nil, fmt.Errorf("cannot write task %d: %w", task.ID, ErrPermissionDenied)
+	}
+	from := task.Clone()
+	rec, err := apply(task)
+	if err != nil {
+		return nil, err
+	}
+	if err := st.UpdateTask(ctx, tx.sql, task); err != nil {
+		return nil, err
+	}
+	if err := st.CreateEvent(ctx, tx.sql, &model.Event{
+		TaskID: task.ID,
+		OrgID:  task.OrgID,
+		Payload: &model.LifecyclePayload{
+			Kind:       rec.kind,
+			Actor:      a.Actor,
+			FromStatus: from.Status.Label(),
+			ToStatus:   task.Status.Label(),
+			Fields:     rec.fields,
+		},
+	}); err != nil {
+		return nil, err
+	}
+	if ev, ok := task.CommandEvent(from); ok {
+		if err := st.CreateEvent(ctx, tx.sql, ev); err != nil {
+			return nil, err
+		}
+	}
+	tx.Notify(model.Notification{
+		Type: "change",
+		Resources: []model.NotificationResource{
+			{Action: rec.action, Type: "task", ID: task.ID},
+			{Action: "appended", Type: "task_events", ID: task.ID},
+		},
+		OrgID:          task.OrgID,
+		Runner:         task.PendingRunner(),
+		UserID:         a.UserID,
+		ClientID:       a.ClientID,
+		Time:           time.Now(),
+		ChannelMessage: rec.message,
+	})
+	return task, nil
+}
+
+// UpdateParams is a partial update; zero fields are left alone.
+type UpdateParams struct {
+	Name            string
+	AutoArchive     *time.Duration
+	AddInstructions []model.InstructionPayload
+	// Start starts the task after the instructions are added.
+	Start bool
+}
+
+// Update changes a task's attributes and optionally starts it. A Start the
+// task's state doesn't allow leaves its status alone.
+func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*model.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+		var changed []string
+		if p.Name != "" {
+			task.Name = p.Name
+			changed = append(changed, "name")
+		}
+		for _, inst := range p.AddInstructions {
+			if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
+				TaskID: task.ID,
+				OrgID:  task.OrgID,
+				// Only a wake if this update actually starts the task.
+				Wake:    p.Start && task.CanStart(),
+				Payload: &inst,
+			}); err != nil {
+				return record{}, err
+			}
+			changed = append(changed, "instructions")
+		}
+		if p.Start {
+			task.Start()
+			changed = append(changed, "status")
+		}
+		if p.AutoArchive != nil {
+			task.AutoArchive = *p.AutoArchive
+			changed = append(changed, "auto_archive")
+		}
+		rec := record{kind: model.LifecycleKindUpdated, fields: changed, action: "updated"}
+		if p.Start {
+			rec.message = fmt.Sprintf("Task %d queued: %s.", task.ID, strings.Join(changed, ", "))
+		}
+		return rec, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	tx.s.log.InfoContext(ctx, "task updated", "id", task.ID, "name", p.Name, "start", p.Start, "instructions_added", len(p.AddInstructions))
+	return task, nil
+}
+
+// Cancel cancels a task.
+func (tx *Tx) Cancel(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+		if !task.Cancel() {
+			return record{}, fmt.Errorf("cannot cancel task with status %s: %w", task.Status, ErrInvalidTransition)
+		}
+		rec := record{kind: model.LifecycleKindCancelled, action: "cancelled"}
+		// Only the Pending->Cancelled branch is terminal here; the Running->
+		// Cancelling branch produces its terminal "cancelled" message from the
+		// runner's stopped event once the runner stops the container.
+		if task.Status == model.TaskStatusCancelled {
+			rec.message = fmt.Sprintf("Task %d cancelled.", task.ID)
+		}
+		return rec, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	tx.s.log.InfoContext(ctx, "task cancelled", "id", task.ID)
+	return task, nil
+}
+
+// Restart restarts a task.
+func (tx *Tx) Restart(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+		if !task.Restart() {
+			return record{}, fmt.Errorf("cannot restart task with status %s: %w", task.Status, ErrInvalidTransition)
+		}
+		return record{
+			kind:    model.LifecycleKindRestarted,
+			action:  "restarted",
+			message: fmt.Sprintf("Task %d restart requested.", task.ID),
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	tx.s.log.InfoContext(ctx, "task restarted", "id", task.ID)
+	return task, nil
+}
+
+// Reset asks the task's runner to delete its sandbox. Only a finished task
+// with no command in flight can be reset; its status and version are
+// unchanged.
+func (tx *Tx) Reset(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+		if !task.Reset() {
+			return record{}, fmt.Errorf("cannot reset sandbox of task with status %s, command %s, archived %t: task must be finished with no command in flight: %w",
+				task.Status, task.Command, task.Archived, ErrInvalidTransition)
+		}
+		return record{kind: model.LifecycleKindResetRequested, action: "reset"}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	tx.s.log.InfoContext(ctx, "task sandbox reset requested", "id", task.ID)
+	return task, nil
+}
+
+// Archive archives a task.
+func (tx *Tx) Archive(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+		if !task.Archive() {
+			return record{}, fmt.Errorf("cannot archive task with status %s: %w", task.Status, ErrInvalidTransition)
+		}
+		return record{
+			kind:    model.LifecycleKindArchived,
+			action:  "archived",
+			message: fmt.Sprintf("Task %d archived.", task.ID),
+		}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	tx.s.log.InfoContext(ctx, "task archived", "id", task.ID)
+	return task, nil
+}
+
+// Unarchive unarchives a task of a live agent.
+func (tx *Tx) Unarchive(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+		if !task.Unarchive() {
+			return record{}, fmt.Errorf("cannot unarchive task: not archived: %w", ErrInvalidTransition)
+		}
+		// An unarchived task's agent is live: hold it so a concurrent
+		// DeleteAgent sees this task, and refuse a task of a deleted agent.
+		if err := tx.s.store.LockLiveAgent(ctx, tx.sql, task.OrgID, task.AgentID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return record{}, fmt.Errorf("task %d's agent %d: %w", task.ID, task.AgentID, ErrAgentDeleted)
+			}
+			return record{}, err
+		}
+		return record{kind: model.LifecycleKindUnarchived, action: "unarchived"}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	tx.s.log.InfoContext(ctx, "task unarchived", "id", task.ID)
+	return task, nil
+}
