@@ -42,9 +42,8 @@ type Options struct {
 
 // New returns a new Server.
 func New(opts Options) *Server {
-	log := cmp.Or(opts.Log, slog.Default())
 	return &Server{
-		log:          log,
+		log:          cmp.Or(opts.Log, slog.Default()),
 		store:        opts.Store,
 		baseURL:      opts.BaseURL,
 		clientID:     opts.ClientID,

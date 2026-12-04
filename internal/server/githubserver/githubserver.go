@@ -57,7 +57,6 @@ type Options struct {
 // up-front so configuration errors surface at startup rather than the first
 // token request.
 func New(opts Options) (*Server, error) {
-	log := cmp.Or(opts.Log, slog.Default())
 	if opts.Config == nil {
 		return nil, fmt.Errorf("config is required")
 	}
@@ -78,7 +77,7 @@ func New(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("failed to create GitHub App token cache: %w", err)
 	}
 	return &Server{
-		log:       log,
+		log:       cmp.Or(opts.Log, slog.Default()),
 		config:    opts.Config,
 		store:     opts.Store,
 		baseURL:   opts.BaseURL,

@@ -94,7 +94,6 @@ type Options struct {
 
 // New creates a session registry.
 func New(opts Options) *Registry {
-	log := cmp.Or(opts.Log, slog.Default())
 	establishTimeout := opts.EstablishTimeout
 	if establishTimeout <= 0 {
 		establishTimeout = shellrelay.DefaultEstablishTimeout
@@ -104,7 +103,7 @@ func New(opts Options) *Registry {
 		idleTimeout = shellrelay.DefaultIdleTimeout
 	}
 	r := &Registry{
-		log:              log,
+		log:              cmp.Or(opts.Log, slog.Default()),
 		establishTimeout: establishTimeout,
 		idleTimeout:      idleTimeout,
 		onClose:          opts.OnClose,

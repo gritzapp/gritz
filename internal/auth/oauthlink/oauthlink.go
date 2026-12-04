@@ -37,7 +37,6 @@ type Handler struct {
 }
 
 func New(cfg Config) *Handler {
-	log := cmp.Or(cfg.Log, slog.Default())
 	return &Handler{
 		oauth: &oauth2.Config{
 			ClientID:     cfg.ClientID,
@@ -46,7 +45,7 @@ func New(cfg Config) *Handler {
 			Scopes:       cfg.Scopes,
 			Endpoint:     cfg.Endpoint,
 		},
-		log:        log,
+		log:        cmp.Or(cfg.Log, slog.Default()),
 		provider:   cfg.Provider,
 		authParams: cfg.AuthParams,
 		onSuccess:  cfg.OnSuccess,
