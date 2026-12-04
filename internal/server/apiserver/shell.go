@@ -49,8 +49,7 @@ func (s *Server) OpenShell(ctx context.Context, req *gritzv1.OpenShellRequest) (
 		if err := s.shells.Seed(sessionID, caller.OrgID, req.TaskId); err != nil {
 			return fmt.Errorf("register shell session: %w", err)
 		}
-		_, err := tx.OpenShell(ctx, taskservice.User(caller), ref, sessionID)
-		return err
+		return tx.OpenShell(ctx, taskservice.User(caller), ref, sessionID)
 	})
 	if err != nil {
 		return nil, protoconv.TaskChangeError(err, req.TaskId)

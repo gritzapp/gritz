@@ -20,8 +20,8 @@ import (
 // The timeline records it as a restart: bringing a finished task back up is the
 // same transition, and shell runs are deliberately indistinguishable from agent
 // runs.
-func (tx *Tx) OpenShell(ctx context.Context, a Actor, ref Ref, session string) (*model.Task, error) {
-	return tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+func (tx *Tx) OpenShell(ctx context.Context, a Actor, ref Ref, session string) error {
+	_, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
 		if !task.Status.IsTerminal() {
 			return record{}, fmt.Errorf("cannot open shell for task with status %s: task must be in a terminal state: %w", task.Status, ErrInvalidTransition)
 		}
@@ -37,6 +37,7 @@ func (tx *Tx) OpenShell(ctx context.Context, a Actor, ref Ref, session string) (
 			message: fmt.Sprintf("Shell session opened for task %d.", task.ID),
 		}, nil
 	})
+	return err
 }
 
 // ClearShellSession clears a closed debug-shell session from the task in orgID
