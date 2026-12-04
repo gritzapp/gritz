@@ -6,8 +6,6 @@ import (
 	"maps"
 	"net/url"
 	"slices"
-
-	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 )
 
 // AttrDef is a self-describing attribute dimension a trigger may condition on.
@@ -57,15 +55,6 @@ type LinkTypeDef struct {
 	Canonical func(raw string) (string, bool)
 }
 
-// Proto converts def to its protobuf representation.
-func (def LinkTypeDef) Proto() *gritzv1.LinkTypeDef {
-	return &gritzv1.LinkTypeDef{
-		Name:   def.Name,
-		Source: def.Source,
-		Label:  def.Label,
-	}
-}
-
 // ValidateEvent checks an event of this type: url must be an absolute http or
 // https URL, and every attr must be declared by the type. "body" and "url"
 // can't be attrs; they are derived from the event's data and URL.
@@ -103,51 +92,4 @@ func (def EventTypeDef) Attr(key string) (AttrDef, bool) {
 		return AttrDef{}, false
 	}
 	return def.Attrs[i], true
-}
-
-// Proto converts def to its protobuf representation.
-func (def EventTypeDef) Proto() *gritzv1.EventTypeDef {
-	attrs := make([]*gritzv1.AttrDef, len(def.Attrs))
-	for i, attr := range def.Attrs {
-		attrs[i] = &gritzv1.AttrDef{
-			Key:         attr.Key,
-			Label:       attr.Label,
-			Help:        attr.Help,
-			Placeholder: attr.Placeholder,
-			Values:      attr.Values,
-		}
-	}
-	return &gritzv1.EventTypeDef{
-		Source:    def.Source,
-		Type:      def.Type,
-		Label:     def.Label,
-		Attrs:     attrs,
-		LinkTypes: def.LinkTypes,
-		Public:    def.Public,
-	}
-}
-
-// EventTypeDefFromProto converts a protobuf EventTypeDef to a model
-// EventTypeDef.
-func EventTypeDefFromProto(pb *gritzv1.EventTypeDef) EventTypeDef {
-	def := EventTypeDef{
-		Source:    pb.GetSource(),
-		Type:      pb.GetType(),
-		Label:     pb.GetLabel(),
-		LinkTypes: pb.GetLinkTypes(),
-		Public:    pb.GetPublic(),
-	}
-	if len(pb.GetAttrs()) > 0 {
-		def.Attrs = make([]AttrDef, len(pb.GetAttrs()))
-		for i, attr := range pb.GetAttrs() {
-			def.Attrs[i] = AttrDef{
-				Key:         attr.GetKey(),
-				Label:       attr.GetLabel(),
-				Help:        attr.GetHelp(),
-				Placeholder: attr.GetPlaceholder(),
-				Values:      attr.GetValues(),
-			}
-		}
-	}
-	return def
 }

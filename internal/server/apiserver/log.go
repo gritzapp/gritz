@@ -12,8 +12,10 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/pagination"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 // reportLogType is the legacy logs.type value the agent's report tool uploads.
@@ -149,7 +151,7 @@ func (s *Server) ListLogChunksByTask(ctx context.Context, req *gritzv1.ListLogCh
 		return nil, connect.NewError(code, err)
 	}
 	return &gritzv1.ListLogChunksByTaskResponse{
-		Chunks:        model.ProtoMap(page.Items),
+		Chunks:        slicex.Map(page.Items, protoconv.LogChunkToProto),
 		PrevPageToken: page.OlderToken,
 		NextPageToken: page.FollowToken,
 		More:          page.More,

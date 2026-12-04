@@ -1,7 +1,6 @@
-// Package protoconv converts between the domain and the API: models to and
-// from proto messages, and service errors to Connect errors. Transports call
-// it so that each conversion is written once.
-package protoconv
+// Package errconv maps service errors to Connect errors. Transports call
+// it so that each mapping is written once.
+package errconv
 
 import (
 	"errors"
@@ -11,10 +10,10 @@ import (
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 )
 
-// TaskChangeError maps an error from a taskservice change of task id to its
+// TaskChange maps an error from a taskservice change of task id to its
 // Connect error. A rejected transition is the caller's error, so it maps to
 // FailedPrecondition.
-func TaskChangeError(err error, id int64) error {
+func TaskChange(err error, id int64) error {
 	switch {
 	case errors.Is(err, taskservice.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", id))

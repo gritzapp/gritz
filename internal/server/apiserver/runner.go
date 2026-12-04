@@ -7,12 +7,13 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"github.com/gritzapp/gritz/internal/server/protoconv"
+	"github.com/gritzapp/gritz/internal/protoconv"
+	"github.com/gritzapp/gritz/internal/server/errconv"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/pagination"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 func (s *Server) SubmitRunnerEvents(ctx context.Context, req *gritzv1.SubmitRunnerEventsRequest) (*gritzv1.SubmitRunnerEventsResponse, error) {
@@ -27,7 +28,7 @@ func (s *Server) SubmitRunnerEvents(ctx context.Context, req *gritzv1.SubmitRunn
 	// anyway).
 	actor := taskservice.User(caller)
 	for _, pbEvent := range req.Events {
-		event := model.RunnerEventFromProto(pbEvent)
+		event := protoconv.RunnerEventFromProto(pbEvent)
 		ref := taskservice.Ref{ID: event.TaskID, OrgID: caller.OrgID}
 		err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
 			return tx.ApplyRunnerEvent(ctx, actor, ref, &event)
@@ -36,7 +37,7 @@ func (s *Server) SubmitRunnerEvents(ctx context.Context, req *gritzv1.SubmitRunn
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot submit runner events"))
 		}
 		if err != nil {
-			return nil, protoconv.TaskChangeError(err, event.TaskID)
+			return nil, errconv.TaskChange(err, event.TaskID)
 		}
 	}
 	return &gritzv1.SubmitRunnerEventsResponse{}, nil
@@ -66,7 +67,7 @@ func (s *Server) ListRunnerEvents(ctx context.Context, req *gritzv1.ListRunnerEv
 		return nil, connect.NewError(code, err)
 	}
 	return &gritzv1.ListRunnerEventsResponse{
-		Events:        model.ProtoMap(page.Items),
+		Events:        slicex.Map(page.Items, protoconv.EventToProto),
 		NextPageToken: page.NextToken,
 		More:          page.More,
 	}, nil

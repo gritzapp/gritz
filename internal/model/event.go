@@ -5,9 +5,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Event type discriminators. These are the values of the events.type column —
@@ -23,17 +20,12 @@ const (
 )
 
 // EventPayload is the sealed set of event bodies — one per arm of the
-// gritzv1.Event.payload oneof. Each arm reports its discriminator via Type()
-// and maps itself onto the wire via SetPayloadProto, keeping the arm switch off
-// Event.Proto(). The set is closed: implementations must live in this package
-// because the interface is sealed with the unexported isEventPayload marker.
+// gritzv1.Event.payload oneof. Each arm reports its discriminator via Type().
+// The set is closed: implementations must live in this package because the
+// interface is sealed with the unexported isEventPayload marker.
 type EventPayload interface {
 	// Type returns the discriminator stored in the events.type column.
 	Type() string
-	// SetPayloadProto assigns this arm onto pb.Payload. It does the assignment
-	// rather than returning the arm because protoc-gen-go's oneof wrapper type
-	// is unexported and unnameable from this package.
-	SetPayloadProto(pb *gritzv1.Event)
 	isEventPayload()
 }
 
@@ -47,13 +39,6 @@ type InstructionPayload struct {
 
 func (*InstructionPayload) Type() string    { return EventTypeInstruction }
 func (*InstructionPayload) isEventPayload() {}
-
-func (p *InstructionPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-		Text: p.Text,
-		Url:  p.URL,
-	}}
-}
 
 // ExternalPayload is the body of an external event — a self-contained webhook
 // trigger.
@@ -75,17 +60,6 @@ type ExternalPayload struct {
 func (*ExternalPayload) Type() string    { return EventTypeExternal }
 func (*ExternalPayload) isEventPayload() {}
 
-func (p *ExternalPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
-		Description: p.Description,
-		Url:         p.URL,
-		Data:        p.Data,
-		Details:     p.Details,
-		Source:      p.Source,
-		Type:        p.EventType,
-	}}
-}
-
 // ReportPayload is the body of a report event — a from-agent message written by
 // the agent's report tool. It is the stream replacement for the old logs rows
 // with type='llm'. Reports are not to-agent, so they never enter the brief.
@@ -95,12 +69,6 @@ type ReportPayload struct {
 
 func (*ReportPayload) Type() string    { return EventTypeReport }
 func (*ReportPayload) isEventPayload() {}
-
-func (p *ReportPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Report{Report: &gritzv1.ReportPayload{
-		Content: p.Content,
-	}}
-}
 
 // LinkPayload is the body of a link event — an about-task record of a link the
 // task created. It is the timeline source of truth; the task_links row it
@@ -117,17 +85,6 @@ type LinkPayload struct {
 func (*LinkPayload) Type() string    { return EventTypeLink }
 func (*LinkPayload) isEventPayload() {}
 
-func (p *LinkPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
-		LinkId:    p.LinkID,
-		Relevance: p.Relevance,
-		Url:       p.URL,
-		Title:     p.Title,
-		Kind:      p.Kind,
-		Claim:     p.Claim,
-	}}
-}
-
 // CommandPayload is the body of a command event: Task.Command, or the version
 // it applies to, changed. Every site that changes either writes one (see
 // Task.CommandEvent), so the stream carries every command a runner acts on —
@@ -143,15 +100,6 @@ type CommandPayload struct {
 
 func (*CommandPayload) Type() string    { return EventTypeCommand }
 func (*CommandPayload) isEventPayload() {}
-
-func (p *CommandPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{
-		Command:   gritzv1.TaskCommand(p.Command),
-		Version:   p.Version,
-		Runner:    p.Runner,
-		Workspace: p.Workspace,
-	}}
-}
 
 // Actor identifies who caused a lifecycle event. Kind is one of the ActorKind*
 // constants; Name is the human-readable name for user actors and empty for the
@@ -182,36 +130,24 @@ var (
 	ScheduleActor = Actor{Kind: ActorKindSchedule}
 )
 
-// Proto converts an Actor to its protobuf representation.
-func (a Actor) Proto() *gritzv1.Actor {
-	return &gritzv1.Actor{Kind: a.Kind, Name: a.Name}
-}
-
-func actorFromProto(pb *gritzv1.Actor) Actor {
-	if pb == nil {
-		return Actor{}
-	}
-	return Actor{Kind: pb.Kind, Name: pb.Name}
-}
-
 // LifecycleKind is the closed set of lifecycle transitions, mapped 1:1 onto the
 // gritzv1.LifecycleKind enum (the TaskChange set, minus Woken).
 type LifecycleKind int32
 
 const (
-	LifecycleKindUnspecified    = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_UNSPECIFIED)
-	LifecycleKindCreated        = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_CREATED)
-	LifecycleKindUpdated        = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_UPDATED)
-	LifecycleKindCancelled      = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_CANCELLED)
-	LifecycleKindRestarted      = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_RESTARTED)
-	LifecycleKindArchived       = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_ARCHIVED)
-	LifecycleKindUnarchived     = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_UNARCHIVED)
-	LifecycleKindAutoArchived   = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_AUTO_ARCHIVED)
-	LifecycleKindSandboxStarted = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_STARTED)
-	LifecycleKindSandboxExited  = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_EXITED)
-	LifecycleKindSandboxFailed  = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_FAILED)
-	LifecycleKindResetRequested = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_RESET_REQUESTED)
-	LifecycleKindSandboxReset   = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_RESET)
+	LifecycleKindUnspecified    LifecycleKind = 0
+	LifecycleKindCreated        LifecycleKind = 1
+	LifecycleKindUpdated        LifecycleKind = 2
+	LifecycleKindCancelled      LifecycleKind = 3
+	LifecycleKindRestarted      LifecycleKind = 4
+	LifecycleKindArchived       LifecycleKind = 5
+	LifecycleKindUnarchived     LifecycleKind = 6
+	LifecycleKindAutoArchived   LifecycleKind = 7
+	LifecycleKindSandboxStarted LifecycleKind = 8
+	LifecycleKindSandboxExited  LifecycleKind = 9
+	LifecycleKindSandboxFailed  LifecycleKind = 10
+	LifecycleKindResetRequested LifecycleKind = 11
+	LifecycleKindSandboxReset   LifecycleKind = 12
 )
 
 // LifecyclePayload is the body of a lifecycle event — an about-task record of a
@@ -235,17 +171,6 @@ type LifecyclePayload struct {
 
 func (*LifecyclePayload) Type() string    { return EventTypeLifecycle }
 func (*LifecyclePayload) isEventPayload() {}
-
-func (p *LifecyclePayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{
-		Kind:       gritzv1.LifecycleKind(p.Kind),
-		Actor:      p.Actor.Proto(),
-		FromStatus: p.FromStatus,
-		ToStatus:   p.ToStatus,
-		Message:    p.Message,
-		Fields:     p.Fields,
-	}}
-}
 
 // Summary renders a lifecycle event as a human-readable timeline line — e.g.
 // "Created by icholy", "Created by trigger", "Cancelled", "Sandbox exited
@@ -314,36 +239,8 @@ type Event struct {
 	Payload   EventPayload `json:"payload"`
 	CreatedAt time.Time    `json:"created_at"`
 	// XID is the id of the transaction that inserted the row (events.xid),
-	// set by the store. It stays on the server: Proto does not carry it.
+	// set by the store. It stays on the server: the proto does not carry it.
 	XID uint64 `json:"-"`
-}
-
-// Proto converts an Event to its protobuf representation, delegating the arm
-// mapping to the payload.
-func (e *Event) Proto() *gritzv1.Event {
-	pb := &gritzv1.Event{
-		Id:        e.ID,
-		TaskId:    e.TaskID,
-		Wake:      e.Wake,
-		CreatedAt: timestamppb.New(e.CreatedAt),
-	}
-	e.Payload.SetPayloadProto(pb)
-	return pb
-}
-
-// EventFromProto converts a protobuf Event to a model Event, delegating the arm
-// mapping to EventPayloadFromProto.
-func EventFromProto(pb *gritzv1.Event) *Event {
-	e := &Event{
-		ID:      pb.Id,
-		TaskID:  pb.TaskId,
-		Wake:    pb.Wake,
-		Payload: EventPayloadFromProto(pb),
-	}
-	if pb.CreatedAt != nil {
-		e.CreatedAt = pb.CreatedAt.AsTime()
-	}
-	return e
 }
 
 // FilterPayloads returns the payloads of the given events whose discriminator
@@ -357,56 +254,4 @@ func FilterPayloads(events []*Event, types ...string) []EventPayload {
 		}
 	}
 	return payloads
-}
-
-// EventPayloadFromProto maps the set oneof arm of pb to its typed payload. It
-// is the only proto→model arm switch; it returns nil when no arm is set.
-func EventPayloadFromProto(pb *gritzv1.Event) EventPayload {
-	switch arm := pb.Payload.(type) {
-	case *gritzv1.Event_Instruction:
-		return &InstructionPayload{
-			Text: arm.Instruction.Text,
-			URL:  arm.Instruction.Url,
-		}
-	case *gritzv1.Event_External:
-		return &ExternalPayload{
-			Description: arm.External.Description,
-			URL:         arm.External.Url,
-			Data:        arm.External.Data,
-			Details:     arm.External.Details,
-			Source:      arm.External.Source,
-			EventType:   arm.External.Type,
-		}
-	case *gritzv1.Event_Report:
-		return &ReportPayload{
-			Content: arm.Report.Content,
-		}
-	case *gritzv1.Event_Lifecycle:
-		return &LifecyclePayload{
-			Kind:       LifecycleKind(arm.Lifecycle.Kind),
-			Actor:      actorFromProto(arm.Lifecycle.Actor),
-			FromStatus: arm.Lifecycle.FromStatus,
-			ToStatus:   arm.Lifecycle.ToStatus,
-			Message:    arm.Lifecycle.Message,
-			Fields:     arm.Lifecycle.Fields,
-		}
-	case *gritzv1.Event_Link:
-		return &LinkPayload{
-			LinkID:    arm.Link.LinkId,
-			Relevance: arm.Link.Relevance,
-			URL:       arm.Link.Url,
-			Title:     arm.Link.Title,
-			Kind:      arm.Link.Kind,
-			Claim:     arm.Link.Claim,
-		}
-	case *gritzv1.Event_Command:
-		return &CommandPayload{
-			Command:   TaskCommand(arm.Command.Command),
-			Version:   arm.Command.Version,
-			Runner:    arm.Command.Runner,
-			Workspace: arm.Command.Workspace,
-		}
-	default:
-		return nil
-	}
 }

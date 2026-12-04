@@ -27,25 +27,6 @@ func TestFilterPayloads(t *testing.T) {
 	)
 }
 
-func TestLifecyclePayload_ProtoRoundTrip(t *testing.T) {
-	t.Parallel()
-	want := &LifecyclePayload{
-		Kind:       LifecycleKindSandboxFailed,
-		Actor:      RunnerActor,
-		FromStatus: "Running",
-		ToStatus:   "Failed",
-		Message:    "container failed",
-	}
-	ev := &Event{TaskID: 7, OrgID: 3, Payload: want}
-
-	// model -> proto -> model preserves the arm and its fields.
-	got := EventFromProto(ev.Proto())
-	payload, ok := got.Payload.(*LifecyclePayload)
-	assert.Assert(t, ok)
-	assert.DeepEqual(t, payload, want)
-	assert.Equal(t, payload.Type(), EventTypeLifecycle)
-}
-
 func TestLifecyclePayload_Summary(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

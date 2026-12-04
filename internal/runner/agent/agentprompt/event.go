@@ -7,6 +7,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -102,7 +103,7 @@ func renderDetails(details map[string]string) string {
 // model.LifecyclePayload.Summary — the same line the timeline shows — so the
 // model needn't decode the lifecycle enum.
 func lifecycleSummary(event *gritzv1.Event) string {
-	if p, ok := model.EventPayloadFromProto(event).(*model.LifecyclePayload); ok {
+	if p, ok := protoconv.EventPayloadFromProto(event).(*model.LifecyclePayload); ok {
 		return p.Summary()
 	}
 	return ""

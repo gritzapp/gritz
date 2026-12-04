@@ -13,7 +13,9 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 // GetEventTypes returns the event types the caller's org can route on, so
@@ -33,8 +35,8 @@ func (s *Server) GetEventTypes(ctx context.Context, req *gritzv1.GetEventTypesRe
 	}
 	reg := eventrouter.DefaultSchemaRegistry.With(custom...)
 	return &gritzv1.GetEventTypesResponse{
-		EventTypes: model.ProtoMap(reg.EventTypes()),
-		LinkTypes:  model.ProtoMap(reg.LinkTypes()),
+		EventTypes: slicex.Map(reg.EventTypes(), protoconv.EventTypeDefToProto),
+		LinkTypes:  slicex.Map(reg.LinkTypes(), protoconv.LinkTypeDefToProto),
 	}, nil
 }
 
@@ -49,7 +51,7 @@ func (s *Server) GetCustomEventTypes(ctx context.Context, req *gritzv1.GetCustom
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.GetCustomEventTypesResponse{EventTypes: model.ProtoMap(defs)}, nil
+	return &gritzv1.GetCustomEventTypesResponse{EventTypes: slicex.Map(defs, protoconv.EventTypeDefToProto)}, nil
 }
 
 // SetCustomEventTypes replaces the caller's org's custom event types. Every
@@ -63,7 +65,7 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 	}
 	defs := make([]model.EventTypeDef, len(req.EventTypes))
 	for i, pb := range req.EventTypes {
-		defs[i] = model.EventTypeDefFromProto(pb)
+		defs[i] = protoconv.EventTypeDefFromProto(pb)
 	}
 	if err := eventrouter.DefaultSchemaRegistry.ValidateCustomEventTypes(defs); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
@@ -93,7 +95,7 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.SetCustomEventTypesResponse{EventTypes: model.ProtoMap(defs)}, nil
+	return &gritzv1.SetCustomEventTypesResponse{EventTypes: slicex.Map(defs, protoconv.EventTypeDefToProto)}, nil
 }
 
 // TestEvent feeds a hand-composed synthetic event into the real routing code

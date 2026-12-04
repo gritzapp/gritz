@@ -12,9 +12,11 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/taskvar"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 // Agents are org configuration: reading one needs OpOrgRead and changing one
@@ -25,7 +27,7 @@ func (s *Server) CreateAgent(ctx context.Context, req *gritzv1.CreateAgentReques
 	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
-	agent := model.AgentFromProto(caller.OrgID, req.GetAgent())
+	agent := protoconv.AgentFromProto(caller.OrgID, req.GetAgent())
 	agent.ID = 0
 	now := time.Now()
 	for _, sched := range agent.Schedules {
@@ -61,7 +63,7 @@ func (s *Server) CreateAgent(ctx context.Context, req *gritzv1.CreateAgentReques
 		ClientID:  caller.ClientID,
 		Time:      time.Now(),
 	})
-	return &gritzv1.CreateAgentResponse{Agent: agent.Proto()}, nil
+	return &gritzv1.CreateAgentResponse{Agent: protoconv.AgentToProto(agent)}, nil
 }
 
 func (s *Server) GetAgent(ctx context.Context, req *gritzv1.GetAgentRequest) (*gritzv1.GetAgentResponse, error) {
@@ -76,7 +78,7 @@ func (s *Server) GetAgent(ctx context.Context, req *gritzv1.GetAgentRequest) (*g
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.GetAgentResponse{Agent: agent.Proto()}, nil
+	return &gritzv1.GetAgentResponse{Agent: protoconv.AgentToProto(agent)}, nil
 }
 
 func (s *Server) ListAgents(ctx context.Context, req *gritzv1.ListAgentsRequest) (*gritzv1.ListAgentsResponse, error) {
@@ -88,7 +90,7 @@ func (s *Server) ListAgents(ctx context.Context, req *gritzv1.ListAgentsRequest)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.ListAgentsResponse{Agents: model.ProtoMap(agents)}, nil
+	return &gritzv1.ListAgentsResponse{Agents: slicex.Map(agents, protoconv.AgentToProto)}, nil
 }
 
 // UpdateAgent replaces the agent wholesale: the request carries its full
@@ -99,7 +101,7 @@ func (s *Server) UpdateAgent(ctx context.Context, req *gritzv1.UpdateAgentReques
 	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
-	agent := model.AgentFromProto(caller.OrgID, req.GetAgent())
+	agent := protoconv.AgentFromProto(caller.OrgID, req.GetAgent())
 	now := time.Now()
 	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
 		if err := s.validateAgent(ctx, tx, agent); err != nil {
@@ -152,7 +154,7 @@ func (s *Server) UpdateAgent(ctx context.Context, req *gritzv1.UpdateAgentReques
 		ClientID:  caller.ClientID,
 		Time:      time.Now(),
 	})
-	return &gritzv1.UpdateAgentResponse{Agent: agent.Proto()}, nil
+	return &gritzv1.UpdateAgentResponse{Agent: protoconv.AgentToProto(agent)}, nil
 }
 
 func (s *Server) DeleteAgent(ctx context.Context, req *gritzv1.DeleteAgentRequest) (*gritzv1.DeleteAgentResponse, error) {

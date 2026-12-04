@@ -12,7 +12,9 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (*gritzv1.CreateOrgResponse, error) {
@@ -55,7 +57,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "org created", "id", org.ID, "name", org.Name, "owner", caller.ID)
-	return &gritzv1.CreateOrgResponse{Org: org.Proto()}, nil
+	return &gritzv1.CreateOrgResponse{Org: protoconv.OrgToProto(org)}, nil
 }
 
 func (s *Server) ListOrgs(ctx context.Context, req *gritzv1.ListOrgsRequest) (*gritzv1.ListOrgsResponse, error) {
@@ -67,7 +69,7 @@ func (s *Server) ListOrgs(ctx context.Context, req *gritzv1.ListOrgsRequest) (*g
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.ListOrgsResponse{Orgs: model.ProtoMap(orgs)}, nil
+	return &gritzv1.ListOrgsResponse{Orgs: slicex.Map(orgs, protoconv.OrgToProto)}, nil
 }
 
 func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (*gritzv1.DeleteOrgResponse, error) {
@@ -227,7 +229,7 @@ func (s *Server) ListOrgMembers(ctx context.Context, req *gritzv1.ListOrgMembers
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.ListOrgMembersResponse{Members: model.ProtoMap(members)}, nil
+	return &gritzv1.ListOrgMembersResponse{Members: slicex.Map(members, protoconv.OrgMemberWithUserToProto)}, nil
 }
 
 func (s *Server) GetOrgSettings(ctx context.Context, req *gritzv1.GetOrgSettingsRequest) (*gritzv1.GetOrgSettingsResponse, error) {
@@ -249,7 +251,7 @@ func (s *Server) GetOrgSettings(ctx context.Context, req *gritzv1.GetOrgSettings
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	resp.PagerdutyWebhooks = model.ProtoMap(webhooks)
+	resp.PagerdutyWebhooks = slicex.Map(webhooks, protoconv.PagerDutyWebhookToProto)
 	if s.atlassian != nil {
 		resp.AtlassianWebhookSecret = org.AtlassianWebhookSecret
 		resp.AtlassianWebhookUrl = s.atlassian.WebhookURL(caller.OrgID)
@@ -293,7 +295,7 @@ func (s *Server) AddPagerDutyWebhook(ctx context.Context, req *gritzv1.AddPagerD
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.AddPagerDutyWebhookResponse{Webhook: webhook.Proto()}, nil
+	return &gritzv1.AddPagerDutyWebhookResponse{Webhook: protoconv.PagerDutyWebhookToProto(webhook)}, nil
 }
 
 func (s *Server) DeletePagerDutyWebhook(ctx context.Context, req *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error) {

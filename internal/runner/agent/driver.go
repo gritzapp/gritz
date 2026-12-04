@@ -12,6 +12,7 @@ import (
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/runner/agent/agentprompt"
 	"github.com/gritzapp/gritz/internal/runner/eventfile"
 	"github.com/gritzapp/gritz/internal/shell"
@@ -141,7 +142,7 @@ func (d *Driver) flushLog(ctx context.Context) {
 func (d *Driver) submit(ctx context.Context, event model.RunnerEvent) error {
 	// Version 0 bypasses the version check (spontaneous events).
 	_, err := d.Client.SubmitRunnerEvents(ctx, &gritzv1.SubmitRunnerEventsRequest{
-		Events: []*gritzv1.RunnerEvent{event.Proto()},
+		Events: []*gritzv1.RunnerEvent{protoconv.RunnerEventToProto(&event)},
 	})
 	if err != nil {
 		return fmt.Errorf("failed to submit %s event: %w", event.Event, err)
