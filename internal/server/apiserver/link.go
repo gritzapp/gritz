@@ -41,16 +41,12 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 	if task.Archived {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task %d is archived", task.ID))
 	}
-	link := &model.Link{
-		TaskID:    req.TaskId,
-		Relevance: req.Relevance,
-		URL:       req.Url,
-		Title:     req.Title,
-		CreatedAt: time.Now(),
-	}
-	if err := s.subscribeLink(ctx, task, link, req.Kind); err != nil {
+	link, err := s.newLink(ctx, task, req.Kind, req.Url, req.Relevance)
+	if err != nil {
 		return nil, err
 	}
+	link.TaskID = req.TaskId
+	link.Title = req.Title
 	// task_links is the subscription/list projection; the link event is the
 	// timeline source of truth. Upsert the projection and append the event in one
 	// transaction so they can't drift. link_id points back at the task_links row.
@@ -87,15 +83,14 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 	}, nil
 }
 
-// subscribeLink makes link a link of kind, which must be a link kind of the
-// task's agent: it stamps the kind and its claim, and replaces the URL with
-// the canonical URL of the kind's link type, rejecting one the type doesn't
-// accept. An empty or unknown kind is rejected with the agent's valid kinds,
-// which is how a caller discovers them.
-func (s *Server) subscribeLink(ctx context.Context, task *model.Task, link *model.Link, kind string) error {
+// newLink returns a new link of kind, which must be a link kind of the task's
+// agent, on the canonical URL of the kind's link type for url, rejecting a URL
+// the type doesn't accept. An empty or unknown kind is rejected with the
+// agent's valid kinds, which is how a caller discovers them.
+func (s *Server) newLink(ctx context.Context, task *model.Task, kind, url, relevance string) (*model.Link, error) {
 	agent, err := s.store.GetAgent(ctx, nil, task.OrgID, task.AgentID)
 	if err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	entry, ok := agent.Link(kind)
 	if !ok {
@@ -108,22 +103,19 @@ func (s *Server) subscribeLink(ctx context.Context, task *model.Task, link *mode
 			kinds = append(kinds, strconv.Quote(l.Name()))
 		}
 		if len(kinds) == 0 {
-			return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s: agent %q has no link kinds, so its tasks cannot create links", problem, agent.Name))
+			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s: agent %q has no link kinds, so its tasks cannot create links", problem, agent.Name))
 		}
-		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s: agent %q has link kinds %s", problem, agent.Name, strings.Join(kinds, ", ")))
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s: agent %q has link kinds %s", problem, agent.Name, strings.Join(kinds, ", ")))
 	}
 	lt, ok := eventrouter.DefaultSchemaRegistry.LinkType(entry.Type)
 	if !ok {
 		panic(fmt.Sprintf("apiserver: agent %d link kind %q names unregistered link type %q", agent.ID, kind, entry.Type))
 	}
-	url, ok := lt.Canonical(link.URL)
+	canonical, ok := lt.Canonical(url)
 	if !ok {
-		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("url %q is not a %s, the link type of kind %q", link.URL, lt.Label, kind))
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("url %q is not a %s, the link type of kind %q", url, lt.Label, kind))
 	}
-	link.URL = url
-	link.Kind = entry.Name()
-	link.Claim = entry.Claim
-	return nil
+	return entry.NewLink(canonical, relevance), nil
 }
 
 func (s *Server) ListLinks(ctx context.Context, req *gritzv1.ListLinksRequest) (*gritzv1.ListLinksResponse, error) {
