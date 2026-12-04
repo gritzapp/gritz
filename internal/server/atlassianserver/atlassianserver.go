@@ -3,6 +3,7 @@
 package atlassianserver
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -41,12 +42,8 @@ type Options struct {
 
 // New returns a new Server.
 func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
 	return &Server{
-		log:          log,
+		log:          cmp.Or(opts.Log, slog.Default()),
 		store:        opts.Store,
 		baseURL:      opts.BaseURL,
 		clientID:     opts.ClientID,
