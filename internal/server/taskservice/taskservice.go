@@ -59,21 +59,33 @@ func New(opts Options) *Service {
 // InTx runs f in one transaction, commits it if f returns nil, then publishes
 // the notifications queued in it.
 func (s *Service) InTx(ctx context.Context, f func(tx *Tx) error) error {
+	_, err := s.InTxValue(ctx, func(tx *Tx) (struct{}, error) {
+		return struct{}{}, f(tx)
+	})
+	return err
+}
+
+// InTxValue is InTx for a function that returns a value, which it returns once
+// the transaction has committed.
+func (s *Service) InTxValue[T any](ctx context.Context, f func(tx *Tx) (T, error)) (T, error) {
 	t := &Tx{s: s}
+	var v T
 	err := s.store.WithTx(ctx, nil, func(sqlTx *sql.Tx) error {
 		t.sql = sqlTx
-		if err := f(t); err != nil {
+		var err error
+		if v, err = f(t); err != nil {
 			return err
 		}
 		return sqlTx.Commit()
 	})
 	if err != nil {
-		return err
+		var zero T
+		return zero, err
 	}
 	for _, n := range t.notifications {
 		s.publish(n)
 	}
-	return nil
+	return v, nil
 }
 
 func (s *Service) publish(n model.Notification) {
