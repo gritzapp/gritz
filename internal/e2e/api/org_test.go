@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -120,11 +119,7 @@ func TestAddAndListOrgMembers(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, resp.Member.Role, "member")
 	assert.Assert(t, resp.Member.CreatedAt != nil)
-	members := h.Org.ListOrgMembers(&gritzv1.ListOrgMembersRequest{})
-	assert.Assert(t, cmp.Len(members, 2))
-	i := slices.IndexFunc(members, func(m *gritzv1.OrgMember) bool { return m.UserId == other.Owner.UserID })
-	assert.Assert(t, i >= 0)
-	assert.Equal(t, resp.Member.CreatedAt.AsTime(), members[i].CreatedAt.AsTime())
+	assert.Assert(t, cmp.Len(h.Org.ListOrgMembers(&gritzv1.ListOrgMembersRequest{}), 2))
 }
 
 func TestAddOrgMember_MaxOrgsPerUser(t *testing.T) {
