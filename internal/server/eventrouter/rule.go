@@ -1,11 +1,22 @@
 package eventrouter
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/store"
 )
+
+// Trigger is an agent's trigger as the router evaluates it.
+type Trigger model.AgentTrigger
+
+// Admits reports whether the trigger admits the event's actor: a member of the
+// trigger's org, or anyone when the trigger is public.
+func (t Trigger) Admits(member bool) bool {
+	return member || t.Public
+}
 
 // Match reports whether the trigger's selector matches the event. The matcher
 // is generic: it never switches on the event source and does no
@@ -14,19 +25,33 @@ import (
 // a condition on an attr the event does not carry fails. A negated condition
 // holds exactly when it would not without Negate: when no value satisfies (op,
 // value), including when the event lacks the attr. Conditions AND
-// together. Public is admission, not matching: the caller checks it.
-func Match(trigger model.AgentTrigger, event InputEvent) bool {
-	if trigger.Source != "" && trigger.Source != event.Source {
+// together. Public is admission, not matching: see Admits.
+func (t Trigger) Match(event InputEvent) bool {
+	if t.Source != "" && t.Source != event.Source {
 		return false
 	}
-	if trigger.Type != "" && trigger.Type != event.Type {
+	if t.Type != "" && t.Type != event.Type {
 		return false
 	}
-	return conditionsHold(trigger.Conditions, event)
+	return conditionsHold(t.Conditions, event)
+}
+
+// YieldedTo returns the distinct tasks, in ascending order, holding a claim
+// the trigger yields to: those of links, the subscribed links on the event's
+// resource in the trigger's org, whose claim is one of YieldTo.
+func (t Trigger) YieldedTo(links []store.SubscribedLink) []int64 {
+	var holders []int64
+	for _, link := range links {
+		if slices.Contains(t.YieldTo, link.Link.Claim) {
+			holders = append(holders, link.Link.TaskID)
+		}
+	}
+	slices.Sort(holders)
+	return slices.Compact(holders)
 }
 
 // conditionsHold reports whether every one of conds holds for the event: as
-// in Match, a condition holds when any value the event carries for its attr
+// in Trigger.Match, a condition holds when any value the event carries for its attr
 // satisfies it, or with Negate, when none does.
 func conditionsHold(conds []model.Condition, event InputEvent) bool {
 	for _, cond := range conds {

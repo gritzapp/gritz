@@ -14,7 +14,7 @@ import (
 
 // Attrs maps a dimension name to the event's values for that dimension.
 // Single-valued dimensions are one-element slices. Webhook handlers populate it
-// at extraction time and the attribute matcher (Match) reads from it. See
+// at extraction time and the attribute matcher (Trigger.Match) reads from it. See
 // docs/src/content/docs/proposals/implemented/attribute-based-event-matching.md.
 type Attrs map[string][]string
 
@@ -107,8 +107,8 @@ type TriggerMatch struct {
 }
 
 // Trigger returns the trigger that matched.
-func (m TriggerMatch) Trigger() model.AgentTrigger {
-	return m.Agent.Triggers[m.TriggerIndex]
+func (m TriggerMatch) Trigger() Trigger {
+	return Trigger(m.Agent.Triggers[m.TriggerIndex])
 }
 
 // Plan is the side-effect-free result of routing an event: the tasks it is
@@ -270,35 +270,21 @@ func (r *Router) Plan(ctx context.Context, input InputEvent) (*Plan, error) {
 	}
 
 	for _, agent := range agents {
-		for i, trigger := range agent.Triggers {
-			if !member[agent.OrgID] && !trigger.Public {
+		for i, t := range agent.Triggers {
+			trigger := Trigger(t)
+			if !trigger.Admits(member[agent.OrgID]) || !trigger.Match(input) {
 				continue
 			}
-			if !Match(trigger, input) {
-				continue
-			}
-			match := TriggerMatch{OrgID: agent.OrgID, Agent: agent, TriggerIndex: i}
-			if len(trigger.YieldTo) > 0 {
-				match.YieldedTo = claimHolders(linksByOrg[agent.OrgID], trigger.YieldTo)
-			}
-			plan.Triggers = append(plan.Triggers, match)
+			plan.Triggers = append(plan.Triggers, TriggerMatch{
+				OrgID:        agent.OrgID,
+				Agent:        agent,
+				TriggerIndex: i,
+				YieldedTo:    trigger.YieldedTo(linksByOrg[agent.OrgID]),
+			})
 			break
 		}
 	}
 	return plan, nil
-}
-
-// claimHolders returns the distinct tasks, in ascending order, of the links
-// whose claim is one of claims.
-func claimHolders(links []store.SubscribedLink, claims []string) []int64 {
-	var holders []int64
-	for _, link := range links {
-		if slices.Contains(claims, link.Link.Claim) {
-			holders = append(holders, link.Link.TaskID)
-		}
-	}
-	slices.Sort(holders)
-	return slices.Compact(holders)
 }
 
 // eventTypes returns the event's type in each of orgIDs: the registry's for a
