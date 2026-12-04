@@ -190,7 +190,7 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 			if !ok || !entry.Match(input) {
 				continue
 			}
-			if !member[link.OrgID] && !entry.Public {
+			if !entry.Admits(member[link.OrgID]) {
 				continue
 			}
 			delivered[link.Link.TaskID] = true
