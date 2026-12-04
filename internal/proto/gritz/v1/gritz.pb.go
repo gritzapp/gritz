@@ -7301,9 +7301,6 @@ type TestEventAgent struct {
 	// The task the matched trigger created; set only when fired, and 0 if it
 	// yielded.
 	CreatedTaskId int64 `protobuf:"varint,4,opt,name=created_task_id,json=createdTaskId,proto3" json:"created_task_id,omitempty"`
-	// The event the matched trigger added to the task it created; set only when
-	// fired.
-	CreatedEventId int64 `protobuf:"varint,5,opt,name=created_event_id,json=createdEventId,proto3" json:"created_event_id,omitempty"`
 	// The agent's tasks the event was, or would be, delivered to.
 	Deliveries    []*TestEventDelivery `protobuf:"bytes,6,rep,name=deliveries,proto3" json:"deliveries,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -7364,13 +7361,6 @@ func (x *TestEventAgent) GetYieldedTo() []int64 {
 func (x *TestEventAgent) GetCreatedTaskId() int64 {
 	if x != nil {
 		return x.CreatedTaskId
-	}
-	return 0
-}
-
-func (x *TestEventAgent) GetCreatedEventId() int64 {
-	if x != nil {
-		return x.CreatedEventId
 	}
 	return 0
 }
@@ -8965,17 +8955,16 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x06values\x18\x01 \x03(\tR\x06values\"a\n" +
 	"\x11TestEventResponse\x12\x14\n" +
 	"\x05fired\x18\x02 \x01(\bR\x05fired\x120\n" +
-	"\x06agents\x18\x03 \x03(\v2\x18.gritz.v1.TestEventAgentR\x06agentsJ\x04\b\x01\x10\x02\"\xfe\x01\n" +
+	"\x06agents\x18\x03 \x03(\v2\x18.gritz.v1.TestEventAgentR\x06agentsJ\x04\b\x01\x10\x02\"\xda\x01\n" +
 	"\x0eTestEventAgent\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\x03R\aagentId\x12#\n" +
 	"\rtrigger_index\x18\x02 \x01(\x05R\ftriggerIndex\x12\x1d\n" +
 	"\n" +
 	"yielded_to\x18\x03 \x03(\x03R\tyieldedTo\x12&\n" +
-	"\x0fcreated_task_id\x18\x04 \x01(\x03R\rcreatedTaskId\x12(\n" +
-	"\x10created_event_id\x18\x05 \x01(\x03R\x0ecreatedEventId\x12;\n" +
+	"\x0fcreated_task_id\x18\x04 \x01(\x03R\rcreatedTaskId\x12;\n" +
 	"\n" +
 	"deliveries\x18\x06 \x03(\v2\x1b.gritz.v1.TestEventDeliveryR\n" +
-	"deliveries\"o\n" +
+	"deliveriesJ\x04\b\x05\x10\x06\"o\n" +
 	"\x11TestEventDelivery\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x19\n" +

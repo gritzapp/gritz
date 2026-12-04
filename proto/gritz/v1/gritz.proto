@@ -992,9 +992,7 @@ message TestEventAgent {
   // The task the matched trigger created; set only when fired, and 0 if it
   // yielded.
   int64 created_task_id = 4;
-  // The event the matched trigger added to the task it created; set only when
-  // fired.
-  int64 created_event_id = 5;
+  reserved 5;  // Previously: created_event_id
   // The agent's tasks the event was, or would be, delivered to.
   repeated TestEventDelivery deliveries = 6;
 }
