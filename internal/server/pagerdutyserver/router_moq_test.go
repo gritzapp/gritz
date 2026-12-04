@@ -5,7 +5,7 @@ package pagerdutyserver
 
 import (
 	"context"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/model"
 	"sync"
 )
 
@@ -19,7 +19,7 @@ var _ Router = &RouterMock{}
 //
 //		// make and configure a mocked Router
 //		mockedRouter := &RouterMock{
-//			RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+//			RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 //				panic("mock out the Route method")
 //			},
 //		}
@@ -30,7 +30,7 @@ var _ Router = &RouterMock{}
 //	}
 type RouterMock struct {
 	// RouteFunc mocks the Route method.
-	RouteFunc func(ctx context.Context, input eventrouter.InputEvent) (int, error)
+	RouteFunc func(ctx context.Context, input model.InputEvent) (int, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -39,20 +39,20 @@ type RouterMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Input is the input argument value.
-			Input eventrouter.InputEvent
+			Input model.InputEvent
 		}
 	}
 	lockRoute sync.RWMutex
 }
 
 // Route calls RouteFunc.
-func (mock *RouterMock) Route(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+func (mock *RouterMock) Route(ctx context.Context, input model.InputEvent) (int, error) {
 	if mock.RouteFunc == nil {
 		panic("RouterMock.RouteFunc: method is nil but Router.Route was just called")
 	}
 	callInfo := struct {
 		Ctx   context.Context
-		Input eventrouter.InputEvent
+		Input model.InputEvent
 	}{
 		Ctx:   ctx,
 		Input: input,
@@ -69,11 +69,11 @@ func (mock *RouterMock) Route(ctx context.Context, input eventrouter.InputEvent)
 //	len(mockedRouter.RouteCalls())
 func (mock *RouterMock) RouteCalls() []struct {
 	Ctx   context.Context
-	Input eventrouter.InputEvent
+	Input model.InputEvent
 } {
 	var calls []struct {
 		Ctx   context.Context
-		Input eventrouter.InputEvent
+		Input model.InputEvent
 	}
 	mock.lockRoute.RLock()
 	calls = mock.calls.Route

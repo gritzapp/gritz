@@ -5,10 +5,10 @@ package customserver
 import (
 	"context"
 
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/model"
 )
 
 // Router routes events to subscribed tasks.
 type Router interface {
-	Route(ctx context.Context, input eventrouter.InputEvent) (int, error)
+	Route(ctx context.Context, input model.InputEvent) (int, error)
 }

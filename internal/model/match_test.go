@@ -1,59 +1,58 @@
-package eventrouter
+package model
 
 import (
 	"testing"
 
-	"github.com/gritzapp/gritz/internal/model"
 	"gotest.tools/v3/assert"
 )
 
 func TestMatch(t *testing.T) {
 	tests := []struct {
 		name    string
-		trigger model.AgentTrigger
+		trigger AgentTrigger
 		event   InputEvent
 		want    bool
 	}{
 		// --- selector: source/type ---
 		{
 			name:    "empty trigger matches everything",
-			trigger: model.AgentTrigger{},
+			trigger: AgentTrigger{},
 			event:   InputEvent{Source: "github", Type: "issue_comment", Data: "hello"},
 			want:    true,
 		},
 		{
 			name:    "source match",
-			trigger: model.AgentTrigger{Source: "github"},
+			trigger: AgentTrigger{Source: "github"},
 			event:   InputEvent{Source: "github"},
 			want:    true,
 		},
 		{
 			name:    "source mismatch",
-			trigger: model.AgentTrigger{Source: "github"},
+			trigger: AgentTrigger{Source: "github"},
 			event:   InputEvent{Source: "atlassian"},
 			want:    false,
 		},
 		{
 			name:    "type match",
-			trigger: model.AgentTrigger{Type: "issue_comment"},
+			trigger: AgentTrigger{Type: "issue_comment"},
 			event:   InputEvent{Source: "github", Type: "issue_comment"},
 			want:    true,
 		},
 		{
 			name:    "type mismatch",
-			trigger: model.AgentTrigger{Type: "issue_comment"},
+			trigger: AgentTrigger{Type: "issue_comment"},
 			event:   InputEvent{Source: "github", Type: "pull_request_review"},
 			want:    false,
 		},
 		{
 			name:    "empty source is a wildcard",
-			trigger: model.AgentTrigger{Type: "issue_comment"},
+			trigger: AgentTrigger{Type: "issue_comment"},
 			event:   InputEvent{Source: "atlassian", Type: "issue_comment"},
 			want:    true,
 		},
 		{
 			name:    "empty type is a wildcard",
-			trigger: model.AgentTrigger{Source: "github"},
+			trigger: AgentTrigger{Source: "github"},
 			event:   InputEvent{Source: "github", Type: "anything"},
 			want:    true,
 		},
@@ -61,8 +60,8 @@ func TestMatch(t *testing.T) {
 		// --- Prefix -> {body, prefix} ---
 		{
 			name: "prefix match",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "body", Op: "prefix", Value: "gritz:"},
 				},
 			},
@@ -71,8 +70,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "prefix mismatch",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "body", Op: "prefix", Value: "gritz:"},
 				},
 			},
@@ -85,8 +84,8 @@ func TestMatch(t *testing.T) {
 		// rather than the router parsing @-syntax out of Data.
 		{
 			name: "github mention match",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "mention", Op: "equals", Value: "botuser"},
 				},
 			},
@@ -97,8 +96,8 @@ func TestMatch(t *testing.T) {
 			// DELTA: legacy Mention matching was case-insensitive; conditions
 			// are literal, so BotUser no longer matches an extracted "botuser".
 			name: "github mention is now case sensitive",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "mention", Op: "equals", Value: "BotUser"},
 				},
 			},
@@ -107,8 +106,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "github mention no substring match",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "mention", Op: "equals", Value: "bot"},
 				},
 			},
@@ -117,8 +116,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "github mention mismatch",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "mention", Op: "equals", Value: "botuser"},
 				},
 			},
@@ -127,8 +126,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "atlassian mention match",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "mention", Op: "equals", Value: "abc123"},
 				},
 			},
@@ -137,8 +136,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "atlassian mention mismatch",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "mention", Op: "equals", Value: "abc123"},
 				},
 			},
@@ -149,8 +148,8 @@ func TestMatch(t *testing.T) {
 			// A mention condition against an event that carries no mention
 			// attr fails, regardless of what's in Data.
 			name: "mention condition on event without mention attr fails",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "mention", Op: "equals", Value: "user"},
 				},
 			},
@@ -161,8 +160,8 @@ func TestMatch(t *testing.T) {
 		// --- Assignee -> {assignee, equals} ---
 		{
 			name: "github assignee match",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "assignee", Op: "equals", Value: "icholy-bot"},
 				},
 			},
@@ -177,8 +176,8 @@ func TestMatch(t *testing.T) {
 			// DELTA: legacy Assignee matching was case-insensitive; conditions
 			// are literal, so Icholy-Bot no longer matches "icholy-bot".
 			name: "github assignee is now case sensitive",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "assignee", Op: "equals", Value: "icholy-bot"},
 				},
 			},
@@ -191,8 +190,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "github assignee mismatch",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "assignee", Op: "equals", Value: "icholy-bot"},
 				},
 			},
@@ -207,8 +206,8 @@ func TestMatch(t *testing.T) {
 			// Replaces the legacy "assignee empty on non-assignment event"
 			// case: an event that carries no assignee attr fails the condition.
 			name: "assignee condition on event without assignee attr fails",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "assignee", Op: "equals", Value: "icholy-bot"},
 				},
 			},
@@ -219,14 +218,14 @@ func TestMatch(t *testing.T) {
 		// --- URLPrefix -> {url, prefix} ---
 		{
 			name:    "empty url prefix (no condition) matches any url",
-			trigger: model.AgentTrigger{},
+			trigger: AgentTrigger{},
 			event:   InputEvent{URL: "https://github.com/icholy/gritz/pull/1"},
 			want:    true,
 		},
 		{
 			name: "url prefix match",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "url", Op: "prefix", Value: "https://github.com/icholy/gritz/"},
 				},
 			},
@@ -235,8 +234,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "url prefix mismatch",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "url", Op: "prefix", Value: "https://github.com/icholy/gritz/"},
 				},
 			},
@@ -245,8 +244,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "url prefix mismatch on empty url",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "url", Op: "prefix", Value: "https://github.com/icholy/gritz/"},
 				},
 			},
@@ -255,8 +254,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "url prefix is independent of body",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "url", Op: "prefix", Value: "https://github.com/icholy/gritz/"},
 				},
 			},
@@ -268,8 +267,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "body prefix is independent of url",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "body", Op: "prefix", Value: "gritz:"},
 				},
 			},
@@ -283,8 +282,8 @@ func TestMatch(t *testing.T) {
 		// --- Value -> {label, equals} ---
 		{
 			name: "label match",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "equals", Value: "gritz"},
 				},
 			},
@@ -293,8 +292,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "label no match",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "equals", Value: "gritz"},
 				},
 			},
@@ -303,14 +302,14 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name:    "no label condition is a wildcard",
-			trigger: model.AgentTrigger{},
+			trigger: AgentTrigger{},
 			event:   InputEvent{Attrs: Attrs{"label": {"gritz"}}},
 			want:    true,
 		},
 		{
 			name: "label condition with empty event labels no match",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "equals", Value: "gritz"},
 				},
 			},
@@ -319,8 +318,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "label equals requires exact membership not substring",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "equals", Value: "agent"},
 				},
 			},
@@ -331,7 +330,7 @@ func TestMatch(t *testing.T) {
 		// --- section 2 semantics: AND, missing attr, multi-value, contains ---
 		{
 			name: "multiple conditions AND together (all match)",
-			trigger: model.AgentTrigger{Conditions: []model.Condition{
+			trigger: AgentTrigger{Conditions: []Condition{
 				{Attr: "body", Op: "prefix", Value: "gritz:"},
 				{Attr: "label", Op: "equals", Value: "urgent"},
 			}},
@@ -340,7 +339,7 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "multiple conditions AND together (one fails)",
-			trigger: model.AgentTrigger{Conditions: []model.Condition{
+			trigger: AgentTrigger{Conditions: []Condition{
 				{Attr: "body", Op: "prefix", Value: "gritz:"},
 				{Attr: "label", Op: "equals", Value: "urgent"},
 			}},
@@ -349,7 +348,7 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "condition on a missing attr fails even when others match",
-			trigger: model.AgentTrigger{Conditions: []model.Condition{
+			trigger: AgentTrigger{Conditions: []Condition{
 				{Attr: "body", Op: "prefix", Value: "gritz:"},
 				{Attr: "assignee", Op: "equals", Value: "icholy-bot"},
 			}},
@@ -358,8 +357,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "multi-value attr membership: any value matches",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "equals", Value: "urgent"},
 				},
 			},
@@ -368,8 +367,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "contains op matches a substring of a value",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "body", Op: "contains", Value: "please"},
 				},
 			},
@@ -378,8 +377,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "contains op mismatch",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "body", Op: "contains", Value: "please"},
 				},
 			},
@@ -390,10 +389,10 @@ func TestMatch(t *testing.T) {
 		// --- combined selector + conditions ---
 		{
 			name: "combined source type label all match",
-			trigger: model.AgentTrigger{
+			trigger: AgentTrigger{
 				Source:     "atlassian",
 				Type:       "label_added",
-				Conditions: []model.Condition{{Attr: "label", Op: "equals", Value: "gritz"}},
+				Conditions: []Condition{{Attr: "label", Op: "equals", Value: "gritz"}},
 			},
 			event: InputEvent{
 				Source: "atlassian",
@@ -404,10 +403,10 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "combined label mismatch",
-			trigger: model.AgentTrigger{
+			trigger: AgentTrigger{
 				Source:     "atlassian",
 				Type:       "label_added",
-				Conditions: []model.Condition{{Attr: "label", Op: "equals", Value: "gritz"}},
+				Conditions: []Condition{{Attr: "label", Op: "equals", Value: "gritz"}},
 			},
 			event: InputEvent{
 				Source: "atlassian",
@@ -418,10 +417,10 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "combined gate type mismatch short-circuits conditions",
-			trigger: model.AgentTrigger{
+			trigger: AgentTrigger{
 				Source: "github",
 				Type:   "pull_request_assigned",
-				Conditions: []model.Condition{
+				Conditions: []Condition{
 					{Attr: "assignee", Op: "equals", Value: "icholy-bot"},
 				},
 			},
@@ -434,10 +433,10 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "combined gate assignee condition mismatch",
-			trigger: model.AgentTrigger{
+			trigger: AgentTrigger{
 				Source: "github",
 				Type:   "pull_request_assigned",
-				Conditions: []model.Condition{
+				Conditions: []Condition{
 					{Attr: "assignee", Op: "equals", Value: "icholy-bot"},
 				},
 			},
@@ -452,8 +451,8 @@ func TestMatch(t *testing.T) {
 		// --- glob ---
 		{
 			name: "glob holds when any of many values matches",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "path", Op: "glob", Value: "docs/**/*.md"},
 				},
 			},
@@ -462,8 +461,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "glob fails when no value matches",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "path", Op: "glob", Value: "docs/**/*.md"},
 				},
 			},
@@ -474,8 +473,8 @@ func TestMatch(t *testing.T) {
 		// --- negate holds exactly when the condition without it does not ---
 		{
 			name: "negated equals holds when no value equals",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "mention", Op: "equals", Value: "bot", Negate: true},
 				},
 			},
@@ -484,8 +483,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated equals fails when any value equals",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "mention", Op: "equals", Value: "bob", Negate: true},
 				},
 			},
@@ -494,8 +493,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated prefix holds when no value has the prefix",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "prefix", Value: "team-", Negate: true},
 				},
 			},
@@ -504,8 +503,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated prefix fails when a value has the prefix",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "prefix", Value: "team-", Negate: true},
 				},
 			},
@@ -514,8 +513,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated contains holds when no value contains",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "contains", Value: "skip", Negate: true},
 				},
 			},
@@ -524,8 +523,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated contains fails when a value contains",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "contains", Value: "skip", Negate: true},
 				},
 			},
@@ -534,8 +533,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated glob holds when no value matches",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "path", Op: "glob", Value: "docs/**/*.md", Negate: true},
 				},
 			},
@@ -544,8 +543,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated glob fails when any of many values matches",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "path", Op: "glob", Value: "docs/**/*.md", Negate: true},
 				},
 			},
@@ -554,8 +553,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated equals holds on an absent attr",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "equals", Value: "x", Negate: true},
 				},
 			},
@@ -564,8 +563,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated prefix holds on an absent attr",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "prefix", Value: "x", Negate: true},
 				},
 			},
@@ -574,8 +573,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated contains holds on an absent attr",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "contains", Value: "x", Negate: true},
 				},
 			},
@@ -584,8 +583,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated glob holds on an absent attr",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "label", Op: "glob", Value: "x", Negate: true},
 				},
 			},
@@ -594,8 +593,8 @@ func TestMatch(t *testing.T) {
 		},
 		{
 			name: "negated prefix fails on a derived attr that has the prefix",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "body", Op: "prefix", Value: "gritz:", Negate: true},
 				},
 			},
@@ -606,8 +605,8 @@ func TestMatch(t *testing.T) {
 		// --- unknown op never matches ---
 		{
 			name: "unknown op never matches",
-			trigger: model.AgentTrigger{
-				Conditions: []model.Condition{
+			trigger: AgentTrigger{
+				Conditions: []Condition{
 					{Attr: "body", Op: "regex", Value: "gritz:"},
 				},
 			},
@@ -617,7 +616,7 @@ func TestMatch(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.DeepEqual(t, Trigger(tt.trigger).Match(tt.event), tt.want)
+			assert.DeepEqual(t, tt.trigger.Match(tt.event), tt.want)
 		})
 	}
 }

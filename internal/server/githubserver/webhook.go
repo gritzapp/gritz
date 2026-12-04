@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/google/go-github/v88/github"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/githubx"
 )
 
@@ -126,7 +126,7 @@ func (h *WebhookHandler) handleInstallationEvent(w http.ResponseWriter, r *http.
 	fmt.Fprintf(w, "cleared")
 }
 
-// GitHubMeta is attached to an eventrouter.InputEvent's Meta field, carrying
+// GitHubMeta is attached to an model.InputEvent's Meta field, carrying
 // GitHub-native identity that the router does not interpret.
 type GitHubMeta struct {
 	AuthorID    int64
@@ -134,7 +134,7 @@ type GitHubMeta struct {
 
 	// InstallationID is the GitHub App installation the event was delivered
 	// through. The handler resolves it to the orgs the event belongs to
-	// (eventrouter.InputEvent.Orgs) so non-member actors can route via Public
+	// (model.InputEvent.Orgs) so non-member actors can route via Public
 	// rules on those orgs.
 	InstallationID int64
 
@@ -151,7 +151,7 @@ type GitHubMeta struct {
 	NodeID string
 }
 
-// Event-type strings set on eventrouter.InputEvent.Type by toInputEvents. They
+// Event-type strings set on model.InputEvent.Type by toInputEvents. They
 // form a contract between the extractor (producer) and any consumer that
 // dispatches on InputEvent.Type.
 const (
@@ -180,7 +180,7 @@ const (
 // event of a delivery shares its sender and installation, which are returned
 // once as meta for the caller to set on each event's Meta. It returns no events
 // for payloads that should be ignored.
-func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
+func toInputEvents(webhookEvent any) ([]model.InputEvent, GitHubMeta) {
 	switch event := webhookEvent.(type) {
 	case *github.IssueCommentEvent:
 		if action := event.GetAction(); action != "created" && action != "edited" {
@@ -200,7 +200,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		if event.Issue.IsPullRequest() {
 			typ, description = EventTypePullRequestComment, fmt.Sprintf("%s commented on PR #%d", login, number)
 		}
-		return []eventrouter.InputEvent{{
+		return []model.InputEvent{{
 			Source:      "github",
 			Type:        typ,
 			Description: description,
@@ -208,7 +208,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// The expressive trigger URL is the comment itself; the router
 			// derives the parent routing key from it via model.RoutingKey.
 			URL:   *event.Comment.HTMLURL,
-			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
+			Attrs: model.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
 		}}, GitHubMeta{
 			AuthorID:       *event.Comment.User.ID,
 			AuthorLogin:    login,
@@ -260,7 +260,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		if path := c.GetPath(); path != "" {
 			description = fmt.Sprintf("%s reviewed PR #%d (%s:%d)", login, number, path, line)
 		}
-		return []eventrouter.InputEvent{{
+		return []model.InputEvent{{
 			Source:      "github",
 			Type:        EventTypePullRequestReviewComment,
 			Description: description,
@@ -269,7 +269,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// The expressive trigger URL is the review comment itself; the
 			// router derives the parent PR routing key via model.RoutingKey.
 			URL:   *event.Comment.HTMLURL,
-			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
+			Attrs: model.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
 		}}, GitHubMeta{
 			AuthorID:       *event.Comment.User.ID,
 			AuthorLogin:    login,
@@ -288,7 +288,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		body := strings.TrimSpace(*event.Review.Body)
 		login := event.Review.User.GetLogin()
 		number := event.PullRequest.GetNumber()
-		return []eventrouter.InputEvent{{
+		return []model.InputEvent{{
 			Source:      "github",
 			Type:        EventTypePullRequestReview,
 			Description: fmt.Sprintf("%s reviewed PR #%d", login, number),
@@ -296,7 +296,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// The expressive trigger URL is the review itself; the router
 			// derives the parent PR routing key via model.RoutingKey.
 			URL:   *event.Review.HTMLURL,
-			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
+			Attrs: model.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
 		}}, GitHubMeta{
 			AuthorID:       *event.Review.User.ID,
 			AuthorLogin:    login,
@@ -316,13 +316,13 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			}
 			senderLogin := event.Sender.GetLogin()
 			number := event.Issue.GetNumber()
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypeIssueOpened,
 				Description: fmt.Sprintf("%s opened issue #%d", senderLogin, number),
 				Data:        strings.TrimSpace(event.Issue.GetBody()),
 				URL:         *event.Issue.HTMLURL,
-				Attrs:       eventrouter.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}},
+				Attrs:       model.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}},
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
 				AuthorLogin:    senderLogin,
@@ -342,12 +342,12 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// target one outcome.
 			reason := event.Issue.GetStateReason()
 			description := fmt.Sprintf("%s closed issue #%d", senderLogin, number)
-			attrs := eventrouter.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}}
+			attrs := model.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}}
 			if reason != "" {
 				description += " as " + strings.ReplaceAll(reason, "_", " ")
 				attrs["state"] = []string{reason}
 			}
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypeIssueClosed,
 				Description: description,
@@ -370,13 +370,13 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			senderLogin := event.Sender.GetLogin()
 			assigneeLogin := event.Assignee.GetLogin()
 			number := event.Issue.GetNumber()
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypeIssueAssigned,
 				Description: fmt.Sprintf("%s assigned issue #%d to @%s", senderLogin, number, assigneeLogin),
 				Data:        strings.TrimSpace(event.Issue.GetBody()),
 				URL:         *event.Issue.HTMLURL,
-				Attrs:       eventrouter.Attrs{"assignee": {assigneeLogin}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
+				Attrs:       model.Attrs{"assignee": {assigneeLogin}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
 				AuthorLogin:    senderLogin,
@@ -395,12 +395,12 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			number := event.Issue.GetNumber()
 			// GitHub fires a separate "labeled" delivery per label, so the "label"
 			// attr carries the single added label for a label condition to match.
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypeIssueLabelAdded,
 				Description: fmt.Sprintf("%s labeled issue #%d %q", senderLogin, number, label),
 				Data:        strings.TrimSpace(event.Issue.GetBody()),
-				Attrs:       eventrouter.Attrs{"label": {label}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
+				Attrs:       model.Attrs{"label": {label}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 				URL:         *event.Issue.HTMLURL,
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
@@ -421,12 +421,12 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			}
 			senderLogin := event.Sender.GetLogin()
 			number := event.PullRequest.GetNumber()
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypePullRequestOpened,
 				Description: fmt.Sprintf("%s opened PR #%d", senderLogin, number),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
-				Attrs:       eventrouter.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}},
+				Attrs:       model.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}},
 				// model.RoutingKey reduces this PR URL to the canonical /pull/N,
 				// matching the link the agent created when it opened the PR.
 				URL: *event.PullRequest.HTMLURL,
@@ -446,13 +446,13 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			senderLogin := event.Sender.GetLogin()
 			assigneeLogin := event.Assignee.GetLogin()
 			number := event.PullRequest.GetNumber()
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypePullRequestAssigned,
 				Description: fmt.Sprintf("%s assigned PR #%d to @%s", senderLogin, number, assigneeLogin),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
 				URL:         *event.PullRequest.HTMLURL,
-				Attrs:       eventrouter.Attrs{"assignee": {assigneeLogin}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
+				Attrs:       model.Attrs{"assignee": {assigneeLogin}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
 				AuthorLogin:    senderLogin,
@@ -473,13 +473,13 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			senderLogin := event.Sender.GetLogin()
 			reviewerLogin := event.RequestedReviewer.GetLogin()
 			number := event.PullRequest.GetNumber()
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypePullRequestReviewRequested,
 				Description: fmt.Sprintf("%s requested a review of PR #%d from @%s", senderLogin, number, reviewerLogin),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
 				URL:         *event.PullRequest.HTMLURL,
-				Attrs:       eventrouter.Attrs{"reviewer": {reviewerLogin}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
+				Attrs:       model.Attrs{"reviewer": {reviewerLogin}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
 				AuthorLogin:    senderLogin,
@@ -498,12 +498,12 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			number := event.PullRequest.GetNumber()
 			// GitHub fires a separate "labeled" delivery per label, so the "label"
 			// attr carries the single added label for a label condition to match.
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypePullRequestLabelAdded,
 				Description: fmt.Sprintf("%s labeled PR #%d %q", senderLogin, number, label),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
-				Attrs:       eventrouter.Attrs{"label": {label}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
+				Attrs:       model.Attrs{"label": {label}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 				URL:         *event.PullRequest.HTMLURL,
 			}}, GitHubMeta{
 				AuthorID:       *event.Sender.ID,
@@ -522,12 +522,12 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			number := event.PullRequest.GetNumber()
 			repo := *event.Repo.FullName
 			branch := *event.PullRequest.Head.Ref
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypePullRequestPush,
 				Description: fmt.Sprintf("%s pushed to PR #%d", senderLogin, number),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
-				Attrs:       eventrouter.Attrs{"repo": {repo}, "branch": {branch}, "user": {senderLogin}},
+				Attrs:       model.Attrs{"repo": {repo}, "branch": {branch}, "user": {senderLogin}},
 				// model.RoutingKey reduces this PR URL to the canonical /pull/N,
 				// matching the link the agent created when it opened the PR.
 				URL: *event.PullRequest.HTMLURL,
@@ -558,12 +558,12 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			if event.PullRequest.GetMerged() {
 				state = "merged"
 			}
-			return []eventrouter.InputEvent{{
+			return []model.InputEvent{{
 				Source:      "github",
 				Type:        EventTypePullRequestClosed,
 				Description: fmt.Sprintf("%s %s PR #%d", senderLogin, state, number),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
-				Attrs:       eventrouter.Attrs{"state": {state}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
+				Attrs:       model.Attrs{"state": {state}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
 				// model.RoutingKey reduces this PR URL to the canonical /pull/N,
 				// matching the link the agent created when it opened the PR.
 				URL: *event.PullRequest.HTMLURL,
@@ -606,7 +606,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		default:
 			description = fmt.Sprintf("%s pushed %d commits to %s", senderLogin, n, branch)
 		}
-		return []eventrouter.InputEvent{{
+		return []model.InputEvent{{
 			Source:      "github",
 			Type:        EventTypePush,
 			Description: description,
@@ -616,7 +616,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			// .../compare/<branch> for a branch creation and so repeats when a
 			// branch is deleted and recreated.
 			URL: *event.HeadCommit.URL,
-			Attrs: eventrouter.Attrs{
+			Attrs: model.Attrs{
 				"repo":   {repo},
 				"branch": {branch},
 				"path":   paths,
@@ -652,7 +652,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		conclusion := run.GetConclusion()
 		app := run.GetApp().GetSlug()
 		sha := run.GetHeadSHA()
-		attrs := eventrouter.Attrs{
+		attrs := model.Attrs{
 			"repo":       {repo},
 			"conclusion": {conclusion},
 			"check":      {check},
@@ -679,7 +679,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 		output := run.GetOutput()
 		data := strings.TrimSpace(output.GetTitle() + "\n\n" + output.GetSummary())
 		outcome := checkRunOutcome(conclusion)
-		events := []eventrouter.InputEvent{{
+		events := []model.InputEvent{{
 			Source:      "github",
 			Type:        EventTypeCheckRunCompleted,
 			Description: fmt.Sprintf("check %q %s%s (%.7s)", check, outcome, on, sha),
@@ -699,7 +699,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			number := pr.GetNumber()
 			prDetails := maps.Clone(details)
 			prDetails["pull_request"] = strconv.Itoa(number)
-			events = append(events, eventrouter.InputEvent{
+			events = append(events, model.InputEvent{
 				Source:      "github",
 				Type:        EventTypePullRequestCheckRunCompleted,
 				Description: fmt.Sprintf("check %q %s on PR #%d (%.7s)", check, outcome, number, sha),

@@ -19,7 +19,7 @@ import (
 func TestWebhookHandler(t *testing.T) {
 	// Arrange
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 			return 2, nil
 		},
 	}
@@ -61,14 +61,14 @@ func TestWebhookHandler(t *testing.T) {
 	assert.Equal(t, store.GetOrgCustomEventTypesCalls()[0].OrgID, int64(7))
 	// The event has no actor: UserID and Meta stay empty, and it belongs to
 	// the key's org only.
-	assert.DeepEqual(t, router.RoutedInputs(), []eventrouter.InputEvent{{
+	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{{
 		Source:      "custom",
 		Type:        "problem",
 		Description: "Dynatrace Problem",
 		Data:        "CPU saturation on host web-1",
 		URL:         "https://abc123.live.dynatrace.com/#problems/problemdetails;pid=-123_456V2",
 		Orgs:        []int64{7},
-		Attrs: eventrouter.Attrs{
+		Attrs: model.Attrs{
 			"severity": {"RESOURCE_CONTENTION"},
 			"tag":      {"team:payments", "env:prod"},
 		},

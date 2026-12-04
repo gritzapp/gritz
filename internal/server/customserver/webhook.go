@@ -11,6 +11,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
+	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 )
 
@@ -88,7 +89,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// The URL is used as sent: it is the subscription key, so every event
 	// about the same resource must send the same one.
-	input := eventrouter.InputEvent{
+	input := model.InputEvent{
 		Source:      eventrouter.SourceCustom,
 		Type:        env.Type,
 		Description: cmp.Or(env.Description, def.Label),

@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -21,7 +20,7 @@ func TestToAtlassianInputEvents(t *testing.T) {
 	tests := []struct {
 		name     string
 		payload  atlassian.WebhookPayload
-		expected []eventrouter.InputEvent
+		expected []model.InputEvent
 		meta     AtlassianMeta
 	}{
 		{
@@ -41,13 +40,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Fields: atlassian.IssueFields{Priority: &atlassian.Priority{ID: "1", Name: "Highest"}},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "comment_created",
 				Description: "Test User commented on PROJ-123",
 				Data:        "gritz: do something",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-123?focusedCommentId=10001",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"abc123"}},
+				Attrs:       model.Attrs{"mention": nil, "user": {"abc123"}},
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
@@ -65,13 +64,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Self: "https://mycompany.atlassian.net/rest/api/2/issue/12345",
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "comment_created",
 				Description: "Test User commented on PROJ-123",
 				Data:        "[~accountid:557058:abc] and [~accountid:5b10ac] please review",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-123?focusedCommentId=10009",
-				Attrs: eventrouter.Attrs{
+				Attrs: model.Attrs{
 					"mention": {"557058:abc", "5b10ac"},
 					"user":    {"abc123"},
 				},
@@ -91,13 +90,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Self: "https://mycompany.atlassian.net/rest/api/2/issue/12345",
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "comment_created",
 				Description: "Test User commented on PROJ-123",
 				Data:        "just a regular comment",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-123",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"abc123"}},
+				Attrs:       model.Attrs{"mention": nil, "user": {"abc123"}},
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
@@ -161,13 +160,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Self: "https://mycompany.atlassian.net/rest/api/2/issue/1",
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "comment_created",
 				Description: "Test User commented on PROJ-1",
 				Data:        "gritz: trimmed",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-1?focusedCommentId=20002",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"abc123"}},
+				Attrs:       model.Attrs{"mention": nil, "user": {"abc123"}},
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
@@ -190,12 +189,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "label_added",
 				Description: `Test User added label(s) "gritz" to PROJ-7`,
 				Data:        "gritz: triage this",
-				Attrs:       eventrouter.Attrs{"label": {"gritz"}, "priority": {"High"}, "user": {"abc123"}},
+				Attrs:       model.Attrs{"label": {"gritz"}, "priority": {"High"}, "user": {"abc123"}},
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-7",
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
@@ -215,11 +214,11 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "label_added",
 				Description: `Test User added label(s) "gritz", "urgent" to PROJ-8`,
-				Attrs:       eventrouter.Attrs{"label": {"gritz", "urgent"}, "user": {"abc123"}},
+				Attrs:       model.Attrs{"label": {"gritz", "urgent"}, "user": {"abc123"}},
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-8",
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
@@ -261,12 +260,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "issue_status_changed",
 				Description: `Test User moved PROJ-10 from "To Do" to "In Progress"`,
 				Data:        "gritz: ship it",
-				Attrs: eventrouter.Attrs{
+				Attrs: model.Attrs{
 					"status":   {"In Progress"},
 					"from":     {"To Do"},
 					"priority": {"Medium"},
@@ -313,12 +312,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "issue_assigned",
 				Description: "Test User assigned PROJ-11 to Gritz Bot",
 				Data:        "gritz: pick this up",
-				Attrs:       eventrouter.Attrs{"assignee": {"bot456"}, "reporter": {"rep789"}, "user": {"abc123"}},
+				Attrs:       model.Attrs{"assignee": {"bot456"}, "reporter": {"rep789"}, "user": {"abc123"}},
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-11",
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
@@ -357,13 +356,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{
+			expected: []model.InputEvent{
 				{
 					Source:      "atlassian",
 					Type:        "label_added",
 					Description: `Test User added label(s) "gritz" to PROJ-12`,
 					Data:        "gritz: both",
-					Attrs:       eventrouter.Attrs{"label": {"gritz"}, "user": {"abc123"}},
+					Attrs:       model.Attrs{"label": {"gritz"}, "user": {"abc123"}},
 					URL:         "https://mycompany.atlassian.net/browse/PROJ-12",
 				},
 				{
@@ -371,7 +370,7 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Type:        "issue_assigned",
 					Description: "Test User assigned PROJ-12 to Gritz Bot",
 					Data:        "gritz: both",
-					Attrs:       eventrouter.Attrs{"assignee": {"bot456"}, "user": {"abc123"}},
+					Attrs:       model.Attrs{"assignee": {"bot456"}, "user": {"abc123"}},
 					URL:         "https://mycompany.atlassian.net/browse/PROJ-12",
 				},
 			},
@@ -398,12 +397,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{
+			expected: []model.InputEvent{
 				{
 					Source:      "atlassian",
 					Type:        "label_added",
 					Description: `Test User added label(s) "gritz" to PROJ-14`,
-					Attrs: eventrouter.Attrs{
+					Attrs: model.Attrs{
 						"label":    {"gritz"},
 						"priority": {"Highest"},
 						"reporter": {"rep789"},
@@ -415,7 +414,7 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Source:      "atlassian",
 					Type:        "issue_assigned",
 					Description: "Test User assigned PROJ-14 to Gritz Bot",
-					Attrs: eventrouter.Attrs{
+					Attrs: model.Attrs{
 						"assignee": {"bot456"},
 						"priority": {"Highest"},
 						"reporter": {"rep789"},
@@ -427,7 +426,7 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Source:      "atlassian",
 					Type:        "issue_status_changed",
 					Description: `Test User moved PROJ-14 from "In Progress" to "In Review"`,
-					Attrs: eventrouter.Attrs{
+					Attrs: model.Attrs{
 						"status":   {"In Review"},
 						"from":     {"In Progress"},
 						"priority": {"Highest"},
@@ -472,13 +471,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "issue_created",
 				Description: "Scanner created SEC-7",
 				Data:        "CVE-2026-0001 in libfoo",
 				URL:         "https://mycompany.atlassian.net/browse/SEC-7",
-				Attrs: eventrouter.Attrs{
+				Attrs: model.Attrs{
 					"label":    {"gritz", "sec"},
 					"assignee": {"bot456"},
 					"priority": {"Highest"},
@@ -499,13 +498,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Fields: atlassian.IssueFields{Description: "a new issue"},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "issue_created",
 				Description: "Test User created PROJ-8",
 				Data:        "a new issue",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-8",
-				Attrs: eventrouter.Attrs{
+				Attrs: model.Attrs{
 					"label":    nil,
 					"assignee": nil,
 					"user":     {"abc123"},
@@ -552,7 +551,7 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 			return 1, nil
 		},
 	}
@@ -591,13 +590,13 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 	assert.Equal(t, rec.Code, http.StatusOK)
 	assert.Equal(t, rec.Body.String(), "processed")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []eventrouter.InputEvent{{
+	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{{
 		Source:      "atlassian",
 		Type:        "comment_created",
 		Description: "Test User commented on PROJ-10",
 		Data:        "gritz: please fix the tests",
 		URL:         "https://mycompany.atlassian.net/browse/PROJ-10?focusedCommentId=30003",
-		Attrs:       eventrouter.Attrs{"mention": nil, "user": {"atlassian-abc123"}},
+		Attrs:       model.Attrs{"mention": nil, "user": {"atlassian-abc123"}},
 		UserID:      "user-1",
 		Orgs:        []int64{1},
 		Meta:        AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: "Test User"},
@@ -608,7 +607,7 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 			return 1, nil
 		},
 	}
@@ -648,11 +647,11 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 	assert.Equal(t, rec.Code, http.StatusOK)
 	assert.Equal(t, rec.Body.String(), "processed")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []eventrouter.InputEvent{{
+	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{{
 		Source:      "atlassian",
 		Type:        "label_added",
 		Description: `Test User added label(s) "gritz", "urgent" to PROJ-10`,
-		Attrs:       eventrouter.Attrs{"label": {"gritz", "urgent"}, "user": {"atlassian-abc123"}},
+		Attrs:       model.Attrs{"label": {"gritz", "urgent"}, "user": {"atlassian-abc123"}},
 		URL:         "https://mycompany.atlassian.net/browse/PROJ-10",
 		UserID:      "user-1",
 		Orgs:        []int64{1},
@@ -666,7 +665,7 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 			return 1, nil
 		},
 	}
@@ -707,12 +706,12 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	assert.Equal(t, rec.Code, http.StatusOK)
 	assert.Equal(t, rec.Body.String(), "processed")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []eventrouter.InputEvent{
+	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{
 		{
 			Source:      "atlassian",
 			Type:        "label_added",
 			Description: `Test User added label(s) "gritz" to PROJ-13`,
-			Attrs:       eventrouter.Attrs{"label": {"gritz"}, "user": {"atlassian-abc123"}},
+			Attrs:       model.Attrs{"label": {"gritz"}, "user": {"atlassian-abc123"}},
 			URL:         "https://mycompany.atlassian.net/browse/PROJ-13",
 			UserID:      "user-1",
 			Orgs:        []int64{1},
@@ -722,7 +721,7 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 			Source:      "atlassian",
 			Type:        "issue_assigned",
 			Description: "Test User assigned PROJ-13 to Gritz Bot",
-			Attrs:       eventrouter.Attrs{"assignee": {"bot456"}, "user": {"atlassian-abc123"}},
+			Attrs:       model.Attrs{"assignee": {"bot456"}, "user": {"atlassian-abc123"}},
 			URL:         "https://mycompany.atlassian.net/browse/PROJ-13",
 			UserID:      "user-1",
 			Orgs:        []int64{1},
@@ -757,7 +756,7 @@ func TestHandleAtlassianWebhookIgnoredEventType(t *testing.T) {
 func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 	secret := "test-webhook-secret"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 			return 1, nil
 		},
 	}
@@ -805,7 +804,7 @@ func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 	// Arrange
 	secret := "test-webhook-secret"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 			return 1, nil
 		},
 	}
