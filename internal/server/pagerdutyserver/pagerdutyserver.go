@@ -40,7 +40,12 @@ type Options struct {
 
 // New returns a new Server.
 func New(opts Options) *Server {
-	return &Server{log: cmp.Or(opts.Log, slog.Default()), store: opts.Store, baseURL: opts.BaseURL, publisher: opts.Publisher}
+	return &Server{
+		log:       cmp.Or(opts.Log, slog.Default()),
+		store:     opts.Store,
+		baseURL:   opts.BaseURL,
+		publisher: opts.Publisher,
+	}
 }
 
 // WebhookHandler returns the HTTP handler for PagerDuty v3 webhooks.
