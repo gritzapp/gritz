@@ -19,8 +19,8 @@ type CreateParams struct {
 	// Draft creates the task without starting it.
 	Draft bool
 	// Trigger, when set, is the external event that caused the task, written
-	// first. Create sets its task and ID.
-	Trigger *model.Event
+	// first.
+	Trigger *model.ExternalPayload
 	// Link, when set, is linked to the task before its instructions. Create
 	// sets its task and ID.
 	Link *model.Link
@@ -62,9 +62,11 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	// way it appears when an event wakes an existing task (see Attach): the
 	// event that caused the task precedes the "Created" it triggered.
 	if p.Trigger != nil {
-		p.Trigger.TaskID = task.ID
-		p.Trigger.OrgID = task.OrgID
-		if err := st.CreateEvent(ctx, tx.sql, p.Trigger); err != nil {
+		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
+			TaskID:  task.ID,
+			OrgID:   task.OrgID,
+			Payload: p.Trigger,
+		}); err != nil {
 			return nil, err
 		}
 	}

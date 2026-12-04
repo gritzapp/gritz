@@ -226,7 +226,6 @@ func testEventAgents(agents []*model.Agent, plan *eventrouter.Plan) []*gritzv1.T
 				pb.TriggerIndex = int32(m.TriggerIndex)
 				pb.YieldedTo = m.YieldedTo
 				pb.CreatedTaskId = m.TaskID
-				pb.CreatedEventId = m.EventID
 			}
 		}
 		for _, d := range plan.Deliveries {

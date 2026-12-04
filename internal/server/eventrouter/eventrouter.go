@@ -101,11 +101,9 @@ type TriggerMatch struct {
 	// YieldedTo are the unarchived tasks holding a claim the trigger yields to
 	// on the event's resource. The trigger creates no task when any do.
 	YieldedTo []int64
-	// TaskID is the task Apply created and EventID the external event it added
-	// to it; zero in a Plan, for a trigger that yielded, and when Apply failed
-	// to create it.
-	TaskID  int64
-	EventID int64
+	// TaskID is the task Apply created; zero in a Plan, for a trigger that
+	// yielded, and when Apply failed to create it.
+	TaskID int64
 }
 
 // Trigger returns the trigger that matched.
@@ -367,17 +365,15 @@ func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []Rout
 	for _, m := range plan.Triggers {
 		if len(m.YieldedTo) == 0 {
 			var task *model.Task
-			var event *model.Event
 			err := r.Tasks.InTx(ctx, func(tx *taskservice.Tx) error {
 				var err error
-				task, event, err = r.create(ctx, tx, input, m)
+				task, err = r.create(ctx, tx, input, m)
 				return err
 			})
 			if err != nil {
 				r.Log.Error("failed to create task from trigger", "org_id", m.OrgID, "agent_id", m.Agent.ID, "err", err)
 			} else {
 				m.TaskID = task.ID
-				m.EventID = event.ID
 			}
 		}
 		o := outcome(m.OrgID)
@@ -431,11 +427,7 @@ func (r *Router) attach(ctx context.Context, tx *taskservice.Tx, d Delivery, inp
 // first event, the trigger's link, and the agent's and the trigger's prompts as
 // its instructions. The task gets the trigger's link only when the link kind's
 // type accepts the event's URL.
-//
-// It returns the created task and the external (trigger) event row — the one
-// carrying the ExternalPayload — so callers that report the written rows
-// (TestEvent's fire mode) can surface them.
-func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEvent, match TriggerMatch) (*model.Task, *model.Event, error) {
+func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEvent, match TriggerMatch) (*model.Task, error) {
 	agent := match.Agent
 	trigger := match.Trigger()
 	var link *model.Link
@@ -471,18 +463,13 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEven
 	// The task gets the agent's variables and features as saved; the runner
 	// resolves and applies them when it starts it. An agent deleted since the
 	// plan creates nothing.
-	external := &model.Event{Payload: input.ExternalPayload()}
-	task, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
+	return tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 		Agent:        agent,
-		Trigger:      external,
+		Trigger:      input.ExternalPayload(),
 		Link:         link,
 		Instructions: instructions,
 		ChannelMessage: func(task *model.Task) string {
 			return fmt.Sprintf("Task %d created by agent %q for event: %s (%s)", task.ID, agent.Name, input.Description, input.URL)
 		},
 	})
-	if err != nil {
-		return nil, nil, err
-	}
-	return task, external, nil
 }

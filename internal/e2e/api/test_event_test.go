@@ -260,16 +260,14 @@ func TestTestEventFireCreatesTask(t *testing.T) {
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
 	)
 
-	// Assert: the response reports the fire and the rows written: the created
-	// task and the external event.
+	// Assert: the response reports the fire and the task it created.
 	assert.DeepEqual(t,
 		resp,
 		&gritzv1.TestEventResponse{
 			Agents: []*gritzv1.TestEventAgent{{
-				AgentId:        agent.Id,
-				TriggerIndex:   0,
-				CreatedTaskId:  tasks[0].Id,
-				CreatedEventId: events[0].Id,
+				AgentId:       agent.Id,
+				TriggerIndex:  0,
+				CreatedTaskId: tasks[0].Id,
 			}},
 			Fired: true,
 		},
@@ -436,10 +434,9 @@ func TestTestEventFireCustomRoutesWithoutActor(t *testing.T) {
 		resp,
 		&gritzv1.TestEventResponse{
 			Agents: []*gritzv1.TestEventAgent{{
-				AgentId:        agent.ID,
-				TriggerIndex:   1,
-				CreatedTaskId:  tasks[0].Id,
-				CreatedEventId: events[0].Id,
+				AgentId:       agent.ID,
+				TriggerIndex:  1,
+				CreatedTaskId: tasks[0].Id,
 			}},
 			Fired: true,
 		},
