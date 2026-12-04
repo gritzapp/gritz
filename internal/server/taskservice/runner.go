@@ -8,11 +8,14 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 )
 
-// ApplyRunnerEvent folds a runner's report of the task in orgID into it. A
-// report the task's state rejects (a stale run, a reconcile) leaves the task
-// as it is and notifies nobody.
-func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, orgID int64, ev *model.RunnerEvent) error {
-	task, err := tx.load(ctx, a, Ref{ID: ev.TaskID, OrgID: orgID})
+// ApplyRunnerEvent folds a runner's report of the task ref into it. ev must
+// be about that task. A report the task's state rejects (a stale run, a
+// reconcile) leaves the task as it is and notifies nobody.
+func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error {
+	if ev.TaskID != ref.ID {
+		panic(fmt.Sprintf("taskservice: ApplyRunnerEvent got an event of task %d for task %d", ev.TaskID, ref.ID))
+	}
+	task, err := tx.load(ctx, a, ref)
 	if err != nil {
 		return err
 	}
@@ -55,7 +58,7 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, orgID int64, ev *mo
 			{Action: "updated", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
-		OrgID:    orgID,
+		OrgID:    ref.OrgID,
 		Runner:   task.PendingRunner(),
 		UserID:   a.UserID,
 		ClientID: a.ClientID,

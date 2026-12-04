@@ -28,8 +28,9 @@ func (s *Server) SubmitRunnerEvents(ctx context.Context, req *gritzv1.SubmitRunn
 	actor := taskservice.User(caller)
 	for _, pbEvent := range req.Events {
 		event := model.RunnerEventFromProto(pbEvent)
+		ref := taskservice.Ref{ID: event.TaskID, OrgID: caller.OrgID}
 		err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-			return tx.ApplyRunnerEvent(ctx, actor, caller.OrgID, &event)
+			return tx.ApplyRunnerEvent(ctx, actor, ref, &event)
 		})
 		if errors.Is(err, taskservice.ErrPermissionDenied) {
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot submit runner events"))
