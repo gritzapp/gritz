@@ -136,7 +136,7 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 		return nil, connect.NewError(connect.CodeInternal, errors.New("event router not configured"))
 	}
 
-	attrs := eventrouter.Attrs{}
+	attrs := model.Attrs{}
 	for key, attr := range req.Attrs {
 		attrs[key] = attr.GetValues()
 	}
@@ -157,7 +157,7 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 	// router does not interpret them and they never affect matching. Orgs is
 	// scoped to the caller's org; Meta stays nil (only OnRouteOutcome reads it,
 	// which the test path never invokes).
-	input := eventrouter.InputEvent{
+	input := model.InputEvent{
 		Source:      req.Source,
 		Type:        req.Type,
 		Description: cmp.Or(req.Description, def.Label),

@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Agent is a named task template with the triggers and link kinds that create
 // and wake its tasks.
@@ -83,6 +86,44 @@ type AgentTrigger struct {
 	Prompt string `json:"prompt,omitempty"`
 }
 
+// Admits reports whether the trigger admits the event's actor: a member of the
+// trigger's org, or anyone when the trigger is public.
+func (t AgentTrigger) Admits(member bool) bool {
+	return member || t.Public
+}
+
+// Match reports whether the trigger's selector matches the event. The matcher
+// is generic: it never switches on the event source and does no
+// source-specific parsing. Empty Source/Type are wildcards. Each condition
+// holds when any value the event carries for cond.Attr satisfies (op, value);
+// a condition on an attr the event does not carry fails. A negated condition
+// holds exactly when it would not without Negate: when no value satisfies (op,
+// value), including when the event lacks the attr. Conditions AND
+// together. Public is admission, not matching: see Admits.
+func (t AgentTrigger) Match(event InputEvent) bool {
+	if t.Source != "" && t.Source != event.Source {
+		return false
+	}
+	if t.Type != "" && t.Type != event.Type {
+		return false
+	}
+	return event.Satisfies(t.Conditions)
+}
+
+// YieldedTo returns the distinct tasks, in ascending order, holding a claim
+// the trigger yields to: those of links, the subscribed links on the event's
+// resource in the trigger's org, whose claim is one of YieldTo.
+func (t AgentTrigger) YieldedTo(links []*Link) []int64 {
+	var holders []int64
+	for _, link := range links {
+		if slices.Contains(t.YieldTo, link.Claim) {
+			holders = append(holders, link.TaskID)
+		}
+	}
+	slices.Sort(holders)
+	return slices.Compact(holders)
+}
+
 // AgentLink is an entry of an agent's links: a kind of link its tasks may
 // create, and what it delivers.
 type AgentLink struct {
@@ -109,6 +150,13 @@ type AgentLinkEvent struct {
 	Conditions []Condition `json:"conditions,omitempty"`
 	Public     bool        `json:"public,omitempty"`
 	Wake       bool        `json:"wake,omitempty"`
+}
+
+// Match reports whether every one of the entry's conditions holds for the
+// event, as in AgentTrigger.Match. It does not compare the event's type: Event
+// selects the entry by type.
+func (e AgentLinkEvent) Match(event InputEvent) bool {
+	return event.Satisfies(e.Conditions)
 }
 
 // Event returns the entry whose type is typ, and false if l lists none.

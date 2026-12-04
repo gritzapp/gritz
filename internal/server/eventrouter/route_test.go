@@ -38,7 +38,7 @@ func TestPlanWritesNothing(t *testing.T) {
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 	// Act
-	plan, err := r.Plan(t.Context(), eventrouter.InputEvent{
+	plan, err := r.Plan(t.Context(), model.InputEvent{
 		Source: "github",
 		Type:   "issue_comment",
 		URL:    "https://github.com/o/r/issues/1",
@@ -138,7 +138,7 @@ func TestRouteDeliversByKind(t *testing.T) {
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 			// Act - a comment's URL names the PR it is on.
-			n, err := r.Route(t.Context(), eventrouter.InputEvent{
+			n, err := r.Route(t.Context(), model.InputEvent{
 				Source: "github",
 				Type:   "pull_request_comment",
 				Data:   "looks good",
@@ -189,7 +189,7 @@ func TestRouteDeliversOncePerTask(t *testing.T) {
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 	// Act
-	n, err := r.Route(t.Context(), eventrouter.InputEvent{
+	n, err := r.Route(t.Context(), model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_closed",
 		URL:    url,
@@ -232,7 +232,7 @@ func TestPlanDeliveryAdmission(t *testing.T) {
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 			// Act - an actor who isn't a member of the event's org.
-			plan, err := r.Plan(t.Context(), eventrouter.InputEvent{
+			plan, err := r.Plan(t.Context(), model.InputEvent{
 				Source: "github",
 				Type:   tt.eventType,
 				URL:    url,
@@ -297,7 +297,7 @@ func TestRouteDeliveryWakeMessage(t *testing.T) {
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pub}), Registry: registry}
 
 			// Act
-			_, err := r.Route(t.Context(), eventrouter.InputEvent{
+			_, err := r.Route(t.Context(), model.InputEvent{
 				Source:      "github",
 				Type:        "pull_request_comment",
 				Description: "PR comment from alice",
@@ -345,14 +345,14 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 	// Act
-	n, err := r.Route(t.Context(), eventrouter.InputEvent{
+	n, err := r.Route(t.Context(), model.InputEvent{
 		Source:      "github",
 		Type:        "pull_request_comment",
 		Description: "alice commented on PR #1",
 		Data:        "@gritz please review",
 		URL:         "https://github.com/o/r/pull/1#issuecomment-9",
 		UserID:      org.UserID,
-		Attrs:       eventrouter.Attrs{"mention": {"gritz"}},
+		Attrs:       model.Attrs{"mention": {"gritz"}},
 	})
 
 	// Assert - a task of the agent, from its template; variables and features
@@ -454,7 +454,7 @@ func TestRouteTriggerLink(t *testing.T) {
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 			// Act
-			n, err := r.Route(t.Context(), eventrouter.InputEvent{
+			n, err := r.Route(t.Context(), model.InputEvent{
 				Source: "github",
 				Type:   "pull_request_comment",
 				URL:    tt.url,
@@ -505,7 +505,7 @@ func TestRouteTriggerPrompt(t *testing.T) {
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 			// Act
-			_, err := r.Route(t.Context(), eventrouter.InputEvent{
+			_, err := r.Route(t.Context(), model.InputEvent{
 				Source: "github",
 				Type:   "issue_comment",
 				URL:    "https://github.com/o/r/issues/1",
@@ -554,7 +554,7 @@ func TestPlanFirstTriggerWins(t *testing.T) {
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 	// Act
-	plan, err := r.Plan(t.Context(), eventrouter.InputEvent{
+	plan, err := r.Plan(t.Context(), model.InputEvent{
 		Source: "github",
 		Type:   "issue_comment",
 		Data:   "gritz: fix it",
@@ -583,7 +583,7 @@ func TestRouteTwoAgentsOnOneEvent(t *testing.T) {
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 	// Act
-	n, err := r.Route(t.Context(), eventrouter.InputEvent{
+	n, err := r.Route(t.Context(), model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_opened",
 		URL:    "https://github.com/o/r/pull/1",
@@ -639,7 +639,7 @@ func TestRouteTriggerYields(t *testing.T) {
 				Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment", YieldTo: []string{"pr-owner"}}},
 			})
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
-			input := eventrouter.InputEvent{
+			input := model.InputEvent{
 				Source: "github",
 				Type:   "pull_request_comment",
 				URL:    url + "#issuecomment-9",
@@ -685,7 +685,7 @@ func TestRouteTriggerAndDeliveryAreIndependent(t *testing.T) {
 		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment"}},
 	})
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
-	input := eventrouter.InputEvent{
+	input := model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_comment",
 		URL:    url,
@@ -719,7 +719,7 @@ func TestRouteTriggerThenDeliveryThroughItsLink(t *testing.T) {
 		Links:    []model.AgentLink{{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_review"}}}},
 	})
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
-	_, err := r.Route(t.Context(), eventrouter.InputEvent{
+	_, err := r.Route(t.Context(), model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_opened",
 		URL:    "https://github.com/o/r/pull/1",
@@ -731,7 +731,7 @@ func TestRouteTriggerThenDeliveryThroughItsLink(t *testing.T) {
 	assert.Assert(t, cmp.Len(tasks, 1))
 
 	// Act - a review on the PR, at its review URL.
-	plan, err := r.Plan(t.Context(), eventrouter.InputEvent{
+	plan, err := r.Plan(t.Context(), model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_review",
 		URL:    "https://github.com/o/r/pull/1#pullrequestreview-5",
@@ -764,7 +764,7 @@ func TestPlanNonMemberOnlyPublicTriggers(t *testing.T) {
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 	// Act - an actor who isn't a member of the event's org.
-	plan, err := r.Plan(t.Context(), eventrouter.InputEvent{
+	plan, err := r.Plan(t.Context(), model.InputEvent{
 		Source: "github",
 		Type:   "issue_comment",
 		URL:    "https://github.com/o/r/issues/1",
@@ -794,7 +794,7 @@ func TestPlanEveryMemberOrg(t *testing.T) {
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 	// Act
-	plan, err := r.Plan(t.Context(), eventrouter.InputEvent{
+	plan, err := r.Plan(t.Context(), model.InputEvent{
 		Source: "github",
 		Type:   "issue_comment",
 		URL:    "https://github.com/o/r/issues/1",
@@ -843,7 +843,7 @@ func TestRouteCustomEventDelivery(t *testing.T) {
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
 			// Act - a custom event has no actor.
-			plan, err := r.Plan(t.Context(), eventrouter.InputEvent{
+			plan, err := r.Plan(t.Context(), model.InputEvent{
 				Source: eventrouter.SourceCustom,
 				Type:   "problem",
 				URL:    url,
@@ -904,7 +904,7 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 	}
 
 	// Act
-	n, err := r.Route(t.Context(), eventrouter.InputEvent{
+	n, err := r.Route(t.Context(), model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_comment",
 		URL:    url,

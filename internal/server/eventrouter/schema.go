@@ -24,7 +24,7 @@ var reCustomName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 // Public set: custom events have no actor.
 // Every attr Key must match reCustomName and be unique within its def, and
 // each def must declare the derived "body" and "url" attrs (see
-// InputEvent.Attr); they are never added on its behalf. Its LinkTypes must be
+// model.InputEvent.Attr); they are never added on its behalf. Its LinkTypes must be
 // distinct link types registered in r under SourceCustom.
 func (r *SchemaRegistry) ValidateCustomEventTypes(defs []model.EventTypeDef) error {
 	types := map[string]bool{}

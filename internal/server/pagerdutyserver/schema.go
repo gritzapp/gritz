@@ -14,7 +14,7 @@ const Source = "pagerduty"
 // every pagerdutyserver event is about.
 const LinkTypeIncident = "pagerduty.incident"
 
-// Event types set on eventrouter.InputEvent.Type.
+// Event types set on model.InputEvent.Type.
 const (
 	EventTypeIncidentTriggered       = "incident_triggered"
 	EventTypeIncidentAcknowledged    = "incident_acknowledged"

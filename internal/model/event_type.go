@@ -26,7 +26,7 @@ type AttrDef struct {
 // EventTypeDef declares a (Source, Type) event kind and the complete set of
 // attribute dimensions a trigger may condition on for that kind. Attrs is that full
 // set: it always includes the derived views "body" and "url" (see
-// eventrouter.InputEvent.Attr) plus the type's own emitted dimensions. Each
+// InputEvent.Attr) plus the type's own emitted dimensions. Each
 // AttrDef carries its own display copy so clients render
 // labels/help/placeholders from the schema.
 type EventTypeDef struct {

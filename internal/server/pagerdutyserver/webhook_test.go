@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/pagerduty"
 	"github.com/gritzapp/gritz/internal/x/testx"
 	"gotest.tools/v3/assert"
@@ -46,18 +46,18 @@ func TestToInputEvent(t *testing.T) {
 	tests := []struct {
 		name string
 		body string
-		want eventrouter.InputEvent
+		want model.InputEvent
 	}{
 		{
 			name: "triggered by a user",
 			body: triggered,
-			want: eventrouter.InputEvent{
+			want: model.InputEvent{
 				Source:      "pagerduty",
 				Type:        EventTypeIncidentTriggered,
 				Description: "Tenex Engineer triggered #2: A little bump in the road",
 				Data:        "A little bump in the road",
 				URL:         "https://acme.pagerduty.com/incidents/PGR0VU2",
-				Attrs: eventrouter.Attrs{
+				Attrs: model.Attrs{
 					"service":           {"PF9KMXH"},
 					"team":              {"PFCVPS0"},
 					"escalation_policy": {"PUS0KTE"},
@@ -104,13 +104,13 @@ func TestToInputEvent(t *testing.T) {
 					"urgency": "low"
 				}
 			}}`,
-			want: eventrouter.InputEvent{
+			want: model.InputEvent{
 				Source:      "pagerduty",
 				Type:        EventTypeIncidentPriorityUpdated,
 				Description: "#2 priority changed: A little bump in the road",
 				Data:        "A little bump in the road",
 				URL:         "https://acme.eu.pagerduty.com/incidents/PGR0VU2",
-				Attrs: eventrouter.Attrs{
+				Attrs: model.Attrs{
 					"service":           {"PF9KMXH"},
 					"team":              nil,
 					"escalation_policy": {"PUS0KTE"},
@@ -141,13 +141,13 @@ func TestToInputEvent(t *testing.T) {
 					"type": "incident_note"
 				}
 			}}`,
-			want: eventrouter.InputEvent{
+			want: model.InputEvent{
 				Source:      "pagerduty",
 				Type:        EventTypeIncidentAnnotated,
 				Description: "Tenex Engineer added a note to PGR0VU2: A little bump in the road",
 				Data:        "Rolled back the 18:30 deploy.",
 				URL:         "https://acme.pagerduty.com/incidents/PGR0VU2",
-				Attrs:       eventrouter.Attrs{"user": {"PLH1HKV"}},
+				Attrs:       model.Attrs{"user": {"PLH1HKV"}},
 				Details:     map[string]string{"title": "A little bump in the road"},
 				Meta:        PagerDutyMeta{EventID: "01DEN3VNKP2B6N4Q3S5D7Z8XYA", WebhookID: "webhook-1"},
 			},
@@ -218,7 +218,7 @@ func TestWebhookHandler(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			router := &RouterMock{RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+			router := &RouterMock{RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 				return 1, tt.routeErr
 			}}
 			h := &WebhookHandler{
@@ -241,7 +241,7 @@ func TestWebhookHandler(t *testing.T) {
 
 func TestWebhookHandler_Routes(t *testing.T) {
 	// Arrange
-	router := &RouterMock{RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
+	router := &RouterMock{RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 		return 1, nil
 	}}
 	store := &StoreMock{ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]string, error) {
@@ -260,14 +260,14 @@ func TestWebhookHandler_Routes(t *testing.T) {
 	// Assert
 	assert.Equal(t, rec.Code, http.StatusOK)
 	assert.DeepEqual(t, testx.ExtractField(store.ListPagerDutyWebhookSecretsCalls(), "OrgID"), []int64{7})
-	assert.DeepEqual(t, testx.ExtractField(router.RouteCalls(), "Input"), []eventrouter.InputEvent{{
+	assert.DeepEqual(t, testx.ExtractField(router.RouteCalls(), "Input"), []model.InputEvent{{
 		Source:      "pagerduty",
 		Type:        EventTypeIncidentResolved,
 		Description: "Tenex Engineer resolved #2: A little bump in the road",
 		Data:        "A little bump in the road",
 		URL:         "https://acme.pagerduty.com/incidents/PGR0VU2",
 		Orgs:        []int64{7},
-		Attrs: eventrouter.Attrs{
+		Attrs: model.Attrs{
 			"service":           {"PF9KMXH"},
 			"team":              {"PFCVPS0"},
 			"escalation_policy": {"PUS0KTE"},

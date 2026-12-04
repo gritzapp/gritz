@@ -1,4 +1,4 @@
-package eventrouter
+package model
 
 import (
 	"testing"

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/pagerduty"
 )
 
@@ -121,10 +121,10 @@ var incidentEvents = map[string]struct {
 // toInputEvent extracts the routable event from a v3 webhook payload. It
 // returns false for an event type gritz doesn't handle. webhookID is the
 // delivery's WebhookIDHeader, carried in Meta.
-func toInputEvent(body []byte, webhookID string) (eventrouter.InputEvent, bool, error) {
+func toInputEvent(body []byte, webhookID string) (model.InputEvent, bool, error) {
 	payload, err := pagerduty.ParseWebhook(body)
 	if err != nil {
-		return eventrouter.InputEvent{}, false, err
+		return model.InputEvent{}, false, err
 	}
 	event := &payload.Event
 
@@ -139,15 +139,15 @@ func toInputEvent(body []byte, webhookID string) (eventrouter.InputEvent, bool, 
 	if event.EventType == "incident.annotated" {
 		note, err := event.Note()
 		if err != nil {
-			return eventrouter.InputEvent{}, false, err
+			return model.InputEvent{}, false, err
 		}
 		description := fmt.Sprintf("Note added to %s: %s", note.Incident.ID, note.Incident.Summary)
-		attrs := eventrouter.Attrs{}
+		attrs := model.Attrs{}
 		if user != nil {
 			description = fmt.Sprintf("%s added a note to %s: %s", user.Summary, note.Incident.ID, note.Incident.Summary)
 			attrs["user"] = []string{user.ID}
 		}
-		return eventrouter.InputEvent{
+		return model.InputEvent{
 			Source:      Source,
 			Type:        EventTypeIncidentAnnotated,
 			Description: description,
@@ -161,11 +161,11 @@ func toInputEvent(body []byte, webhookID string) (eventrouter.InputEvent, bool, 
 
 	words, ok := incidentEvents[event.EventType]
 	if !ok {
-		return eventrouter.InputEvent{}, false, nil
+		return model.InputEvent{}, false, nil
 	}
 	inc, err := event.Incident()
 	if err != nil {
-		return eventrouter.InputEvent{}, false, err
+		return model.InputEvent{}, false, err
 	}
 	var teams, assigneeIDs, assigneeNames []string
 	for _, team := range inc.Teams {
@@ -175,7 +175,7 @@ func toInputEvent(body []byte, webhookID string) (eventrouter.InputEvent, bool, 
 		assigneeIDs = append(assigneeIDs, a.ID)
 		assigneeNames = append(assigneeNames, a.Summary)
 	}
-	attrs := eventrouter.Attrs{
+	attrs := model.Attrs{
 		"service":           {inc.Service.ID},
 		"team":              teams,
 		"escalation_policy": {inc.EscalationPolicy.ID},
@@ -202,7 +202,7 @@ func toInputEvent(body []byte, webhookID string) (eventrouter.InputEvent, bool, 
 		description = fmt.Sprintf("%s %s #%d: %s", user.Summary, words.verb, inc.Number, inc.Title)
 		attrs["user"] = []string{user.ID}
 	}
-	return eventrouter.InputEvent{
+	return model.InputEvent{
 		Source:      Source,
 		Type:        words.typ,
 		Description: description,

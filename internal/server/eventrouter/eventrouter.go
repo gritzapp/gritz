@@ -12,71 +12,6 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 )
 
-// Attrs maps a dimension name to the event's values for that dimension.
-// Single-valued dimensions are one-element slices. Webhook handlers populate it
-// at extraction time and the attribute matcher (Trigger.Match) reads from it. See
-// docs/src/content/docs/proposals/implemented/attribute-based-event-matching.md.
-type Attrs map[string][]string
-
-// InputEvent represents a parsed webhook event ready for routing. Its matchable
-// dimensions travel in Attrs (populated by the webhook handlers), which the
-// attribute matcher reads via Attr.
-type InputEvent struct {
-	Source      string
-	Type        string
-	Description string
-	Data        string
-	URL         string
-	UserID      string
-	// Orgs names the orgs this event belongs to, resolved by the webhook handler
-	// independent of the actor's membership (GitHub: the orgs sharing the App
-	// installation; Atlassian: the org in the webhook's ?org= param; custom: the
-	// org it was posted to). It gates non-member routing: a public trigger or
-	// a link kind's public event admits the event in one of these orgs even when UserID is empty
-	// or the actor is not a member.
-	Orgs []int64
-	// Attrs carries the event's matchable dimensions keyed by dimension name
-	// (e.g. "mention", "assignee", "label"), which the attribute matcher reads.
-	Attrs Attrs
-	// Details is source-defined key/value context copied verbatim into the
-	// persisted ExternalPayload for consumers (agent, UI). It is distinct from
-	// Attrs: Attrs are matchable routing dimensions the matcher reads and the
-	// router drops after routing; Details is persisted payload the router does
-	// not interpret.
-	Details map[string]string
-	// Meta carries source-specific data that the router does not interpret. It
-	// lets webhook handlers attach native identity (e.g. the GitHub author)
-	// without leaking source-specific types into eventrouter.
-	Meta any
-}
-
-// Attr returns the event's values for a dimension. The "body" and "url"
-// dimensions are derived views over Data and URL so extractors don't
-// duplicate them; any other key reads from Attrs (nil/absent -> nil).
-func (e InputEvent) Attr(key string) []string {
-	switch key {
-	case "body":
-		return []string{e.Data}
-	case "url":
-		return []string{e.URL}
-	default:
-		return e.Attrs[key]
-	}
-}
-
-// ExternalPayload returns the external event the event is recorded as on a
-// task.
-func (e InputEvent) ExternalPayload() *model.ExternalPayload {
-	return &model.ExternalPayload{
-		Description: e.Description,
-		URL:         e.URL,
-		Data:        e.Data,
-		Details:     e.Details,
-		Source:      e.Source,
-		EventType:   e.Type,
-	}
-}
-
 // Delivery is a task an event is delivered to through one of its subscribed
 // links, and the link kind that matched.
 type Delivery struct {
@@ -107,8 +42,8 @@ type TriggerMatch struct {
 }
 
 // Trigger returns the trigger that matched.
-func (m TriggerMatch) Trigger() Trigger {
-	return Trigger(m.Agent.Triggers[m.TriggerIndex])
+func (m TriggerMatch) Trigger() model.AgentTrigger {
+	return m.Agent.Triggers[m.TriggerIndex]
 }
 
 // Plan is the side-effect-free result of routing an event: the tasks it is
@@ -124,7 +59,7 @@ type Plan struct {
 // deliveries and trigger matches, with the IDs of the tasks and events it
 // wrote set. It is what Route hands the OnRouteOutcome callback.
 type RouteOutcome struct {
-	Input      InputEvent // the routed event, including its Meta
+	Input      model.InputEvent // the routed event, including its Meta
 	OrgID      int64
 	Deliveries []Delivery
 	Triggers   []TriggerMatch
@@ -176,7 +111,7 @@ type Router struct {
 //
 // Scoping the result to a single org (e.g. the test path's caller.OrgID) is
 // the caller's job, done by filtering the returned plan.
-func (r *Router) Plan(ctx context.Context, input InputEvent) (*Plan, error) {
+func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error) {
 	// An org with no live agent has no unarchived task either, so nothing
 	// routes there.
 	eventAgents, err := r.Store.ListAgentsForEvent(ctx, nil, input.UserID, input.Orgs)
@@ -225,7 +160,7 @@ func (r *Router) Plan(ctx context.Context, input InputEvent) (*Plan, error) {
 
 	// Every subscribed link on the resource, by org. They hold the claims
 	// triggers yield to, whether or not they deliver this event.
-	linksByOrg := map[int64][]store.SubscribedLink{}
+	linksByOrg := map[int64][]*model.Link{}
 	for _, url := range urls {
 		links, err := r.Store.FindSubscribedLinks(ctx, nil, url, orgsByURL[url])
 		if err != nil {
@@ -233,7 +168,7 @@ func (r *Router) Plan(ctx context.Context, input InputEvent) (*Plan, error) {
 		}
 		delivered := map[int64]bool{}
 		for _, link := range links {
-			linksByOrg[link.OrgID] = append(linksByOrg[link.OrgID], link)
+			linksByOrg[link.OrgID] = append(linksByOrg[link.OrgID], link.Link)
 			if delivered[link.Link.TaskID] {
 				continue
 			}
@@ -252,7 +187,7 @@ func (r *Router) Plan(ctx context.Context, input InputEvent) (*Plan, error) {
 				continue
 			}
 			entry, ok := kind.Event(input.Type)
-			if !ok || !conditionsHold(entry.Conditions, input) {
+			if !ok || !entry.Match(input) {
 				continue
 			}
 			if !member[link.OrgID] && !entry.Public {
@@ -270,8 +205,7 @@ func (r *Router) Plan(ctx context.Context, input InputEvent) (*Plan, error) {
 	}
 
 	for _, agent := range agents {
-		for i, t := range agent.Triggers {
-			trigger := Trigger(t)
+		for i, trigger := range agent.Triggers {
 			if !trigger.Admits(member[agent.OrgID]) || !trigger.Match(input) {
 				continue
 			}
@@ -290,7 +224,7 @@ func (r *Router) Plan(ctx context.Context, input InputEvent) (*Plan, error) {
 // eventTypes returns the event's type in each of orgIDs: the registry's for a
 // built-in source, and each org's own for a custom one. An org with no such
 // type is left out.
-func (r *Router) eventTypes(ctx context.Context, input InputEvent, orgIDs []int64) (map[int64]model.EventTypeDef, error) {
+func (r *Router) eventTypes(ctx context.Context, input model.InputEvent, orgIDs []int64) (map[int64]model.EventTypeDef, error) {
 	defs := map[int64]model.EventTypeDef{}
 	if input.Source != SourceCustom {
 		if def, ok := r.Registry.EventTypeFor(input.Source, input.Type); ok {
@@ -321,7 +255,7 @@ func (r *Router) eventTypes(ctx context.Context, input InputEvent, orgIDs []int6
 // layers that on top of the returned outcomes, and TestEvent's fire mode calls
 // Apply directly to route a synthetic event as an ordinary event without any
 // outbound side effects.
-func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []RouteOutcome {
+func (r *Router) Apply(ctx context.Context, input model.InputEvent, plan *Plan) []RouteOutcome {
 	var outcomes []RouteOutcome
 	index := map[int64]int{}
 	outcome := func(orgID int64) *RouteOutcome {
@@ -365,7 +299,7 @@ func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []Rout
 // Route plans the event and applies the plan (see Plan and Apply), then hands
 // each org's outcome to OnRouteOutcome. Returns the number of tasks the event
 // was added to or created.
-func (r *Router) Route(ctx context.Context, input InputEvent) (int, error) {
+func (r *Router) Route(ctx context.Context, input model.InputEvent) (int, error) {
 	// The URL names the event's resource, which subscribed links and claims
 	// are keyed on.
 	if input.URL == "" {
@@ -398,7 +332,7 @@ func (r *Router) Route(ctx context.Context, input InputEvent) (int, error) {
 // first event, the trigger's link, and the agent's and the trigger's prompts as
 // its instructions. The task gets the trigger's link only when the link kind's
 // type accepts the event's URL.
-func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEvent, match TriggerMatch) (*model.Task, error) {
+func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, match TriggerMatch) (*model.Task, error) {
 	agent := match.Agent
 	trigger := match.Trigger()
 	var link *model.Link
