@@ -38,14 +38,9 @@ The copies have already drifted:
   inline, the scheduler with `model.Agent.Task`) and seed it three ways
   (`apiserver` and the router inline, the scheduler with
   `model.Agent.Events`). Each takes the agent lock on its own.
-- `CreateTask` stores the agent's variables resolved against its workspace
-  (`taskvar.Resolve`) and checks its features (`CheckFeatures`); the router and
-  the scheduler store the agent's variables as saved and leave both to the
-  runner.
 - A rejected transition is `Internal` in `CancelTask`, `RestartTask`,
   `ArchiveTask` and `UnarchiveTask`, and `FailedPrecondition` in `OpenShell`
   and `ResetSandbox`.
-- The router's wake writes no lifecycle event.
 - Every copy builds its notification's resources and channel message
   differently.
 
@@ -123,7 +118,7 @@ inside the scheduler's claim transaction, so an occurrence's task and its
 best-effort. That proposal adds `Router.ApplyTx` with savepoints for it. This
 design is the mechanism `ApplyTx` builds on, instead of one of its own:
 
-- After layer (4), `attach` and `create` take a `*taskservice.Tx` and open no
+- After layer (5), `attach` and `create` take a `*taskservice.Tx` and open no
   transaction. `Apply` runs each in its own `Tasks.InTx`, so its behaviour
   doesn't change.
 - `ApplyTx(ctx, tx *taskservice.Tx, input, plan)` runs each of them under
@@ -182,9 +177,12 @@ today:
 - `ErrAgentDeleted` (the agent lock found no live agent) → `NotFound` ("agent
   %d not found") in `CreateTask`, `FailedPrecondition` in `UnarchiveTask`.
 
-Turning every `ErrInvalidTransition` into `FailedPrecondition` is a
-user-visible change, so it is left out of this refactor (see
-[Open Questions](#open-questions)).
+A rejected transition is the caller's error, not the server's, so every
+`ErrInvalidTransition` comes to map to `FailedPrecondition`: cancelling a finished
+task or archiving a running one stops reporting `Internal`. That changes what
+clients see, so it is its own `fix:` step (3), right after the user transitions
+move, and the move itself stays behaviour-preserving. Once every handler maps
+the sentinel the same way, the mapping is one shared function in `apiserver`.
 
 ### What moves where
 
@@ -200,8 +198,16 @@ user-visible change, so it is left out of this refactor (see
   passes the request's (the web UI pre-fills the agent's prompt), and the router
   and the scheduler pass the agent's prompt followed by the trigger's or the
   schedule's. `CreateParams.Variables` replaces the agent's variables when set,
-  which only `CreateTask` does, with the resolved ones (see
-  [Open Questions](#open-questions)).
+  which only `CreateTask` does, with the resolved ones.
+
+  The two kinds of create differ on purpose. `CreateTask` has a caller to
+  return an error to, so before the transaction it re-checks the agent against
+  its workspace (`taskvar.Resolve`, `CheckFeatures`), which may have changed
+  since the agent was saved, and rejects the request with
+  `FailedPrecondition`. A trigger or a schedule has nobody to tell, so the task
+  is created with the agent's variables as saved and fails on the runner,
+  where the error shows on the task. `Create` keeps the split: the re-check
+  stays in the handler, and `Create` stores whichever variables it is given.
 - **User transitions.** `CancelTask`, `RestartTask`, `ArchiveTask`,
   `UnarchiveTask`, `ResetSandbox` and `UpdateTask` become a coarse gate, one
   `Tx` call and error mapping. `Unarchive` takes the agent lock. The
@@ -220,7 +226,9 @@ user-visible change, so it is left out of this refactor (see
   `Tx.Create` with the trigger event, the trigger's link and the prompts.
   `attach` takes a `*taskservice.Tx` and calls `Tx.Attach`, which writes the
   external event and, when it wakes, starts the task; the "woken by event"
-  channel message and the no-wake notification move with it. `Apply` runs each
+  channel message and the no-wake notification move with it. A wake writes no
+  lifecycle event, as today: the external event already shows why the task
+  woke. `Apply` runs each
   in its own `Tasks.InTx`. `Plan`, `Route`, `RouteOutcome` and
   `OnRouteOutcome` don't change, so neither do `TestEvent` and the webhook
   servers' callers.
@@ -411,7 +419,7 @@ func (r *Router) attach(ctx context.Context, tx *taskservice.Tx, d Delivery, inp
 func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEvent, match TriggerMatch) (*model.Task, *model.Event, error) // changed: joins tx
 ```
 
-`Router.Publisher` stays only until (4) moves the last publish into the
+`Router.Publisher` stays only until (5) moves the last publish into the
 service; it is removed there.
 
 ```go
@@ -495,7 +503,7 @@ state machine's open questions don't block the service: its API is shaped by
 the transition kinds, which that proposal has settled. Its states and table are
 still open, but they live inside the helper. The same holds for schedules as
 events (#2535), which is on hold behind this proposal and lands on its
-layer (4).
+layer (5).
 
 ### fx
 
@@ -578,9 +586,10 @@ has set it:
 
 ## Implementation Plan
 
-Each layer is behaviour-preserving. The existing suites pass with the same
-assertions; only their construction of the moved components changes, plus the
-scheduler test move in (3).
+Every layer but (3) is behaviour-preserving: the existing suites pass with the
+same assertions, and only their construction of the moved components changes,
+plus the scheduler test move in (4). (3) is the one change clients see, kept
+apart so it is reviewed as one.
 
 1. **taskservice with Create, for the API** — Delivers:
    `internal/server/taskservice` with `Service`, `InTx`, `Tx`, `Notify`,
@@ -591,15 +600,24 @@ scheduler test move in (3).
    `publish_test`.
 2. **User transitions** — Delivers: `Update`, `Cancel`, `Restart`, `Reset`,
    `Archive`, `Unarchive` and the shared private helper. The six `apiserver`
-   handlers call them. Depends on: (1). Verifiable by: `lifecycle_test`,
-   `command_test`, `taskscope_test`, `reset_test`, `agent_test` (unarchiving a
-   deleted agent's task), and the runner scenarios that restart and cancel.
-3. **Scheduled creates** — Delivers: `fire` on a `taskservice.Tx`, `Tick` in
+   handlers call them, keeping today's error codes. Depends on: (1).
+   Verifiable by: `lifecycle_test`, `command_test`, `taskscope_test`,
+   `reset_test`, `agent_test` (unarchiving a deleted agent's task), and the
+   runner scenarios that restart and cancel.
+3. **`FailedPrecondition` for rejected transitions** (`fix:`) — Delivers: one
+   error mapping in `apiserver` that turns every `ErrInvalidTransition` into
+   `FailedPrecondition`, used by every task handler; `CancelTask`,
+   `RestartTask`, `ArchiveTask` and `UnarchiveTask` stop returning `Internal`
+   for a task whose state doesn't allow the change. Depends on: (2).
+   Verifiable by: `lifecycle_test` asserting `FailedPrecondition` for
+   cancelling a finished task, archiving a running one, and unarchiving one
+   that isn't archived.
+4. **Scheduled creates** — Delivers: `fire` on a `taskservice.Tx`, `Tick` in
    one `InTx`, and the smaller `scheduler.Store`. `model.Agent.Events` is
    deleted, and the scheduler's `Tick` tests move from `StoreMock` to
    `teststore`. Depends on: (1). Verifiable by: the scheduler tests and
    `internal/e2e/api` `schedule_test`.
-4. **Router** — Delivers: `Tx.Create` with `Trigger` and `Link`, and
+5. **Router** — Delivers: `Tx.Create` with `Trigger` and `Link`, and
    `Tx.Attach`. `Router.create` and `Router.attach` take a `taskservice.Tx`,
    `Apply` runs each in its own `InTx`, and `Router` gains `Tasks` (and loses
    `Publisher`), threaded through `customserver`, `githubserver`,
@@ -607,36 +625,31 @@ scheduler test move in (3).
    (`Attach` wakes through the helper). Verifiable by: `eventrouter`'s
    `route_test`, and `internal/e2e/api` `custom_event_test`, `event_test`,
    `github_test`, `pagerduty_test` and `test_event_test`.
-5. **Runner events and shell** — Delivers: `ApplyRunnerEvent`, `OpenShell` and
+6. **Runner events and shell** — Delivers: `ApplyRunnerEvent`, `OpenShell` and
    `ClearShellSession`. `SubmitRunnerEvents`, `OpenShell` and `onShellClose`
    call them. Depends on: (2). Verifiable by: `internal/e2e/api` `runner_test`
    and `shell_test`, and the `internal/e2e/scenario` suite.
-6. **Archiver** — Delivers: `AutoArchive`. `archiver.archive` calls it, and
+7. **Archiver** — Delivers: `AutoArchive`. `archiver.archive` calls it, and
    `archiver.Options.Publisher` is removed. Depends on: (2). Verifiable by: the
    archiver's `Tick` tests.
-7. **Close the door** — Delivers: a lint rule (for example `forbidigo` with
-   type analysis, in `.golangci.yml`) that rejects calls to
-   `(*store.Store).CreateTask`, `UpdateTask`, `GetTaskForUpdate`,
-   `ClearShellSession` and `LockLiveAgent` outside `internal/server/taskservice`
-   and `internal/store`, so the next task write can't bypass the service.
-   Depends on: (3)–(6). Verifiable by: `golangci-lint run` passing, and failing
-   on a deliberate call from `apiserver`.
 8. **One router (optional)** — Delivers: `gritz server` and the harness build one
    `eventrouter.Router` and pass it to the webhook servers and `server.New`,
-   replacing the five literals. Depends on: (4). Verifiable by: the same suites
-   as (4).
+   replacing the five literals. Depends on: (5). Verifiable by: the same suites
+   as (5).
 
-(2) to (6) are independent of each other once their dependency has landed, and
-can be reviewed in parallel.
+(3) to (7) are independent of each other once their dependency has landed, and
+can be reviewed in parallel. Once (2) and (4) to (7) have landed, every task
+write goes through `taskservice`; nothing enforces that beyond review, which
+has one obvious place to point at.
 
 Work that lands on top of this plan:
 
-- **Schedules as events (#2535)** after (3) and (4): `Tx.Savepoint` and
+- **Schedules as events (#2535)** after (4) and (5): `Tx.Savepoint` and
   `Router.ApplyTx` as described above, then `fire` routing through them.
-- **The `yield_to` race fix (#2558)** after (4), as router code inside
-  `create`'s `taskservice.Tx`. If it lands first, (4) carries its lock and
+- **The `yield_to` race fix (#2558)** after (5), as router code inside
+  `create`'s `taskservice.Tx`. If it lands first, (5) carries its lock and
   re-check over unchanged.
-- **The state machine's layer 2** after (7).
+- **The state machine's layer 2** after (2) and (4) to (7).
 
 If fx is adopted later, it is its own stack: an fx module for `gritz server`
 with an `fx.ValidateApp` test; then lifecycle hooks replacing the goroutines and
@@ -687,20 +700,4 @@ they stay where they are.
 
 ## Open Questions
 
-- **`FailedPrecondition` for rejected transitions.** Cancelling a finished task
-  or archiving a running one is a client error reported as `Internal`, while
-  `OpenShell` and `ResetSandbox` already report `FailedPrecondition`. Once
-  every rejection is `ErrInvalidTransition`, mapping it to `FailedPrecondition`
-  everywhere is a one-line change. Do it as a follow-up `fix:` after (2) (with a
-  docs check of `reference/api`), or leave it for the state machine?
-- **Variables on create.** `CreateTask` stores variables resolved against the
-  workspace and rejects missing features; triggered and scheduled tasks store
-  the agent's variables as saved and fail, if at all, on the runner. This
-  proposal keeps both through `CreateParams.Variables`. Should `Create` resolve
-  and check for every path (a behaviour change for the router and the
-  scheduler), or should `CreateTask` stop resolving, as a follow-up?
-- **The router's wake has no lifecycle event.** `Attach` keeps that, to
-  preserve behaviour. The state machine records it as `start`. Fine to wait for
-  it, or record `restarted` from the service now?
-- **Enforcement.** Is a `forbidigo` rule (layer 7) worth carrying, or is review
-  enough once there is one obvious place to write a task?
+None. The questions raised in review are settled in the design above.
