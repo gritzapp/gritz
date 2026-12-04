@@ -9,7 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/errconv"
@@ -89,11 +89,11 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 	if err := ws.CheckFeatures(agent.Features); err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %d: workspace %q: %w", agent.ID, agent.Workspace, err))
 	}
-	instructions := make([]model.InstructionPayload, len(req.Instructions))
+	instructions := make([]domain.InstructionPayload, len(req.Instructions))
 	for i, inst := range req.Instructions {
-		instructions[i] = model.InstructionPayload{Text: inst.Text, URL: inst.Url}
+		instructions[i] = domain.InstructionPayload{Text: inst.Text, URL: inst.Url}
 	}
-	task, err := s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Task, error) {
+	task, err := s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*domain.Task, error) {
 		return tx.Create(ctx, taskservice.User(caller), taskservice.CreateParams{
 			Agent:        agent,
 			Name:         req.Name,
@@ -150,7 +150,7 @@ func (s *Server) UpdateTask(ctx context.Context, req *gritzv1.UpdateTaskRequest)
 		Start: req.Start,
 	}
 	for _, inst := range req.AddInstructions {
-		p.AddInstructions = append(p.AddInstructions, model.InstructionPayload{Text: inst.Text, URL: inst.Url})
+		p.AddInstructions = append(p.AddInstructions, domain.InstructionPayload{Text: inst.Text, URL: inst.Url})
 	}
 	if req.AutoArchive != nil {
 		d := req.AutoArchive.AsDuration()

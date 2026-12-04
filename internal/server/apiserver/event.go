@@ -11,7 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/store"
@@ -31,7 +31,7 @@ func (s *Server) ListExternalEvents(ctx context.Context, req *gritzv1.ListExtern
 	}
 	// The org feed is external-only; narrow the parameterized store query to the
 	// external arm.
-	events, err := s.store.ListEvents(ctx, nil, limit, caller.OrgID, []string{model.EventTypeExternal})
+	events, err := s.store.ListEvents(ctx, nil, limit, caller.OrgID, []string{domain.EventTypeExternal})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -66,9 +66,9 @@ func (s *Server) DeleteEvent(ctx context.Context, req *gritzv1.DeleteEventReques
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "event deleted", "id", req.Id)
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "deleted", Type: "event", ID: req.Id}},
+		Resources: []domain.NotificationResource{{Action: "deleted", Type: "event", ID: req.Id}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,

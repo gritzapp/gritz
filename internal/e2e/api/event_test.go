@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/testx"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -636,7 +636,7 @@ func TestListEventsByTask_TypesFilter(t *testing.T) {
 	resp, err := h.Org.Client.ListEventsByTask(t.Context(), &gritzv1.ListEventsByTaskRequest{
 		TaskId:   task.ID,
 		PageSize: 100,
-		Types:    []string{model.EventTypeExternal},
+		Types:    []string{domain.EventTypeExternal},
 	})
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
@@ -662,7 +662,7 @@ func TestListEventsByTask_TypesFilter(t *testing.T) {
 	resp, err = h.Org.Client.ListEventsByTask(t.Context(), &gritzv1.ListEventsByTaskRequest{
 		TaskId:   task.ID,
 		PageSize: 100,
-		Types:    []string{model.EventTypeInstruction, model.EventTypeExternal},
+		Types:    []string{domain.EventTypeInstruction, domain.EventTypeExternal},
 	})
 	assert.NilError(t, err)
 	assert.DeepEqual(t,

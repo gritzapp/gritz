@@ -5,7 +5,7 @@ package apiserver
 
 import (
 	"context"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"sync"
 )
 
@@ -22,7 +22,7 @@ var _ GithubServer = &GithubServerMock{}
 //			AppInstallURLFunc: func() string {
 //				panic("mock out the AppInstallURL method")
 //			},
-//			VerifyInstallationAccessFunc: func(ctx context.Context, installationID int64, user *model.User) error {
+//			VerifyInstallationAccessFunc: func(ctx context.Context, installationID int64, user *domain.User) error {
 //				panic("mock out the VerifyInstallationAccess method")
 //			},
 //		}
@@ -36,7 +36,7 @@ type GithubServerMock struct {
 	AppInstallURLFunc func() string
 
 	// VerifyInstallationAccessFunc mocks the VerifyInstallationAccess method.
-	VerifyInstallationAccessFunc func(ctx context.Context, installationID int64, user *model.User) error
+	VerifyInstallationAccessFunc func(ctx context.Context, installationID int64, user *domain.User) error
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -50,7 +50,7 @@ type GithubServerMock struct {
 			// InstallationID is the installationID argument value.
 			InstallationID int64
 			// User is the user argument value.
-			User *model.User
+			User *domain.User
 		}
 	}
 	lockAppInstallURL            sync.RWMutex
@@ -85,14 +85,14 @@ func (mock *GithubServerMock) AppInstallURLCalls() []struct {
 }
 
 // VerifyInstallationAccess calls VerifyInstallationAccessFunc.
-func (mock *GithubServerMock) VerifyInstallationAccess(ctx context.Context, installationID int64, user *model.User) error {
+func (mock *GithubServerMock) VerifyInstallationAccess(ctx context.Context, installationID int64, user *domain.User) error {
 	if mock.VerifyInstallationAccessFunc == nil {
 		panic("GithubServerMock.VerifyInstallationAccessFunc: method is nil but GithubServer.VerifyInstallationAccess was just called")
 	}
 	callInfo := struct {
 		Ctx            context.Context
 		InstallationID int64
-		User           *model.User
+		User           *domain.User
 	}{
 		Ctx:            ctx,
 		InstallationID: installationID,
@@ -111,12 +111,12 @@ func (mock *GithubServerMock) VerifyInstallationAccess(ctx context.Context, inst
 func (mock *GithubServerMock) VerifyInstallationAccessCalls() []struct {
 	Ctx            context.Context
 	InstallationID int64
-	User           *model.User
+	User           *domain.User
 } {
 	var calls []struct {
 		Ctx            context.Context
 		InstallationID int64
-		User           *model.User
+		User           *domain.User
 	}
 	mock.lockVerifyInstallationAccess.RLock()
 	calls = mock.calls.VerifyInstallationAccess

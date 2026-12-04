@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/runner/agent/agentprompt"
@@ -84,10 +84,10 @@ func (d *Driver) Run(ctx context.Context) error {
 
 	// Report started: replaces the startup ping — an acked submit proves the
 	// connection, token, server, and DB are all healthy.
-	if err := d.submit(eventCtx, model.RunnerEvent{
+	if err := d.submit(eventCtx, domain.RunnerEvent{
 		TaskID:  d.TaskID,
 		Version: version,
-		Event:   model.RunnerEventStarted,
+		Event:   domain.RunnerEventStarted,
 	}); err != nil {
 		return err
 	}
@@ -97,13 +97,13 @@ func (d *Driver) Run(ctx context.Context) error {
 		d.Log.Info("agent stopped gracefully")
 		err = nil
 	}
-	event := model.RunnerEvent{TaskID: d.TaskID, Version: version, Event: model.RunnerEventStopped}
+	event := domain.RunnerEvent{TaskID: d.TaskID, Version: version, Event: domain.RunnerEventStopped}
 	if err != nil {
 		d.Log.Error("task failed", "err", err)
 		// The error already distinguishes setup failures from agent failures
 		// (different wrapped errors), so it carries that context into the
 		// timeline as the failure reason.
-		event.Event = model.RunnerEventFailed
+		event.Event = domain.RunnerEventFailed
 		event.Reason = err.Error()
 	}
 	// The terminal ack decides the return: acked means the outcome is durably
@@ -139,7 +139,7 @@ func (d *Driver) flushLog(ctx context.Context) {
 // submit reports a runner event for the driver's task and waits for the ack.
 // The SubmitRunnerEvents handler commits the transaction before returning,
 // so a nil error means the state transition is durable.
-func (d *Driver) submit(ctx context.Context, event model.RunnerEvent) error {
+func (d *Driver) submit(ctx context.Context, event domain.RunnerEvent) error {
 	// Version 0 bypasses the version check (spontaneous events).
 	_, err := d.Client.SubmitRunnerEvents(ctx, &gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{protoconv.RunnerEventToProto(&event)},

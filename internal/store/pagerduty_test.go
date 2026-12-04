@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"gotest.tools/v3/assert"
 )
@@ -29,11 +29,11 @@ func TestCreatePagerDutyWebhook(t *testing.T) {
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
 		webhooks,
-		[]*model.PagerDutyWebhook{
+		[]*domain.PagerDutyWebhook{
 			{ID: payments.ID, OrgID: org.OrgID, Label: "payments"},
 			{ID: search.ID, OrgID: org.OrgID, Label: "search"},
 		},
-		cmpopts.IgnoreFields(model.PagerDutyWebhook{}, "CreatedAt"),
+		cmpopts.IgnoreFields(domain.PagerDutyWebhook{}, "CreatedAt"),
 	)
 	assert.Assert(t, !payments.CreatedAt.IsZero())
 	assert.Assert(t, payments.CreatedAt.Equal(webhooks[0].CreatedAt))

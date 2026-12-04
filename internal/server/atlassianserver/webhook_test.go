@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
 	"gotest.tools/v3/assert"
@@ -562,9 +562,9 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*domain.User, error) {
 				if id == accountID {
-					return &model.User{ID: "user-1"}, nil
+					return &domain.User{ID: "user-1"}, nil
 				}
 				return nil, sql.ErrNoRows
 			},
@@ -618,9 +618,9 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*domain.User, error) {
 				if id == accountID {
-					return &model.User{ID: "user-1"}, nil
+					return &domain.User{ID: "user-1"}, nil
 				}
 				return nil, sql.ErrNoRows
 			},
@@ -676,9 +676,9 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*domain.User, error) {
 				if id == accountID {
-					return &model.User{ID: "user-1"}, nil
+					return &domain.User{ID: "user-1"}, nil
 				}
 				return nil, sql.ErrNoRows
 			},
@@ -767,7 +767,7 @@ func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*domain.User, error) {
 				return nil, sql.ErrNoRows
 			},
 		},
@@ -815,7 +815,7 @@ func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*domain.User, error) {
 				return nil, sql.ErrNoRows
 			},
 		},

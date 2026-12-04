@@ -10,7 +10,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -24,12 +24,12 @@ func TestWebhookHandler(t *testing.T) {
 		},
 	}
 	store := &StoreMock{
-		GetOrgCustomEventTypesFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
-			return []model.EventTypeDef{{
+		GetOrgCustomEventTypesFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]domain.EventTypeDef, error) {
+			return []domain.EventTypeDef{{
 				Source: eventrouter.SourceCustom,
 				Type:   "problem",
 				Label:  "Dynatrace Problem",
-				Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}, {Key: "tag"}},
+				Attrs:  []domain.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}, {Key: "tag"}},
 			}}, nil
 		},
 	}
@@ -205,12 +205,12 @@ func TestWebhookHandler_InvalidEnvelope(t *testing.T) {
 			h := &WebhookHandler{
 				Router: router,
 				Store: &StoreMock{
-					GetOrgCustomEventTypesFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
-						return []model.EventTypeDef{{
+					GetOrgCustomEventTypesFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]domain.EventTypeDef, error) {
+						return []domain.EventTypeDef{{
 							Source: eventrouter.SourceCustom,
 							Type:   "problem",
 							Label:  "Dynatrace Problem",
-							Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
+							Attrs:  []domain.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 						}}, nil
 					},
 				},

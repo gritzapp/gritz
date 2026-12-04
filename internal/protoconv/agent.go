@@ -3,14 +3,14 @@ package protoconv
 import (
 	"cmp"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/slicex"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 // AgentToProto converts a to its protobuf representation.
-func AgentToProto(a *model.Agent) *gritzv1.Agent {
+func AgentToProto(a *domain.Agent) *gritzv1.Agent {
 	pb := &gritzv1.Agent{
 		Id:           a.ID,
 		Name:         a.Name,
@@ -57,9 +57,9 @@ func AgentToProto(a *model.Agent) *gritzv1.Agent {
 	return pb
 }
 
-// AgentFromProto converts a protobuf Agent of org orgID to the model type.
-func AgentFromProto(orgID int64, pb *gritzv1.Agent) *model.Agent {
-	a := &model.Agent{
+// AgentFromProto converts a protobuf Agent of org orgID to the domain type.
+func AgentFromProto(orgID int64, pb *gritzv1.Agent) *domain.Agent {
+	a := &domain.Agent{
 		ID:           pb.GetId(),
 		OrgID:        orgID,
 		Name:         pb.GetName(),
@@ -73,7 +73,7 @@ func AgentFromProto(orgID int64, pb *gritzv1.Agent) *model.Agent {
 		MonogramText: pb.GetMonogramText(),
 	}
 	for _, t := range pb.GetTriggers() {
-		a.Triggers = append(a.Triggers, model.AgentTrigger{
+		a.Triggers = append(a.Triggers, domain.AgentTrigger{
 			Source:     t.GetSource(),
 			Type:       t.GetType(),
 			Conditions: conditionsFromProto(t.GetConditions()),
@@ -84,14 +84,14 @@ func AgentFromProto(orgID int64, pb *gritzv1.Agent) *model.Agent {
 		})
 	}
 	for _, l := range pb.GetLinks() {
-		link := model.AgentLink{
+		link := domain.AgentLink{
 			Type:        l.GetType(),
 			Kind:        l.GetKind(),
 			Claim:       l.GetClaim(),
 			Description: l.GetDescription(),
 		}
 		for _, e := range l.GetEvents() {
-			link.Events = append(link.Events, model.AgentLinkEvent{
+			link.Events = append(link.Events, domain.AgentLinkEvent{
 				Type:       e.GetType(),
 				Conditions: conditionsFromProto(e.GetConditions()),
 				Public:     e.GetPublic(),
@@ -103,7 +103,7 @@ func AgentFromProto(orgID int64, pb *gritzv1.Agent) *model.Agent {
 	// The run state is output only: Schedule.Reschedule sets it from the
 	// stored schedule.
 	for _, sched := range pb.GetSchedules() {
-		a.Schedules = append(a.Schedules, &model.Schedule{
+		a.Schedules = append(a.Schedules, &domain.Schedule{
 			ID:       sched.GetId(),
 			OrgID:    orgID,
 			AgentID:  a.ID,

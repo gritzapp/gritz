@@ -9,13 +9,13 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 )
 
 // record is what a change applied to a task records: its lifecycle event and
 // its notification.
 type record struct {
-	kind model.LifecycleKind
+	kind domain.LifecycleKind
 	// fields lists the changed fields, for LifecycleKindUpdated.
 	fields []string
 	// action is the notification's task resource action.
@@ -25,7 +25,7 @@ type record struct {
 }
 
 // load loads the task FOR UPDATE and authorizes the actor to write it.
-func (tx *Tx) load(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
+func (tx *Tx) load(ctx context.Context, a Actor, ref Ref) (*domain.Task, error) {
 	task, err := tx.s.store.GetTaskForUpdate(ctx, tx.sql, ref.ID, ref.OrgID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -41,7 +41,7 @@ func (tx *Tx) load(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
 
 // apply loads the task (see load), applies f to it and writes the row. It
 // returns the task as it was before f and as it is after.
-func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *model.Task) error) (from, task *model.Task, err error) {
+func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *domain.Task) error) (from, task *domain.Task, err error) {
 	task, err = tx.load(ctx, a, ref)
 	if err != nil {
 		return nil, nil, err
@@ -58,7 +58,7 @@ func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *model.Task)
 
 // writeCommandEvent writes the command event of the task's change from from,
 // if the change issued a command.
-func (tx *Tx) writeCommandEvent(ctx context.Context, from, task *model.Task) error {
+func (tx *Tx) writeCommandEvent(ctx context.Context, from, task *domain.Task) error {
 	ev, ok := task.CommandEvent(from)
 	if !ok {
 		return nil
@@ -69,9 +69,9 @@ func (tx *Tx) writeCommandEvent(ctx context.Context, from, task *model.Task) err
 // change runs the sequence every user transition shares: apply the change
 // (see apply), write its lifecycle event and then its command event, and queue
 // the notification.
-func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *model.Task) (record, error)) (*model.Task, error) {
+func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *domain.Task) (record, error)) (*domain.Task, error) {
 	var rec record
-	from, task, err := tx.apply(ctx, a, ref, func(t *model.Task) error {
+	from, task, err := tx.apply(ctx, a, ref, func(t *domain.Task) error {
 		var err error
 		rec, err = f(t)
 		return err
@@ -79,13 +79,13 @@ func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *model.Task
 	if err != nil {
 		return nil, err
 	}
-	if rec.kind == model.LifecycleKindUnspecified {
+	if rec.kind == domain.LifecycleKindUnspecified {
 		panic("taskservice: change requires a record with a lifecycle kind")
 	}
-	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
+	if err := tx.s.store.CreateEvent(ctx, tx.sql, &domain.Event{
 		TaskID: task.ID,
 		OrgID:  task.OrgID,
-		Payload: &model.LifecyclePayload{
+		Payload: &domain.LifecyclePayload{
 			Kind:       rec.kind,
 			Actor:      a.Actor,
 			FromStatus: from.Status.Label(),
@@ -98,9 +98,9 @@ func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *model.Task
 	if err := tx.writeCommandEvent(ctx, from, task); err != nil {
 		return nil, err
 	}
-	tx.Notify(model.Notification{
+	tx.Notify(domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: rec.action, Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
@@ -118,22 +118,22 @@ func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *model.Task
 type UpdateParams struct {
 	Name            string
 	AutoArchive     *time.Duration
-	AddInstructions []model.InstructionPayload
+	AddInstructions []domain.InstructionPayload
 	// Start starts the task after the instructions are added.
 	Start bool
 }
 
 // Update changes a task's attributes and optionally starts it. A Start the
 // task's state doesn't allow leaves its status alone.
-func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*model.Task, error) {
-	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*domain.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *domain.Task) (record, error) {
 		var changed []string
 		if p.Name != "" {
 			task.Name = p.Name
 			changed = append(changed, "name")
 		}
 		for _, inst := range p.AddInstructions {
-			if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
+			if err := tx.s.store.CreateEvent(ctx, tx.sql, &domain.Event{
 				TaskID: task.ID,
 				OrgID:  task.OrgID,
 				// Only a wake if this update actually starts the task.
@@ -152,7 +152,7 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 			task.AutoArchive = *p.AutoArchive
 			changed = append(changed, "auto_archive")
 		}
-		rec := record{kind: model.LifecycleKindUpdated, fields: changed, action: "updated"}
+		rec := record{kind: domain.LifecycleKindUpdated, fields: changed, action: "updated"}
 		if p.Start {
 			rec.message = fmt.Sprintf("Task %d queued: %s.", task.ID, strings.Join(changed, ", "))
 		}
@@ -166,16 +166,16 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 }
 
 // Cancel cancels a task.
-func (tx *Tx) Cancel(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
-	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+func (tx *Tx) Cancel(ctx context.Context, a Actor, ref Ref) (*domain.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *domain.Task) (record, error) {
 		if !task.Cancel() {
 			return record{}, fmt.Errorf("cannot cancel task with status %s: %w", task.Status, ErrInvalidTransition)
 		}
-		rec := record{kind: model.LifecycleKindCancelled, action: "cancelled"}
+		rec := record{kind: domain.LifecycleKindCancelled, action: "cancelled"}
 		// Only the Pending->Cancelled branch is terminal here; the Running->
 		// Cancelling branch produces its terminal "cancelled" message from the
 		// runner's stopped event once the runner stops the container.
-		if task.Status == model.TaskStatusCancelled {
+		if task.Status == domain.TaskStatusCancelled {
 			rec.message = fmt.Sprintf("Task %d cancelled.", task.ID)
 		}
 		return rec, nil
@@ -188,13 +188,13 @@ func (tx *Tx) Cancel(ctx context.Context, a Actor, ref Ref) (*model.Task, error)
 }
 
 // Restart restarts a task.
-func (tx *Tx) Restart(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
-	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+func (tx *Tx) Restart(ctx context.Context, a Actor, ref Ref) (*domain.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *domain.Task) (record, error) {
 		if !task.Restart() {
 			return record{}, fmt.Errorf("cannot restart task with status %s: %w", task.Status, ErrInvalidTransition)
 		}
 		return record{
-			kind:    model.LifecycleKindRestarted,
+			kind:    domain.LifecycleKindRestarted,
 			action:  "restarted",
 			message: fmt.Sprintf("Task %d restart requested.", task.ID),
 		}, nil
@@ -209,13 +209,13 @@ func (tx *Tx) Restart(ctx context.Context, a Actor, ref Ref) (*model.Task, error
 // Reset asks the task's runner to delete its sandbox. Only a finished task
 // with no command in flight can be reset; its status and version are
 // unchanged.
-func (tx *Tx) Reset(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
-	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+func (tx *Tx) Reset(ctx context.Context, a Actor, ref Ref) (*domain.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *domain.Task) (record, error) {
 		if !task.Reset() {
 			return record{}, fmt.Errorf("cannot reset sandbox of task with status %s, command %s, archived %t: task must be finished with no command in flight: %w",
 				task.Status, task.Command, task.Archived, ErrInvalidTransition)
 		}
-		return record{kind: model.LifecycleKindResetRequested, action: "reset"}, nil
+		return record{kind: domain.LifecycleKindResetRequested, action: "reset"}, nil
 	})
 	if err != nil {
 		return nil, err
@@ -225,13 +225,13 @@ func (tx *Tx) Reset(ctx context.Context, a Actor, ref Ref) (*model.Task, error) 
 }
 
 // Archive archives a task.
-func (tx *Tx) Archive(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
-	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+func (tx *Tx) Archive(ctx context.Context, a Actor, ref Ref) (*domain.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *domain.Task) (record, error) {
 		if !task.Archive() {
 			return record{}, fmt.Errorf("cannot archive task with status %s: %w", task.Status, ErrInvalidTransition)
 		}
 		return record{
-			kind:    model.LifecycleKindArchived,
+			kind:    domain.LifecycleKindArchived,
 			action:  "archived",
 			message: fmt.Sprintf("Task %d archived.", task.ID),
 		}, nil
@@ -244,8 +244,8 @@ func (tx *Tx) Archive(ctx context.Context, a Actor, ref Ref) (*model.Task, error
 }
 
 // Unarchive unarchives a task of a live agent.
-func (tx *Tx) Unarchive(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
-	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+func (tx *Tx) Unarchive(ctx context.Context, a Actor, ref Ref) (*domain.Task, error) {
+	task, err := tx.change(ctx, a, ref, func(task *domain.Task) (record, error) {
 		if !task.Unarchive() {
 			return record{}, fmt.Errorf("cannot unarchive task: not archived: %w", ErrInvalidTransition)
 		}
@@ -257,7 +257,7 @@ func (tx *Tx) Unarchive(ctx context.Context, a Actor, ref Ref) (*model.Task, err
 			}
 			return record{}, err
 		}
-		return record{kind: model.LifecycleKindUnarchived, action: "unarchived"}, nil
+		return record{kind: domain.LifecycleKindUnarchived, action: "unarchived"}, nil
 	})
 	if err != nil {
 		return nil, err
@@ -286,11 +286,11 @@ func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, er
 	if err := tx.s.store.UpdateTask(ctx, tx.sql, task); err != nil {
 		return false, err
 	}
-	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
+	if err := tx.s.store.CreateEvent(ctx, tx.sql, &domain.Event{
 		TaskID: task.ID,
 		OrgID:  task.OrgID,
-		Payload: &model.LifecyclePayload{
-			Kind:       model.LifecycleKindAutoArchived,
+		Payload: &domain.LifecyclePayload{
+			Kind:       domain.LifecycleKindAutoArchived,
 			Actor:      ArchiverActor.Actor,
 			FromStatus: from.Label(),
 			ToStatus:   task.Status.Label(),
@@ -298,9 +298,9 @@ func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, er
 	}); err != nil {
 		return false, err
 	}
-	tx.Notify(model.Notification{
+	tx.Notify(domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "archived", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},

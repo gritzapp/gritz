@@ -11,8 +11,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/cenkalti/backoff/v5"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner"
 	"github.com/gritzapp/gritz/internal/runner/runnerstore"
@@ -65,9 +65,9 @@ func TestRunnerEventOutbox_Permanent(t *testing.T) {
 				Backoff: backoff.NewConstantBackOff(0),
 				Log:     slog.Default(),
 			})
-			assert.NilError(t, queue.Enqueue(model.RunnerEvent{
+			assert.NilError(t, queue.Enqueue(domain.RunnerEvent{
 				TaskID: 1,
-				Event:  model.RunnerEventStarted,
+				Event:  domain.RunnerEventStarted,
 			}))
 
 			// Act
@@ -97,13 +97,13 @@ func TestTaskManagerEventsSurviveRestart(t *testing.T) {
 		Backoff: backoff.NewConstantBackOff(0),
 		Log:     slog.Default(),
 	})
-	assert.NilError(t, crashed.Enqueue(model.RunnerEvent{
+	assert.NilError(t, crashed.Enqueue(domain.RunnerEvent{
 		TaskID: 1,
-		Event:  model.RunnerEventStarted,
+		Event:  domain.RunnerEventStarted,
 	}))
-	assert.NilError(t, crashed.Enqueue(model.RunnerEvent{
+	assert.NilError(t, crashed.Enqueue(domain.RunnerEvent{
 		TaskID:  2,
-		Event:   model.RunnerEventFailed,
+		Event:   domain.RunnerEventFailed,
 		Version: 5,
 		Reason:  "boom",
 	}))

@@ -11,7 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
@@ -63,7 +63,7 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
-	defs := make([]model.EventTypeDef, len(req.EventTypes))
+	defs := make([]domain.EventTypeDef, len(req.EventTypes))
 	for i, pb := range req.EventTypes {
 		defs[i] = protoconv.EventTypeDefFromProto(pb)
 	}
@@ -219,7 +219,7 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 
 // testEventAgents reports plan per agent, in the order of agents, leaving out
 // the agents it neither delivers to nor has a trigger match of.
-func testEventAgents(agents []*model.Agent, plan *eventrouter.Plan) []*gritzv1.TestEventAgent {
+func testEventAgents(agents []*domain.Agent, plan *eventrouter.Plan) []*gritzv1.TestEventAgent {
 	var report []*gritzv1.TestEventAgent
 	for _, agent := range agents {
 		pb := &gritzv1.TestEventAgent{AgentId: agent.ID, TriggerIndex: -1}

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/pagination"
@@ -20,11 +20,11 @@ func TestClearShellSession(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	orgAgent := teststore.CreateAgent(t, s, org, nil)
 
-	task := &model.Task{
+	task := &domain.Task{
 		Name:         "shell-task",
 		Runner:       "r",
 		Workspace:    "w",
-		Status:       model.TaskStatusCompleted,
+		Status:       domain.TaskStatusCompleted,
 		OrgID:        org.OrgID,
 		AgentID:      orgAgent.ID,
 		ShellSession: "sess-1",
@@ -45,11 +45,11 @@ func TestClearShellSession_WrongOrgNoOp(t *testing.T) {
 	orgAgent := teststore.CreateAgent(t, s, org, nil)
 	other := teststore.CreateOrg(t, s, nil)
 
-	task := &model.Task{
+	task := &domain.Task{
 		Name:         "shell-task",
 		Runner:       "r",
 		Workspace:    "w",
-		Status:       model.TaskStatusCompleted,
+		Status:       domain.TaskStatusCompleted,
 		OrgID:        org.OrgID,
 		AgentID:      orgAgent.ID,
 		ShellSession: "sess-2",
@@ -69,10 +69,10 @@ func TestCreateTask_AgentID(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	agent := teststore.CreateAgent(t, s, org, nil)
-	task := &model.Task{
+	task := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   agent.ID,
 	}
@@ -95,7 +95,7 @@ func TestCreateTask_Variables(t *testing.T) {
 	vars := map[string]string{"JIRA_ISSUE": "APP-142", "EMPTY": ""}
 
 	// Act
-	task := &model.Task{
+	task := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
 		OrgID:     org.OrgID,
@@ -117,34 +117,34 @@ func TestListTasksPage_ActiveOnly(t *testing.T) {
 	orgAgent := teststore.CreateAgent(t, s, org, nil)
 
 	// Interleave active and archived; keyset order is newest-created first.
-	a := &model.Task{
+	a := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}
 	assert.NilError(t, s.CreateTask(t.Context(), nil, a))
-	assert.NilError(t, s.CreateTask(t.Context(), nil, &model.Task{
+	assert.NilError(t, s.CreateTask(t.Context(), nil, &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 		Archived:  true,
 	}))
-	c := &model.Task{
+	c := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}
 	assert.NilError(t, s.CreateTask(t.Context(), nil, c))
-	assert.NilError(t, s.CreateTask(t.Context(), nil, &model.Task{
+	assert.NilError(t, s.CreateTask(t.Context(), nil, &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 		Archived:  true,
@@ -163,35 +163,35 @@ func TestListTasksPage_IncludeArchived(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	orgAgent := teststore.CreateAgent(t, s, org, nil)
 
-	a := &model.Task{
+	a := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}
 	assert.NilError(t, s.CreateTask(t.Context(), nil, a))
-	b := &model.Task{
+	b := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 		Archived:  true,
 	}
 	assert.NilError(t, s.CreateTask(t.Context(), nil, b))
-	c := &model.Task{
+	c := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}
 	assert.NilError(t, s.CreateTask(t.Context(), nil, c))
-	d := &model.Task{
+	d := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 		Archived:  true,
@@ -214,27 +214,27 @@ func TestListTasksPage_ArchivedKeysetPaging(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	orgAgent := teststore.CreateAgent(t, s, org, nil)
 
-	a := &model.Task{
+	a := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}
 	assert.NilError(t, s.CreateTask(t.Context(), nil, a))
-	b := &model.Task{
+	b := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 		Archived:  true,
 	}
 	assert.NilError(t, s.CreateTask(t.Context(), nil, b))
-	c := &model.Task{
+	c := &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}
@@ -267,18 +267,18 @@ func TestListTasksPage_TokenBindsFilter(t *testing.T) {
 	orgAgent := teststore.CreateAgent(t, s, org, nil)
 
 	// Two archived-included rows so the first page mints a next token.
-	assert.NilError(t, s.CreateTask(t.Context(), nil, &model.Task{
+	assert.NilError(t, s.CreateTask(t.Context(), nil, &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 		Archived:  true,
 	}))
-	assert.NilError(t, s.CreateTask(t.Context(), nil, &model.Task{
+	assert.NilError(t, s.CreateTask(t.Context(), nil, &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 		Archived:  true,
@@ -303,17 +303,17 @@ func TestListTasksPage_TokenBindsFilter(t *testing.T) {
 
 	// And the reverse: an active-minted token replayed under archived=true.
 	// Two active rows so the active-only first page also mints a next token.
-	assert.NilError(t, s.CreateTask(t.Context(), nil, &model.Task{
+	assert.NilError(t, s.CreateTask(t.Context(), nil, &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}))
-	assert.NilError(t, s.CreateTask(t.Context(), nil, &model.Task{
+	assert.NilError(t, s.CreateTask(t.Context(), nil, &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}))
@@ -339,17 +339,17 @@ func TestListTasksPage_DefaultTokenWireCompatible(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	orgAgent := teststore.CreateAgent(t, s, org, nil)
 
-	assert.NilError(t, s.CreateTask(t.Context(), nil, &model.Task{
+	assert.NilError(t, s.CreateTask(t.Context(), nil, &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}))
-	assert.NilError(t, s.CreateTask(t.Context(), nil, &model.Task{
+	assert.NilError(t, s.CreateTask(t.Context(), nil, &domain.Task{
 		Runner:    "r",
 		Workspace: "w",
-		Status:    model.TaskStatusCompleted,
+		Status:    domain.TaskStatusCompleted,
 		OrgID:     org.OrgID,
 		AgentID:   orgAgent.ID,
 	}))
@@ -380,10 +380,10 @@ func TestListTasksPage_AgentFilter(t *testing.T) {
 	// Interleave the three agents' tasks; keyset order is newest-created first.
 	var want []int64
 	for i := range 6 {
-		task := &model.Task{
+		task := &domain.Task{
 			Runner:    "r",
 			Workspace: "w",
-			Status:    model.TaskStatusCompleted,
+			Status:    domain.TaskStatusCompleted,
 			OrgID:     org.OrgID,
 			AgentID:   []int64{agentA.ID, agentB.ID, agentC.ID}[i%3],
 		}
@@ -424,10 +424,10 @@ func TestListTasksPage_TokenBindsAgentFilter(t *testing.T) {
 	orgAgent := teststore.CreateAgent(t, s, org, nil)
 
 	for range 2 {
-		assert.NilError(t, s.CreateTask(t.Context(), nil, &model.Task{
+		assert.NilError(t, s.CreateTask(t.Context(), nil, &domain.Task{
 			Runner:    "r",
 			Workspace: "w",
-			Status:    model.TaskStatusCompleted,
+			Status:    domain.TaskStatusCompleted,
 			OrgID:     org.OrgID,
 			AgentID:   orgAgent.ID,
 		}))

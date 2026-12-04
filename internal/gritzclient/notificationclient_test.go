@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/x/sse"
@@ -76,11 +76,11 @@ func TestNotificationClient_DecodesEvents(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	ts, ps := newTestNotifyServer(t)
-	received := make(chan model.Notification, 8)
+	received := make(chan domain.Notification, 8)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
 		BaseURL: ts.URL,
 		Runner:  testRunnerID,
-		Handler: func(n model.Notification) { received <- n },
+		Handler: func(n domain.Notification) { received <- n },
 	})
 	runClient(t, c)
 
@@ -89,11 +89,11 @@ func TestNotificationClient_DecodesEvents(t *testing.T) {
 	assert.Equal(t, ready.Type, "ready")
 
 	// A real change event for this runner arrives with its fields intact.
-	want := model.Notification{
+	want := domain.Notification{
 		Type:   "change",
 		OrgID:  testOrgID,
 		Runner: testRunnerID,
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "updated", Type: "task", ID: 7},
 		},
 	}
@@ -106,17 +106,17 @@ func TestNotificationClient_NoRunnerFilter(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	ts, ps := newTestNotifyServer(t)
-	received := make(chan model.Notification, 4)
+	received := make(chan domain.Notification, 4)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
 		BaseURL: ts.URL,
-		Handler: func(n model.Notification) { received <- n },
+		Handler: func(n domain.Notification) { received <- n },
 	})
 	runClient(t, c)
 	recv(t, received, time.Second, "ready notification")
 
 	// Act: publish a notification destined for a different runner. With
 	// no client-side filter, the server forwards everything in-org.
-	want := model.Notification{Type: "change", OrgID: testOrgID, Runner: "other-runner"}
+	want := domain.Notification{Type: "change", OrgID: testOrgID, Runner: "other-runner"}
 	assert.NilError(t, ps.Publish(t.Context(), want))
 
 	// Assert
@@ -128,12 +128,12 @@ func TestNotificationClient_ReconnectsOnDrop(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	ts, ps := newTestNotifyServer(t)
-	received := make(chan model.Notification, 8)
+	received := make(chan domain.Notification, 8)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
 		BaseURL:           ts.URL,
 		Runner:            testRunnerID,
 		ReconnectInterval: 10 * time.Millisecond,
-		Handler:           func(n model.Notification) { received <- n },
+		Handler:           func(n domain.Notification) { received <- n },
 	})
 	runClient(t, c)
 	first := recv(t, received, time.Second, "initial ready")
@@ -147,7 +147,7 @@ func TestNotificationClient_ReconnectsOnDrop(t *testing.T) {
 	assert.Equal(t, second.Type, "ready")
 
 	// A change event published after the reconnect flows through.
-	assert.NilError(t, ps.Publish(t.Context(), model.Notification{
+	assert.NilError(t, ps.Publish(t.Context(), domain.Notification{
 		Type: "change", OrgID: testOrgID, Runner: testRunnerID,
 	}))
 	got := recv(t, received, time.Second, "change after reconnect")
@@ -160,11 +160,11 @@ func TestNotificationClient_SkipsOwnClientID(t *testing.T) {
 	// only see notifications whose ClientID does not match.
 	ts, ps := newTestNotifyServer(t)
 	const myID = "bridge-self"
-	received := make(chan model.Notification, 4)
+	received := make(chan domain.Notification, 4)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
 		BaseURL:  ts.URL,
 		ClientID: myID,
-		Handler:  func(n model.Notification) { received <- n },
+		Handler:  func(n domain.Notification) { received <- n },
 	})
 	runClient(t, c)
 	// The ready event has no ClientID and must still flow through.
@@ -173,19 +173,19 @@ func TestNotificationClient_SkipsOwnClientID(t *testing.T) {
 
 	// Act: publish two changes — one tagged with our id (self-echo), one
 	// from a different client. Only the second should arrive.
-	assert.NilError(t, ps.Publish(t.Context(), model.Notification{
+	assert.NilError(t, ps.Publish(t.Context(), domain.Notification{
 		Type:     "change",
 		OrgID:    testOrgID,
 		ClientID: myID,
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "updated", Type: "task", ID: 1},
 		},
 	}))
-	assert.NilError(t, ps.Publish(t.Context(), model.Notification{
+	assert.NilError(t, ps.Publish(t.Context(), domain.Notification{
 		Type:     "change",
 		OrgID:    testOrgID,
 		ClientID: "other-client",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "updated", Type: "task", ID: 2},
 		},
 	}))
@@ -219,16 +219,16 @@ func TestNotificationClient_SkipsMalformedData(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	t.Cleanup(srv.Close)
-	received := make(chan model.Notification, 4)
+	received := make(chan domain.Notification, 4)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
 		BaseURL: srv.URL,
-		Handler: func(n model.Notification) { received <- n },
+		Handler: func(n domain.Notification) { received <- n },
 	})
 	runClient(t, c)
 
 	// Act + Assert: malformed event is skipped; subsequent valid event arrives.
 	got := recv(t, received, time.Second, "change after malformed")
-	assert.DeepEqual(t, got, model.Notification{Type: "change", OrgID: 9})
+	assert.DeepEqual(t, got, domain.Notification{Type: "change", OrgID: 9})
 }
 
 func TestNotificationClient_OnHealth(t *testing.T) {
@@ -253,7 +253,7 @@ func TestNotificationClient_OnHealth(t *testing.T) {
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
 		BaseURL:           srv.URL,
 		ReconnectInterval: time.Millisecond,
-		Handler:           func(model.Notification) {},
+		Handler:           func(domain.Notification) {},
 		OnHealth:          func(h gritzclient.Health) { health <- h },
 	})
 

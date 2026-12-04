@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 )
 
 // ApplyRunnerEvent folds a runner's report of the task ref into it. ev must
 // be about that task. A report the task's state rejects (a stale run, a
 // reconcile) leaves the task as it is and notifies nobody.
-func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error {
+func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *domain.RunnerEvent) error {
 	if ev.TaskID != ref.ID {
 		panic(fmt.Sprintf("taskservice: ApplyRunnerEvent got an event of task %d for task %d", ev.TaskID, ref.ID))
 	}
@@ -52,9 +52,9 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.
 	if err := tx.writeCommandEvent(ctx, from, task); err != nil {
 		return err
 	}
-	n := model.Notification{
+	n := domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "updated", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
@@ -74,13 +74,13 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.
 	// not announce its outcome again.
 	if task.Status != from.Status {
 		switch task.Status {
-		case model.TaskStatusCompleted:
+		case domain.TaskStatusCompleted:
 			n.TaskStatus = task.Status
 			n.ChannelMessage = fmt.Sprintf("Task %d completed.", task.ID)
-		case model.TaskStatusFailed:
+		case domain.TaskStatusFailed:
 			n.TaskStatus = task.Status
 			n.ChannelMessage = fmt.Sprintf("Task %d failed.", task.ID)
-		case model.TaskStatusCancelled:
+		case domain.TaskStatusCancelled:
 			n.TaskStatus = task.Status
 			n.ChannelMessage = fmt.Sprintf("Task %d cancelled.", task.ID)
 		}

@@ -8,8 +8,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/cenkalti/backoff/v5"
 
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/runner/runnerstore"
@@ -56,7 +56,7 @@ func NewRunnerEventOutbox(opts RunnerEventOutboxOptions) *RunnerEventOutbox {
 
 // Enqueue durably adds ev to the queue and wakes Run. It returns an error
 // only if the event could not be stored.
-func (o *RunnerEventOutbox) Enqueue(ev model.RunnerEvent) error {
+func (o *RunnerEventOutbox) Enqueue(ev domain.RunnerEvent) error {
 	if err := o.store.AddRunnerEvent(context.Background(), ev); err != nil {
 		return err
 	}

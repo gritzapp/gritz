@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
@@ -199,7 +199,7 @@ func TestCreateLink_AppendsLinkEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeLink},
+		Types:  []string{domain.EventTypeLink},
 	})
 	// The link event is about-task, not to-agent, so it does not wake the task.
 	assert.DeepEqual(t,

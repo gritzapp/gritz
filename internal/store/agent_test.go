@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"gotest.tools/v3/assert"
@@ -19,7 +19,7 @@ func TestAgentCRUD(t *testing.T) {
 	ctx := t.Context()
 
 	// Create
-	agent := &model.Agent{
+	agent := &domain.Agent{
 		OrgID:       org.OrgID,
 		Name:        "implementer",
 		Workspace:   "w",
@@ -27,18 +27,18 @@ func TestAgentCRUD(t *testing.T) {
 		Prompt:      "Implement the issue and open a pull request.",
 		AutoArchive: 24 * time.Hour,
 		Variables:   map[string]string{"REPO": "gritz"},
-		Triggers: []model.AgentTrigger{{
+		Triggers: []domain.AgentTrigger{{
 			Source:     "atlassian",
 			Type:       "label_added",
-			Conditions: []model.Condition{{Attr: "label", Op: "equals", Value: "build-it"}},
+			Conditions: []domain.Condition{{Attr: "label", Op: "equals", Value: "build-it"}},
 			Public:     true,
 			YieldTo:    []string{"pr-owner"},
 			Link:       "jira.issue",
 			Prompt:     "Start from the issue's acceptance criteria.",
 		}},
-		Links: []model.AgentLink{
-			{Type: "jira.issue", Events: []model.AgentLinkEvent{{Type: "comment_created"}}},
-			{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner", Description: "PRs the task opens", Events: []model.AgentLinkEvent{{Type: "pull_request_review", Wake: true}, {Type: "pull_request_closed", Public: true}}},
+		Links: []domain.AgentLink{
+			{Type: "jira.issue", Events: []domain.AgentLinkEvent{{Type: "comment_created"}}},
+			{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner", Description: "PRs the task opens", Events: []domain.AgentLinkEvent{{Type: "pull_request_review", Wake: true}, {Type: "pull_request_closed", Public: true}}},
 		},
 	}
 	assert.NilError(t, s.CreateAgent(ctx, nil, agent))
@@ -55,7 +55,7 @@ func TestAgentCRUD(t *testing.T) {
 	agent.AutoArchive = 0
 	agent.Variables = nil
 	agent.Triggers = nil
-	agent.Links = []model.AgentLink{{Type: "github.pr"}}
+	agent.Links = []domain.AgentLink{{Type: "github.pr"}}
 	assert.NilError(t, s.UpdateAgent(ctx, nil, agent))
 
 	got, err = s.GetAgent(ctx, nil, org.OrgID, agent.ID)
@@ -121,11 +121,11 @@ func TestListAgents(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	other := teststore.CreateOrg(t, s, nil)
 	ctx := t.Context()
-	b := &model.Agent{OrgID: org.OrgID, Name: "b", Workspace: "w", Runner: "r"}
-	a := &model.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
-	aTwin := &model.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
-	elsewhere := &model.Agent{OrgID: other.OrgID, Name: "a", Workspace: "w", Runner: "r"}
-	for _, agent := range []*model.Agent{b, a, aTwin, elsewhere} {
+	b := &domain.Agent{OrgID: org.OrgID, Name: "b", Workspace: "w", Runner: "r"}
+	a := &domain.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
+	aTwin := &domain.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
+	elsewhere := &domain.Agent{OrgID: other.OrgID, Name: "a", Workspace: "w", Runner: "r"}
+	for _, agent := range []*domain.Agent{b, a, aTwin, elsewhere} {
 		assert.NilError(t, s.CreateAgent(ctx, nil, agent))
 	}
 
@@ -134,7 +134,7 @@ func TestListAgents(t *testing.T) {
 
 	// Assert - only the org's agents, ordered by name and ID
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, []*model.Agent{a, aTwin, b})
+	assert.DeepEqual(t, got, []*domain.Agent{a, aTwin, b})
 }
 
 func TestGetAgent_OtherOrg(t *testing.T) {
@@ -144,7 +144,7 @@ func TestGetAgent_OtherOrg(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	other := teststore.CreateOrg(t, s, nil)
 	ctx := t.Context()
-	agent := &model.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
+	agent := &domain.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
 	assert.NilError(t, s.CreateAgent(ctx, nil, agent))
 
 	// Act
@@ -161,11 +161,11 @@ func TestUpdateAgent_OtherOrg(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	other := teststore.CreateOrg(t, s, nil)
 	ctx := t.Context()
-	agent := &model.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
+	agent := &domain.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
 	assert.NilError(t, s.CreateAgent(ctx, nil, agent))
 
 	// Act
-	err := s.UpdateAgent(ctx, nil, &model.Agent{ID: agent.ID, OrgID: other.OrgID, Name: "b", Workspace: "w", Runner: "r"})
+	err := s.UpdateAgent(ctx, nil, &domain.Agent{ID: agent.ID, OrgID: other.OrgID, Name: "b", Workspace: "w", Runner: "r"})
 
 	// Assert - the other org can't touch it, and it is unchanged
 	assert.ErrorIs(t, err, sql.ErrNoRows)
@@ -181,7 +181,7 @@ func TestDeleteAgent_OtherOrg(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	other := teststore.CreateOrg(t, s, nil)
 	ctx := t.Context()
-	agent := &model.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
+	agent := &domain.Agent{OrgID: org.OrgID, Name: "a", Workspace: "w", Runner: "r"}
 	assert.NilError(t, s.CreateAgent(ctx, nil, agent))
 
 	// Act
@@ -214,7 +214,7 @@ func TestDeleteAgent_InUse(t *testing.T) {
 			using: func(t *testing.T, s *store.Store, org *teststore.Org, agentID int64) {
 				agent, err := s.GetAgent(t.Context(), nil, org.OrgID, agentID)
 				assert.NilError(t, err)
-				agent.Schedules = []*model.Schedule{{CronExpr: "@daily", Timezone: "UTC"}}
+				agent.Schedules = []*domain.Schedule{{CronExpr: "@daily", Timezone: "UTC"}}
 				assert.NilError(t, s.WithTx(t.Context(), nil, func(tx *sql.Tx) error {
 					if err := s.UpdateAgent(t.Context(), tx, agent); err != nil {
 						return err
@@ -332,8 +332,8 @@ func TestListAgentsForEvent_ExcludesDeletedAgents(t *testing.T) {
 	// Arrange: a live agent and a deleted one in the actor's org.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	live := teststore.CreateAgent(t, s, org, &model.Agent{Name: "live"})
-	deleted := teststore.CreateAgent(t, s, org, &model.Agent{Name: "deleted"})
+	live := teststore.CreateAgent(t, s, org, &domain.Agent{Name: "live"})
+	deleted := teststore.CreateAgent(t, s, org, &domain.Agent{Name: "deleted"})
 	assert.NilError(t, s.WithTx(t.Context(), nil, func(tx *sql.Tx) error {
 		if err := s.DeleteAgent(t.Context(), tx, org.OrgID, deleted.ID); err != nil {
 			return err
@@ -358,17 +358,17 @@ func TestAgentSchedules_CreateGetList(t *testing.T) {
 	next := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Microsecond)
 	last := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
 	task := teststore.CreateTask(t, s, teststore.CreateOrg(t, s, nil), nil)
-	agent := &model.Agent{
+	agent := &domain.Agent{
 		OrgID:     org.OrgID,
 		Name:      "bumper",
 		Workspace: "w",
 		Runner:    "r",
-		Schedules: []*model.Schedule{
+		Schedules: []*domain.Schedule{
 			{Name: "nightly", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, NextRunAt: &next, LastRunAt: &last, LastTaskID: &task.ID, Prompt: "Bump outdated dependencies."},
 			{Name: "weekend", CronExpr: "0 9 * * 6", Timezone: "UTC"},
 		},
 	}
-	bare := &model.Agent{OrgID: org.OrgID, Name: "bare", Workspace: "w", Runner: "r"}
+	bare := &domain.Agent{OrgID: org.OrgID, Name: "bare", Workspace: "w", Runner: "r"}
 
 	// Act
 	assert.NilError(t, s.CreateAgent(ctx, nil, agent))
@@ -385,7 +385,7 @@ func TestAgentSchedules_CreateGetList(t *testing.T) {
 	assert.DeepEqual(t, got, agent)
 	list, err := s.ListAgents(ctx, nil, org.OrgID)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, list, []*model.Agent{bare, agent})
+	assert.DeepEqual(t, list, []*domain.Agent{bare, agent})
 }
 
 func TestUpdateAgent_Schedules(t *testing.T) {
@@ -394,7 +394,7 @@ func TestUpdateAgent_Schedules(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	ctx := t.Context()
-	agent := teststore.CreateAgent(t, s, org, &model.Agent{Schedules: []*model.Schedule{
+	agent := teststore.CreateAgent(t, s, org, &domain.Agent{Schedules: []*domain.Schedule{
 		{Name: "a", CronExpr: "@daily", Timezone: "UTC"},
 		{Name: "b", CronExpr: "@daily", Timezone: "UTC"},
 		{Name: "c", CronExpr: "@daily", Timezone: "UTC"},
@@ -405,8 +405,8 @@ func TestUpdateAgent_Schedules(t *testing.T) {
 	// left out.
 	c.Name = "c2"
 	c.Prompt = "Start with Go modules."
-	d := &model.Schedule{Name: "d", CronExpr: "@hourly", Timezone: "UTC"}
-	agent.Schedules = []*model.Schedule{c, d, a}
+	d := &domain.Schedule{Name: "d", CronExpr: "@hourly", Timezone: "UTC"}
+	agent.Schedules = []*domain.Schedule{c, d, a}
 	err := s.WithTx(ctx, nil, func(tx *sql.Tx) error {
 		if err := s.UpdateAgent(ctx, tx, agent); err != nil {
 			return err
@@ -419,7 +419,7 @@ func TestUpdateAgent_Schedules(t *testing.T) {
 	assert.Assert(t, d.ID != 0)
 	got, err := s.GetAgent(ctx, nil, org.OrgID, agent.ID)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got.Schedules, []*model.Schedule{c, d, a})
+	assert.DeepEqual(t, got.Schedules, []*domain.Schedule{c, d, a})
 	exists, err := store.ScheduleExists(ctx, s, b.ID)
 	assert.NilError(t, err)
 	assert.Assert(t, !exists)
@@ -429,18 +429,18 @@ func TestUpdateAgent_ForeignSchedule(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
-		owner func(t *testing.T, s *store.Store, org *teststore.Org) *model.Agent
+		owner func(t *testing.T, s *store.Store, org *teststore.Org) *domain.Agent
 	}{
 		{
 			name: "another agent's",
-			owner: func(t *testing.T, s *store.Store, org *teststore.Org) *model.Agent {
-				return teststore.CreateAgent(t, s, org, &model.Agent{Name: "owner"})
+			owner: func(t *testing.T, s *store.Store, org *teststore.Org) *domain.Agent {
+				return teststore.CreateAgent(t, s, org, &domain.Agent{Name: "owner"})
 			},
 		},
 		{
 			name: "another org's",
-			owner: func(t *testing.T, s *store.Store, org *teststore.Org) *model.Agent {
-				return teststore.CreateAgent(t, s, teststore.CreateOrg(t, s, nil), &model.Agent{Name: "owner"})
+			owner: func(t *testing.T, s *store.Store, org *teststore.Org) *domain.Agent {
+				return teststore.CreateAgent(t, s, teststore.CreateOrg(t, s, nil), &domain.Agent{Name: "owner"})
 			},
 		},
 	}
@@ -452,13 +452,13 @@ func TestUpdateAgent_ForeignSchedule(t *testing.T) {
 			org := teststore.CreateOrg(t, s, nil)
 			ctx := t.Context()
 			owner := tt.owner(t, s, org)
-			owner.Schedules = []*model.Schedule{{Name: "theirs", CronExpr: "@daily", Timezone: "UTC"}}
+			owner.Schedules = []*domain.Schedule{{Name: "theirs", CronExpr: "@daily", Timezone: "UTC"}}
 			assert.NilError(t, s.UpdateAgent(ctx, nil, owner))
 			theirs := owner.Schedules[0]
 			agent := teststore.CreateAgent(t, s, org, nil)
 
 			// Act
-			agent.Schedules = []*model.Schedule{{ID: theirs.ID, Name: "mine", CronExpr: "@hourly", Timezone: "UTC"}}
+			agent.Schedules = []*domain.Schedule{{ID: theirs.ID, Name: "mine", CronExpr: "@hourly", Timezone: "UTC"}}
 			err := s.WithTx(ctx, nil, func(tx *sql.Tx) error {
 				if err := s.UpdateAgent(ctx, tx, agent); err != nil {
 					return err
@@ -470,7 +470,7 @@ func TestUpdateAgent_ForeignSchedule(t *testing.T) {
 			assert.ErrorContains(t, err, "is not a schedule of agent")
 			got, err := s.GetAgent(ctx, nil, owner.OrgID, owner.ID)
 			assert.NilError(t, err)
-			assert.DeepEqual(t, got.Schedules, []*model.Schedule{theirs})
+			assert.DeepEqual(t, got.Schedules, []*domain.Schedule{theirs})
 		})
 	}
 }
@@ -481,16 +481,16 @@ func TestLockAgentSchedules(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	ctx := t.Context()
-	agent := teststore.CreateAgent(t, s, org, &model.Agent{Schedules: []*model.Schedule{
+	agent := teststore.CreateAgent(t, s, org, &domain.Agent{Schedules: []*domain.Schedule{
 		{Name: "a", CronExpr: "@daily", Timezone: "UTC"},
 		{Name: "b", CronExpr: "@daily", Timezone: "UTC"},
 	}})
-	teststore.CreateAgent(t, s, org, &model.Agent{Name: "other", Schedules: []*model.Schedule{
+	teststore.CreateAgent(t, s, org, &domain.Agent{Name: "other", Schedules: []*domain.Schedule{
 		{Name: "c", CronExpr: "@daily", Timezone: "UTC"},
 	}})
 
 	// Act
-	var got map[int64]*model.Schedule
+	var got map[int64]*domain.Schedule
 	err := s.WithTx(ctx, nil, func(tx *sql.Tx) error {
 		var err error
 		got, err = s.LockAgentSchedules(ctx, tx, org.OrgID, agent.ID)
@@ -499,7 +499,7 @@ func TestLockAgentSchedules(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, map[int64]*model.Schedule{
+	assert.DeepEqual(t, got, map[int64]*domain.Schedule{
 		agent.Schedules[0].ID: agent.Schedules[0],
 		agent.Schedules[1].ID: agent.Schedules[1],
 	})
@@ -511,10 +511,10 @@ func TestDeleteAgent_DeletesSchedules(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	ctx := t.Context()
-	agent := teststore.CreateAgent(t, s, org, &model.Agent{Schedules: []*model.Schedule{
+	agent := teststore.CreateAgent(t, s, org, &domain.Agent{Schedules: []*domain.Schedule{
 		{Name: "a", CronExpr: "@daily", Timezone: "UTC"},
 	}})
-	other := teststore.CreateAgent(t, s, org, &model.Agent{Name: "other", Schedules: []*model.Schedule{
+	other := teststore.CreateAgent(t, s, org, &domain.Agent{Name: "other", Schedules: []*domain.Schedule{
 		{Name: "b", CronExpr: "@daily", Timezone: "UTC"},
 	}})
 

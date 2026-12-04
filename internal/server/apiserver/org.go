@@ -10,7 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
@@ -25,7 +25,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 	if req.Name == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
 	}
-	org := &model.Org{
+	org := &domain.Org{
 		Name:  req.Name,
 		Owner: caller.ID,
 	}
@@ -41,7 +41,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		if err := s.store.CreateOrg(ctx, tx, org); err != nil {
 			return err
 		}
-		if err := s.store.AddOrgMember(ctx, tx, &model.OrgMember{
+		if err := s.store.AddOrgMember(ctx, tx, &domain.OrgMember{
 			OrgID:  org.ID,
 			UserID: caller.ID,
 			Role:   "owner",
@@ -145,7 +145,7 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	member := &model.OrgMember{
+	member := &domain.OrgMember{
 		OrgID:  caller.OrgID,
 		UserID: user.ID,
 		Role:   "member",
@@ -171,16 +171,16 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "org member added", "user_id", user.ID, "email", req.Email)
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "added", Type: "org_members"}},
+		Resources: []domain.NotificationResource{{Action: "added", Type: "org_members"}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,
 		Time:      time.Now(),
 	})
 	return &gritzv1.AddOrgMemberResponse{
-		Member: protoconv.OrgMemberWithUserToProto(&model.OrgMemberWithUser{
+		Member: protoconv.OrgMemberWithUserToProto(&domain.OrgMemberWithUser{
 			OrgMember: *member,
 			Email:     user.Email,
 			Name:      user.Name,
@@ -207,9 +207,9 @@ func (s *Server) RemoveOrgMember(ctx context.Context, req *gritzv1.RemoveOrgMemb
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "org member removed", "user_id", req.UserId)
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "removed", Type: "org_members"}},
+		Resources: []domain.NotificationResource{{Action: "removed", Type: "org_members"}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,

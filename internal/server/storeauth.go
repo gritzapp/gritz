@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store"
 )
 
@@ -49,8 +49,8 @@ func NewStoreUserResolver(s *store.Store) *StoreUserResolver {
 	return &StoreUserResolver{store: s}
 }
 
-func (r *StoreUserResolver) Provision(ctx context.Context, user *apiauth.UserInfo) (*model.User, error) {
-	u := &model.User{
+func (r *StoreUserResolver) Provision(ctx context.Context, user *apiauth.UserInfo) (*domain.User, error) {
+	u := &domain.User{
 		ID:    user.ID,
 		Email: user.Email,
 		Name:  user.Name,
@@ -61,14 +61,14 @@ func (r *StoreUserResolver) Provision(ctx context.Context, user *apiauth.UserInf
 		}
 		// If the user has no default org, create one
 		if u.DefaultOrgID == 0 {
-			org := &model.Org{
+			org := &domain.Org{
 				Name:  user.Name + "'s Org",
 				Owner: user.ID,
 			}
 			if err := r.store.CreateOrg(ctx, tx, org); err != nil {
 				return err
 			}
-			if err := r.store.AddOrgMember(ctx, tx, &model.OrgMember{
+			if err := r.store.AddOrgMember(ctx, tx, &domain.OrgMember{
 				OrgID:  org.ID,
 				UserID: user.ID,
 				Role:   "owner",

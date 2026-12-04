@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/taskvar"
 	"gotest.tools/v3/assert"
@@ -22,8 +22,8 @@ func TestCreateWorkspace_Variables(t *testing.T) {
 	}
 
 	// Act
-	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &model.Workspace{RunnerID: "r", Name: "a", OrgID: org.OrgID, Variables: decls}))
-	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &model.Workspace{RunnerID: "r", Name: "b", OrgID: org.OrgID}))
+	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &domain.Workspace{RunnerID: "r", Name: "a", OrgID: org.OrgID, Variables: decls}))
+	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &domain.Workspace{RunnerID: "r", Name: "b", OrgID: org.OrgID}))
 
 	// Assert - a workspace without declarations reads back nil.
 	got, err := s.ListWorkspaces(t.Context(), nil, org.OrgID)
@@ -38,14 +38,14 @@ func TestCreateWorkspace_Features(t *testing.T) {
 	// Arrange
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	decls := []model.FeatureDecl{
+	decls := []domain.FeatureDecl{
 		{Name: "codex", Description: "Run on Codex"},
 		{Name: "jira"},
 	}
 
 	// Act
-	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &model.Workspace{RunnerID: "r", Name: "a", OrgID: org.OrgID, Features: decls}))
-	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &model.Workspace{RunnerID: "r", Name: "b", OrgID: org.OrgID}))
+	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &domain.Workspace{RunnerID: "r", Name: "a", OrgID: org.OrgID, Features: decls}))
+	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &domain.Workspace{RunnerID: "r", Name: "b", OrgID: org.OrgID}))
 
 	// Assert - a workspace without declarations reads back nil.
 	got, err := s.ListWorkspaces(t.Context(), nil, org.OrgID)
@@ -60,13 +60,13 @@ func TestGetWorkspace(t *testing.T) {
 	// Arrange
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	ws := &model.Workspace{
+	ws := &domain.Workspace{
 		RunnerID:    "r",
 		Name:        "a",
 		Description: "Stories",
 		OrgID:       org.OrgID,
 		Variables:   []taskvar.Decl{{Name: "JIRA_ISSUE", Required: true}},
-		Features:    []model.FeatureDecl{{Name: "jira", Description: "Jira MCP server"}},
+		Features:    []domain.FeatureDecl{{Name: "jira", Description: "Jira MCP server"}},
 	}
 	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, ws))
 
@@ -75,7 +75,7 @@ func TestGetWorkspace(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, ws, cmpopts.IgnoreFields(model.Workspace{}, "ID", "UpdatedAt"))
+	assert.DeepEqual(t, got, ws, cmpopts.IgnoreFields(domain.Workspace{}, "ID", "UpdatedAt"))
 }
 
 func TestGetWorkspace_NotFound(t *testing.T) {
@@ -83,7 +83,7 @@ func TestGetWorkspace_NotFound(t *testing.T) {
 	// Arrange
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &model.Workspace{RunnerID: "r", Name: "a", OrgID: org.OrgID}))
+	assert.NilError(t, s.CreateWorkspace(t.Context(), nil, &domain.Workspace{RunnerID: "r", Name: "a", OrgID: org.OrgID}))
 
 	// Act - registered on another runner only.
 	_, err := s.GetWorkspace(t.Context(), nil, "other", "a", org.OrgID)

@@ -1,4 +1,4 @@
-package model
+package domain
 
 import (
 	"fmt"
@@ -86,7 +86,7 @@ func (s *Schedule) Reschedule(prev *Schedule, now time.Time) error {
 	s.NextRunAt, s.LastRunAt, s.LastTaskID = nil, nil, nil
 	if prev != nil {
 		if prev.ID != s.ID {
-			panic(fmt.Sprintf("model: schedule %d rescheduled from schedule %d", s.ID, prev.ID))
+			panic(fmt.Sprintf("domain: schedule %d rescheduled from schedule %d", s.ID, prev.ID))
 		}
 		s.LastRunAt, s.LastTaskID = prev.LastRunAt, prev.LastTaskID
 		if s.CronExpr == prev.CronExpr && s.Timezone == prev.Timezone && s.Enabled == prev.Enabled {

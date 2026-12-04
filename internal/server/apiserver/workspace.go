@@ -10,7 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/x/slicex"
@@ -48,9 +48,9 @@ func (s *Server) RegisterWorkspaces(ctx context.Context, req *gritzv1.RegisterWo
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "workspaces registered", "runner_id", req.RunnerId, "count", len(req.Workspaces))
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "registered", Type: "workspaces"}},
+		Resources: []domain.NotificationResource{{Action: "registered", Type: "workspaces"}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,
@@ -87,9 +87,9 @@ func (s *Server) ClearWorkspaces(ctx context.Context, req *gritzv1.ClearWorkspac
 		}
 		s.log.InfoContext(ctx, "workspaces cleared")
 	}
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "cleared", Type: "workspaces"}},
+		Resources: []domain.NotificationResource{{Action: "cleared", Type: "workspaces"}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,

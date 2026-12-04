@@ -5,14 +5,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 )
 
 // Notifications is a subscription to an org's notifications on the server's
 // /events stream, as the web UI and `gritz notify` hold one.
 type Notifications struct {
-	ch     chan model.Notification
+	ch     chan domain.Notification
 	server *Server
 }
 
@@ -23,13 +23,13 @@ func (o *Org) Subscribe() *Notifications {
 	s := o.server
 	s.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	n := &Notifications{ch: make(chan model.Notification, 64), server: s}
+	n := &Notifications{ch: make(chan domain.Notification, 64), server: s}
 	ready := make(chan struct{})
 	var once sync.Once
 	client := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
 		BaseURL:     s.URL,
 		TokenSource: gritzclient.StaticToken(s.userToken(o.Owner.UserID, o.ID)),
-		Handler: func(msg model.Notification) {
+		Handler: func(msg domain.Notification) {
 			if msg.Type == "ready" {
 				once.Do(func() { close(ready) })
 				return
@@ -58,7 +58,7 @@ func (o *Org) Subscribe() *Notifications {
 }
 
 // Next waits for the next notification and returns it.
-func (n *Notifications) Next() model.Notification {
+func (n *Notifications) Next() domain.Notification {
 	t := n.server.t
 	t.Helper()
 	select {
@@ -66,6 +66,6 @@ func (n *Notifications) Next() model.Notification {
 		return msg
 	case <-time.After(n.server.timeout):
 		t.Fatalf("Next: no notification after %s", n.server.timeout)
-		return model.Notification{}
+		return domain.Notification{}
 	}
 }

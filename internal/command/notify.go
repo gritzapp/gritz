@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/gritzapp/gritz/internal/configfile"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/notify"
 	"github.com/urfave/cli/v3"
 )
@@ -39,7 +39,7 @@ var NotifyCommand = &cli.Command{
 		nc := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
 			BaseURL:     cfg.Server,
 			TokenSource: cfg.TokenSource(ctx),
-			Handler: func(n model.Notification) {
+			Handler: func(n domain.Notification) {
 				// Only surface terminal task transitions (completed,
 				// failed, cancelled) — these are the outcomes that need
 				// attention. Every other change is left silent.

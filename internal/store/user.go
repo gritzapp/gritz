@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"strings"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 )
 
 // UpsertUser creates or updates the user by ID. The email is stored
 // lower-cased, and user.Email is updated to match.
-func (s *Store) UpsertUser(ctx context.Context, tx *sql.Tx, user *model.User) error {
+func (s *Store) UpsertUser(ctx context.Context, tx *sql.Tx, user *domain.User) error {
 	user.Email = strings.ToLower(user.Email)
 	row, err := s.q(tx).UpsertUser(ctx, sqlc.UpsertUserParams{
 		ID:    user.ID,
@@ -29,7 +29,7 @@ func (s *Store) UpsertUser(ctx context.Context, tx *sql.Tx, user *model.User) er
 
 // CreateUser creates the user. The email is stored lower-cased, and
 // user.Email is updated to match.
-func (s *Store) CreateUser(ctx context.Context, tx *sql.Tx, user *model.User) error {
+func (s *Store) CreateUser(ctx context.Context, tx *sql.Tx, user *domain.User) error {
 	user.Email = strings.ToLower(user.Email)
 	row, err := s.q(tx).CreateUser(ctx, sqlc.CreateUserParams{
 		ID:    user.ID,
@@ -57,12 +57,12 @@ func (s *Store) CreateUser(ctx context.Context, tx *sql.Tx, user *model.User) er
 	return nil
 }
 
-func (s *Store) GetUser(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+func (s *Store) GetUser(ctx context.Context, tx *sql.Tx, id string) (*domain.User, error) {
 	row, err := s.q(tx).GetUser(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return &model.User{
+	return &domain.User{
 		ID:                 row.ID,
 		Email:              row.Email,
 		Name:               row.Name,
@@ -77,12 +77,12 @@ func (s *Store) GetUser(ctx context.Context, tx *sql.Tx, id string) (*model.User
 }
 
 // GetUserByEmail returns the user with the given email, ignoring case.
-func (s *Store) GetUserByEmail(ctx context.Context, tx *sql.Tx, email string) (*model.User, error) {
+func (s *Store) GetUserByEmail(ctx context.Context, tx *sql.Tx, email string) (*domain.User, error) {
 	row, err := s.q(tx).GetUserByEmail(ctx, strings.ToLower(email))
 	if err != nil {
 		return nil, err
 	}
-	return &model.User{
+	return &domain.User{
 		ID:                 row.ID,
 		Email:              row.Email,
 		Name:               row.Name,
@@ -96,12 +96,12 @@ func (s *Store) GetUserByEmail(ctx context.Context, tx *sql.Tx, email string) (*
 	}, nil
 }
 
-func (s *Store) GetUserByGitHubUserID(ctx context.Context, tx *sql.Tx, githubUserID int64) (*model.User, error) {
+func (s *Store) GetUserByGitHubUserID(ctx context.Context, tx *sql.Tx, githubUserID int64) (*domain.User, error) {
 	row, err := s.q(tx).GetUserByGitHubUserID(ctx, sql.NullInt64{Int64: githubUserID, Valid: true})
 	if err != nil {
 		return nil, err
 	}
-	return &model.User{
+	return &domain.User{
 		ID:                 row.ID,
 		Email:              row.Email,
 		Name:               row.Name,
@@ -115,7 +115,7 @@ func (s *Store) GetUserByGitHubUserID(ctx context.Context, tx *sql.Tx, githubUse
 	}, nil
 }
 
-func (s *Store) GetUserByAtlassianAccountID(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*model.User, error) {
+func (s *Store) GetUserByAtlassianAccountID(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*domain.User, error) {
 	row, err := s.q(tx).GetUserByAtlassianAccountID(ctx, sql.NullString{
 		String: atlassianAccountID,
 		Valid:  true,
@@ -123,7 +123,7 @@ func (s *Store) GetUserByAtlassianAccountID(ctx context.Context, tx *sql.Tx, atl
 	if err != nil {
 		return nil, err
 	}
-	return &model.User{
+	return &domain.User{
 		ID:                 row.ID,
 		Email:              row.Email,
 		Name:               row.Name,

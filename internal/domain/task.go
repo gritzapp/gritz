@@ -1,4 +1,4 @@
-package model
+package domain
 
 import (
 	"cmp"
@@ -13,7 +13,7 @@ import (
 
 // TaskStatus represents the current state of a task. Its values are the
 // gritzv1.TaskStatus enum's: importing the generated proto package for enum
-// values is the one accepted exception to model not depending on it.
+// values is the one accepted exception to domain not depending on it.
 type TaskStatus int32
 
 const (
@@ -51,7 +51,7 @@ func (s TaskStatus) IsTerminal() bool {
 
 // TaskCommand represents a command to be executed by the runner. Its values
 // are the gritzv1.TaskCommand enum's: importing the generated proto package
-// for enum values is the one accepted exception to model not depending on it.
+// for enum values is the one accepted exception to domain not depending on it.
 type TaskCommand int32
 
 const (

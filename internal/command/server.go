@@ -15,7 +15,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/auth/oauthflow"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server"
 	"github.com/gritzapp/gritz/internal/server/apiserver"
 	"github.com/gritzapp/gritz/internal/server/archiver"
@@ -199,7 +199,7 @@ var ServerCommand = &cli.Command{
 
 		st := store.New(db)
 
-		domain := cmd.String("auth-domain")
+		authDomain := cmd.String("auth-domain")
 		baseURL := cmd.String("base-url")
 		key, err := apiauth.DecodeEncryptionKey(cmd.String("auth-encryption-key"))
 		if err != nil && !noAuth {
@@ -233,7 +233,7 @@ var ServerCommand = &cli.Command{
 			// requests with no auth header, but the runner always sends a key).
 			// keys.token_hash is UNIQUE, so on every restart after the first this
 			// is a duplicate-key no-op — that is the idempotency mechanism.
-			if err := st.CreateKey(ctx, nil, &model.Key{
+			if err := st.CreateKey(ctx, nil, &domain.Key{
 				ID:        uuid.NewString(),
 				Name:      "dev-runner",
 				TokenHash: apiauth.HashKey("xat_dev"),
@@ -244,7 +244,7 @@ var ServerCommand = &cli.Command{
 			}
 		}
 		auth, err := apiauth.New(ctx, apiauth.Config{
-			Domain:          domain,
+			Domain:          authDomain,
 			ClientID:        cmd.String("auth-client-id"),
 			ClientSecret:    cmd.String("auth-client-secret"),
 			RedirectURI:     baseURL + "/auth/callback",

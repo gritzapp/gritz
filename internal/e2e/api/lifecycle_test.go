@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -27,7 +27,7 @@ func TestLifecycle_CreateAppendsCreatedEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: resp.Task.Id,
-		Types:  []string{model.EventTypeLifecycle},
+		Types:  []string{domain.EventTypeLifecycle},
 	})
 	// A freshly created task has no prior status; it lands in PENDING.
 	assert.DeepEqual(t,
@@ -59,7 +59,7 @@ func TestLifecycle_CancelAppendsCancelledEventBesideProjection(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeLifecycle},
+		Types:  []string{domain.EventTypeLifecycle},
 	})
 	assert.DeepEqual(t,
 		events[len(events)-1].GetLifecycle(),
@@ -125,7 +125,7 @@ func TestLifecycle_TaskMutationsAppendEvents(t *testing.T) {
 	kinds := map[gritzv1.LifecycleKind]bool{}
 	for _, e := range h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeLifecycle},
+		Types:  []string{domain.EventTypeLifecycle},
 	}) {
 		kinds[e.GetLifecycle().Kind] = true
 	}
@@ -154,7 +154,7 @@ func TestLifecycle_RunnerEventsAppendSandboxEvents(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeLifecycle},
+		Types:  []string{domain.EventTypeLifecycle},
 	})
 	assert.DeepEqual(t,
 		events[len(events)-1].GetLifecycle(),
@@ -182,7 +182,7 @@ func TestLifecycle_RunnerEventsAppendSandboxEvents(t *testing.T) {
 	assert.NilError(t, err)
 	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeLifecycle},
+		Types:  []string{domain.EventTypeLifecycle},
 	})
 	assert.DeepEqual(t,
 		events[len(events)-1].GetLifecycle(),
@@ -219,7 +219,7 @@ func TestLifecycle_RunnerFailedFallsBackWhenNoReason(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeLifecycle},
+		Types:  []string{domain.EventTypeLifecycle},
 	})
 	assert.DeepEqual(t,
 		events[len(events)-1].GetLifecycle(),

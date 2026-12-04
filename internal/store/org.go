@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 )
 
-func (s *Store) CreateOrg(ctx context.Context, tx *sql.Tx, org *model.Org) error {
+func (s *Store) CreateOrg(ctx context.Context, tx *sql.Tx, org *domain.Org) error {
 	now := time.Now().UTC()
 	id, err := s.q(tx).CreateOrg(ctx, sqlc.CreateOrgParams{
 		Name:      org.Name,
@@ -28,12 +28,12 @@ func (s *Store) CreateOrg(ctx context.Context, tx *sql.Tx, org *model.Org) error
 	return nil
 }
 
-func (s *Store) GetOrg(ctx context.Context, tx *sql.Tx, id int64) (*model.Org, error) {
+func (s *Store) GetOrg(ctx context.Context, tx *sql.Tx, id int64) (*domain.Org, error) {
 	row, err := s.q(tx).GetOrg(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return &model.Org{
+	return &domain.Org{
 		ID:                     row.ID,
 		Name:                   row.Name,
 		Owner:                  row.Owner,
@@ -45,14 +45,14 @@ func (s *Store) GetOrg(ctx context.Context, tx *sql.Tx, id int64) (*model.Org, e
 	}, nil
 }
 
-func (s *Store) ListOrgsByMember(ctx context.Context, tx *sql.Tx, userID string) ([]*model.Org, error) {
+func (s *Store) ListOrgsByMember(ctx context.Context, tx *sql.Tx, userID string) ([]*domain.Org, error) {
 	rows, err := s.q(tx).ListOrgsByMember(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	orgs := make([]*model.Org, len(rows))
+	orgs := make([]*domain.Org, len(rows))
 	for i, row := range rows {
-		orgs[i] = &model.Org{
+		orgs[i] = &domain.Org{
 			ID:                   row.ID,
 			Name:                 row.Name,
 			Owner:                row.Owner,
@@ -71,7 +71,7 @@ func (s *Store) CountOrgMembershipsByUser(ctx context.Context, tx *sql.Tx, userI
 	return s.q(tx).CountOrgMembershipsByUser(ctx, userID)
 }
 
-func (s *Store) UpdateOrg(ctx context.Context, tx *sql.Tx, org *model.Org) error {
+func (s *Store) UpdateOrg(ctx context.Context, tx *sql.Tx, org *domain.Org) error {
 	org.UpdatedAt = time.Now().UTC()
 	return s.q(tx).UpdateOrg(ctx, sqlc.UpdateOrgParams{
 		ID:        org.ID,
@@ -91,7 +91,7 @@ func (s *Store) DestroyOrg(ctx context.Context, tx *sql.Tx, id int64) error {
 // AddOrgMember adds member to its org and sets its Role and CreatedAt to the
 // stored membership's. A user who is already a member keeps their membership
 // as it is.
-func (s *Store) AddOrgMember(ctx context.Context, tx *sql.Tx, member *model.OrgMember) error {
+func (s *Store) AddOrgMember(ctx context.Context, tx *sql.Tx, member *domain.OrgMember) error {
 	row, err := s.q(tx).AddOrgMember(ctx, sqlc.AddOrgMemberParams{
 		OrgID:     member.OrgID,
 		UserID:    member.UserID,
@@ -113,27 +113,27 @@ func (s *Store) RemoveOrgMember(ctx context.Context, tx *sql.Tx, orgID int64, us
 	})
 }
 
-func (s *Store) ListOrgMembers(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.OrgMember, error) {
+func (s *Store) ListOrgMembers(ctx context.Context, tx *sql.Tx, orgID int64) ([]*domain.OrgMember, error) {
 	rows, err := s.q(tx).ListOrgMembers(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
-	members := make([]*model.OrgMember, len(rows))
+	members := make([]*domain.OrgMember, len(rows))
 	for i, row := range rows {
 		members[i] = toModelOrgMember(row)
 	}
 	return members, nil
 }
 
-func (s *Store) ListOrgMembersWithUsers(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.OrgMemberWithUser, error) {
+func (s *Store) ListOrgMembersWithUsers(ctx context.Context, tx *sql.Tx, orgID int64) ([]*domain.OrgMemberWithUser, error) {
 	rows, err := s.q(tx).ListOrgMembersWithUsers(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
-	members := make([]*model.OrgMemberWithUser, len(rows))
+	members := make([]*domain.OrgMemberWithUser, len(rows))
 	for i, row := range rows {
-		members[i] = &model.OrgMemberWithUser{
-			OrgMember: model.OrgMember{
+		members[i] = &domain.OrgMemberWithUser{
+			OrgMember: domain.OrgMember{
 				OrgID:     row.OrgID,
 				UserID:    row.UserID,
 				Role:      row.Role,
@@ -195,8 +195,8 @@ func (s *Store) ListOrgIDsByGitHubInstallation(ctx context.Context, tx *sql.Tx, 
 	return s.q(tx).ListOrgIDsByGitHubInstallation(ctx, installationID)
 }
 
-func toModelOrgMember(row sqlc.OrgMember) *model.OrgMember {
-	return &model.OrgMember{
+func toModelOrgMember(row sqlc.OrgMember) *domain.OrgMember {
+	return &domain.OrgMember{
 		OrgID:     row.OrgID,
 		UserID:    row.UserID,
 		Role:      row.Role,
@@ -213,19 +213,19 @@ func (s *Store) LockOrg(ctx context.Context, tx *sql.Tx, orgID int64) error {
 	return s.q(tx).LockOrg(ctx, orgID)
 }
 
-func (s *Store) GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
+func (s *Store) GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64) ([]domain.EventTypeDef, error) {
 	data, err := s.q(tx).GetOrgCustomEventTypes(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
-	var defs []model.EventTypeDef
+	var defs []domain.EventTypeDef
 	if err := json.Unmarshal(data, &defs); err != nil {
 		return nil, err
 	}
 	return defs, nil
 }
 
-func (s *Store) SetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64, defs []model.EventTypeDef) error {
+func (s *Store) SetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64, defs []domain.EventTypeDef) error {
 	data, err := json.Marshal(defs)
 	if err != nil {
 		return err

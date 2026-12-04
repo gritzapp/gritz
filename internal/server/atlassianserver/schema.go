@@ -1,7 +1,7 @@
 package atlassianserver
 
 import (
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
 )
@@ -24,18 +24,18 @@ func init() {
 // eventrouter's Route tests) can populate an isolated registry with the real
 // producer schemas.
 func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
-	reg.MustRegisterLinkType(model.LinkTypeDef{
+	reg.MustRegisterLinkType(domain.LinkTypeDef{
 		Name:      LinkTypeIssue,
 		Source:    "atlassian",
 		Label:     "Jira: Issue",
 		Canonical: atlassian.CanonicalIssue,
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "atlassian",
 		Type:      EventTypeCommentCreated,
 		Label:     "Jira: Issue Comment",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Comment Body",
@@ -62,12 +62,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "atlassian",
 		Type:      EventTypeIssueCreated,
 		Label:     "Jira: Issue Created",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Issue Description",
@@ -112,12 +112,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "atlassian",
 		Type:      EventTypeLabelAdded,
 		Label:     "Jira: Label Added",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Issue Description",
@@ -156,12 +156,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "atlassian",
 		Type:      EventTypeIssueAssigned,
 		Label:     "Jira: Issue Assigned",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Issue Description",
@@ -200,12 +200,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "atlassian",
 		Type:      EventTypeIssueStatusChanged,
 		Label:     "Jira: Issue Status Changed",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Issue Description",

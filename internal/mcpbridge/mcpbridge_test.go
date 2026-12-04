@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/gritzapp/gritz/internal/configfile"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/x/mcpchannel"
 	"github.com/gritzapp/gritz/internal/x/mcptest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -29,9 +29,9 @@ func TestForward_DefaultForwardsEverything(t *testing.T) {
 	ch.filters[""] = NewTaskFilter()
 
 	// Act
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
 		ChannelMessage: "Task 42 completed.",
 	})
 
@@ -54,9 +54,9 @@ func TestForward_EmptyChannelMessage(t *testing.T) {
 	ch.filters[""] = NewTaskFilter()
 
 	// Act
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
+		Resources: []domain.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
 	})
 
 	// Assert
@@ -76,14 +76,14 @@ func TestForward_MutedTaskDropped(t *testing.T) {
 	ch.filters[""].Mute(42)
 
 	// Act
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
 		ChannelMessage: "Task 42 completed.",
 	})
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 7}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 7}},
 		ChannelMessage: "Task 7 completed.",
 	})
 
@@ -108,7 +108,7 @@ func TestForward_NonTaskScopedAlwaysForwarded(t *testing.T) {
 	ch.filters[""].Mute(42)
 
 	// Act
-	ch.Forward(context.Background(), "", model.Notification{ChannelMessage: "System notice."})
+	ch.Forward(context.Background(), "", domain.Notification{ChannelMessage: "System notice."})
 
 	// Assert
 	assert.DeepEqual(t,
@@ -130,9 +130,9 @@ func TestForward_Unmute(t *testing.T) {
 	ch.filters[""].Unmute(42)
 
 	// Act
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
 		ChannelMessage: "Task 42 completed.",
 	})
 
@@ -154,14 +154,14 @@ func TestForward_MuteAllDropsEveryTask(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Act
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
 		ChannelMessage: "Task 42 completed.",
 	})
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 7}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 7}},
 		ChannelMessage: "Task 7 completed.",
 	})
 
@@ -184,7 +184,7 @@ func TestForward_MuteAllStillForwardsNonTaskScoped(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Act
-	ch.Forward(context.Background(), "", model.Notification{ChannelMessage: "System notice."})
+	ch.Forward(context.Background(), "", domain.Notification{ChannelMessage: "System notice."})
 
 	// Assert
 	assert.DeepEqual(t,
@@ -209,9 +209,9 @@ func TestForward_MuteAllThenUnmuteAll(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Act
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
 		ChannelMessage: "Task 42 completed.",
 	})
 
@@ -255,14 +255,14 @@ func TestForward_MuteAllThenUnmuteOne(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Act
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 123}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 123}},
 		ChannelMessage: "Task 123 completed.",
 	})
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 7}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 7}},
 		ChannelMessage: "Task 7 completed.",
 	})
 
@@ -315,9 +315,9 @@ func TestMuteTool_RemuteUnderMuteAll(t *testing.T) {
 	mcptest.UnmarshalCallToolResult(t, res, &got)
 	assert.Assert(t, got.All)
 	assert.Equal(t, len(got.Unmuted), 0)
-	ch.Forward(context.Background(), "", model.Notification{
+	ch.Forward(context.Background(), "", domain.Notification{
 		Type:           "change",
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 123}},
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 123}},
 		ChannelMessage: "Task 123 completed.",
 	})
 	assert.Assert(t, cmp.Len(sender.SentChannelParams(), 0))
@@ -404,7 +404,7 @@ func TestForward_OrgMeta(t *testing.T) {
 	ch.filters["acme"] = NewTaskFilter()
 
 	// Act
-	ch.Forward(context.Background(), "acme", model.Notification{ChannelMessage: "Task 42 completed."})
+	ch.Forward(context.Background(), "acme", domain.Notification{ChannelMessage: "Task 42 completed."})
 
 	// Assert
 	assert.DeepEqual(t,
@@ -425,8 +425,8 @@ func TestForward_PerOrgMuteSet(t *testing.T) {
 	ch.filters["a"] = NewTaskFilter()
 	ch.filters["b"] = NewTaskFilter()
 	ch.filters["a"].Mute(42)
-	n := model.Notification{
-		Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
+	n := domain.Notification{
+		Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 42}},
 		ChannelMessage: "Task 42 completed.",
 	}
 

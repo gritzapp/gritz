@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/x/sse"
 	"gotest.tools/v3/assert"
@@ -86,9 +86,9 @@ func TestSSE(t *testing.T) {
 	assert.Equal(t, ev.ID, "0")
 
 	// Publish a notification.
-	want := model.Notification{
+	want := domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "created", Type: "task", ID: 42}},
+		Resources: []domain.NotificationResource{{Action: "created", Type: "task", ID: 42}},
 		OrgID:     orgID,
 		Time:      time.Now().Truncate(time.Second),
 	}
@@ -101,7 +101,7 @@ func TestSSE(t *testing.T) {
 	assert.Equal(t, ev.Event, "change")
 	assert.Equal(t, ev.ID, "1")
 
-	var got model.Notification
+	var got domain.Notification
 	err = json.Unmarshal(ev.Data, &got)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, want)
@@ -139,9 +139,9 @@ func TestSSE_SelfNotificationDelivered(t *testing.T) {
 
 	// Publish a notification from the same user — server delivers all
 	// notifications; client-side filtering handles deduplication.
-	want := model.Notification{
+	want := domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "created", Type: "task", ID: 1}},
+		Resources: []domain.NotificationResource{{Action: "created", Type: "task", ID: 1}},
 		OrgID:     orgID,
 		UserID:    "u",
 		Time:      time.Now().Truncate(time.Second),
@@ -154,7 +154,7 @@ func TestSSE_SelfNotificationDelivered(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, ev.Event, "change")
 
-	var got model.Notification
+	var got domain.Notification
 	err = json.Unmarshal(ev.Data, &got)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, want)
@@ -194,26 +194,26 @@ func TestSSE_RunnerFilter(t *testing.T) {
 	assert.Equal(t, ev.Event, "ready")
 
 	// Notification with no runner (no pending work) should be skipped.
-	err = ps.Publish(ctx, model.Notification{
+	err = ps.Publish(ctx, domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "updated", Type: "task", ID: 1}},
+		Resources: []domain.NotificationResource{{Action: "updated", Type: "task", ID: 1}},
 		OrgID:     orgID,
 	})
 	assert.NilError(t, err)
 
 	// Notification for a different runner should be skipped.
-	err = ps.Publish(ctx, model.Notification{
+	err = ps.Publish(ctx, domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "updated", Type: "task", ID: 2}},
+		Resources: []domain.NotificationResource{{Action: "updated", Type: "task", ID: 2}},
 		OrgID:     orgID,
 		Runner:    "r2",
 	})
 	assert.NilError(t, err)
 
 	// Notification for this runner should be delivered.
-	want := model.Notification{
+	want := domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "restarted", Type: "task", ID: 3}},
+		Resources: []domain.NotificationResource{{Action: "restarted", Type: "task", ID: 3}},
 		OrgID:     orgID,
 		Runner:    "r1",
 		Time:      time.Now().Truncate(time.Second),
@@ -226,7 +226,7 @@ func TestSSE_RunnerFilter(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, ev.Event, "change")
 
-	var got model.Notification
+	var got domain.Notification
 	err = json.Unmarshal(ev.Data, &got)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, want)
@@ -266,17 +266,17 @@ func TestSSE_OrgIsolation(t *testing.T) {
 	assert.Equal(t, ev.Event, "ready")
 
 	// Publish to org A only.
-	err = ps.Publish(ctx, model.Notification{
+	err = ps.Publish(ctx, domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "created", Type: "task", ID: 1}},
+		Resources: []domain.NotificationResource{{Action: "created", Type: "task", ID: 1}},
 		OrgID:     orgA,
 	})
 	assert.NilError(t, err)
 
 	// Publish to org B.
-	wantB := model.Notification{
+	wantB := domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "updated", Type: "task", ID: 2}},
+		Resources: []domain.NotificationResource{{Action: "updated", Type: "task", ID: 2}},
 		OrgID:     orgB,
 		Time:      time.Now().Truncate(time.Second),
 	}
@@ -288,7 +288,7 @@ func TestSSE_OrgIsolation(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, ev.Event, "change")
 
-	var got model.Notification
+	var got domain.Notification
 	err = json.Unmarshal(ev.Data, &got)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, wantB)
@@ -332,9 +332,9 @@ func TestSSE_CookieAuth(t *testing.T) {
 	assert.Equal(t, ev.Event, "ready")
 
 	// Publish a notification for the resolved org.
-	want := model.Notification{
+	want := domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "created", Type: "task", ID: 42}},
+		Resources: []domain.NotificationResource{{Action: "created", Type: "task", ID: 42}},
 		OrgID:     orgID,
 		Time:      time.Now().Truncate(time.Second),
 	}
@@ -345,7 +345,7 @@ func TestSSE_CookieAuth(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, ev.Event, "change")
 
-	var got model.Notification
+	var got domain.Notification
 	err = json.Unmarshal(ev.Data, &got)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, want)

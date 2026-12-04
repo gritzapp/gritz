@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 )
 
@@ -19,7 +19,7 @@ func (s *Store) DisableSchedules(ctx context.Context, tx *sql.Tx, orgID int64) e
 // The locks are held until tx commits, so a caller must pass a real transaction:
 // two schedulers ticking at once partition the due set instead of both firing the
 // same schedule.
-func (s *Store) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*model.Schedule, error) {
+func (s *Store) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*domain.Schedule, error) {
 	rows, err := s.q(tx).ClaimDueSchedules(ctx, int32(limit))
 	if err != nil {
 		return nil, err
@@ -53,8 +53,8 @@ func (s *Store) AdvanceSchedule(ctx context.Context, tx *sql.Tx, id int64, orgID
 	})
 }
 
-func toModelSchedule(row sqlc.Schedule) *model.Schedule {
-	return &model.Schedule{
+func toModelSchedule(row sqlc.Schedule) *domain.Schedule {
+	return &domain.Schedule{
 		ID:         row.ID,
 		OrgID:      row.OrgID,
 		Name:       row.Name,
@@ -69,8 +69,8 @@ func toModelSchedule(row sqlc.Schedule) *model.Schedule {
 	}
 }
 
-func toModelSchedules(rows []sqlc.Schedule) []*model.Schedule {
-	schedules := make([]*model.Schedule, len(rows))
+func toModelSchedules(rows []sqlc.Schedule) []*domain.Schedule {
+	schedules := make([]*domain.Schedule, len(rows))
 	for i, row := range rows {
 		schedules[i] = toModelSchedule(row)
 	}

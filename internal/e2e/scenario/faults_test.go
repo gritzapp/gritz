@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/proto/driver/v1/driverv1connect"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner/backend"
@@ -35,8 +35,8 @@ func TestUnreportedRun(t *testing.T) {
 
 	run1.Complete()
 	events := m.RunnerEventWaiter(t)
-	events.Wait(task.ID, model.RunnerEventStopped) // the driver's report, rejected
-	events.Wait(task.ID, model.RunnerEventFailed)  // then the runner's backstop
+	events.Wait(task.ID, domain.RunnerEventStopped) // the driver's report, rejected
+	events.Wait(task.ID, domain.RunnerEventFailed)  // then the runner's backstop
 	h.Server.Mock(nil)
 
 	// The driver went idle with its run unreported, the runner reported it

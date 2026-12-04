@@ -6,7 +6,7 @@ package atlassianserver
 import (
 	"context"
 	"database/sql"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"sync"
 )
 
@@ -23,7 +23,7 @@ var _ Store = &StoreMock{}
 //			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
 //				panic("mock out the GetOrgAtlassianWebhookSecret method")
 //			},
-//			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*model.User, error) {
+//			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*domain.User, error) {
 //				panic("mock out the GetUserByAtlassianAccountID method")
 //			},
 //		}
@@ -37,7 +37,7 @@ type StoreMock struct {
 	GetOrgAtlassianWebhookSecretFunc func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error)
 
 	// GetUserByAtlassianAccountIDFunc mocks the GetUserByAtlassianAccountID method.
-	GetUserByAtlassianAccountIDFunc func(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*model.User, error)
+	GetUserByAtlassianAccountIDFunc func(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*domain.User, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -105,7 +105,7 @@ func (mock *StoreMock) GetOrgAtlassianWebhookSecretCalls() []struct {
 }
 
 // GetUserByAtlassianAccountID calls GetUserByAtlassianAccountIDFunc.
-func (mock *StoreMock) GetUserByAtlassianAccountID(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*model.User, error) {
+func (mock *StoreMock) GetUserByAtlassianAccountID(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*domain.User, error) {
 	if mock.GetUserByAtlassianAccountIDFunc == nil {
 		panic("StoreMock.GetUserByAtlassianAccountIDFunc: method is nil but Store.GetUserByAtlassianAccountID was just called")
 	}

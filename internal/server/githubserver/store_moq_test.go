@@ -6,7 +6,7 @@ package githubserver
 import (
 	"context"
 	"database/sql"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"sync"
 )
 
@@ -23,7 +23,7 @@ var _ Store = &StoreMock{}
 //			ClearGitHubInstallationFunc: func(ctx context.Context, tx *sql.Tx, installationID int64) error {
 //				panic("mock out the ClearGitHubInstallation method")
 //			},
-//			GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, githubUserID int64) (*model.User, error) {
+//			GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, githubUserID int64) (*domain.User, error) {
 //				panic("mock out the GetUserByGitHubUserID method")
 //			},
 //			ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx *sql.Tx, installationID int64) ([]int64, error) {
@@ -43,7 +43,7 @@ type StoreMock struct {
 	ClearGitHubInstallationFunc func(ctx context.Context, tx *sql.Tx, installationID int64) error
 
 	// GetUserByGitHubUserIDFunc mocks the GetUserByGitHubUserID method.
-	GetUserByGitHubUserIDFunc func(ctx context.Context, tx *sql.Tx, githubUserID int64) (*model.User, error)
+	GetUserByGitHubUserIDFunc func(ctx context.Context, tx *sql.Tx, githubUserID int64) (*domain.User, error)
 
 	// ListOrgIDsByGitHubInstallationFunc mocks the ListOrgIDsByGitHubInstallation method.
 	ListOrgIDsByGitHubInstallationFunc func(ctx context.Context, tx *sql.Tx, installationID int64) ([]int64, error)
@@ -139,7 +139,7 @@ func (mock *StoreMock) ClearGitHubInstallationCalls() []struct {
 }
 
 // GetUserByGitHubUserID calls GetUserByGitHubUserIDFunc.
-func (mock *StoreMock) GetUserByGitHubUserID(ctx context.Context, tx *sql.Tx, githubUserID int64) (*model.User, error) {
+func (mock *StoreMock) GetUserByGitHubUserID(ctx context.Context, tx *sql.Tx, githubUserID int64) (*domain.User, error) {
 	if mock.GetUserByGitHubUserIDFunc == nil {
 		panic("StoreMock.GetUserByGitHubUserIDFunc: method is nil but Store.GetUserByGitHubUserID was just called")
 	}

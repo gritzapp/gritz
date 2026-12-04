@@ -154,7 +154,7 @@ func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error)
 
 		// The expressive trigger URL is the comment itself, focused via the
 		// browse URL's query param when the comment id is available. The router
-		// derives the parent issue routing key from it via model.RoutingKey.
+		// derives the parent issue routing key from it via domain.RoutingKey.
 		url := payload.Issue.CommentBrowseURL(payload.Comment.ID)
 		if url == "" {
 			return nil, AtlassianMeta{}, nil

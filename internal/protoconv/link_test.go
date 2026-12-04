@@ -4,14 +4,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"gotest.tools/v3/assert"
 )
 
 func TestLinkProtoRoundTrip(t *testing.T) {
 	// Arrange
-	link := model.Link{
+	link := domain.Link{
 		ID:        7,
 		TaskID:    42,
 		Relevance: "related PR",

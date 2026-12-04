@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/pagination"
@@ -23,10 +23,10 @@ func TestListEventsByTaskPage(t *testing.T) {
 	task := teststore.CreateTask(t, s, org, nil)
 	var want []int64
 	for i := range 10 {
-		event := &model.Event{
+		event := &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
+			Payload: &domain.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
 		}
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 		want = append(want, event.ID)
@@ -68,10 +68,10 @@ func TestListEventsByTaskPage_More(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
 	for i := range 9 {
-		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
+		assert.NilError(t, s.CreateEvent(t.Context(), nil, &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
+			Payload: &domain.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
 		}))
 	}
 
@@ -107,10 +107,10 @@ func TestListEventsByTaskPage_LiveFollow(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
 	for i := range 3 {
-		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
+		assert.NilError(t, s.CreateEvent(t.Context(), nil, &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
+			Payload: &domain.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
 		}))
 	}
 
@@ -137,10 +137,10 @@ func TestListEventsByTaskPage_LiveFollow(t *testing.T) {
 	assert.Assert(t, !empty.More)             // nothing newer: the tail is reached
 
 	// Act - a subsequently-inserted event is picked up by the same tail token.
-	newEvent := &model.Event{
+	newEvent := &domain.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "report 4"},
+		Payload: &domain.ReportPayload{Content: "report 4"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, newEvent))
 	page, err = s.ListEventsByTaskPage(t.Context(), nil, store.ListEventsByTaskPageParams{
@@ -158,10 +158,10 @@ func TestListEventsByTaskPage_LiveFollow(t *testing.T) {
 	// Insert two more events so more than a (small) page is newer than the tail
 	// cursor, then follow with page size 2: More is true while newer rows remain.
 	for i := range 2 {
-		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
+		assert.NilError(t, s.CreateEvent(t.Context(), nil, &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+5)},
+			Payload: &domain.ReportPayload{Content: fmt.Sprintf("report %d", i+5)},
 		}))
 	}
 	backlog, err := s.ListEventsByTaskPage(t.Context(), nil, store.ListEventsByTaskPageParams{
@@ -187,10 +187,10 @@ func TestListEventsByTaskPage_FollowFromEmpty(t *testing.T) {
 		PageSize: 50,
 	})
 	assert.NilError(t, err)
-	event := &model.Event{
+	event := &domain.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "report 1"},
+		Payload: &domain.ReportPayload{Content: "report 1"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 
@@ -215,15 +215,15 @@ func TestListEventsByTaskPage_TypesFilter(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
-	assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
+	assert.NilError(t, s.CreateEvent(t.Context(), nil, &domain.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "report"},
+		Payload: &domain.ReportPayload{Content: "report"},
 	}))
-	external := &model.Event{
+	external := &domain.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ExternalPayload{Description: "external"},
+		Payload: &domain.ExternalPayload{Description: "external"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, external))
 
@@ -231,7 +231,7 @@ func TestListEventsByTaskPage_TypesFilter(t *testing.T) {
 	page, err := s.ListEventsByTaskPage(t.Context(), nil, store.ListEventsByTaskPageParams{
 		TaskID:   task.ID,
 		OrgID:    org.OrgID,
-		Types:    []string{model.EventTypeExternal},
+		Types:    []string{domain.EventTypeExternal},
 		PageSize: 50,
 	})
 
@@ -284,17 +284,17 @@ func TestListRunnerEvents_CommitOutOfIDOrder(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	taskA := teststore.CreateTask(t, s, org, &teststore.TaskOptions{Runner: "runner-1"})
 	taskB := teststore.CreateTask(t, s, org, &teststore.TaskOptions{Runner: "runner-1"})
-	eventA := &model.Event{
+	eventA := &domain.Event{
 		TaskID:  taskA.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "a"},
+		Payload: &domain.ReportPayload{Content: "a"},
 	}
-	eventB := &model.Event{
+	eventB := &domain.Event{
 		TaskID:  taskB.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "b"},
+		Payload: &domain.ReportPayload{Content: "b"},
 	}
-	var heldBack *pagination.StreamPage[*model.Event]
+	var heldBack *pagination.StreamPage[*domain.Event]
 
 	// Act - Tx A inserts first (lower id), Tx B inserts second and commits
 	// first; read while A is still open, then again once A commits.
@@ -333,10 +333,10 @@ func TestListRunnerEvents_EmptyPage(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{Runner: "runner-1"})
-	event := &model.Event{
+	event := &domain.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "a"},
+		Payload: &domain.ReportPayload{Content: "a"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 	_, token := teststore.WaitRunnerEvents(t, s, org, teststore.WaitRunnerEventsOptions{
@@ -365,10 +365,10 @@ func TestListRunnerEvents_Pages(t *testing.T) {
 	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{Runner: "runner-1"})
 	var want []int64
 	for i := range 5 {
-		event := &model.Event{
+		event := &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprint(i)},
+			Payload: &domain.ReportPayload{Content: fmt.Sprint(i)},
 		}
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 		want = append(want, event.ID)
@@ -414,11 +414,11 @@ func TestListRunnerEvents_ScopedToRunner(t *testing.T) {
 	otherRunner := teststore.CreateTask(t, s, org, &teststore.TaskOptions{Runner: "runner-2"})
 	otherOrgs := teststore.CreateTask(t, s, otherOrg, &teststore.TaskOptions{Runner: "runner-1"})
 	var want int64
-	for _, task := range []*model.Task{mine, otherRunner, otherOrgs} {
-		event := &model.Event{
+	for _, task := range []*domain.Task{mine, otherRunner, otherOrgs} {
+		event := &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
-			Payload: &model.ReportPayload{Content: "x"},
+			Payload: &domain.ReportPayload{Content: "x"},
 		}
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 		if task == mine {

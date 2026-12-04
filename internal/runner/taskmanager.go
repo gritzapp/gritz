@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"sync"
 
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	driverv1 "github.com/gritzapp/gritz/internal/proto/driver/v1"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
@@ -337,13 +337,13 @@ func (m *TaskManager) failIfTaskRunning(ctx context.Context, taskID, version int
 	m.log.Error("load: sandbox exited without reporting", "task", taskID)
 	// Scope the backstop to the run that exited: it only applies while the task
 	// is still on that run.
-	if err := m.queue.Enqueue(model.RunnerEvent{
+	if err := m.queue.Enqueue(domain.RunnerEvent{
 		TaskID:  taskID,
 		Version: version,
-		Event:   model.RunnerEventFailed,
+		Event:   domain.RunnerEventFailed,
 		Reason:  "sandbox exited",
 	}); err != nil {
-		m.die(fmt.Errorf("persist %s for task %d: %w", model.RunnerEventFailed, taskID, err))
+		m.die(fmt.Errorf("persist %s for task %d: %w", domain.RunnerEventFailed, taskID, err))
 		return
 	}
 }

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"gotest.tools/v3/assert"
 )
@@ -61,12 +61,12 @@ func TestSetAndGetOrgCustomEventTypes(t *testing.T) {
 	// Arrange
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	defs := []model.EventTypeDef{
+	defs := []domain.EventTypeDef{
 		{
 			Source: "custom",
 			Type:   "problem",
 			Label:  "Problem",
-			Attrs: []model.AttrDef{
+			Attrs: []domain.AttrDef{
 				{Key: "body"},
 				{Key: "url"},
 				{Key: "severity", Label: "Severity", Help: "How bad it is", Placeholder: "critical"},
@@ -75,7 +75,7 @@ func TestSetAndGetOrgCustomEventTypes(t *testing.T) {
 		{
 			Source: "custom",
 			Type:   "deploy",
-			Attrs:  []model.AttrDef{{Key: "body"}, {Key: "url"}},
+			Attrs:  []domain.AttrDef{{Key: "body"}, {Key: "url"}},
 		},
 	}
 	err := s.SetOrgCustomEventTypes(t.Context(), nil, org.OrgID, defs)

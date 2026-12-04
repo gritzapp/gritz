@@ -14,7 +14,7 @@ import {Colors} from '../theme';
 //   internal/runner/driverserver/               Run stream, loop, Executor
 //   internal/runner/agent/driver.go             Run (started / stopped)
 //   internal/server/apiserver/runner.go         SubmitRunnerEvents
-//   internal/model/task.go                      ApplyRunnerEvent
+//   internal/domain/task.go                     ApplyRunnerEvent
 export default makeScene2D(function* (view) {
   const a = dockerLayout(view, 'Create Task');
   const {links} = a;

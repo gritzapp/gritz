@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/x/sse"
 )
 
@@ -55,7 +55,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 	var seq int64
 
 	// Send ready event so clients know the subscription is live.
-	data, err := json.Marshal(model.Notification{Type: "ready", OrgID: orgID})
+	data, err := json.Marshal(domain.Notification{Type: "ready", OrgID: orgID})
 	if err != nil {
 		return
 	}

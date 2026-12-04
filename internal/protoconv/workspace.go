@@ -1,13 +1,13 @@
 package protoconv
 
 import (
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // WorkspaceToProto converts a Workspace to its protobuf representation.
-func WorkspaceToProto(w *model.Workspace) *gritzv1.RegisteredWorkspace {
+func WorkspaceToProto(w *domain.Workspace) *gritzv1.RegisteredWorkspace {
 	return &gritzv1.RegisteredWorkspace{
 		Name:        w.Name,
 		RunnerId:    w.RunnerID,
@@ -18,10 +18,10 @@ func WorkspaceToProto(w *model.Workspace) *gritzv1.RegisteredWorkspace {
 	}
 }
 
-// WorkspaceFromProto converts a protobuf RegisteredWorkspace to a model
+// WorkspaceFromProto converts a protobuf RegisteredWorkspace to a domain
 // Workspace.
-func WorkspaceFromProto(pb *gritzv1.RegisteredWorkspace) *model.Workspace {
-	return &model.Workspace{
+func WorkspaceFromProto(pb *gritzv1.RegisteredWorkspace) *domain.Workspace {
+	return &domain.Workspace{
 		Name:        pb.Name,
 		Description: pb.Description,
 		Variables:   VariableDeclsFromProto(pb.Variables),

@@ -1,14 +1,14 @@
 package protoconv
 
 import (
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // TaskToProto converts a Task to its protobuf representation.
-func TaskToProto(t *model.Task, baseURL string) *gritzv1.Task {
+func TaskToProto(t *domain.Task, baseURL string) *gritzv1.Task {
 	return &gritzv1.Task{
 		Id:           t.ID,
 		Name:         t.Name,
@@ -18,8 +18,8 @@ func TaskToProto(t *model.Task, baseURL string) *gritzv1.Task {
 		Command:      gritzv1.TaskCommand(t.Command),
 		Version:      t.Version,
 		Archived:     t.Archived,
-		Url:          model.TaskURL(baseURL, t.ID, t.OrgID),
-		BadgeUrl:     model.TaskBadgeURL(baseURL, t.ID),
+		Url:          domain.TaskURL(baseURL, t.ID, t.OrgID),
+		BadgeUrl:     domain.TaskBadgeURL(baseURL, t.ID),
 		CreatedAt:    timestamppb.New(t.CreatedAt),
 		UpdatedAt:    timestamppb.New(t.UpdatedAt),
 		AutoArchive:  durationpb.New(t.AutoArchive),

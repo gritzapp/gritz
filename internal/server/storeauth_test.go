@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"gotest.tools/v3/assert"
@@ -20,7 +20,7 @@ func TestValidateKeyReturnsScopes(t *testing.T) {
 	org := teststore.CreateOrg(t, s, nil)
 	readOwn := authscope.New(authscope.OpTaskRead, authscope.WithTaskID(7))
 	hash := uuid.NewString()
-	err := s.CreateKey(t.Context(), nil, &model.Key{
+	err := s.CreateKey(t.Context(), nil, &domain.Key{
 		ID:        uuid.NewString(),
 		Name:      "scoped",
 		TokenHash: hash,

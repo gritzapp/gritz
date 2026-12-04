@@ -27,8 +27,8 @@ import (
 	"sync"
 
 	"github.com/gritzapp/gritz/internal/configfile"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/mcpchannel"
 	"github.com/gritzapp/gritz/internal/x/mcpx"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -73,7 +73,7 @@ func (c *Channel) Follow(ctx context.Context, entry *configfile.Entry) {
 		BaseURL:     entry.Server,
 		TokenSource: entry.TokenSource(ctx),
 		ClientID:    c.clientID,
-		Handler:     func(n model.Notification) { c.Forward(ctx, entry.Name, n) },
+		Handler:     func(n domain.Notification) { c.Forward(ctx, entry.Name, n) },
 		OnHealth: func(h gritzclient.Health) {
 			p := mcpchannel.Params{
 				Content: fmt.Sprintf("Lost the connection: %v, retrying.", h.Err),
@@ -107,7 +107,7 @@ func (c *Channel) filter(org string) (*TaskFilter, error) {
 
 // primaryTaskID returns the id of the first task resource in the
 // notification, if any.
-func primaryTaskID(n model.Notification) (int64, bool) {
+func primaryTaskID(n domain.Notification) (int64, bool) {
 	for _, r := range n.Resources {
 		if r.Type == "task" {
 			return r.ID, true
@@ -123,7 +123,7 @@ func primaryTaskID(n model.Notification) (int64, bool) {
 // handler: the same ChannelMessage gate and the same SendChannel call. A
 // notification naming a muted task is dropped; a notification with no task
 // resource is always forwarded (the mute set only ever holds task ids).
-func (c *Channel) Forward(ctx context.Context, name string, n model.Notification) {
+func (c *Channel) Forward(ctx context.Context, name string, n domain.Notification) {
 	if n.ChannelMessage == "" {
 		return // summary gate: not channel-worthy
 	}

@@ -1,10 +1,10 @@
-package model_test
+package domain_test
 
 import (
 	"testing"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"gotest.tools/v3/assert"
 )
 
@@ -75,7 +75,7 @@ func TestScheduleNext(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := &model.Schedule{CronExpr: tt.cronExpr, Timezone: tt.timezone}
+			s := &domain.Schedule{CronExpr: tt.cronExpr, Timezone: tt.timezone}
 
 			got, err := s.Next(tt.after)
 
@@ -89,15 +89,15 @@ func TestScheduleNext(t *testing.T) {
 func TestScheduleNext_Invalid(t *testing.T) {
 	t.Parallel()
 
-	badCron := &model.Schedule{CronExpr: "not a cron", Timezone: "UTC"}
+	badCron := &domain.Schedule{CronExpr: "not a cron", Timezone: "UTC"}
 	_, err := badCron.Next(time.Now())
 	assert.ErrorContains(t, err, "invalid cron expression")
 
-	badTZ := &model.Schedule{CronExpr: "0 9 * * *", Timezone: "Mars/Phobos"}
+	badTZ := &domain.Schedule{CronExpr: "0 9 * * *", Timezone: "Mars/Phobos"}
 	_, err = badTZ.Next(time.Now())
 	assert.ErrorContains(t, err, "invalid timezone")
 
-	never := &model.Schedule{CronExpr: "0 9 30 2 *", Timezone: "UTC"}
+	never := &domain.Schedule{CronExpr: "0 9 30 2 *", Timezone: "UTC"}
 	_, err = never.Next(time.Now())
 	assert.ErrorContains(t, err, "never occurs")
 }
@@ -121,7 +121,7 @@ func TestScheduleValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := &model.Schedule{CronExpr: tt.cronExpr, Timezone: tt.timezone}
+			s := &domain.Schedule{CronExpr: tt.cronExpr, Timezone: tt.timezone}
 
 			err := s.Validate()
 
@@ -142,8 +142,8 @@ func TestScheduleReschedule(t *testing.T) {
 	last := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
 	lastTask := int64(2610)
 	// The stored schedule: hourly in UTC, enabled, with a due occurrence.
-	stored := func() *model.Schedule {
-		return &model.Schedule{
+	stored := func() *domain.Schedule {
+		return &domain.Schedule{
 			ID:         41,
 			Name:       "hourly",
 			CronExpr:   "0 * * * *",
@@ -157,55 +157,55 @@ func TestScheduleReschedule(t *testing.T) {
 
 	tests := []struct {
 		name string
-		prev *model.Schedule
-		s    *model.Schedule
-		want *model.Schedule
+		prev *domain.Schedule
+		s    *domain.Schedule
+		want *domain.Schedule
 	}{
 		{
 			name: "rename keeps the due occurrence",
 			prev: stored(),
-			s:    &model.Schedule{ID: 41, Name: "renamed", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true},
-			want: &model.Schedule{ID: 41, Name: "renamed", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: &due, LastRunAt: &last, LastTaskID: &lastTask},
+			s:    &domain.Schedule{ID: 41, Name: "renamed", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true},
+			want: &domain.Schedule{ID: 41, Name: "renamed", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: &due, LastRunAt: &last, LastTaskID: &lastTask},
 		},
 		{
 			name: "reorder keeps the stored run state over the incoming one",
 			prev: stored(),
-			s:    &model.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: new(now), LastRunAt: new(now), LastTaskID: new(int64(1))},
+			s:    &domain.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: new(now), LastRunAt: new(now), LastTaskID: new(int64(1))},
 			want: stored(),
 		},
 		{
 			name: "cron edit realigns from now",
 			prev: stored(),
-			s:    &model.Schedule{ID: 41, Name: "hourly", CronExpr: "45 * * * *", Timezone: "UTC", Enabled: true},
-			want: &model.Schedule{ID: 41, Name: "hourly", CronExpr: "45 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: new(time.Date(2026, 11, 27, 10, 45, 0, 0, time.UTC)), LastRunAt: &last, LastTaskID: &lastTask},
+			s:    &domain.Schedule{ID: 41, Name: "hourly", CronExpr: "45 * * * *", Timezone: "UTC", Enabled: true},
+			want: &domain.Schedule{ID: 41, Name: "hourly", CronExpr: "45 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: new(time.Date(2026, 11, 27, 10, 45, 0, 0, time.UTC)), LastRunAt: &last, LastTaskID: &lastTask},
 		},
 		{
 			name: "timezone edit realigns from now",
-			prev: &model.Schedule{ID: 41, CronExpr: "0 12 * * *", Timezone: "UTC", Enabled: true, NextRunAt: &due},
-			s:    &model.Schedule{ID: 41, CronExpr: "0 12 * * *", Timezone: "Europe/Paris", Enabled: true},
-			want: &model.Schedule{ID: 41, CronExpr: "0 12 * * *", Timezone: "Europe/Paris", Enabled: true, NextRunAt: new(time.Date(2026, 11, 27, 11, 0, 0, 0, time.UTC))},
+			prev: &domain.Schedule{ID: 41, CronExpr: "0 12 * * *", Timezone: "UTC", Enabled: true, NextRunAt: &due},
+			s:    &domain.Schedule{ID: 41, CronExpr: "0 12 * * *", Timezone: "Europe/Paris", Enabled: true},
+			want: &domain.Schedule{ID: 41, CronExpr: "0 12 * * *", Timezone: "Europe/Paris", Enabled: true, NextRunAt: new(time.Date(2026, 11, 27, 11, 0, 0, 0, time.UTC))},
 		},
 		{
 			name: "disable clears the next run",
 			prev: stored(),
-			s:    &model.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC"},
-			want: &model.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", LastRunAt: &last, LastTaskID: &lastTask},
+			s:    &domain.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC"},
+			want: &domain.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", LastRunAt: &last, LastTaskID: &lastTask},
 		},
 		{
 			name: "enable realigns from now",
-			prev: &model.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", LastRunAt: &last, LastTaskID: &lastTask},
-			s:    &model.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true},
-			want: &model.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: new(time.Date(2026, 11, 27, 11, 0, 0, 0, time.UTC)), LastRunAt: &last, LastTaskID: &lastTask},
+			prev: &domain.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", LastRunAt: &last, LastTaskID: &lastTask},
+			s:    &domain.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true},
+			want: &domain.Schedule{ID: 41, Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: new(time.Date(2026, 11, 27, 11, 0, 0, 0, time.UTC)), LastRunAt: &last, LastTaskID: &lastTask},
 		},
 		{
 			name: "new enabled has its first run and no last run",
-			s:    &model.Schedule{Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, LastRunAt: &last, LastTaskID: &lastTask},
-			want: &model.Schedule{Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: new(time.Date(2026, 11, 27, 11, 0, 0, 0, time.UTC))},
+			s:    &domain.Schedule{Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, LastRunAt: &last, LastTaskID: &lastTask},
+			want: &domain.Schedule{Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", Enabled: true, NextRunAt: new(time.Date(2026, 11, 27, 11, 0, 0, 0, time.UTC))},
 		},
 		{
 			name: "new disabled has no run",
-			s:    &model.Schedule{Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", NextRunAt: &due},
-			want: &model.Schedule{Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC"},
+			s:    &domain.Schedule{Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC", NextRunAt: &due},
+			want: &domain.Schedule{Name: "hourly", CronExpr: "0 * * * *", Timezone: "UTC"},
 		},
 	}
 	for _, tt := range tests {

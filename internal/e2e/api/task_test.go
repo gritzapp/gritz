@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -58,7 +58,7 @@ func TestGetTask(t *testing.T) {
 	// The initial instructions are seeded into the stream as instruction events.
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeInstruction},
+		Types:  []string{domain.EventTypeInstruction},
 	})
 	assert.DeepEqual(t,
 		events,
@@ -137,7 +137,7 @@ func TestCreateTask(t *testing.T) {
 	// The initial instruction is seeded into the stream as an instruction event.
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: resp.Task.Id,
-		Types:  []string{model.EventTypeInstruction},
+		Types:  []string{domain.EventTypeInstruction},
 	})
 	assert.DeepEqual(t,
 		events,
@@ -239,7 +239,7 @@ func TestCreateTask_Draft_FirstInstructionStarts(t *testing.T) {
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 			TaskId: task.ID,
-			Types:  []string{model.EventTypeCommand},
+			Types:  []string{domain.EventTypeCommand},
 		}),
 		[]*gritzv1.Event{{
 			TaskId: task.ID,
@@ -257,7 +257,7 @@ func TestCreateTask_Draft_FirstInstructionStarts(t *testing.T) {
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 			TaskId: task.ID,
-			Types:  []string{model.EventTypeInstruction},
+			Types:  []string{domain.EventTypeInstruction},
 		}),
 		[]*gritzv1.Event{{
 			TaskId: task.ID,

@@ -5,8 +5,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"github.com/gritzapp/gritz/internal/x/testx"
@@ -22,8 +22,8 @@ func TestResetSandbox(t *testing.T) {
 	h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: 1},
-			{TaskId: task.ID, Event: string(model.RunnerEventFailed), Version: 1},
+			{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: 1},
+			{TaskId: task.ID, Event: string(domain.RunnerEventFailed), Version: 1},
 		},
 	})
 
@@ -46,7 +46,7 @@ func TestResetSandbox(t *testing.T) {
 	)
 	lifecycle := testx.ProtoVariantsOf[*gritzv1.LifecyclePayload](h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeLifecycle},
+		Types:  []string{domain.EventTypeLifecycle},
 	}))
 	assert.DeepEqual(t,
 		lifecycle[len(lifecycle)-1],
@@ -60,7 +60,7 @@ func TestResetSandbox(t *testing.T) {
 	)
 	commands := testx.ProtoVariantsOf[*gritzv1.CommandPayload](h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	}))
 	assert.DeepEqual(t,
 		commands[len(commands)-1],
@@ -82,8 +82,8 @@ func TestResetSandbox_Publishes(t *testing.T) {
 	h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: 1},
-			{TaskId: task.ID, Event: string(model.RunnerEventFailed), Version: 1},
+			{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: 1},
+			{TaskId: task.ID, Event: string(domain.RunnerEventFailed), Version: 1},
 		},
 	})
 	notifications := h.Org.Subscribe()
@@ -94,16 +94,16 @@ func TestResetSandbox_Publishes(t *testing.T) {
 
 	// Assert - the runner is woken, and the channel is told nothing: the
 	// task's outcome did not change.
-	assert.DeepEqual(t, notifications.Next(), model.Notification{
+	assert.DeepEqual(t, notifications.Next(), domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "reset", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
 		OrgID:  h.Org.ID,
 		Runner: harness.DefaultRunner,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time"))
 }
 
 func TestResetSandbox_FailedPrecondition(t *testing.T) {
@@ -117,7 +117,7 @@ func TestResetSandbox_FailedPrecondition(t *testing.T) {
 			task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Task", Draft: true})
 			h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
 			h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
-				Events: []*gritzv1.RunnerEvent{{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: 1}},
+				Events: []*gritzv1.RunnerEvent{{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: 1}},
 			})
 			return task
 		}},
@@ -126,8 +126,8 @@ func TestResetSandbox_FailedPrecondition(t *testing.T) {
 			h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
 			h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 				Events: []*gritzv1.RunnerEvent{
-					{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: 1},
-					{TaskId: task.ID, Event: string(model.RunnerEventFailed), Version: 1},
+					{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: 1},
+					{TaskId: task.ID, Event: string(domain.RunnerEventFailed), Version: 1},
 				},
 			})
 			task.ResetSandbox()
@@ -138,8 +138,8 @@ func TestResetSandbox_FailedPrecondition(t *testing.T) {
 			h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
 			h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 				Events: []*gritzv1.RunnerEvent{
-					{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: 1},
-					{TaskId: task.ID, Event: string(model.RunnerEventFailed), Version: 1},
+					{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: 1},
+					{TaskId: task.ID, Event: string(domain.RunnerEventFailed), Version: 1},
 				},
 			})
 			task.Archive()
@@ -171,8 +171,8 @@ func TestResetSandbox_CrossOrgDenied(t *testing.T) {
 	h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: 1},
-			{TaskId: task.ID, Event: string(model.RunnerEventFailed), Version: 1},
+			{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: 1},
+			{TaskId: task.ID, Event: string(domain.RunnerEventFailed), Version: 1},
 		},
 	})
 
@@ -192,8 +192,8 @@ func TestResetSandbox_RunnerReset(t *testing.T) {
 	h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: 1},
-			{TaskId: task.ID, Event: string(model.RunnerEventFailed), Version: 1},
+			{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: 1},
+			{TaskId: task.ID, Event: string(domain.RunnerEventFailed), Version: 1},
 		},
 	})
 	task.ResetSandbox()
@@ -201,7 +201,7 @@ func TestResetSandbox_RunnerReset(t *testing.T) {
 
 	// Act
 	_, err := h.Org.Client.SubmitRunnerEvents(t.Context(), &gritzv1.SubmitRunnerEventsRequest{
-		Events: []*gritzv1.RunnerEvent{{TaskId: task.ID, Event: string(model.RunnerEventReset), Version: 1}},
+		Events: []*gritzv1.RunnerEvent{{TaskId: task.ID, Event: string(domain.RunnerEventReset), Version: 1}},
 	})
 
 	// Assert - the command is cleared and the task is still failed, on the
@@ -220,7 +220,7 @@ func TestResetSandbox_RunnerReset(t *testing.T) {
 	)
 	lifecycle := testx.ProtoVariantsOf[*gritzv1.LifecyclePayload](h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeLifecycle},
+		Types:  []string{domain.EventTypeLifecycle},
 	}))
 	assert.DeepEqual(t,
 		lifecycle[len(lifecycle)-1],
@@ -232,13 +232,13 @@ func TestResetSandbox_RunnerReset(t *testing.T) {
 		},
 		protocmp.Transform(),
 	)
-	assert.DeepEqual(t, notifications.Next(), model.Notification{
+	assert.DeepEqual(t, notifications.Next(), domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "updated", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
 		OrgID:  h.Org.ID,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time"))
 }

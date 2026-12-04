@@ -9,7 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/go-github/v88/github"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 )
 
 // VerifyInstallationAccess returns nil if the user is allowed to link the given
@@ -23,7 +23,7 @@ import (
 // verified at login (LinkGitHubAccount stores a GitHub-confirmed GitHubUserID),
 // so "is this verified user a member of the installation's account?" is the only
 // remaining question.
-func (s *Server) VerifyInstallationAccess(ctx context.Context, installationID int64, user *model.User) error {
+func (s *Server) VerifyInstallationAccess(ctx context.Context, installationID int64, user *domain.User) error {
 	// The App JWT identifies the installation's account; the installation token
 	// (which carries the Members:read permission) resolves the caller's current
 	// login and their org membership.
@@ -40,7 +40,7 @@ func (s *Server) VerifyInstallationAccess(ctx context.Context, installationID in
 
 // verifyInstallationAccess holds the authorization logic, decoupled from how the
 // clients are built so it can be exercised against a test server.
-func verifyInstallationAccess(ctx context.Context, appClient, instClient *github.Client, installationID int64, user *model.User) error {
+func verifyInstallationAccess(ctx context.Context, appClient, instClient *github.Client, installationID int64, user *domain.User) error {
 	inst, resp, err := appClient.Apps.GetInstallation(ctx, installationID)
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusNotFound {

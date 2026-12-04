@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/gritzapp/gritz/internal/auth/agentauth"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/mcpx"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -17,11 +17,11 @@ import (
 
 type Server struct {
 	client       gritzclient.Client
-	task         *model.Task
+	task         *domain.Task
 	capabilities []string
 }
 
-func NewServer(client gritzclient.Client, task *model.Task, capabilities []string) *Server {
+func NewServer(client gritzclient.Client, task *domain.Task, capabilities []string) *Server {
 	return &Server{
 		client:       client,
 		task:         task,
@@ -112,8 +112,8 @@ func (s *Server) getMyTask(ctx context.Context, req *mcp.CallToolRequest, input 
 	}
 
 	events, err := gritzclient.ListAllEventsByTask(ctx, s.client, s.task.ID, []string{
-		model.EventTypeInstruction,
-		model.EventTypeExternal,
+		domain.EventTypeInstruction,
+		domain.EventTypeExternal,
 	})
 	if err != nil {
 		return mcpx.ErrorResult("failed to get task events: %v", err), nil, nil

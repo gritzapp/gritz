@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 )
 
 // OpenShell starts a finished task with the given debug-shell session. The
@@ -21,7 +21,7 @@ import (
 // same transition, and shell runs are deliberately indistinguishable from agent
 // runs.
 func (tx *Tx) OpenShell(ctx context.Context, a Actor, ref Ref, session string) error {
-	_, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
+	_, err := tx.change(ctx, a, ref, func(task *domain.Task) (record, error) {
 		if !task.Status.IsTerminal() {
 			return record{}, fmt.Errorf("cannot open shell for task with status %s: task must be in a terminal state: %w", task.Status, ErrInvalidTransition)
 		}
@@ -32,7 +32,7 @@ func (tx *Tx) OpenShell(ctx context.Context, a Actor, ref Ref, session string) e
 		}
 		task.ShellSession = session
 		return record{
-			kind:    model.LifecycleKindRestarted,
+			kind:    domain.LifecycleKindRestarted,
 			action:  "restarted",
 			message: fmt.Sprintf("Shell session opened for task %d.", task.ID),
 		}, nil

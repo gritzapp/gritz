@@ -10,7 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
@@ -55,9 +55,9 @@ func (s *Server) CreateAgent(ctx context.Context, req *gritzv1.CreateAgentReques
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "agent created", "id", agent.ID, "name", agent.Name)
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "created", Type: "agent", ID: agent.ID}},
+		Resources: []domain.NotificationResource{{Action: "created", Type: "agent", ID: agent.ID}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,
@@ -116,7 +116,7 @@ func (s *Server) UpdateAgent(ctx context.Context, req *gritzv1.UpdateAgentReques
 		}
 		seen := make(map[int64]bool, len(agent.Schedules))
 		for _, sched := range agent.Schedules {
-			var prev *model.Schedule
+			var prev *domain.Schedule
 			if sched.ID != 0 {
 				if prev = stored[sched.ID]; prev == nil {
 					return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("schedule %d is not a schedule of agent %d", sched.ID, agent.ID))
@@ -146,9 +146,9 @@ func (s *Server) UpdateAgent(ctx context.Context, req *gritzv1.UpdateAgentReques
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "agent updated", "id", agent.ID, "name", agent.Name)
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "updated", Type: "agent", ID: agent.ID}},
+		Resources: []domain.NotificationResource{{Action: "updated", Type: "agent", ID: agent.ID}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,
@@ -178,9 +178,9 @@ func (s *Server) DeleteAgent(ctx context.Context, req *gritzv1.DeleteAgentReques
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "agent deleted", "id", req.Id)
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "deleted", Type: "agent", ID: req.Id}},
+		Resources: []domain.NotificationResource{{Action: "deleted", Type: "agent", ID: req.Id}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,
@@ -194,7 +194,7 @@ func (s *Server) DeleteAgent(ctx context.Context, req *gritzv1.DeleteAgentReques
 // org's custom event types, its template: a name, a workspace registered on
 // its runner, and variables the workspace accepts, and its schedules' cron
 // expressions and timezones.
-func (s *Server) validateAgent(ctx context.Context, tx *sql.Tx, agent *model.Agent) error {
+func (s *Server) validateAgent(ctx context.Context, tx *sql.Tx, agent *domain.Agent) error {
 	if agent.Name == "" {
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
 	}

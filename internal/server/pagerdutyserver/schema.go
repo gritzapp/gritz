@@ -2,7 +2,7 @@
 package pagerdutyserver
 
 import (
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/pagerduty"
 )
@@ -36,7 +36,7 @@ func init() {
 // type on reg. Every type is Public: PagerDuty events route without an actor,
 // so only a public trigger or link kind event entry can admit them.
 func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
-	reg.MustRegisterLinkType(model.LinkTypeDef{
+	reg.MustRegisterLinkType(domain.LinkTypeDef{
 		Name:      LinkTypeIncident,
 		Source:    Source,
 		Label:     "PagerDuty: Incident",
@@ -56,7 +56,7 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 		{EventTypeIncidentResolved, "PagerDuty: Incident Resolved", "resolved"},
 		{EventTypeIncidentReopened, "PagerDuty: Incident Reopened", "reopened"},
 	} {
-		reg.MustRegister(model.EventTypeDef{
+		reg.MustRegister(domain.EventTypeDef{
 			Source:    Source,
 			Type:      t.typ,
 			Label:     t.label,
@@ -65,13 +65,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			Attrs:     incidentAttrs(t.verb),
 		})
 	}
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    Source,
 		Type:      EventTypeIncidentAnnotated,
 		Label:     "PagerDuty: Incident Note",
 		LinkTypes: []string{LinkTypeIncident},
 		Public:    true,
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Note",
@@ -96,8 +96,8 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 
 // incidentAttrs returns the attrs of an event whose data is an incident; verb
 // completes "the user who ... the incident".
-func incidentAttrs(verb string) []model.AttrDef {
-	return []model.AttrDef{
+func incidentAttrs(verb string) []domain.AttrDef {
+	return []domain.AttrDef{
 		{
 			Key:         "body",
 			Label:       "Incident Title",

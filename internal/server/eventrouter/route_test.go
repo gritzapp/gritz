@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
@@ -32,8 +32,8 @@ func TestPlanWritesNothing(t *testing.T) {
 	// Arrange
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	agent := teststore.CreateAgent(t, s, org, &model.Agent{
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "issue_comment"}},
+	agent := teststore.CreateAgent(t, s, org, &domain.Agent{
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "issue_comment"}},
 	})
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
@@ -60,29 +60,29 @@ func TestRouteDeliversByKind(t *testing.T) {
 	const url = "https://github.com/o/r/pull/1"
 	tests := []struct {
 		name      string
-		agentLink model.AgentLink
+		agentLink domain.AgentLink
 		taskLink  teststore.LinkOptions
 		delivered bool
 		woken     bool
 	}{
 		{
 			name:      "kind lists the event type",
-			agentLink: model.AgentLink{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_comment", Wake: true}}},
+			agentLink: domain.AgentLink{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_comment", Wake: true}}},
 			taskLink:  teststore.LinkOptions{URL: url, Kind: "github.pr"},
 			delivered: true,
 			woken:     true,
 		},
 		{
 			name:      "kind lists the event type without wake",
-			agentLink: model.AgentLink{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_comment"}}},
+			agentLink: domain.AgentLink{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_comment"}}},
 			taskLink:  teststore.LinkOptions{URL: url, Kind: "github.pr"},
 			delivered: true,
 		},
 		{
 			name: "kind's conditions on the event type hold",
-			agentLink: model.AgentLink{Type: "github.pr", Kind: "owned-pr", Events: []model.AgentLinkEvent{{
+			agentLink: domain.AgentLink{Type: "github.pr", Kind: "owned-pr", Events: []domain.AgentLinkEvent{{
 				Type:       "pull_request_comment",
-				Conditions: []model.Condition{{Attr: "body", Op: "contains", Value: "good"}},
+				Conditions: []domain.Condition{{Attr: "body", Op: "contains", Value: "good"}},
 				Wake:       true,
 			}}},
 			taskLink:  teststore.LinkOptions{URL: url, Kind: "owned-pr"},
@@ -91,35 +91,35 @@ func TestRouteDeliversByKind(t *testing.T) {
 		},
 		{
 			name: "kind's conditions on the event type don't hold",
-			agentLink: model.AgentLink{Type: "github.pr", Kind: "owned-pr", Events: []model.AgentLinkEvent{{
+			agentLink: domain.AgentLink{Type: "github.pr", Kind: "owned-pr", Events: []domain.AgentLinkEvent{{
 				Type:       "pull_request_comment",
-				Conditions: []model.Condition{{Attr: "body", Op: "contains", Value: "bad"}},
+				Conditions: []domain.Condition{{Attr: "body", Op: "contains", Value: "bad"}},
 			}}},
 			taskLink: teststore.LinkOptions{URL: url, Kind: "owned-pr"},
 		},
 		{
 			name:      "kind lists no event types",
-			agentLink: model.AgentLink{Type: "github.pr", Kind: "owned-pr"},
+			agentLink: domain.AgentLink{Type: "github.pr", Kind: "owned-pr"},
 			taskLink:  teststore.LinkOptions{URL: url, Kind: "owned-pr"},
 		},
 		{
 			name:      "kind doesn't list the event type",
-			agentLink: model.AgentLink{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_closed"}}},
+			agentLink: domain.AgentLink{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_closed"}}},
 			taskLink:  teststore.LinkOptions{URL: url, Kind: "github.pr"},
 		},
 		{
 			name:      "plain reference link",
-			agentLink: model.AgentLink{Type: "github.pr"},
+			agentLink: domain.AgentLink{Type: "github.pr"},
 			taskLink:  teststore.LinkOptions{URL: url},
 		},
 		{
 			name:      "kind the agent no longer has",
-			agentLink: model.AgentLink{Type: "github.pr"},
+			agentLink: domain.AgentLink{Type: "github.pr"},
 			taskLink:  teststore.LinkOptions{URL: url, Kind: "owned-pr"},
 		},
 		{
 			name:      "link to another resource",
-			agentLink: model.AgentLink{Type: "github.pr"},
+			agentLink: domain.AgentLink{Type: "github.pr"},
 			taskLink:  teststore.LinkOptions{URL: "https://github.com/o/r/pull/2", Kind: "github.pr"},
 		},
 	}
@@ -129,10 +129,10 @@ func TestRouteDeliversByKind(t *testing.T) {
 			// Arrange
 			s := teststore.New(t)
 			org := teststore.CreateOrg(t, s, nil)
-			agent := teststore.CreateAgent(t, s, org, &model.Agent{Links: []model.AgentLink{tt.agentLink}})
+			agent := teststore.CreateAgent(t, s, org, &domain.Agent{Links: []domain.AgentLink{tt.agentLink}})
 			task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
 				AgentID: agent.ID,
-				Status:  model.TaskStatusCompleted,
+				Status:  domain.TaskStatusCompleted,
 				Links:   []teststore.LinkOptions{tt.taskLink},
 			})
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
@@ -150,7 +150,7 @@ func TestRouteDeliversByKind(t *testing.T) {
 			assert.NilError(t, err)
 			got, err := s.GetTask(t.Context(), nil, task.ID, org.OrgID)
 			assert.NilError(t, err)
-			events, err := s.ListEventsByTask(t.Context(), nil, task.ID, org.OrgID, []string{model.EventTypeExternal})
+			events, err := s.ListEventsByTask(t.Context(), nil, task.ID, org.OrgID, []string{domain.EventTypeExternal})
 			assert.NilError(t, err)
 			if tt.delivered {
 				assert.Equal(t, n, 1)
@@ -161,9 +161,9 @@ func TestRouteDeliversByKind(t *testing.T) {
 				assert.Assert(t, cmp.Len(events, 0))
 			}
 			if tt.woken {
-				assert.Equal(t, got.Status, model.TaskStatusPending)
+				assert.Equal(t, got.Status, domain.TaskStatusPending)
 			} else {
-				assert.Equal(t, got.Status, model.TaskStatusCompleted)
+				assert.Equal(t, got.Status, domain.TaskStatusCompleted)
 			}
 		})
 	}
@@ -175,9 +175,9 @@ func TestRouteDeliversOncePerTask(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	const url = "https://github.com/o/r/pull/1"
-	agent := teststore.CreateAgent(t, s, org, &model.Agent{Links: []model.AgentLink{
-		{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_closed", Wake: true}}},
-		{Type: "github.pr", Kind: "owned-pr", Events: []model.AgentLinkEvent{{Type: "pull_request_closed", Wake: true}}},
+	agent := teststore.CreateAgent(t, s, org, &domain.Agent{Links: []domain.AgentLink{
+		{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_closed", Wake: true}}},
+		{Type: "github.pr", Kind: "owned-pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_closed", Wake: true}}},
 	}})
 	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
 		AgentID: agent.ID,
@@ -199,7 +199,7 @@ func TestRouteDeliversOncePerTask(t *testing.T) {
 	// Assert - one event, through the first link.
 	assert.NilError(t, err)
 	assert.Equal(t, n, 1)
-	events, err := s.ListEventsByTask(t.Context(), nil, task.ID, org.OrgID, []string{model.EventTypeExternal})
+	events, err := s.ListEventsByTask(t.Context(), nil, task.ID, org.OrgID, []string{domain.EventTypeExternal})
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(events, 1))
 	assert.Equal(t, events[0].Wake, true)
@@ -222,8 +222,8 @@ func TestPlanDeliveryAdmission(t *testing.T) {
 			s := teststore.New(t)
 			org := teststore.CreateOrg(t, s, nil)
 			const url = "https://github.com/o/r/pull/1"
-			agent := teststore.CreateAgent(t, s, org, &model.Agent{Links: []model.AgentLink{
-				{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_comment"}, {Type: "pull_request_review", Public: true}}},
+			agent := teststore.CreateAgent(t, s, org, &domain.Agent{Links: []domain.AgentLink{
+				{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_comment"}, {Type: "pull_request_review", Public: true}}},
 			}})
 			task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
 				AgentID: agent.ID,
@@ -254,13 +254,13 @@ func TestRouteDeliveryWakeMessage(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string
-		status  model.TaskStatus
+		status  domain.TaskStatus
 		wake    bool
 		message string
 	}{
 		{
 			name:    "finished task",
-			status:  model.TaskStatusCompleted,
+			status:  domain.TaskStatusCompleted,
 			wake:    true,
 			message: "woken by event",
 		},
@@ -268,14 +268,14 @@ func TestRouteDeliveryWakeMessage(t *testing.T) {
 			// The notification still publishes so the FE invalidates, but the
 			// agent channel stays silent for a task that is already running.
 			name:   "running task",
-			status: model.TaskStatusRunning,
+			status: domain.TaskStatusRunning,
 			wake:   true,
 		},
 		{
 			// An event that doesn't wake leaves the finished task as it is,
 			// and the agent channel silent.
 			name:   "finished task, event without wake",
-			status: model.TaskStatusCompleted,
+			status: domain.TaskStatusCompleted,
 		},
 	}
 	for _, tt := range tests {
@@ -285,14 +285,14 @@ func TestRouteDeliveryWakeMessage(t *testing.T) {
 			s := teststore.New(t)
 			org := teststore.CreateOrg(t, s, nil)
 			const url = "https://github.com/o/r/pull/1"
-			agent := teststore.CreateAgent(t, s, org, &model.Agent{Links: []model.AgentLink{{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_comment", Wake: tt.wake}}}}})
+			agent := teststore.CreateAgent(t, s, org, &domain.Agent{Links: []domain.AgentLink{{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_comment", Wake: tt.wake}}}}})
 			task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
 				AgentID: agent.ID,
 				Status:  tt.status,
 				Links:   []teststore.LinkOptions{{URL: url, Kind: "github.pr"}},
 			})
 			pub := &pubsub.PublisherMock{
-				PublishFunc: func(_ context.Context, _ model.Notification) error { return nil },
+				PublishFunc: func(_ context.Context, _ domain.Notification) error { return nil },
 			}
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pub}), Registry: registry}
 
@@ -326,21 +326,21 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 	// Arrange
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	agent := teststore.CreateAgent(t, s, org, &model.Agent{
+	agent := teststore.CreateAgent(t, s, org, &domain.Agent{
 		Workspace:   "w",
 		Runner:      "r",
 		Prompt:      "Review this PR.",
 		AutoArchive: time.Hour,
 		Variables:   map[string]string{"BRANCH": "${env:BRANCH}"},
 		Features:    []string{"jira", "codex"},
-		Triggers: []model.AgentTrigger{{
+		Triggers: []domain.AgentTrigger{{
 			Source:     "github",
 			Type:       "pull_request_comment",
-			Conditions: []model.Condition{{Attr: "mention", Op: "equals", Value: "gritz"}},
+			Conditions: []domain.Condition{{Attr: "mention", Op: "equals", Value: "gritz"}},
 			Link:       "owned-pr",
 			Prompt:     "Reply on the PR.",
 		}},
-		Links: []model.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"}},
+		Links: []domain.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"}},
 	})
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
@@ -363,68 +363,68 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(tasks, 1))
 	task := tasks[0]
-	assert.DeepEqual(t, task, &model.Task{
+	assert.DeepEqual(t, task, &domain.Task{
 		ID:          task.ID,
 		Runner:      "r",
 		Workspace:   "w",
-		Status:      model.TaskStatusPending,
-		Command:     model.TaskCommandStart,
+		Status:      domain.TaskStatusPending,
+		Command:     domain.TaskCommandStart,
 		Version:     1,
 		OrgID:       org.OrgID,
 		AgentID:     agent.ID,
 		AutoArchive: time.Hour,
 		Variables:   map[string]string{"BRANCH": "${env:BRANCH}"},
 		Features:    []string{"jira", "codex"},
-	}, cmpopts.IgnoreFields(model.Task{}, "CreatedAt", "UpdatedAt"))
+	}, cmpopts.IgnoreFields(domain.Task{}, "CreatedAt", "UpdatedAt"))
 
 	// The trigger's link: the kind and its claim, on the PR's canonical URL.
 	links, err := s.ListLinksByTask(t.Context(), nil, task.ID, org.OrgID)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, links, []*model.Link{{
+	assert.DeepEqual(t, links, []*domain.Link{{
 		ID:        links[0].ID,
 		TaskID:    task.ID,
 		Relevance: "trigger",
 		URL:       "https://github.com/o/r/pull/1",
 		Kind:      "owned-pr",
 		Claim:     "pr-owner",
-	}}, cmpopts.IgnoreFields(model.Link{}, "CreatedAt"))
+	}}, cmpopts.IgnoreFields(domain.Link{}, "CreatedAt"))
 
 	// The timeline reads External -> Created -> Command -> Link -> the agent's
 	// instruction -> the trigger's instruction.
 	events, err := s.ListEventsByTask(t.Context(), nil, task.ID, org.OrgID, nil)
 	assert.NilError(t, err)
-	var payloads []model.EventPayload
+	var payloads []domain.EventPayload
 	for _, e := range events {
 		payloads = append(payloads, e.Payload)
 	}
-	assert.DeepEqual(t, payloads, []model.EventPayload{
-		&model.ExternalPayload{
+	assert.DeepEqual(t, payloads, []domain.EventPayload{
+		&domain.ExternalPayload{
 			Description: "alice commented on PR #1",
 			URL:         "https://github.com/o/r/pull/1#issuecomment-9",
 			Data:        "@gritz please review",
 			Source:      "github",
 			EventType:   "pull_request_comment",
 		},
-		&model.LifecyclePayload{
-			Kind:     model.LifecycleKindCreated,
-			Actor:    model.RouterActor,
-			ToStatus: model.TaskStatusPending.Label(),
+		&domain.LifecyclePayload{
+			Kind:     domain.LifecycleKindCreated,
+			Actor:    domain.RouterActor,
+			ToStatus: domain.TaskStatusPending.Label(),
 		},
-		&model.CommandPayload{
-			Command:   model.TaskCommandStart,
+		&domain.CommandPayload{
+			Command:   domain.TaskCommandStart,
 			Version:   1,
 			Runner:    "r",
 			Workspace: "w",
 		},
-		&model.LinkPayload{
+		&domain.LinkPayload{
 			LinkID:    links[0].ID,
 			Relevance: "trigger",
 			URL:       "https://github.com/o/r/pull/1",
 			Kind:      "owned-pr",
 			Claim:     "pr-owner",
 		},
-		&model.InstructionPayload{Text: "Review this PR."},
-		&model.InstructionPayload{Text: "Reply on the PR."},
+		&domain.InstructionPayload{Text: "Review this PR."},
+		&domain.InstructionPayload{Text: "Reply on the PR."},
 	})
 }
 
@@ -447,9 +447,9 @@ func TestRouteTriggerLink(t *testing.T) {
 			// Arrange
 			s := teststore.New(t)
 			org := teststore.CreateOrg(t, s, nil)
-			teststore.CreateAgent(t, s, org, &model.Agent{
-				Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment", Link: tt.link}},
-				Links:    []model.AgentLink{{Type: "github.pr"}},
+			teststore.CreateAgent(t, s, org, &domain.Agent{
+				Triggers: []domain.AgentTrigger{{Source: "github", Type: "pull_request_comment", Link: tt.link}},
+				Links:    []domain.AgentLink{{Type: "github.pr"}},
 			})
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
@@ -498,9 +498,9 @@ func TestRouteTriggerPrompt(t *testing.T) {
 			// Arrange
 			s := teststore.New(t)
 			org := teststore.CreateOrg(t, s, nil)
-			teststore.CreateAgent(t, s, org, &model.Agent{
+			teststore.CreateAgent(t, s, org, &domain.Agent{
 				Prompt:   tt.agentPrompt,
-				Triggers: []model.AgentTrigger{{Source: "github", Type: "issue_comment", Prompt: tt.triggerPrompt}},
+				Triggers: []domain.AgentTrigger{{Source: "github", Type: "issue_comment", Prompt: tt.triggerPrompt}},
 			})
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
@@ -518,21 +518,21 @@ func TestRouteTriggerPrompt(t *testing.T) {
 			tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
 			assert.NilError(t, err)
 			assert.Assert(t, cmp.Len(tasks, 1))
-			events, err := s.ListEventsByTask(t.Context(), nil, tasks[0].ID, org.OrgID, []string{model.EventTypeInstruction})
+			events, err := s.ListEventsByTask(t.Context(), nil, tasks[0].ID, org.OrgID, []string{domain.EventTypeInstruction})
 			assert.NilError(t, err)
-			var want []*model.Event
+			var want []*domain.Event
 			for _, text := range tt.want {
-				want = append(want, &model.Event{
+				want = append(want, &domain.Event{
 					TaskID:  tasks[0].ID,
 					OrgID:   org.OrgID,
 					Wake:    true,
-					Payload: &model.InstructionPayload{Text: text},
+					Payload: &domain.InstructionPayload{Text: text},
 				})
 			}
 			assert.DeepEqual(t,
 				events,
 				want,
-				cmpopts.IgnoreFields(model.Event{}, "ID", "CreatedAt", "XID"),
+				cmpopts.IgnoreFields(domain.Event{}, "ID", "CreatedAt", "XID"),
 				cmpopts.EquateEmpty(),
 			)
 		})
@@ -544,10 +544,10 @@ func TestPlanFirstTriggerWins(t *testing.T) {
 	// Arrange - the first trigger doesn't match; the second and third do.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	agent := teststore.CreateAgent(t, s, org, &model.Agent{
-		Triggers: []model.AgentTrigger{
+	agent := teststore.CreateAgent(t, s, org, &domain.Agent{
+		Triggers: []domain.AgentTrigger{
 			{Source: "github", Type: "pull_request_closed"},
-			{Source: "github", Type: "issue_comment", Conditions: []model.Condition{{Attr: "body", Op: "prefix", Value: "gritz:"}}},
+			{Source: "github", Type: "issue_comment", Conditions: []domain.Condition{{Attr: "body", Op: "prefix", Value: "gritz:"}}},
 			{Source: "github", Type: "issue_comment"},
 		},
 	})
@@ -572,13 +572,13 @@ func TestRouteTwoAgentsOnOneEvent(t *testing.T) {
 	// Arrange - an implementer and a reviewer both trigger on the same event.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	implementer := teststore.CreateAgent(t, s, org, &model.Agent{
+	implementer := teststore.CreateAgent(t, s, org, &domain.Agent{
 		Name:     "implementer",
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_opened"}},
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "pull_request_opened"}},
 	})
-	reviewer := teststore.CreateAgent(t, s, org, &model.Agent{
+	reviewer := teststore.CreateAgent(t, s, org, &domain.Agent{
 		Name:     "reviewer",
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_opened"}},
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "pull_request_opened"}},
 	})
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
@@ -622,21 +622,21 @@ func TestRouteTriggerYields(t *testing.T) {
 			// to its owner.
 			s := teststore.New(t)
 			org := teststore.CreateOrg(t, s, nil)
-			implementer := teststore.CreateAgent(t, s, org, &model.Agent{
+			implementer := teststore.CreateAgent(t, s, org, &domain.Agent{
 				Name:  "implementer",
-				Links: []model.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: tt.claim, Events: []model.AgentLinkEvent{{Type: "pull_request_review"}}}},
+				Links: []domain.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: tt.claim, Events: []domain.AgentLinkEvent{{Type: "pull_request_review"}}}},
 			})
 			holder := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
 				AgentID: implementer.ID,
-				Status:  model.TaskStatusCompleted,
+				Status:  domain.TaskStatusCompleted,
 				Links:   []teststore.LinkOptions{{URL: url, Kind: "owned-pr", Claim: tt.claim}},
 			})
 			if tt.archived {
 				holder.Archived = true
 				assert.NilError(t, s.UpdateTask(t.Context(), nil, holder))
 			}
-			responder := teststore.CreateAgent(t, s, org, &model.Agent{
-				Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment", YieldTo: []string{"pr-owner"}}},
+			responder := teststore.CreateAgent(t, s, org, &domain.Agent{
+				Triggers: []domain.AgentTrigger{{Source: "github", Type: "pull_request_comment", YieldTo: []string{"pr-owner"}}},
 			})
 			r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 			input := eventrouter.InputEvent{
@@ -672,17 +672,17 @@ func TestRouteTriggerAndDeliveryAreIndependent(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	const url = "https://github.com/o/r/pull/1"
-	watcher := teststore.CreateAgent(t, s, org, &model.Agent{
+	watcher := teststore.CreateAgent(t, s, org, &domain.Agent{
 		Name:  "watcher",
-		Links: []model.AgentLink{{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_comment", Wake: true}}}},
+		Links: []domain.AgentLink{{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_comment", Wake: true}}}},
 	})
 	watching := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
 		AgentID: watcher.ID,
 		Links:   []teststore.LinkOptions{{URL: url, Kind: "github.pr"}},
 	})
-	responder := teststore.CreateAgent(t, s, org, &model.Agent{
+	responder := teststore.CreateAgent(t, s, org, &domain.Agent{
 		Name:     "responder",
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment"}},
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "pull_request_comment"}},
 	})
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 	input := eventrouter.InputEvent{
@@ -714,9 +714,9 @@ func TestRouteTriggerThenDeliveryThroughItsLink(t *testing.T) {
 	// created for, with a kind that delivers reviews.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	agent := teststore.CreateAgent(t, s, org, &model.Agent{
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_opened", Link: "github.pr"}},
-		Links:    []model.AgentLink{{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_review"}}}},
+	agent := teststore.CreateAgent(t, s, org, &domain.Agent{
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "pull_request_opened", Link: "github.pr"}},
+		Links:    []domain.AgentLink{{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_review"}}}},
 	})
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 	_, err := r.Route(t.Context(), eventrouter.InputEvent{
@@ -750,13 +750,13 @@ func TestPlanNonMemberOnlyPublicTriggers(t *testing.T) {
 	// Arrange
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	teststore.CreateAgent(t, s, org, &model.Agent{
+	teststore.CreateAgent(t, s, org, &domain.Agent{
 		Name:     "members",
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "issue_comment"}},
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "issue_comment"}},
 	})
-	public := teststore.CreateAgent(t, s, org, &model.Agent{
+	public := teststore.CreateAgent(t, s, org, &domain.Agent{
 		Name: "public",
-		Triggers: []model.AgentTrigger{
+		Triggers: []domain.AgentTrigger{
 			{Source: "github", Type: "issue_comment"},
 			{Source: "github", Type: "issue_comment", Public: true},
 		},
@@ -782,14 +782,14 @@ func TestPlanEveryMemberOrg(t *testing.T) {
 	s := teststore.New(t)
 	orgA := teststore.CreateOrg(t, s, nil)
 	orgB := teststore.CreateOrg(t, s, nil)
-	assert.NilError(t, s.AddOrgMember(t.Context(), nil, &model.OrgMember{
+	assert.NilError(t, s.AddOrgMember(t.Context(), nil, &domain.OrgMember{
 		OrgID: orgB.OrgID, UserID: orgA.UserID, Role: "member",
 	}))
-	agentA := teststore.CreateAgent(t, s, orgA, &model.Agent{
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "issue_comment"}},
+	agentA := teststore.CreateAgent(t, s, orgA, &domain.Agent{
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "issue_comment"}},
 	})
-	agentB := teststore.CreateAgent(t, s, orgB, &model.Agent{
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "issue_comment"}},
+	agentB := teststore.CreateAgent(t, s, orgB, &domain.Agent{
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "issue_comment"}},
 	})
 	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
 
@@ -825,16 +825,16 @@ func TestRouteCustomEventDelivery(t *testing.T) {
 			// Arrange
 			s := teststore.New(t)
 			org := teststore.CreateOrg(t, s, nil)
-			assert.NilError(t, s.SetOrgCustomEventTypes(t.Context(), nil, org.OrgID, []model.EventTypeDef{{
+			assert.NilError(t, s.SetOrgCustomEventTypes(t.Context(), nil, org.OrgID, []domain.EventTypeDef{{
 				Source:    eventrouter.SourceCustom,
 				Type:      "problem",
 				Label:     "Problem",
-				Attrs:     []model.AttrDef{{Key: "body"}, {Key: "url"}},
+				Attrs:     []domain.AttrDef{{Key: "body"}, {Key: "url"}},
 				LinkTypes: tt.linkTypes,
 			}}))
 			const url = "https://dynatrace.example.com/problems/1"
-			agent := teststore.CreateAgent(t, s, org, &model.Agent{
-				Links: []model.AgentLink{{Type: "custom.url", Events: []model.AgentLinkEvent{{Type: "problem", Public: true}}}},
+			agent := teststore.CreateAgent(t, s, org, &domain.Agent{
+				Links: []domain.AgentLink{{Type: "custom.url", Events: []domain.AgentLinkEvent{{Type: "problem", Public: true}}}},
 			})
 			task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
 				AgentID: agent.ID,
@@ -872,25 +872,25 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 	quiet := teststore.CreateOrg(t, s, nil)
 	idle := teststore.CreateOrg(t, s, nil)
 	const url = "https://github.com/o/r/pull/1"
-	teststore.CreateAgent(t, s, creating, &model.Agent{
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment", Public: true}},
+	teststore.CreateAgent(t, s, creating, &domain.Agent{
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "pull_request_comment", Public: true}},
 	})
-	agent := teststore.CreateAgent(t, s, delivering, &model.Agent{
-		Links: []model.AgentLink{{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_comment", Public: true, Wake: true}}}},
+	agent := teststore.CreateAgent(t, s, delivering, &domain.Agent{
+		Links: []domain.AgentLink{{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_comment", Public: true, Wake: true}}}},
 	})
 	teststore.CreateTask(t, s, delivering, &teststore.TaskOptions{
 		AgentID: agent.ID,
 		Links:   []teststore.LinkOptions{{URL: url, Kind: "github.pr"}},
 	})
-	quietAgent := teststore.CreateAgent(t, s, quiet, &model.Agent{
-		Links: []model.AgentLink{{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_comment", Public: true}}}},
+	quietAgent := teststore.CreateAgent(t, s, quiet, &domain.Agent{
+		Links: []domain.AgentLink{{Type: "github.pr", Events: []domain.AgentLinkEvent{{Type: "pull_request_comment", Public: true}}}},
 	})
 	teststore.CreateTask(t, s, quiet, &teststore.TaskOptions{
 		AgentID: quietAgent.ID,
 		Links:   []teststore.LinkOptions{{URL: url, Kind: "github.pr"}},
 	})
-	teststore.CreateAgent(t, s, idle, &model.Agent{
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_closed", Public: true}},
+	teststore.CreateAgent(t, s, idle, &domain.Agent{
+		Triggers: []domain.AgentTrigger{{Source: "github", Type: "pull_request_closed", Public: true}},
 	})
 	var got []eventrouter.RouteOutcome
 	r := &eventrouter.Router{

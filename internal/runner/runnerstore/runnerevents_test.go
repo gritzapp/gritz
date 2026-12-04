@@ -6,7 +6,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/runner/runnerstore"
 )
 
@@ -16,9 +16,9 @@ func TestAddRunnerEvent(t *testing.T) {
 	store, err := runnerstore.Open(filepath.Join(t.TempDir(), "runner.db"))
 	assert.NilError(t, err)
 	t.Cleanup(func() { assert.NilError(t, store.Close()) })
-	ev := model.RunnerEvent{
+	ev := domain.RunnerEvent{
 		TaskID:  42,
-		Event:   model.RunnerEventFailed,
+		Event:   domain.RunnerEventFailed,
 		Version: 7,
 		Reason:  "boom",
 	}
@@ -54,17 +54,17 @@ func TestOldestRunnerEvent_FIFO(t *testing.T) {
 	store, err := runnerstore.Open(filepath.Join(t.TempDir(), "runner.db"))
 	assert.NilError(t, err)
 	t.Cleanup(func() { assert.NilError(t, store.Close()) })
-	events := []model.RunnerEvent{
-		{TaskID: 3, Event: model.RunnerEventStarted, Version: 1},
-		{TaskID: 1, Event: model.RunnerEventStopped, Version: 2},
-		{TaskID: 2, Event: model.RunnerEventFailed, Version: 3, Reason: "x"},
+	events := []domain.RunnerEvent{
+		{TaskID: 3, Event: domain.RunnerEventStarted, Version: 1},
+		{TaskID: 1, Event: domain.RunnerEventStopped, Version: 2},
+		{TaskID: 2, Event: domain.RunnerEventFailed, Version: 3, Reason: "x"},
 	}
 	for _, ev := range events {
 		assert.NilError(t, store.AddRunnerEvent(t.Context(), ev))
 	}
 
 	// Act - take the oldest and delete it until none is left.
-	var got []model.RunnerEvent
+	var got []domain.RunnerEvent
 	for {
 		seq, ev, ok, err := store.OldestRunnerEvent(t.Context())
 		assert.NilError(t, err)
@@ -85,10 +85,10 @@ func TestRunnerEvent_DeleteVsDead(t *testing.T) {
 	store, err := runnerstore.Open(filepath.Join(t.TempDir(), "runner.db"))
 	assert.NilError(t, err)
 	t.Cleanup(func() { assert.NilError(t, store.Close()) })
-	first := model.RunnerEvent{TaskID: 1, Event: model.RunnerEventStarted}
-	second := model.RunnerEvent{TaskID: 2, Event: model.RunnerEventStarted}
-	third := model.RunnerEvent{TaskID: 3, Event: model.RunnerEventStarted}
-	for _, ev := range []model.RunnerEvent{first, second, third} {
+	first := domain.RunnerEvent{TaskID: 1, Event: domain.RunnerEventStarted}
+	second := domain.RunnerEvent{TaskID: 2, Event: domain.RunnerEventStarted}
+	third := domain.RunnerEvent{TaskID: 3, Event: domain.RunnerEventStarted}
+	for _, ev := range []domain.RunnerEvent{first, second, third} {
 		assert.NilError(t, store.AddRunnerEvent(t.Context(), ev))
 	}
 
@@ -116,13 +116,13 @@ func TestRunnerEvent_SeqNotReused(t *testing.T) {
 	store, err := runnerstore.Open(filepath.Join(t.TempDir(), "runner.db"))
 	assert.NilError(t, err)
 	t.Cleanup(func() { assert.NilError(t, store.Close()) })
-	assert.NilError(t, store.AddRunnerEvent(t.Context(), model.RunnerEvent{TaskID: 1, Event: model.RunnerEventStarted}))
+	assert.NilError(t, store.AddRunnerEvent(t.Context(), domain.RunnerEvent{TaskID: 1, Event: domain.RunnerEventStarted}))
 	deleted, _, _, err := store.OldestRunnerEvent(t.Context())
 	assert.NilError(t, err)
 	assert.NilError(t, store.DeleteRunnerEvent(t.Context(), deleted))
 
 	// Act
-	assert.NilError(t, store.AddRunnerEvent(t.Context(), model.RunnerEvent{TaskID: 2, Event: model.RunnerEventStarted}))
+	assert.NilError(t, store.AddRunnerEvent(t.Context(), domain.RunnerEvent{TaskID: 2, Event: domain.RunnerEventStarted}))
 	seq, _, _, err := store.OldestRunnerEvent(t.Context())
 
 	// Assert - the new event gets a seq past the deleted one.
@@ -136,8 +136,8 @@ func TestRunnerEvent_SurvivesReopen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runner.db")
 	store, err := runnerstore.Open(path)
 	assert.NilError(t, err)
-	dead := model.RunnerEvent{TaskID: 1, Event: model.RunnerEventStarted}
-	pending := model.RunnerEvent{TaskID: 2, Event: model.RunnerEventFailed, Version: 5, Reason: "boom"}
+	dead := domain.RunnerEvent{TaskID: 1, Event: domain.RunnerEventStarted}
+	pending := domain.RunnerEvent{TaskID: 2, Event: domain.RunnerEventFailed, Version: 5, Reason: "boom"}
 	assert.NilError(t, store.AddRunnerEvent(t.Context(), dead))
 	assert.NilError(t, store.AddRunnerEvent(t.Context(), pending))
 	seq, _, _, err := store.OldestRunnerEvent(t.Context())

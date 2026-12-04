@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"gotest.tools/v3/assert"
@@ -35,7 +35,7 @@ func TestAdvanceSchedule(t *testing.T) {
 			org := teststore.CreateOrg(t, s, nil)
 			ctx := t.Context()
 			next := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Microsecond)
-			agent := teststore.CreateAgent(t, s, org, &model.Agent{Schedules: []*model.Schedule{
+			agent := teststore.CreateAgent(t, s, org, &domain.Agent{Schedules: []*domain.Schedule{
 				{CronExpr: "0 9 * * *", Timezone: "UTC", Enabled: true, NextRunAt: &next},
 			}})
 			sched := agent.Schedules[0]
@@ -54,7 +54,7 @@ func TestAdvanceSchedule(t *testing.T) {
 			assert.NilError(t, err)
 			got, err := s.GetAgent(ctx, nil, org.OrgID, agent.ID)
 			assert.NilError(t, err)
-			assert.DeepEqual(t, got.Schedules, []*model.Schedule{{
+			assert.DeepEqual(t, got.Schedules, []*domain.Schedule{{
 				ID:         sched.ID,
 				OrgID:      org.OrgID,
 				AgentID:    agent.ID,
@@ -86,18 +86,18 @@ func TestClaimDueSchedules_Concurrent(t *testing.T) {
 	// delete them afterwards, so they don't stay due for the next run.
 	const n = 6
 	past := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-	var scheds []*model.Schedule
+	var scheds []*domain.Schedule
 	for i := 0; i < n; i++ {
 		// Distinct next_run_at so ORDER BY next_run_at is deterministic.
 		next := past.Add(time.Duration(i) * time.Minute)
-		scheds = append(scheds, &model.Schedule{
+		scheds = append(scheds, &domain.Schedule{
 			CronExpr:  "* * * * *",
 			Timezone:  "UTC",
 			Enabled:   true,
 			NextRunAt: &next,
 		})
 	}
-	agent := teststore.CreateAgent(t, s, org, &model.Agent{Schedules: scheds})
+	agent := teststore.CreateAgent(t, s, org, &domain.Agent{Schedules: scheds})
 	t.Cleanup(func() {
 		assert.NilError(t, s.WithTx(context.Background(), nil, func(tx *sql.Tx) error {
 			if err := s.DeleteAgent(context.Background(), tx, org.OrgID, agent.ID); err != nil {
@@ -116,7 +116,7 @@ func TestClaimDueSchedules_Concurrent(t *testing.T) {
 	// 1's rows and take the rest, rather than blocking on or re-claiming them.
 	claimed1 := make(chan struct{})
 	claimed2 := make(chan struct{})
-	var claim1, claim2 []*model.Schedule
+	var claim1, claim2 []*domain.Schedule
 	var err1, err2 error
 
 	var wg sync.WaitGroup
@@ -151,7 +151,7 @@ func TestClaimDueSchedules_Concurrent(t *testing.T) {
 	// The two claims partition the seeded due set: every seeded schedule is
 	// claimed exactly once, and no row is claimed by both callers.
 	seen := map[int64]int{}
-	for _, sc := range append(append([]*model.Schedule{}, claim1...), claim2...) {
+	for _, sc := range append(append([]*domain.Schedule{}, claim1...), claim2...) {
 		assert.Equal(t, sc.OrgID, org.OrgID)
 		seen[sc.ID]++
 	}

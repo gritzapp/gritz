@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/scheduler"
 	"github.com/gritzapp/gritz/internal/store"
 )
@@ -32,7 +32,7 @@ type claimOne struct {
 	orgID, agentID, id int64
 }
 
-func (c claimOne) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*model.Schedule, error) {
+func (c claimOne) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*domain.Schedule, error) {
 	scheds, err := c.LockAgentSchedules(ctx, tx, c.orgID, c.agentID)
 	if err != nil {
 		return nil, err
@@ -41,5 +41,5 @@ func (c claimOne) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) 
 	if !ok {
 		return nil, sql.ErrNoRows
 	}
-	return []*model.Schedule{sched}, nil
+	return []*domain.Schedule{sched}, nil
 }

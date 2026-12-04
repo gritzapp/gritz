@@ -3,14 +3,14 @@ package protoconv
 import (
 	"fmt"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // EventToProto converts an Event to its protobuf representation. It panics on
 // a payload type it doesn't handle.
-func EventToProto(e *model.Event) *gritzv1.Event {
+func EventToProto(e *domain.Event) *gritzv1.Event {
 	pb := &gritzv1.Event{
 		Id:        e.ID,
 		TaskId:    e.TaskID,
@@ -18,12 +18,12 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 		CreatedAt: timestamppb.New(e.CreatedAt),
 	}
 	switch p := e.Payload.(type) {
-	case *model.InstructionPayload:
+	case *domain.InstructionPayload:
 		pb.Payload = &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
 			Text: p.Text,
 			Url:  p.URL,
 		}}
-	case *model.ExternalPayload:
+	case *domain.ExternalPayload:
 		pb.Payload = &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 			Description: p.Description,
 			Url:         p.URL,
@@ -32,11 +32,11 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 			Source:      p.Source,
 			Type:        p.EventType,
 		}}
-	case *model.ReportPayload:
+	case *domain.ReportPayload:
 		pb.Payload = &gritzv1.Event_Report{Report: &gritzv1.ReportPayload{
 			Content: p.Content,
 		}}
-	case *model.LinkPayload:
+	case *domain.LinkPayload:
 		pb.Payload = &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
 			LinkId:    p.LinkID,
 			Relevance: p.Relevance,
@@ -45,14 +45,14 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 			Kind:      p.Kind,
 			Claim:     p.Claim,
 		}}
-	case *model.CommandPayload:
+	case *domain.CommandPayload:
 		pb.Payload = &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{
 			Command:   gritzv1.TaskCommand(p.Command),
 			Version:   p.Version,
 			Runner:    p.Runner,
 			Workspace: p.Workspace,
 		}}
-	case *model.LifecyclePayload:
+	case *domain.LifecyclePayload:
 		pb.Payload = &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{
 			Kind:       gritzv1.LifecycleKind(p.Kind),
 			Actor:      actorToProto(p.Actor),
@@ -67,10 +67,10 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 	return pb
 }
 
-// EventFromProto converts a protobuf Event to a model Event, delegating the arm
+// EventFromProto converts a protobuf Event to a domain Event, delegating the arm
 // mapping to EventPayloadFromProto.
-func EventFromProto(pb *gritzv1.Event) *model.Event {
-	e := &model.Event{
+func EventFromProto(pb *gritzv1.Event) *domain.Event {
+	e := &domain.Event{
 		ID:      pb.Id,
 		TaskID:  pb.TaskId,
 		Wake:    pb.Wake,
@@ -83,16 +83,16 @@ func EventFromProto(pb *gritzv1.Event) *model.Event {
 }
 
 // EventPayloadFromProto maps the set oneof arm of pb to its typed payload. It
-// is the only proto→model arm switch; it returns nil when no arm is set.
-func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
+// is the only proto→domain arm switch; it returns nil when no arm is set.
+func EventPayloadFromProto(pb *gritzv1.Event) domain.EventPayload {
 	switch arm := pb.Payload.(type) {
 	case *gritzv1.Event_Instruction:
-		return &model.InstructionPayload{
+		return &domain.InstructionPayload{
 			Text: arm.Instruction.Text,
 			URL:  arm.Instruction.Url,
 		}
 	case *gritzv1.Event_External:
-		return &model.ExternalPayload{
+		return &domain.ExternalPayload{
 			Description: arm.External.Description,
 			URL:         arm.External.Url,
 			Data:        arm.External.Data,
@@ -101,12 +101,12 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 			EventType:   arm.External.Type,
 		}
 	case *gritzv1.Event_Report:
-		return &model.ReportPayload{
+		return &domain.ReportPayload{
 			Content: arm.Report.Content,
 		}
 	case *gritzv1.Event_Lifecycle:
-		return &model.LifecyclePayload{
-			Kind:       model.LifecycleKind(arm.Lifecycle.Kind),
+		return &domain.LifecyclePayload{
+			Kind:       domain.LifecycleKind(arm.Lifecycle.Kind),
 			Actor:      actorFromProto(arm.Lifecycle.Actor),
 			FromStatus: arm.Lifecycle.FromStatus,
 			ToStatus:   arm.Lifecycle.ToStatus,
@@ -114,7 +114,7 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 			Fields:     arm.Lifecycle.Fields,
 		}
 	case *gritzv1.Event_Link:
-		return &model.LinkPayload{
+		return &domain.LinkPayload{
 			LinkID:    arm.Link.LinkId,
 			Relevance: arm.Link.Relevance,
 			URL:       arm.Link.Url,
@@ -123,8 +123,8 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 			Claim:     arm.Link.Claim,
 		}
 	case *gritzv1.Event_Command:
-		return &model.CommandPayload{
-			Command:   model.TaskCommand(arm.Command.Command),
+		return &domain.CommandPayload{
+			Command:   domain.TaskCommand(arm.Command.Command),
 			Version:   arm.Command.Version,
 			Runner:    arm.Command.Runner,
 			Workspace: arm.Command.Workspace,
@@ -135,13 +135,13 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 }
 
 // actorToProto converts an Actor to its protobuf representation.
-func actorToProto(a model.Actor) *gritzv1.Actor {
+func actorToProto(a domain.Actor) *gritzv1.Actor {
 	return &gritzv1.Actor{Kind: a.Kind, Name: a.Name}
 }
 
-func actorFromProto(pb *gritzv1.Actor) model.Actor {
+func actorFromProto(pb *gritzv1.Actor) domain.Actor {
 	if pb == nil {
-		return model.Actor{}
+		return domain.Actor{}
 	}
-	return model.Actor{Kind: pb.Kind, Name: pb.Name}
+	return domain.Actor{Kind: pb.Kind, Name: pb.Name}
 }

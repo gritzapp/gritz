@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/agentauth"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/mcptest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -59,8 +59,8 @@ func TestGetMyTask(t *testing.T) {
 		ListEventsByTaskFunc: func(ctx context.Context, req *gritzv1.ListEventsByTaskRequest) (*gritzv1.ListEventsByTaskResponse, error) {
 			assert.Equal(t, req.TaskId, int64(123))
 			assert.DeepEqual(t, req.Types, []string{
-				model.EventTypeInstruction,
-				model.EventTypeExternal,
+				domain.EventTypeInstruction,
+				domain.EventTypeExternal,
 			})
 			return &gritzv1.ListEventsByTaskResponse{
 				Events: []*gritzv1.Event{
@@ -81,7 +81,7 @@ func TestGetMyTask(t *testing.T) {
 		},
 	}
 
-	srv := NewServer(client, &model.Task{
+	srv := NewServer(client, &domain.Task{
 		ID:        123,
 		Runner:    "test-runner",
 		Workspace: "test-workspace",
@@ -138,7 +138,7 @@ func TestCreateLink(t *testing.T) {
 					return &gritzv1.CreateLinkResponse{}, nil
 				},
 			}
-			srv := NewServer(client, &model.Task{ID: 123}, nil)
+			srv := NewServer(client, &domain.Task{ID: 123}, nil)
 			session := setupTestSession(t, srv)
 
 			// Act
@@ -164,7 +164,7 @@ func TestCreateLink_Error(t *testing.T) {
 			return nil, errors.New(`unknown link kind "pr": agent "implementer" has link kinds "owned-pr"`)
 		},
 	}
-	srv := NewServer(client, &model.Task{ID: 123}, nil)
+	srv := NewServer(client, &domain.Task{ID: 123}, nil)
 	session := setupTestSession(t, srv)
 
 	// Act
@@ -190,7 +190,7 @@ func TestGetGitHubToken(t *testing.T) {
 			}, nil
 		},
 	}
-	srv := NewServer(client, &model.Task{
+	srv := NewServer(client, &domain.Task{
 		ID:        123,
 		Runner:    "test-runner",
 		Workspace: "test-workspace",
@@ -221,7 +221,7 @@ func TestGetGitHubToken_Error(t *testing.T) {
 			return nil, errors.New("no installation linked")
 		},
 	}
-	srv := NewServer(client, &model.Task{
+	srv := NewServer(client, &domain.Task{
 		ID:        123,
 		Runner:    "test-runner",
 		Workspace: "test-workspace",
@@ -249,7 +249,7 @@ func TestGetGitHubToken_NotRegisteredWithoutCapability(t *testing.T) {
 			return nil, nil
 		},
 	}
-	srv := NewServer(client, &model.Task{
+	srv := NewServer(client, &domain.Task{
 		ID:        123,
 		Runner:    "test-runner",
 		Workspace: "test-workspace",

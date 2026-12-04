@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"gotest.tools/v3/poll"
 )
@@ -29,9 +29,9 @@ func (mock *ClientMock) RunnerEventWaiter(t testing.TB) *RunnerEventWaiter {
 	return &RunnerEventWaiter{t: t, mock: mock}
 }
 
-// Wait waits until an event for taskID named event (model.RunnerEvent*) is
+// Wait waits until an event for taskID named event (domain.RunnerEvent*) is
 // submitted after the one the previous Wait returned, and returns it.
-func (w *RunnerEventWaiter) Wait(taskID int64, event model.RunnerEventType) *gritzv1.RunnerEvent {
+func (w *RunnerEventWaiter) Wait(taskID int64, event domain.RunnerEventType) *gritzv1.RunnerEvent {
 	w.t.Helper()
 	var found *gritzv1.RunnerEvent
 	poll.WaitOn(w.t, func(poll.LogT) poll.Result {

@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 )
 
-func (s *Store) CreateLink(ctx context.Context, tx *sql.Tx, link *model.Link) error {
+func (s *Store) CreateLink(ctx context.Context, tx *sql.Tx, link *domain.Link) error {
 	id, err := s.q(tx).CreateLink(ctx, sqlc.CreateLinkParams{
 		TaskID:    link.TaskID,
 		Relevance: link.Relevance,
@@ -25,7 +25,7 @@ func (s *Store) CreateLink(ctx context.Context, tx *sql.Tx, link *model.Link) er
 	return nil
 }
 
-func (s *Store) ListLinksByTask(ctx context.Context, tx *sql.Tx, taskID int64, orgID int64) ([]*model.Link, error) {
+func (s *Store) ListLinksByTask(ctx context.Context, tx *sql.Tx, taskID int64, orgID int64) ([]*domain.Link, error) {
 	rows, err := s.q(tx).ListLinksByTask(ctx, sqlc.ListLinksByTaskParams{
 		TaskID: taskID,
 		OrgID:  orgID,
@@ -33,7 +33,7 @@ func (s *Store) ListLinksByTask(ctx context.Context, tx *sql.Tx, taskID int64, o
 	if err != nil {
 		return nil, err
 	}
-	links := make([]*model.Link, len(rows))
+	links := make([]*domain.Link, len(rows))
 	for i, row := range rows {
 		links[i] = toModelLink(row)
 	}
@@ -46,7 +46,7 @@ func (s *Store) DeleteLink(ctx context.Context, tx *sql.Tx, id int64) error {
 
 // SubscribedLink is a link with a kind, with its task's org and agent.
 type SubscribedLink struct {
-	Link    *model.Link
+	Link    *domain.Link
 	OrgID   int64
 	AgentID int64
 }
@@ -81,8 +81,8 @@ func (s *Store) FindSubscribedLinks(ctx context.Context, tx *sql.Tx, url string,
 	return links, nil
 }
 
-func toModelLink(row sqlc.TaskLink) *model.Link {
-	return &model.Link{
+func toModelLink(row sqlc.TaskLink) *domain.Link {
+	return &domain.Link{
 		ID:        row.ID,
 		TaskID:    row.TaskID,
 		Relevance: row.Relevance,

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 )
 
 // Attach appends an external event to a task and, when wake is set, starts it.
@@ -16,20 +16,20 @@ import (
 // notification carries a channel message only when the event restarts a task
 // that had finished its run, so the agent channel stays silent for a running
 // or queued task.
-func (tx *Tx) Attach(ctx context.Context, ref Ref, ev *model.ExternalPayload, wake bool) (*model.Event, error) {
-	event := &model.Event{
+func (tx *Tx) Attach(ctx context.Context, ref Ref, ev *domain.ExternalPayload, wake bool) (*domain.Event, error) {
+	event := &domain.Event{
 		TaskID:  ref.ID,
 		OrgID:   ref.OrgID,
 		Wake:    wake,
 		Payload: ev,
 	}
-	n := model.Notification{
+	n := domain.Notification{
 		Type:  "change",
 		OrgID: ref.OrgID,
 		Time:  time.Now(),
 	}
 	if wake {
-		from, task, err := tx.apply(ctx, RouterActor, ref, func(task *model.Task) error {
+		from, task, err := tx.apply(ctx, RouterActor, ref, func(task *domain.Task) error {
 			if err := tx.s.store.CreateEvent(ctx, tx.sql, event); err != nil {
 				return err
 			}
@@ -49,7 +49,7 @@ func (tx *Tx) Attach(ctx context.Context, ref Ref, ev *model.ExternalPayload, wa
 	} else if err := tx.s.store.CreateEvent(ctx, tx.sql, event); err != nil {
 		return nil, err
 	}
-	n.Resources = []model.NotificationResource{
+	n.Resources = []domain.NotificationResource{
 		{Action: "updated", Type: "task", ID: ref.ID},
 		{Action: "updated", Type: "event", ID: event.ID},
 		{Action: "appended", Type: "task_events", ID: ref.ID},

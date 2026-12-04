@@ -13,7 +13,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/store"
 )
@@ -92,7 +92,7 @@ func (s *Service) InTxValue[T any](ctx context.Context, f func(tx *Tx) (T, error
 	return v, nil
 }
 
-func (s *Service) publish(n model.Notification) {
+func (s *Service) publish(n domain.Notification) {
 	if n.Ignore {
 		return
 	}
@@ -105,7 +105,7 @@ func (s *Service) publish(n model.Notification) {
 type Tx struct {
 	s             *Service
 	sql           *sql.Tx
-	notifications []model.Notification
+	notifications []domain.Notification
 }
 
 // SQL returns the underlying transaction, for the caller's own writes and locks
@@ -114,14 +114,14 @@ func (tx *Tx) SQL() *sql.Tx { return tx.sql }
 
 // Notify queues a notification of the caller's own, published with the
 // changes' after commit.
-func (tx *Tx) Notify(n model.Notification) {
+func (tx *Tx) Notify(n domain.Notification) {
 	tx.notifications = append(tx.notifications, n)
 }
 
 // Actor is who makes a change.
 type Actor struct {
 	// Actor is recorded on the lifecycle events the change writes.
-	Actor model.Actor
+	Actor domain.Actor
 	// UserID and ClientID are stamped on the change's notification.
 	UserID   string
 	ClientID string
@@ -132,7 +132,7 @@ type Actor struct {
 // User returns the Actor for an authenticated caller.
 func User(u *apiauth.UserInfo) Actor {
 	return Actor{
-		Actor:    model.UserActor(u.AuditName()),
+		Actor:    domain.UserActor(u.AuditName()),
 		UserID:   u.ID,
 		ClientID: u.ClientID,
 		Scopes:   &u.Scopes,
@@ -143,9 +143,9 @@ func User(u *apiauth.UserInfo) Actor {
 // of the event router, of a schedule's fire and of the archiver. The archiver
 // is a server worker, not a user, so it records itself as the runner.
 var (
-	RouterActor   = Actor{Actor: model.RouterActor}
-	ScheduleActor = Actor{Actor: model.ScheduleActor}
-	ArchiverActor = Actor{Actor: model.RunnerActor}
+	RouterActor   = Actor{Actor: domain.RouterActor}
+	ScheduleActor = Actor{Actor: domain.ScheduleActor}
+	ArchiverActor = Actor{Actor: domain.RunnerActor}
 )
 
 // Ref names a task within an org.

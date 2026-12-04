@@ -3,13 +3,13 @@ package protoconv
 import (
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // LinkToProto converts a Link to its protobuf representation.
-func LinkToProto(l *model.Link) *gritzv1.TaskLink {
+func LinkToProto(l *domain.Link) *gritzv1.TaskLink {
 	return &gritzv1.TaskLink{
 		Id:        l.ID,
 		TaskId:    l.TaskID,
@@ -22,13 +22,13 @@ func LinkToProto(l *model.Link) *gritzv1.TaskLink {
 	}
 }
 
-// LinkFromProto converts a protobuf TaskLink to a model Link.
-func LinkFromProto(pb *gritzv1.TaskLink) *model.Link {
+// LinkFromProto converts a protobuf TaskLink to a domain Link.
+func LinkFromProto(pb *gritzv1.TaskLink) *domain.Link {
 	var createdAt time.Time
 	if pb.CreatedAt != nil {
 		createdAt = pb.CreatedAt.AsTime()
 	}
-	return &model.Link{
+	return &domain.Link{
 		ID:        pb.Id,
 		TaskID:    pb.TaskId,
 		Relevance: pb.Relevance,

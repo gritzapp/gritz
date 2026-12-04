@@ -10,8 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
@@ -133,7 +133,7 @@ func (s *Server) createKey(orgID int64, name string, scopes authscope.Scopes) (s
 		s.t.Fatal(err)
 	}
 	id := uuid.NewString()
-	if err := s.Store.CreateKey(s.t.Context(), nil, &model.Key{
+	if err := s.Store.CreateKey(s.t.Context(), nil, &domain.Key{
 		ID:        id,
 		Name:      name,
 		TokenHash: apiauth.HashKey(token),

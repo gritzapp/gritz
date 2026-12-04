@@ -14,7 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/cenkalti/backoff/v5"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	driverv1 "github.com/gritzapp/gritz/internal/proto/driver/v1"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner/backend"
@@ -153,7 +153,7 @@ func (tr *TaskRunner) write(ctx context.Context, rec runnerstore.SandboxRecord) 
 
 // enqueue reports ev to the server through the outbox. A failure to persist
 // it is a fatalError.
-func (tr *TaskRunner) enqueue(ev model.RunnerEvent) error {
+func (tr *TaskRunner) enqueue(ev domain.RunnerEvent) error {
 	if err := tr.opts.Queue.Enqueue(ev); err != nil {
 		return fatalError{fmt.Errorf("persist %s for task %d: %w", ev.Event, ev.TaskID, err)}
 	}
@@ -163,9 +163,9 @@ func (tr *TaskRunner) enqueue(ev model.RunnerEvent) error {
 // fail reports run version of the task failed for why.
 func (tr *TaskRunner) fail(version int64, why string) error {
 	tr.opts.Log.Error("run failed", "task", tr.opts.TaskID, "version", version, "reason", why)
-	return tr.enqueue(model.RunnerEvent{
+	return tr.enqueue(domain.RunnerEvent{
 		TaskID:  tr.opts.TaskID,
-		Event:   model.RunnerEventFailed,
+		Event:   domain.RunnerEventFailed,
 		Version: version,
 		Reason:  why,
 	})
@@ -211,9 +211,9 @@ func (tr *TaskRunner) boot(ctx context.Context, spec *backend.Spec) error {
 			return backend.ErrGone
 		}
 		tr.opts.Log.Info("sandbox gone, resetting", "task", tr.opts.TaskID, "version", spec.Version, "reason", err)
-		if err := tr.enqueue(model.RunnerEvent{
+		if err := tr.enqueue(domain.RunnerEvent{
 			TaskID:  tr.opts.TaskID,
-			Event:   model.RunnerEventReset,
+			Event:   domain.RunnerEventReset,
 			Version: spec.Version,
 			Reason:  err.Error(),
 		}); err != nil {
@@ -441,9 +441,9 @@ func (tr *TaskRunner) next(ctx context.Context, h *handled) (c runnerstore.TaskC
 			}
 			tr.opts.Log.Info("sandbox reset", "task", tr.opts.TaskID)
 			h.reset = seq
-			if err := tr.enqueue(model.RunnerEvent{
+			if err := tr.enqueue(domain.RunnerEvent{
 				TaskID:  tr.opts.TaskID,
-				Event:   model.RunnerEventReset,
+				Event:   domain.RunnerEventReset,
 				Version: c.Version,
 			}); err != nil {
 				return c, false, err
@@ -453,9 +453,9 @@ func (tr *TaskRunner) next(ctx context.Context, h *handled) (c runnerstore.TaskC
 			return c, false, nil
 		case c.Command == gritzv1.TaskCommand_STOP && c.Version > h.stopped:
 			h.stopped = c.Version
-			if err := tr.enqueue(model.RunnerEvent{
+			if err := tr.enqueue(domain.RunnerEvent{
 				TaskID:  tr.opts.TaskID,
-				Event:   model.RunnerEventStopped,
+				Event:   domain.RunnerEventStopped,
 				Version: c.Version,
 			}); err != nil {
 				return c, false, err

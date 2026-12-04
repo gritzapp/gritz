@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 	"github.com/gritzapp/gritz/internal/x/pagination"
 )
@@ -15,7 +15,7 @@ import (
 // with a single in-flight sender, so id order is write order by construction —
 // the ordering the transcript depends on rests on nothing but the bigserial.
 // A caller wanting several inserts to commit together passes a tx.
-func (s *Store) CreateLogChunk(ctx context.Context, tx *sql.Tx, chunk *model.LogChunk) error {
+func (s *Store) CreateLogChunk(ctx context.Context, tx *sql.Tx, chunk *domain.LogChunk) error {
 	createdAt := time.Now().UTC()
 	id, err := s.q(tx).CreateLogChunk(ctx, sqlc.CreateLogChunkParams{
 		OrgID:     chunk.OrgID,
@@ -56,7 +56,7 @@ type logChunkSource struct {
 	params ListLogChunksByTaskPageParams
 }
 
-func (src logChunkSource) Older(ctx context.Context, before *logChunkCursor, limit int) ([]*model.LogChunk, error) {
+func (src logChunkSource) Older(ctx context.Context, before *logChunkCursor, limit int) ([]*domain.LogChunk, error) {
 	args := sqlc.ListLogChunksByTaskDescParams{
 		TaskID:    src.params.TaskID,
 		OrgID:     src.params.OrgID,
@@ -73,7 +73,7 @@ func (src logChunkSource) Older(ctx context.Context, before *logChunkCursor, lim
 	return toModelLogChunks(rows), nil
 }
 
-func (src logChunkSource) Newer(ctx context.Context, after *logChunkCursor, limit int) ([]*model.LogChunk, error) {
+func (src logChunkSource) Newer(ctx context.Context, after *logChunkCursor, limit int) ([]*domain.LogChunk, error) {
 	args := sqlc.ListLogChunksByTaskAscParams{
 		TaskID:    src.params.TaskID,
 		OrgID:     src.params.OrgID,
@@ -90,7 +90,7 @@ func (src logChunkSource) Newer(ctx context.Context, after *logChunkCursor, limi
 	return toModelLogChunks(rows), nil
 }
 
-func (src logChunkSource) Cursor(c *model.LogChunk) logChunkCursor {
+func (src logChunkSource) Cursor(c *domain.LogChunk) logChunkCursor {
 	return logChunkCursor{ID: c.ID}
 }
 
@@ -102,7 +102,7 @@ func (src logChunkSource) Cursor(c *model.LogChunk) logChunkCursor {
 // cursor keyset (id), the page-size bounds, and the opaque token format. A bad
 // PageSize or an undecodable PageToken surfaces as a wrapped
 // pagination.ErrInvalidRequest; query failures surface as-is.
-func (s *Store) ListLogChunksByTaskPage(ctx context.Context, tx *sql.Tx, p ListLogChunksByTaskPageParams) (*pagination.HistoryPage[*model.LogChunk], error) {
+func (s *Store) ListLogChunksByTaskPage(ctx context.Context, tx *sql.Tx, p ListLogChunksByTaskPageParams) (*pagination.HistoryPage[*domain.LogChunk], error) {
 	// Same bounds as the timeline: chunks are dense and each one is small
 	// relative to a page of events.
 	return pagination.History(ctx, logChunkSource{store: s, tx: tx, params: p}, pagination.Options{
@@ -113,8 +113,8 @@ func (s *Store) ListLogChunksByTaskPage(ctx context.Context, tx *sql.Tx, p ListL
 	})
 }
 
-func toModelLogChunk(row sqlc.LogChunk) *model.LogChunk {
-	return &model.LogChunk{
+func toModelLogChunk(row sqlc.LogChunk) *domain.LogChunk {
+	return &domain.LogChunk{
 		ID:        row.ID,
 		OrgID:     row.OrgID,
 		TaskID:    row.TaskID,
@@ -124,8 +124,8 @@ func toModelLogChunk(row sqlc.LogChunk) *model.LogChunk {
 	}
 }
 
-func toModelLogChunks(rows []sqlc.LogChunk) []*model.LogChunk {
-	chunks := make([]*model.LogChunk, len(rows))
+func toModelLogChunks(rows []sqlc.LogChunk) []*domain.LogChunk {
+	chunks := make([]*domain.LogChunk, len(rows))
 	for i, row := range rows {
 		chunks[i] = toModelLogChunk(row)
 	}

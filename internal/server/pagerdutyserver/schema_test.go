@@ -3,7 +3,7 @@ package pagerdutyserver
 import (
 	"testing"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"gotest.tools/v3/assert"
@@ -18,13 +18,13 @@ func TestSchemaRegistration(t *testing.T) {
 
 	// One incident type asserted whole: every incident type carries these attrs,
 	// with only the user attr's help speaking to its own event.
-	assert.DeepEqual(t, def, model.EventTypeDef{
+	assert.DeepEqual(t, def, domain.EventTypeDef{
 		Source:    "pagerduty",
 		Type:      EventTypeIncidentAcknowledged,
 		Label:     "PagerDuty: Incident Acknowledged",
 		LinkTypes: []string{LinkTypeIncident},
 		Public:    true,
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Incident Title",
@@ -87,13 +87,13 @@ func TestSchemaRegistration(t *testing.T) {
 	// incident's service, team or urgency.
 	def, ok = reg.EventTypeFor("pagerduty", EventTypeIncidentAnnotated)
 	assert.Assert(t, ok, "EventTypeFor(pagerduty, %q) = _, false; want hit", EventTypeIncidentAnnotated)
-	assert.DeepEqual(t, def, model.EventTypeDef{
+	assert.DeepEqual(t, def, domain.EventTypeDef{
 		Source:    "pagerduty",
 		Type:      EventTypeIncidentAnnotated,
 		Label:     "PagerDuty: Incident Note",
 		LinkTypes: []string{LinkTypeIncident},
 		Public:    true,
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Note",
@@ -148,7 +148,7 @@ func TestLinkTypeCanonical(t *testing.T) {
 	assert.Assert(t, found)
 	assert.DeepEqual(t,
 		lt,
-		model.LinkTypeDef{Name: LinkTypeIncident, Source: "pagerduty", Label: "PagerDuty: Incident"},
+		domain.LinkTypeDef{Name: LinkTypeIncident, Source: "pagerduty", Label: "PagerDuty: Incident"},
 		cmpx.OnlyFields("Name", "Source", "Label"),
 	)
 

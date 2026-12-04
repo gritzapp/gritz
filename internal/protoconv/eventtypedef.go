@@ -1,12 +1,12 @@
 package protoconv
 
 import (
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 )
 
 // EventTypeDefToProto converts def to its protobuf representation.
-func EventTypeDefToProto(def model.EventTypeDef) *gritzv1.EventTypeDef {
+func EventTypeDefToProto(def domain.EventTypeDef) *gritzv1.EventTypeDef {
 	attrs := make([]*gritzv1.AttrDef, len(def.Attrs))
 	for i, attr := range def.Attrs {
 		attrs[i] = &gritzv1.AttrDef{
@@ -27,10 +27,10 @@ func EventTypeDefToProto(def model.EventTypeDef) *gritzv1.EventTypeDef {
 	}
 }
 
-// EventTypeDefFromProto converts a protobuf EventTypeDef to a model
+// EventTypeDefFromProto converts a protobuf EventTypeDef to a domain
 // EventTypeDef.
-func EventTypeDefFromProto(pb *gritzv1.EventTypeDef) model.EventTypeDef {
-	def := model.EventTypeDef{
+func EventTypeDefFromProto(pb *gritzv1.EventTypeDef) domain.EventTypeDef {
+	def := domain.EventTypeDef{
 		Source:    pb.GetSource(),
 		Type:      pb.GetType(),
 		Label:     pb.GetLabel(),
@@ -38,9 +38,9 @@ func EventTypeDefFromProto(pb *gritzv1.EventTypeDef) model.EventTypeDef {
 		Public:    pb.GetPublic(),
 	}
 	if len(pb.GetAttrs()) > 0 {
-		def.Attrs = make([]model.AttrDef, len(pb.GetAttrs()))
+		def.Attrs = make([]domain.AttrDef, len(pb.GetAttrs()))
 		for i, attr := range pb.GetAttrs() {
-			def.Attrs[i] = model.AttrDef{
+			def.Attrs[i] = domain.AttrDef{
 				Key:         attr.GetKey(),
 				Label:       attr.GetLabel(),
 				Help:        attr.GetHelp(),

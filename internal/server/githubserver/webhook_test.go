@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/go-github/v88/github"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/testx"
 	"gotest.tools/v3/assert"
@@ -1352,9 +1352,9 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 		},
 	}
 	store := &StoreMock{
-		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*model.User, error) {
+		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*domain.User, error) {
 			if id == ghUserID {
-				return &model.User{
+				return &domain.User{
 					ID:             "user-1",
 					GitHubUserID:   ghUserID,
 					GitHubUsername: "testuser",
@@ -1436,7 +1436,7 @@ func TestHandleGitHubWebhookPushProcessed(t *testing.T) {
 		},
 	}
 	store := &StoreMock{
-		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*model.User, error) {
+		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*domain.User, error) {
 			return nil, sql.ErrNoRows
 		},
 		ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx *sql.Tx, id int64) ([]int64, error) {
@@ -1475,7 +1475,7 @@ func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 		},
 	}
 	store := &StoreMock{
-		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*model.User, error) {
+		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*domain.User, error) {
 			return nil, sql.ErrNoRows
 		},
 		ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx *sql.Tx, id int64) ([]int64, error) {
@@ -1579,7 +1579,7 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 		},
 	}
 	store := &StoreMock{
-		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*model.User, error) {
+		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*domain.User, error) {
 			return nil, sql.ErrNoRows
 		},
 		ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx *sql.Tx, id int64) ([]int64, error) {
@@ -1766,7 +1766,7 @@ func TestHandleGitHubWebhookUnlinkedActorRoutesViaInstallationOrgs(t *testing.T)
 		},
 	}
 	store := &StoreMock{
-		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*model.User, error) {
+		GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, id int64) (*domain.User, error) {
 			return nil, sql.ErrNoRows
 		},
 		ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx *sql.Tx, id int64) ([]int64, error) {

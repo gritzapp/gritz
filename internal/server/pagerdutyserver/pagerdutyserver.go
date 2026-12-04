@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -63,8 +63,8 @@ func (s *Server) WebhookURL(orgID int64) string {
 
 // AddWebhook stores secret under label for the org, refusing more than
 // MaxWebhooks with ErrTooManyWebhooks.
-func (s *Server) AddWebhook(ctx context.Context, orgID int64, label, secret string) (*model.PagerDutyWebhook, error) {
-	var webhook *model.PagerDutyWebhook
+func (s *Server) AddWebhook(ctx context.Context, orgID int64, label, secret string) (*domain.PagerDutyWebhook, error) {
+	var webhook *domain.PagerDutyWebhook
 	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
 		// Locked so that concurrent adds can't overshoot the cap.
 		if err := s.store.LockOrg(ctx, tx, orgID); err != nil {

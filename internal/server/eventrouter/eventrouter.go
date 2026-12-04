@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 )
@@ -66,8 +66,8 @@ func (e InputEvent) Attr(key string) []string {
 
 // ExternalPayload returns the external event the event is recorded as on a
 // task.
-func (e InputEvent) ExternalPayload() *model.ExternalPayload {
-	return &model.ExternalPayload{
+func (e InputEvent) ExternalPayload() *domain.ExternalPayload {
+	return &domain.ExternalPayload{
 		Description: e.Description,
 		URL:         e.URL,
 		Data:        e.Data,
@@ -96,7 +96,7 @@ type Delivery struct {
 // creates a task or yields.
 type TriggerMatch struct {
 	OrgID        int64
-	Agent        *model.Agent
+	Agent        *domain.Agent
 	TriggerIndex int
 	// YieldedTo are the unarchived tasks holding a claim the trigger yields to
 	// on the event's resource. The trigger creates no task when any do.
@@ -187,10 +187,10 @@ func (r *Router) Plan(ctx context.Context, input InputEvent) (*Plan, error) {
 	if len(eventAgents) == 0 {
 		return plan, nil
 	}
-	var agents []*model.Agent
+	var agents []*domain.Agent
 	var orgIDs []int64
 	member := map[int64]bool{}
-	agentByID := map[int64]*model.Agent{}
+	agentByID := map[int64]*domain.Agent{}
 	for _, ea := range eventAgents {
 		agents = append(agents, ea.Agent)
 		agentByID[ea.Agent.ID] = ea.Agent
@@ -290,8 +290,8 @@ func (r *Router) Plan(ctx context.Context, input InputEvent) (*Plan, error) {
 // eventTypes returns the event's type in each of orgIDs: the registry's for a
 // built-in source, and each org's own for a custom one. An org with no such
 // type is left out.
-func (r *Router) eventTypes(ctx context.Context, input InputEvent, orgIDs []int64) (map[int64]model.EventTypeDef, error) {
-	defs := map[int64]model.EventTypeDef{}
+func (r *Router) eventTypes(ctx context.Context, input InputEvent, orgIDs []int64) (map[int64]domain.EventTypeDef, error) {
+	defs := map[int64]domain.EventTypeDef{}
 	if input.Source != SourceCustom {
 		if def, ok := r.Registry.EventTypeFor(input.Source, input.Type); ok {
 			for _, orgID := range orgIDs {
@@ -305,7 +305,7 @@ func (r *Router) eventTypes(ctx context.Context, input InputEvent, orgIDs []int6
 		if err != nil {
 			return nil, err
 		}
-		if i := slices.IndexFunc(custom, func(def model.EventTypeDef) bool { return def.Type == input.Type }); i >= 0 {
+		if i := slices.IndexFunc(custom, func(def domain.EventTypeDef) bool { return def.Type == input.Type }); i >= 0 {
 			defs[orgID] = custom[i]
 		}
 	}
@@ -334,7 +334,7 @@ func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []Rout
 		return &outcomes[i]
 	}
 	for _, d := range plan.Deliveries {
-		event, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Event, error) {
+		event, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*domain.Event, error) {
 			return tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, input.ExternalPayload(), d.Wake)
 		})
 		if err != nil {
@@ -347,7 +347,7 @@ func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []Rout
 	}
 	for _, m := range plan.Triggers {
 		if len(m.YieldedTo) == 0 {
-			task, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Task, error) {
+			task, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*domain.Task, error) {
 				return r.create(ctx, tx, input, m)
 			})
 			if err != nil {
@@ -398,10 +398,10 @@ func (r *Router) Route(ctx context.Context, input InputEvent) (int, error) {
 // first event, the trigger's link, and the agent's and the trigger's prompts as
 // its instructions. The task gets the trigger's link only when the link kind's
 // type accepts the event's URL.
-func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEvent, match TriggerMatch) (*model.Task, error) {
+func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEvent, match TriggerMatch) (*domain.Task, error) {
 	agent := match.Agent
 	trigger := match.Trigger()
-	var link *model.Link
+	var link *domain.Link
 	if trigger.Link != "" {
 		kind, ok := agent.Link(trigger.Link)
 		if !ok {
@@ -414,7 +414,7 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEven
 		if url, ok := lt.Canonical(input.URL); ok {
 			// Leave the title empty: the triggering event's description lives
 			// on the external event.
-			link = &model.Link{
+			link = &domain.Link{
 				URL:       url,
 				Relevance: "trigger",
 				Kind:      kind.Name(),
@@ -425,10 +425,10 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEven
 	}
 	// The agent's prompt, then the trigger's, as separate instructions. With
 	// neither, the task starts from the triggering event alone.
-	var instructions []model.InstructionPayload
+	var instructions []domain.InstructionPayload
 	for _, text := range []string{agent.Prompt, trigger.Prompt} {
 		if text != "" {
-			instructions = append(instructions, model.InstructionPayload{Text: text})
+			instructions = append(instructions, domain.InstructionPayload{Text: text})
 		}
 	}
 	// The task gets the agent's variables and features as saved; the runner
@@ -439,7 +439,7 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input InputEven
 		Trigger:      input.ExternalPayload(),
 		Link:         link,
 		Instructions: instructions,
-		ChannelMessage: func(task *model.Task) string {
+		ChannelMessage: func(task *domain.Task) string {
 			return fmt.Sprintf("Task %d created by agent %q for event: %s (%s)", task.ID, agent.Name, input.Description, input.URL)
 		},
 	})

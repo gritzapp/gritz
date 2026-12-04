@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -87,7 +87,7 @@ func TestPagerDutyWebhook(t *testing.T) {
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "status", "command", "version"),
 	)
 	assert.DeepEqual(t,
-		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: taskID, Types: []string{model.EventTypeExternal}}),
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: taskID, Types: []string{domain.EventTypeExternal}}),
 		[]*gritzv1.Event{
 			{
 				TaskId: taskID,

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"gotest.tools/v3/assert"
@@ -17,7 +17,7 @@ func TestCreateAndListLinks(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
-	link := &model.Link{
+	link := &domain.Link{
 		TaskID:    task.ID,
 		Relevance: "trigger",
 		URL:       "https://github.com/o/r/pull/5",
@@ -35,7 +35,7 @@ func TestCreateAndListLinks(t *testing.T) {
 	// Assert
 	assert.NilError(t, err)
 	assert.Equal(t, len(links), 1)
-	assert.DeepEqual(t, links[0], link, cmpopts.IgnoreFields(model.Link{}, "CreatedAt"))
+	assert.DeepEqual(t, links[0], link, cmpopts.IgnoreFields(domain.Link{}, "CreatedAt"))
 }
 
 func TestFindSubscribedLinks(t *testing.T) {
@@ -70,7 +70,7 @@ func TestFindSubscribedLinks(t *testing.T) {
 	// Assert
 	assert.NilError(t, err)
 	assert.DeepEqual(t, links, []store.SubscribedLink{{
-		Link: &model.Link{
+		Link: &domain.Link{
 			TaskID: task.ID,
 			URL:    url,
 			Title:  "test link",
@@ -79,5 +79,5 @@ func TestFindSubscribedLinks(t *testing.T) {
 		},
 		OrgID:   org.OrgID,
 		AgentID: agent.ID,
-	}}, cmpopts.IgnoreFields(model.Link{}, "ID", "CreatedAt"))
+	}}, cmpopts.IgnoreFields(domain.Link{}, "ID", "CreatedAt"))
 }

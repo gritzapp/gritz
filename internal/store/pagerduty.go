@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 )
 
@@ -15,14 +15,14 @@ func (s *Store) ListPagerDutyWebhookSecrets(ctx context.Context, tx *sql.Tx, org
 
 // ListPagerDutyWebhooks returns the org's webhooks, oldest first, without
 // secrets.
-func (s *Store) ListPagerDutyWebhooks(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.PagerDutyWebhook, error) {
+func (s *Store) ListPagerDutyWebhooks(ctx context.Context, tx *sql.Tx, orgID int64) ([]*domain.PagerDutyWebhook, error) {
 	rows, err := s.q(tx).ListPagerDutyWebhooks(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
-	var webhooks []*model.PagerDutyWebhook
+	var webhooks []*domain.PagerDutyWebhook
 	for _, row := range rows {
-		webhooks = append(webhooks, &model.PagerDutyWebhook{
+		webhooks = append(webhooks, &domain.PagerDutyWebhook{
 			ID:        row.ID,
 			OrgID:     row.OrgID,
 			Label:     row.Label,
@@ -39,7 +39,7 @@ func (s *Store) CountPagerDutyWebhooks(ctx context.Context, tx *sql.Tx, orgID in
 }
 
 // CreatePagerDutyWebhook stores a webhook secret for the org.
-func (s *Store) CreatePagerDutyWebhook(ctx context.Context, tx *sql.Tx, orgID int64, label, secret string) (*model.PagerDutyWebhook, error) {
+func (s *Store) CreatePagerDutyWebhook(ctx context.Context, tx *sql.Tx, orgID int64, label, secret string) (*domain.PagerDutyWebhook, error) {
 	row, err := s.q(tx).CreatePagerDutyWebhook(ctx, sqlc.CreatePagerDutyWebhookParams{
 		OrgID:  orgID,
 		Label:  label,
@@ -48,7 +48,7 @@ func (s *Store) CreatePagerDutyWebhook(ctx context.Context, tx *sql.Tx, orgID in
 	if err != nil {
 		return nil, err
 	}
-	return &model.PagerDutyWebhook{
+	return &domain.PagerDutyWebhook{
 		ID:        row.ID,
 		OrgID:     row.OrgID,
 		Label:     row.Label,

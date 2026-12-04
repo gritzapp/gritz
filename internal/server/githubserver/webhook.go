@@ -206,7 +206,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			Description: description,
 			Data:        body,
 			// The expressive trigger URL is the comment itself; the router
-			// derives the parent routing key from it via model.RoutingKey.
+			// derives the parent routing key from it via domain.RoutingKey.
 			URL:   *event.Comment.HTMLURL,
 			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
 		}}, GitHubMeta{
@@ -267,7 +267,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			Data:        body,
 			Details:     details,
 			// The expressive trigger URL is the review comment itself; the
-			// router derives the parent PR routing key via model.RoutingKey.
+			// router derives the parent PR routing key via domain.RoutingKey.
 			URL:   *event.Comment.HTMLURL,
 			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
 		}}, GitHubMeta{
@@ -294,7 +294,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 			Description: fmt.Sprintf("%s reviewed PR #%d", login, number),
 			Data:        body,
 			// The expressive trigger URL is the review itself; the router
-			// derives the parent PR routing key via model.RoutingKey.
+			// derives the parent PR routing key via domain.RoutingKey.
 			URL:   *event.Review.HTMLURL,
 			Attrs: eventrouter.Attrs{"mention": githubx.Mentions(body), "repo": {*event.Repo.FullName}, "user": {login}},
 		}}, GitHubMeta{
@@ -427,7 +427,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Description: fmt.Sprintf("%s opened PR #%d", senderLogin, number),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
 				Attrs:       eventrouter.Attrs{"repo": {*event.Repo.FullName}, "user": {senderLogin}},
-				// model.RoutingKey reduces this PR URL to the canonical /pull/N,
+				// domain.RoutingKey reduces this PR URL to the canonical /pull/N,
 				// matching the link the agent created when it opened the PR.
 				URL: *event.PullRequest.HTMLURL,
 			}}, GitHubMeta{
@@ -528,7 +528,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Description: fmt.Sprintf("%s pushed to PR #%d", senderLogin, number),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
 				Attrs:       eventrouter.Attrs{"repo": {repo}, "branch": {branch}, "user": {senderLogin}},
-				// model.RoutingKey reduces this PR URL to the canonical /pull/N,
+				// domain.RoutingKey reduces this PR URL to the canonical /pull/N,
 				// matching the link the agent created when it opened the PR.
 				URL: *event.PullRequest.HTMLURL,
 				// The agent diffs before..after for what was pushed.
@@ -564,7 +564,7 @@ func toInputEvents(webhookEvent any) ([]eventrouter.InputEvent, GitHubMeta) {
 				Description: fmt.Sprintf("%s %s PR #%d", senderLogin, state, number),
 				Data:        strings.TrimSpace(event.PullRequest.GetBody()),
 				Attrs:       eventrouter.Attrs{"state": {state}, "repo": {*event.Repo.FullName}, "user": {senderLogin}},
-				// model.RoutingKey reduces this PR URL to the canonical /pull/N,
+				// domain.RoutingKey reduces this PR URL to the canonical /pull/N,
 				// matching the link the agent created when it opened the PR.
 				URL: *event.PullRequest.HTMLURL,
 			}}, GitHubMeta{

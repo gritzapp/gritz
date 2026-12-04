@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 )
 
-func (s *Store) CreateKey(ctx context.Context, tx *sql.Tx, key *model.Key) error {
+func (s *Store) CreateKey(ctx context.Context, tx *sql.Tx, key *domain.Key) error {
 	now := time.Now().UTC()
 	var expiresAt sql.NullTime
 	if key.ExpiresAt != nil {
@@ -32,7 +32,7 @@ func (s *Store) CreateKey(ctx context.Context, tx *sql.Tx, key *model.Key) error
 	return nil
 }
 
-func (s *Store) GetKey(ctx context.Context, tx *sql.Tx, id string, orgID int64) (*model.Key, error) {
+func (s *Store) GetKey(ctx context.Context, tx *sql.Tx, id string, orgID int64) (*domain.Key, error) {
 	row, err := s.q(tx).GetKey(ctx, sqlc.GetKeyParams{
 		ID:    id,
 		OrgID: orgID,
@@ -43,7 +43,7 @@ func (s *Store) GetKey(ctx context.Context, tx *sql.Tx, id string, orgID int64) 
 	return toModelKey(row), nil
 }
 
-func (s *Store) GetKeyByHash(ctx context.Context, tx *sql.Tx, hash string) (*model.Key, error) {
+func (s *Store) GetKeyByHash(ctx context.Context, tx *sql.Tx, hash string) (*domain.Key, error) {
 	row, err := s.q(tx).GetKeyByHash(ctx, hash)
 	if err != nil {
 		return nil, err
@@ -51,7 +51,7 @@ func (s *Store) GetKeyByHash(ctx context.Context, tx *sql.Tx, hash string) (*mod
 	return toModelKey(row), nil
 }
 
-func (s *Store) ListKeys(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.Key, error) {
+func (s *Store) ListKeys(ctx context.Context, tx *sql.Tx, orgID int64) ([]*domain.Key, error) {
 	rows, err := s.q(tx).ListKeys(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -66,8 +66,8 @@ func (s *Store) DeleteKey(ctx context.Context, tx *sql.Tx, id string, orgID int6
 	})
 }
 
-func toModelKey(row sqlc.Key) *model.Key {
-	key := &model.Key{
+func toModelKey(row sqlc.Key) *domain.Key {
+	key := &domain.Key{
 		ID:        row.ID,
 		Name:      row.Name,
 		TokenHash: row.TokenHash,
@@ -109,8 +109,8 @@ func parseScopes(strs []string) authscope.Scopes {
 	return scopes
 }
 
-func toModelKeys(rows []sqlc.Key) []*model.Key {
-	keys := make([]*model.Key, len(rows))
+func toModelKeys(rows []sqlc.Key) []*domain.Key {
+	keys := make([]*domain.Key, len(rows))
 	for i, row := range rows {
 		keys[i] = toModelKey(row)
 	}

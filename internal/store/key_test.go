@@ -5,7 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"gotest.tools/v3/assert"
 )
@@ -16,7 +16,7 @@ func TestCreateKeyScopesRoundTrip(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	readOwn := authscope.New(authscope.OpTaskRead, authscope.WithTaskID(42))
-	key := &model.Key{
+	key := &domain.Key{
 		ID:        uuid.NewString(),
 		Name:      "scoped-key",
 		TokenHash: uuid.NewString(),
@@ -39,7 +39,7 @@ func TestCreateKeyNilScopesIsNull(t *testing.T) {
 	// Arrange
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	key := &model.Key{
+	key := &domain.Key{
 		ID:        uuid.NewString(),
 		Name:      "no-scopes",
 		TokenHash: uuid.NewString(),

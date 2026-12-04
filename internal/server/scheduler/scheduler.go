@@ -22,7 +22,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 )
@@ -30,9 +30,9 @@ import (
 // Store is the subset of *store.Store the scheduler uses. *store.Store
 // satisfies it; tests narrow the claim to their own schedules.
 type Store interface {
-	ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*model.Schedule, error)
+	ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*domain.Schedule, error)
 	AdvanceSchedule(ctx context.Context, tx *sql.Tx, id int64, orgID int64, adv store.ScheduleAdvance) error
-	GetAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) (*model.Agent, error)
+	GetAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) (*domain.Agent, error)
 }
 
 // DefaultInterval is how often the scheduler tick fires when no override is set.
@@ -129,13 +129,13 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 
 // fire materializes one schedule occurrence inside tx: it creates a task of
 // the schedule's agent, named after the schedule and attributed to
-// model.ScheduleActor, with the agent's prompt and the schedule's as separate
+// domain.ScheduleActor, with the agent's prompt and the schedule's as separate
 // instructions, each only when set, then advances the schedule to its next
 // occurrence. The next fire is computed as the first occurrence strictly after
 // now, never after the stored next_run_at, so any occurrences missed while the
 // scheduler was down collapse into this single fire (skip-only, never
 // backfill).
-func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.Schedule) error {
+func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *domain.Schedule) error {
 	now := time.Now()
 	// Deleting an agent deletes its schedules, so the agent is live; Create
 	// share-locks it until tx ends.
@@ -143,10 +143,10 @@ func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.S
 	if err != nil {
 		return fmt.Errorf("agent %d: %w", sched.AgentID, err)
 	}
-	var instructions []model.InstructionPayload
+	var instructions []domain.InstructionPayload
 	for _, text := range []string{agent.Prompt, sched.Prompt} {
 		if text != "" {
-			instructions = append(instructions, model.InstructionPayload{Text: text})
+			instructions = append(instructions, domain.InstructionPayload{Text: text})
 		}
 	}
 	task, err := tx.Create(ctx, taskservice.ScheduleActor, taskservice.CreateParams{
@@ -175,9 +175,9 @@ func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.S
 	}
 
 	// The fire moves the schedule's last and next run, which its agent shows.
-	tx.Notify(model.Notification{
+	tx.Notify(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "updated", Type: "agent", ID: agent.ID}},
+		Resources: []domain.NotificationResource{{Action: "updated", Type: "agent", ID: agent.ID}},
 		OrgID:     agent.OrgID,
 		Time:      time.Now(),
 	})

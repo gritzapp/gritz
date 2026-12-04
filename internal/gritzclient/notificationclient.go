@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/x/common"
 	"github.com/gritzapp/gritz/internal/x/sse"
 )
@@ -24,7 +24,7 @@ import (
 const DefaultSSEReconnectInterval = 5 * time.Second
 
 // NotificationClient connects to the server's /events SSE endpoint,
-// decodes each event into a model.Notification, and hands it to a caller
+// decodes each event into a domain.Notification, and hands it to a caller
 // supplied handler. Reconnects automatically on disconnect.
 type NotificationClient struct {
 	baseURL   string
@@ -33,7 +33,7 @@ type NotificationClient struct {
 	http      *http.Client
 	log       *slog.Logger
 	reconnect time.Duration
-	handler   func(model.Notification)
+	handler   func(domain.Notification)
 	onHealth  func(Health)
 	err       error // the last reported state, nil meaning connected
 }
@@ -69,7 +69,7 @@ type NotificationClientOptions struct {
 	ReconnectInterval time.Duration
 	// Handler is called once per received event with the decoded
 	// notification. Required.
-	Handler func(model.Notification)
+	Handler func(domain.Notification)
 	// OnHealth, if set, is called from Run whenever Connected changes. The
 	// stream starts out as connected, so a successful first connect isn't
 	// reported and a first failure is reported as a drop. Retries that keep
@@ -170,7 +170,7 @@ func (c *NotificationClient) connect(ctx context.Context) error {
 		if ev.Event == "keepalive" {
 			continue
 		}
-		var n model.Notification
+		var n domain.Notification
 		if err := json.Unmarshal(ev.Data, &n); err != nil {
 			c.log.Warn("failed to decode notification", "err", err)
 			continue

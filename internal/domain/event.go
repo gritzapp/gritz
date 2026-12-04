@@ -1,4 +1,4 @@
-package model
+package domain
 
 import (
 	"fmt"
@@ -135,7 +135,7 @@ var (
 // LifecycleKind is the closed set of lifecycle transitions, mapped 1:1 onto the
 // gritzv1.LifecycleKind enum (the TaskChange set, minus Woken). Importing the
 // generated proto package for enum values is the one accepted exception to
-// model not depending on it.
+// domain not depending on it.
 type LifecycleKind int32
 
 const (

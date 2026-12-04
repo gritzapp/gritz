@@ -3,7 +3,7 @@ package githubserver
 import (
 	"testing"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"gotest.tools/v3/assert"
 )
@@ -17,7 +17,7 @@ func TestSchemaRegistration(t *testing.T) {
 
 	// AttrDefs carry GitHub-flavoured display copy declared inline per event
 	// type, so the copy speaks to this specific event (a comment's body/URL).
-	assert.DeepEqual(t, def.Attrs, []model.AttrDef{
+	assert.DeepEqual(t, def.Attrs, []domain.AttrDef{
 		{
 			Key:         "body",
 			Label:       "Comment Body",
@@ -63,10 +63,10 @@ func TestSchemaPushRule(t *testing.T) {
 	assert.Assert(t, ok, "EventTypeFor(github, %q) = _, false; want hit", EventTypePush)
 	assert.Equal(t, def.Label, "GitHub: Push")
 
-	err := reg.ValidateAgent(&model.Agent{Triggers: []model.AgentTrigger{{
+	err := reg.ValidateAgent(&domain.Agent{Triggers: []domain.AgentTrigger{{
 		Source: "github",
 		Type:   EventTypePush,
-		Conditions: []model.Condition{
+		Conditions: []domain.Condition{
 			{Attr: "branch", Op: "equals", Value: "master"},
 			{Attr: "path", Op: "glob", Value: "internal/store/sql/migrations/**"},
 		},

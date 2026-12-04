@@ -1,7 +1,7 @@
 package githubserver
 
 import (
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/githubx"
 )
@@ -29,30 +29,30 @@ func init() {
 // (e.g. eventrouter's Route tests) can populate an isolated registry with the
 // real producer schemas.
 func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
-	reg.MustRegisterLinkType(model.LinkTypeDef{
+	reg.MustRegisterLinkType(domain.LinkTypeDef{
 		Name:      LinkTypeIssue,
 		Source:    "github",
 		Label:     "GitHub: Issue",
 		Canonical: githubx.CanonicalIssue,
 	})
-	reg.MustRegisterLinkType(model.LinkTypeDef{
+	reg.MustRegisterLinkType(domain.LinkTypeDef{
 		Name:      LinkTypePullRequest,
 		Source:    "github",
 		Label:     "GitHub: Pull Request",
 		Canonical: githubx.CanonicalPullRequest,
 	})
-	reg.MustRegisterLinkType(model.LinkTypeDef{
+	reg.MustRegisterLinkType(domain.LinkTypeDef{
 		Name:      LinkTypeWorkflowRun,
 		Source:    "github",
 		Label:     "GitHub: Workflow Run",
 		Canonical: githubx.CanonicalWorkflowRun,
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypeIssueComment,
 		Label:     "GitHub: Issue Comment",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Comment Body",
@@ -85,12 +85,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestComment,
 		Label:     "GitHub: PR Comment",
 		LinkTypes: []string{LinkTypePullRequest},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Comment Body",
@@ -123,12 +123,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestReviewComment,
 		Label:     "GitHub: PR Review Comment",
 		LinkTypes: []string{LinkTypePullRequest},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Review Comment Body",
@@ -161,12 +161,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestReview,
 		Label:     "GitHub: PR Review",
 		LinkTypes: []string{LinkTypePullRequest},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Review Body",
@@ -199,12 +199,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypeIssueOpened,
 		Label:     "GitHub: Issue Opened",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Issue Body",
@@ -231,12 +231,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypeIssueClosed,
 		Label:     "GitHub: Issue Closed",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Issue Body",
@@ -270,12 +270,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypeIssueAssigned,
 		Label:     "GitHub: Issue Assigned",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Issue Body",
@@ -308,12 +308,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestAssigned,
 		Label:     "GitHub: PR Assigned",
 		LinkTypes: []string{LinkTypePullRequest},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "PR Body",
@@ -346,12 +346,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestReviewRequested,
 		Label:     "GitHub: PR Review Requested",
 		LinkTypes: []string{LinkTypePullRequest},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "PR Body",
@@ -384,12 +384,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestOpened,
 		Label:     "GitHub: PR Opened",
 		LinkTypes: []string{LinkTypePullRequest},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "PR Description",
@@ -416,12 +416,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestClosed,
 		Label:     "GitHub: PR Closed",
 		LinkTypes: []string{LinkTypePullRequest},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "PR Description",
@@ -455,12 +455,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestPush,
 		Label:     "GitHub: PR Push",
 		LinkTypes: []string{LinkTypePullRequest},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "PR Description",
@@ -493,12 +493,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypeIssueLabelAdded,
 		Label:     "GitHub: Issue Label Added",
 		LinkTypes: []string{LinkTypeIssue},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Issue Body",
@@ -531,12 +531,12 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestLabelAdded,
 		Label:     "GitHub: PR Label Added",
 		LinkTypes: []string{LinkTypePullRequest},
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "PR Body",
@@ -569,11 +569,11 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source: "github",
 		Type:   EventTypePush,
 		Label:  "GitHub: Push",
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Head Commit Message",
@@ -612,13 +612,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypeCheckRunCompleted,
 		Label:     "GitHub: Check Run Completed",
 		LinkTypes: []string{LinkTypeWorkflowRun},
 		Public:    true,
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Check Output",
@@ -670,13 +670,13 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			},
 		},
 	})
-	reg.MustRegister(model.EventTypeDef{
+	reg.MustRegister(domain.EventTypeDef{
 		Source:    "github",
 		Type:      EventTypePullRequestCheckRunCompleted,
 		Label:     "GitHub: PR Check Run Completed",
 		LinkTypes: []string{LinkTypePullRequest},
 		Public:    true,
-		Attrs: []model.AttrDef{
+		Attrs: []domain.AttrDef{
 			{
 				Key:         "body",
 				Label:       "Check Output",

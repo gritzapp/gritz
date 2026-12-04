@@ -14,8 +14,8 @@ import (
 	"github.com/cenkalti/backoff/v5"
 	"golang.org/x/oauth2"
 
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/runner/backend"
 	"github.com/gritzapp/gritz/internal/runner/runnerstore"
 	"github.com/gritzapp/gritz/internal/runner/taskevents"
@@ -152,7 +152,7 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 			Runner:      opts.RunnerID,
 			TokenSource: opts.TokenSource,
 			Log:         log,
-			Handler:     func(model.Notification) { m.Wake() },
+			Handler:     func(domain.Notification) { m.Wake() },
 		})
 		if err := nc.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			log.Error("notification client stopped", "err", err)

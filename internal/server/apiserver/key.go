@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/x/slicex"
@@ -29,7 +29,7 @@ func (s *Server) CreateKey(ctx context.Context, req *gritzv1.CreateKeyRequest) (
 		t := req.ExpiresAt.AsTime()
 		expiresAt = &t
 	}
-	key := &model.Key{
+	key := &domain.Key{
 		ID:        uuid.NewString(),
 		Name:      req.Name,
 		TokenHash: apiauth.HashKey(rawKey),
@@ -45,9 +45,9 @@ func (s *Server) CreateKey(ctx context.Context, req *gritzv1.CreateKeyRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "key created", "id", key.ID)
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "created", Type: "keys"}},
+		Resources: []domain.NotificationResource{{Action: "created", Type: "keys"}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,
@@ -82,9 +82,9 @@ func (s *Server) DeleteKey(ctx context.Context, req *gritzv1.DeleteKeyRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "key deleted", "id", req.Id)
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "deleted", Type: "keys"}},
+		Resources: []domain.NotificationResource{{Action: "deleted", Type: "keys"}},
 		OrgID:     caller.OrgID,
 		UserID:    caller.ID,
 		ClientID:  caller.ClientID,

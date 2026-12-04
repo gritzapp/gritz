@@ -6,7 +6,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -42,11 +42,11 @@ func TestTestEventFireSkipsOutboundSideEffects(t *testing.T) {
 		OrgID:  org.OrgID,
 		Scopes: authscope.Admin(),
 	})
-	teststore.CreateAgent(t, st, org, &model.Agent{
-		Triggers: []model.AgentTrigger{{
+	teststore.CreateAgent(t, st, org, &domain.Agent{
+		Triggers: []domain.AgentTrigger{{
 			Source:     "github",
 			Type:       "issue_comment",
-			Conditions: []model.Condition{{Attr: "body", Op: "prefix", Value: "gritz:"}},
+			Conditions: []domain.Condition{{Attr: "body", Op: "prefix", Value: "gritz:"}},
 		}},
 	})
 

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/pagination"
@@ -16,11 +16,11 @@ import (
 
 // createLogChunks ships chunks one at a time — the way the driver's single
 // in-flight sender does — and returns them with their assigned ids.
-func createLogChunks(t *testing.T, s *store.Store, org *teststore.Org, task *model.Task, datas ...string) []*model.LogChunk {
+func createLogChunks(t *testing.T, s *store.Store, org *teststore.Org, task *domain.Task, datas ...string) []*domain.LogChunk {
 	t.Helper()
-	chunks := make([]*model.LogChunk, len(datas))
+	chunks := make([]*domain.LogChunk, len(datas))
 	for i, data := range datas {
-		chunks[i] = &model.LogChunk{
+		chunks[i] = &domain.LogChunk{
 			OrgID:   org.OrgID,
 			TaskID:  task.ID,
 			Version: task.Version,
@@ -33,7 +33,7 @@ func createLogChunks(t *testing.T, s *store.Store, org *teststore.Org, task *mod
 
 // readTranscript walks the whole log oldest-first (open at the tail, prepend
 // older pages) and returns the concatenated bytes.
-func readTranscript(t *testing.T, s *store.Store, org *teststore.Org, task *model.Task, pageSize int32) string {
+func readTranscript(t *testing.T, s *store.Store, org *teststore.Org, task *domain.Task, pageSize int32) string {
 	t.Helper()
 	var out []byte
 	token := ""
@@ -84,7 +84,7 @@ func TestCreateLogChunk_Order(t *testing.T) {
 	for i := range 50 {
 		data := fmt.Sprintf("[%d]", i)
 		want.WriteString(data)
-		assert.NilError(t, s.CreateLogChunk(t.Context(), nil, &model.LogChunk{
+		assert.NilError(t, s.CreateLogChunk(t.Context(), nil, &domain.LogChunk{
 			OrgID:  org.OrgID,
 			TaskID: task.ID,
 			Data:   []byte(data),
@@ -105,10 +105,10 @@ func TestCreateLogChunk_Version(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
-	assert.NilError(t, s.CreateLogChunk(t.Context(), nil, &model.LogChunk{
+	assert.NilError(t, s.CreateLogChunk(t.Context(), nil, &domain.LogChunk{
 		OrgID: org.OrgID, TaskID: task.ID, Version: 0, Data: []byte("preamble"),
 	}))
-	assert.NilError(t, s.CreateLogChunk(t.Context(), nil, &model.LogChunk{
+	assert.NilError(t, s.CreateLogChunk(t.Context(), nil, &domain.LogChunk{
 		OrgID: org.OrgID, TaskID: task.ID, Version: 3, Data: []byte("run"),
 	}))
 

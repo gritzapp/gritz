@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -109,8 +109,8 @@ func TestAgentSchedule_Fire(t *testing.T) {
 		[]*gritzv1.Event{
 			{Payload: &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{
 				Kind:     gritzv1.LifecycleKind_LIFECYCLE_KIND_CREATED,
-				Actor:    &gritzv1.Actor{Kind: model.ActorKindSchedule},
-				ToStatus: model.TaskStatusPending.Label(),
+				Actor:    &gritzv1.Actor{Kind: domain.ActorKindSchedule},
+				ToStatus: domain.TaskStatusPending.Label(),
 			}}},
 			{Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{
 				Command:   gritzv1.TaskCommand_START,

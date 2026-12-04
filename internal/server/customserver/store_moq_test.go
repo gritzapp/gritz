@@ -6,7 +6,7 @@ package customserver
 import (
 	"context"
 	"database/sql"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"sync"
 )
 
@@ -20,7 +20,7 @@ var _ Store = &StoreMock{}
 //
 //		// make and configure a mocked Store
 //		mockedStore := &StoreMock{
-//			GetOrgCustomEventTypesFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
+//			GetOrgCustomEventTypesFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]domain.EventTypeDef, error) {
 //				panic("mock out the GetOrgCustomEventTypes method")
 //			},
 //		}
@@ -31,7 +31,7 @@ var _ Store = &StoreMock{}
 //	}
 type StoreMock struct {
 	// GetOrgCustomEventTypesFunc mocks the GetOrgCustomEventTypes method.
-	GetOrgCustomEventTypesFunc func(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error)
+	GetOrgCustomEventTypesFunc func(ctx context.Context, tx *sql.Tx, orgID int64) ([]domain.EventTypeDef, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -49,7 +49,7 @@ type StoreMock struct {
 }
 
 // GetOrgCustomEventTypes calls GetOrgCustomEventTypesFunc.
-func (mock *StoreMock) GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
+func (mock *StoreMock) GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64) ([]domain.EventTypeDef, error) {
 	if mock.GetOrgCustomEventTypesFunc == nil {
 		panic("StoreMock.GetOrgCustomEventTypesFunc: method is nil but Store.GetOrgCustomEventTypes was just called")
 	}

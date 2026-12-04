@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 )
 
 // CreateParams describes a task to create from an agent.
 type CreateParams struct {
-	Agent *model.Agent
+	Agent *domain.Agent
 	Name  string
 	// Variables, when set, replace the agent's.
 	Variables map[string]string
@@ -20,22 +20,22 @@ type CreateParams struct {
 	Draft bool
 	// Trigger, when set, is the external event that caused the task, written
 	// first.
-	Trigger *model.ExternalPayload
+	Trigger *domain.ExternalPayload
 	// Link, when set, is linked to the task before its instructions. Create
 	// sets its task and ID.
-	Link *model.Link
+	Link *domain.Link
 	// Instructions seed the task's stream.
-	Instructions []model.InstructionPayload
+	Instructions []domain.InstructionPayload
 	// ChannelMessage, when set, builds the created task's channel message in
 	// place of the default "Task N created on runner/workspace." line.
-	ChannelMessage func(task *model.Task) string
+	ChannelMessage func(task *domain.Task) string
 }
 
 // Create locks the agent, creates a task of it and seeds its stream: the
 // trigger's external event, the created lifecycle event, the start command
 // event, the link and its event, then one wake-carrying instruction event per
 // instruction.
-func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task, error) {
+func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*domain.Task, error) {
 	st := tx.s.store
 	task := p.Agent.Task(p.Name)
 	if p.Variables != nil {
@@ -44,8 +44,8 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	// A draft has no command and no run — no runner picks it up and nothing is
 	// launched. Version 0 is "never provisioned", so its first start is run 1.
 	if p.Draft {
-		task.Status = model.TaskStatusDraft
-		task.Command = model.TaskCommandNone
+		task.Status = domain.TaskStatusDraft
+		task.Command = domain.TaskCommandNone
 		task.Version = 0
 	}
 	// Hold the agent so a concurrent DeleteAgent sees this task.
@@ -62,7 +62,7 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	// way it appears when an event wakes an existing task (see Attach): the
 	// event that caused the task precedes the "Created" it triggered.
 	if p.Trigger != nil {
-		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
+		if err := st.CreateEvent(ctx, tx.sql, &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
 			Payload: p.Trigger,
@@ -73,11 +73,11 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	// The created event goes before the link and instruction events, so the
 	// timeline reads External -> Created -> Link -> Instruction. A freshly
 	// created task has no prior status, so from is unspecified.
-	if err := st.CreateEvent(ctx, tx.sql, &model.Event{
+	if err := st.CreateEvent(ctx, tx.sql, &domain.Event{
 		TaskID: task.ID,
 		OrgID:  task.OrgID,
-		Payload: &model.LifecyclePayload{
-			Kind:     model.LifecycleKindCreated,
+		Payload: &domain.LifecyclePayload{
+			Kind:     domain.LifecycleKindCreated,
 			Actor:    a.Actor,
 			ToStatus: task.Status.Label(),
 		},
@@ -94,7 +94,7 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 		if err := st.CreateLink(ctx, tx.sql, p.Link); err != nil {
 			return nil, err
 		}
-		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
+		if err := st.CreateEvent(ctx, tx.sql, &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
 			Payload: p.Link.EventPayload(),
@@ -105,7 +105,7 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	// Unless this is a draft, the task already starts via its start command;
 	// instruction events always wake.
 	for _, inst := range p.Instructions {
-		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
+		if err := st.CreateEvent(ctx, tx.sql, &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
 			Wake:    true,
@@ -119,9 +119,9 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	if p.ChannelMessage != nil {
 		message = p.ChannelMessage(task)
 	}
-	tx.Notify(model.Notification{
+	tx.Notify(domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "created", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},

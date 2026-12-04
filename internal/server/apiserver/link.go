@@ -12,7 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
@@ -41,7 +41,7 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 	if task.Archived {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task %d is archived", task.ID))
 	}
-	link := &model.Link{
+	link := &domain.Link{
 		TaskID:    req.TaskId,
 		Relevance: req.Relevance,
 		URL:       req.Url,
@@ -58,7 +58,7 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 		if err := s.store.CreateLink(ctx, tx, link); err != nil {
 			return err
 		}
-		if err := s.store.CreateEvent(ctx, tx, &model.Event{
+		if err := s.store.CreateEvent(ctx, tx, &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
 			Payload: link.EventPayload(),
@@ -71,9 +71,9 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "link created", "relevance", link.Relevance, "url", link.URL, "kind", link.Kind)
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "created", Type: "task_links", ID: req.TaskId},
 			{Action: "created", Type: "link", ID: link.ID},
 		},
@@ -92,7 +92,7 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 // the canonical URL of the kind's link type, rejecting one the type doesn't
 // accept. An empty or unknown kind is rejected with the agent's valid kinds,
 // which is how a caller discovers them.
-func (s *Server) subscribeLink(ctx context.Context, task *model.Task, link *model.Link, kind string) error {
+func (s *Server) subscribeLink(ctx context.Context, task *domain.Task, link *domain.Link, kind string) error {
 	agent, err := s.store.GetAgent(ctx, nil, task.OrgID, task.AgentID)
 	if err != nil {
 		return connect.NewError(connect.CodeInternal, err)

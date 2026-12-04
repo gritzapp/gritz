@@ -288,7 +288,7 @@ if err != nil {
 ```go
 func (s *Server) UploadLogs(ctx context.Context, req *gritzv1.UploadLogsRequest) (*gritzv1.UploadLogsResponse, error) {
     for _, entry := range req.Entries {
-        log := &model.Log{
+        log := &domain.Log{
             TaskID:  req.TaskId,
             Type:    entry.Type,
             Content: entry.Content,

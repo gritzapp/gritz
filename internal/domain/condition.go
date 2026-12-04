@@ -1,4 +1,4 @@
-package model
+package domain
 
 // Condition constrains one attribute dimension of an event. Op is one of
 // "equals", "prefix", "contains", or "glob"; comparisons are case-sensitive.

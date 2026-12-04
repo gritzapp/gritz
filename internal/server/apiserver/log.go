@@ -10,7 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/store"
@@ -49,17 +49,17 @@ func (s *Server) UploadLogs(ctx context.Context, req *gritzv1.UploadLogsRequest)
 		if entry.Type != reportLogType {
 			continue
 		}
-		if err := s.store.CreateEvent(ctx, nil, &model.Event{
+		if err := s.store.CreateEvent(ctx, nil, &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
-			Payload: &model.ReportPayload{Content: entry.Content},
+			Payload: &domain.ReportPayload{Content: entry.Content},
 		}); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 	}
-	s.publish(model.Notification{
+	s.publish(domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "appended", Type: "task_events", ID: req.TaskId},
 		},
 		OrgID:    caller.OrgID,
@@ -103,7 +103,7 @@ func (s *Server) AppendLogChunk(ctx context.Context, req *gritzv1.AppendLogChunk
 	if !caller.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
 	}
-	if err := s.store.CreateLogChunk(ctx, nil, &model.LogChunk{
+	if err := s.store.CreateLogChunk(ctx, nil, &domain.LogChunk{
 		TaskID:  task.ID,
 		OrgID:   task.OrgID,
 		Version: req.Version,

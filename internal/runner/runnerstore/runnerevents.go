@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/runner/runnerstore/sqlc"
 )
 
 // AddRunnerEvent appends ev to the runner event queue. ev.Reconcile is not
 // stored: the runner never sets it.
-func (s *Store) AddRunnerEvent(ctx context.Context, ev model.RunnerEvent) error {
+func (s *Store) AddRunnerEvent(ctx context.Context, ev domain.RunnerEvent) error {
 	if err := s.q.InsertRunnerEvent(ctx, sqlc.InsertRunnerEventParams{
 		TaskID:  ev.TaskID,
 		Event:   string(ev.Event),
@@ -26,17 +26,17 @@ func (s *Store) AddRunnerEvent(ctx context.Context, ev model.RunnerEvent) error 
 
 // OldestRunnerEvent returns the oldest pending event and its seq; ok is false
 // when none is pending.
-func (s *Store) OldestRunnerEvent(ctx context.Context) (seq int64, ev model.RunnerEvent, ok bool, err error) {
+func (s *Store) OldestRunnerEvent(ctx context.Context) (seq int64, ev domain.RunnerEvent, ok bool, err error) {
 	row, err := s.q.GetOldestRunnerEvent(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, model.RunnerEvent{}, false, nil
+		return 0, domain.RunnerEvent{}, false, nil
 	}
 	if err != nil {
-		return 0, model.RunnerEvent{}, false, fmt.Errorf("runnerstore: read oldest runner event: %w", err)
+		return 0, domain.RunnerEvent{}, false, fmt.Errorf("runnerstore: read oldest runner event: %w", err)
 	}
-	return row.Seq, model.RunnerEvent{
+	return row.Seq, domain.RunnerEvent{
 		TaskID:  row.TaskID,
-		Event:   model.RunnerEventType(row.Event),
+		Event:   domain.RunnerEventType(row.Event),
 		Version: row.Version,
 		Reason:  row.Reason,
 	}, true, nil

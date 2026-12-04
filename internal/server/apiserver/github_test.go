@@ -9,7 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/testx"
@@ -31,7 +31,7 @@ func newInstallationID() int64 {
 func TestLinkGitHubInstallation(t *testing.T) {
 	t.Parallel()
 	gh := &GithubServerMock{
-		VerifyInstallationAccessFunc: func(context.Context, int64, *model.User) error { return nil },
+		VerifyInstallationAccessFunc: func(context.Context, int64, *domain.User) error { return nil },
 	}
 	srv := New(Options{Store: teststore.New(t), GitHub: gh})
 	installationID := newInstallationID()
@@ -62,7 +62,7 @@ func TestLinkGitHubInstallation_Shared(t *testing.T) {
 	srv := New(Options{
 		Store: teststore.New(t),
 		GitHub: &GithubServerMock{
-			VerifyInstallationAccessFunc: func(context.Context, int64, *model.User) error { return nil },
+			VerifyInstallationAccessFunc: func(context.Context, int64, *domain.User) error { return nil },
 		},
 	})
 	installationID := newInstallationID()
@@ -101,7 +101,7 @@ func TestLinkGitHubInstallation_NoLinkedGitHubAccount(t *testing.T) {
 	srv := New(Options{
 		Store: teststore.New(t),
 		GitHub: &GithubServerMock{
-			VerifyInstallationAccessFunc: func(context.Context, int64, *model.User) error { return nil },
+			VerifyInstallationAccessFunc: func(context.Context, int64, *domain.User) error { return nil },
 		},
 	})
 	org := teststore.CreateOrg(t, srv.store, nil)
@@ -123,7 +123,7 @@ func TestLinkGitHubInstallation_AccessDenied(t *testing.T) {
 	srv := New(Options{
 		Store: teststore.New(t),
 		GitHub: &GithubServerMock{
-			VerifyInstallationAccessFunc: func(context.Context, int64, *model.User) error {
+			VerifyInstallationAccessFunc: func(context.Context, int64, *domain.User) error {
 				return connect.NewError(connect.CodePermissionDenied, errors.New("not a member"))
 			},
 		},
@@ -153,7 +153,7 @@ func TestStoreClearGitHubInstallation(t *testing.T) {
 	srv := New(Options{
 		Store: teststore.New(t),
 		GitHub: &GithubServerMock{
-			VerifyInstallationAccessFunc: func(context.Context, int64, *model.User) error { return nil },
+			VerifyInstallationAccessFunc: func(context.Context, int64, *domain.User) error { return nil },
 		},
 	})
 	installationID := newInstallationID()

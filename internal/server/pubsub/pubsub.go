@@ -5,12 +5,12 @@ package pubsub
 import (
 	"context"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 )
 
 // Publisher publishes notifications to subscribers of the notification's org.
 type Publisher interface {
-	Publish(ctx context.Context, n model.Notification) error
+	Publish(ctx context.Context, n domain.Notification) error
 }
 
 // Subscriber subscribes to notifications for the given org. The returned
@@ -18,5 +18,5 @@ type Publisher interface {
 // context is cancelled. The channel is closed when the subscription ends.
 // Calling the cancel func more than once is safe.
 type Subscriber interface {
-	Subscribe(ctx context.Context, orgID int64) (<-chan model.Notification, func(), error)
+	Subscribe(ctx context.Context, orgID int64) (<-chan domain.Notification, func(), error)
 }

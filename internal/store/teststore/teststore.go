@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store"
 	"gotest.tools/v3/poll"
 )
@@ -60,7 +60,7 @@ type LinkOptions struct {
 // TaskOptions configures CreateTask behavior. Zero values are replaced
 // with sensible defaults; a zero AgentID creates an agent for the task.
 type TaskOptions struct {
-	Status    model.TaskStatus
+	Status    domain.TaskStatus
 	Runner    string
 	Workspace string
 	AgentID   int64
@@ -69,7 +69,7 @@ type TaskOptions struct {
 }
 
 // CreateTask creates a task in the given org, along with any links.
-func CreateTask(t *testing.T, s *store.Store, org *Org, opts *TaskOptions) *model.Task {
+func CreateTask(t *testing.T, s *store.Store, org *Org, opts *TaskOptions) *domain.Task {
 	t.Helper()
 	if opts == nil {
 		opts = &TaskOptions{}
@@ -77,9 +77,9 @@ func CreateTask(t *testing.T, s *store.Store, org *Org, opts *TaskOptions) *mode
 	if opts.AgentID == 0 {
 		opts.AgentID = CreateAgent(t, s, org, nil).ID
 	}
-	task := &model.Task{
+	task := &domain.Task{
 		OrgID:     org.OrgID,
-		Status:    cmp.Or(opts.Status, model.TaskStatusPending),
+		Status:    cmp.Or(opts.Status, domain.TaskStatusPending),
 		Runner:    opts.Runner,
 		Workspace: cmp.Or(opts.Workspace, "default"),
 		AgentID:   opts.AgentID,
@@ -90,7 +90,7 @@ func CreateTask(t *testing.T, s *store.Store, org *Org, opts *TaskOptions) *mode
 	}
 	for _, lo := range opts.Links {
 		url := cmp.Or(lo.URL, "https://example.com")
-		link := &model.Link{
+		link := &domain.Link{
 			TaskID:    task.ID,
 			URL:       url,
 			Title:     cmp.Or(lo.Title, "test link"),
@@ -103,7 +103,7 @@ func CreateTask(t *testing.T, s *store.Store, org *Org, opts *TaskOptions) *mode
 		}
 		// Mirror the real link-creation paths: the link event is the timeline
 		// source of truth, task_links the projection. Append it alongside the row.
-		if err := s.CreateEvent(t.Context(), nil, &model.Event{
+		if err := s.CreateEvent(t.Context(), nil, &domain.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
 			Payload: link.EventPayload(),
@@ -116,10 +116,10 @@ func CreateTask(t *testing.T, s *store.Store, org *Org, opts *TaskOptions) *mode
 
 // CreateAgent creates agent in the given org, filling its OrgID, and a name,
 // workspace and runner where agent leaves them unset. agent may be nil.
-func CreateAgent(t *testing.T, s *store.Store, org *Org, agent *model.Agent) *model.Agent {
+func CreateAgent(t *testing.T, s *store.Store, org *Org, agent *domain.Agent) *domain.Agent {
 	t.Helper()
 	if agent == nil {
-		agent = &model.Agent{}
+		agent = &domain.Agent{}
 	}
 	agent.OrgID = org.OrgID
 	agent.Name = cmp.Or(agent.Name, "test-agent")
@@ -148,7 +148,7 @@ func CreateOrg(t *testing.T, s *store.Store, opts *OrgOptions) *Org {
 	t.Helper()
 	ctx := t.Context()
 	userID := uuid.NewString()
-	err := s.CreateUser(ctx, nil, &model.User{
+	err := s.CreateUser(ctx, nil, &domain.User{
 		ID:    userID,
 		Email: userID + "@test.com",
 		Name:  "Test User",
@@ -156,14 +156,14 @@ func CreateOrg(t *testing.T, s *store.Store, opts *OrgOptions) *Org {
 	if err != nil {
 		t.Fatal(err)
 	}
-	org := &model.Org{
+	org := &domain.Org{
 		Name:  "test-org-" + userID,
 		Owner: userID,
 	}
 	if err := s.CreateOrg(ctx, nil, org); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddOrgMember(ctx, nil, &model.OrgMember{
+	if err := s.AddOrgMember(ctx, nil, &domain.OrgMember{
 		OrgID:  org.ID,
 		UserID: userID,
 		Role:   "owner",
@@ -184,7 +184,7 @@ func CreateOrg(t *testing.T, s *store.Store, opts *OrgOptions) *Org {
 	}
 	if opts != nil {
 		for _, ws := range opts.Workspaces {
-			if err := s.CreateWorkspace(ctx, nil, &model.Workspace{
+			if err := s.CreateWorkspace(ctx, nil, &domain.Workspace{
 				RunnerID: cmp.Or(ws.RunnerID, "test-runner"),
 				Name:     cmp.Or(ws.Name, "default"),
 				OrgID:    org.ID,
@@ -207,10 +207,10 @@ type WaitRunnerEventsOptions struct {
 // opts.Count events have passed the xid watermark (parallel tests' open
 // transactions hold it back briefly), and returns them with the token after
 // the last one.
-func WaitRunnerEvents(t *testing.T, s *store.Store, org *Org, opts WaitRunnerEventsOptions) ([]*model.Event, string) {
+func WaitRunnerEvents(t *testing.T, s *store.Store, org *Org, opts WaitRunnerEventsOptions) ([]*domain.Event, string) {
 	t.Helper()
 	token := opts.PageToken
-	var got []*model.Event
+	var got []*domain.Event
 	poll.WaitOn(t, func(poll.LogT) poll.Result {
 		page, err := s.ListRunnerEvents(t.Context(), nil, store.ListRunnerEventsParams{
 			OrgID:     org.OrgID,

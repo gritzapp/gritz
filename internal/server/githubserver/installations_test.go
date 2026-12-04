@@ -10,7 +10,7 @@ import (
 	"github.com/migueleliasweb/go-github-mock/src/mock"
 	"gotest.tools/v3/assert"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 )
 
 func TestVerifyInstallationAccess_OrgMemberAllowed(t *testing.T) {
@@ -28,7 +28,7 @@ func TestVerifyInstallationAccess_OrgMemberAllowed(t *testing.T) {
 		}),
 	)))
 	assert.NilError(t, err)
-	user := &model.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
+	user := &domain.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
 	err = verifyInstallationAccess(t.Context(), client, client, installationID, user)
 	assert.NilError(t, err)
 }
@@ -56,7 +56,7 @@ func TestVerifyInstallationAccess_StaleUsernameResolvedByID(t *testing.T) {
 	)))
 	assert.NilError(t, err)
 	// The cached username is stale; only the id is trustworthy.
-	user := &model.User{GitHubUserID: ghUserID, GitHubUsername: "oldlogin"}
+	user := &domain.User{GitHubUserID: ghUserID, GitHubUsername: "oldlogin"}
 	err = verifyInstallationAccess(t.Context(), client, client, installationID, user)
 	assert.NilError(t, err)
 	assert.Equal(t, requestedLogin, "newlogin")
@@ -77,7 +77,7 @@ func TestVerifyInstallationAccess_NonMemberDenied(t *testing.T) {
 		})),
 	)))
 	assert.NilError(t, err)
-	user := &model.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
+	user := &domain.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
 	err = verifyInstallationAccess(t.Context(), client, client, installationID, user)
 	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
 }
@@ -98,7 +98,7 @@ func TestVerifyInstallationAccess_PendingMembershipDenied(t *testing.T) {
 		}),
 	)))
 	assert.NilError(t, err)
-	user := &model.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
+	user := &domain.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
 	err = verifyInstallationAccess(t.Context(), client, client, installationID, user)
 	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
 }
@@ -120,7 +120,7 @@ func TestVerifyInstallationAccess_MembershipUserIDMismatchDenied(t *testing.T) {
 		}),
 	)))
 	assert.NilError(t, err)
-	user := &model.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
+	user := &domain.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
 	err = verifyInstallationAccess(t.Context(), client, client, installationID, user)
 	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
 }
@@ -138,7 +138,7 @@ func TestVerifyInstallationAccess_UserAccountOwnerAllowed(t *testing.T) {
 		}),
 	)))
 	assert.NilError(t, err)
-	user := &model.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
+	user := &domain.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
 	err = verifyInstallationAccess(t.Context(), client, client, installationID, user)
 	assert.NilError(t, err)
 }
@@ -156,7 +156,7 @@ func TestVerifyInstallationAccess_UserAccountNonOwnerDenied(t *testing.T) {
 		}),
 	)))
 	assert.NilError(t, err)
-	user := &model.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
+	user := &domain.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
 	err = verifyInstallationAccess(t.Context(), client, client, installationID, user)
 	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
 }
@@ -169,7 +169,7 @@ func TestVerifyInstallationAccess_InstallationNotFound(t *testing.T) {
 		})),
 	)))
 	assert.NilError(t, err)
-	user := &model.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
+	user := &domain.User{GitHubUserID: ghUserID, GitHubUsername: "alice"}
 	err = verifyInstallationAccess(t.Context(), client, client, installationID, user)
 	assert.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
 }

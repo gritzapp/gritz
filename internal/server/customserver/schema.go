@@ -1,7 +1,7 @@
 package customserver
 
 import (
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 )
 
@@ -19,7 +19,7 @@ func init() {
 // The event types themselves are per org and added with
 // eventrouter.SchemaRegistry.With.
 func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
-	reg.MustRegisterLinkType(model.LinkTypeDef{
+	reg.MustRegisterLinkType(domain.LinkTypeDef{
 		Name:      LinkTypeURL,
 		Source:    eventrouter.SourceCustom,
 		Label:     "Custom: URL",

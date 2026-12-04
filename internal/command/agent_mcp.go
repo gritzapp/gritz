@@ -3,8 +3,8 @@ package command
 import (
 	"context"
 
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/gritzclient"
-	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/runner/agentmcp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/urfave/cli/v3"
@@ -58,7 +58,7 @@ var AgentMcpCommand = &cli.Command{
 			BaseURL:     cmd.String("server"),
 			TokenSource: gritzclient.StaticToken(cmd.String("token")),
 		})
-		task := &model.Task{
+		task := &domain.Task{
 			ID:        cmd.Int64("task"),
 			Runner:    cmd.String("runner"),
 			Workspace: cmd.String("workspace"),

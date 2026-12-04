@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"gotest.tools/v3/assert"
 )
@@ -28,16 +28,16 @@ func TestCreateTask_Publishes(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Assert
-	assert.DeepEqual(t, notifications.Next(), model.Notification{
+	assert.DeepEqual(t, notifications.Next(), domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "created", Type: "task", ID: resp.Task.Id},
 			{Action: "appended", Type: "task_events", ID: resp.Task.Id},
 		},
 		OrgID:  h.Org.ID,
 		Runner: harness.DefaultRunner,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time", "ChannelMessage"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time", "ChannelMessage"))
 }
 
 // A draft has no command, so PendingRunner() is empty and the notification
@@ -57,15 +57,15 @@ func TestCreateTask_Draft_PublishesWithoutRunner(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Assert
-	assert.DeepEqual(t, notifications.Next(), model.Notification{
+	assert.DeepEqual(t, notifications.Next(), domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "created", Type: "task", ID: resp.Task.Id},
 			{Action: "appended", Type: "task_events", ID: resp.Task.Id},
 		},
 		OrgID:  h.Org.ID,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time", "ChannelMessage"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time", "ChannelMessage"))
 }
 
 func TestUpdateTask_Publishes(t *testing.T) {
@@ -84,16 +84,16 @@ func TestUpdateTask_Publishes(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Assert
-	assert.DeepEqual(t, notifications.Next(), model.Notification{
+	assert.DeepEqual(t, notifications.Next(), domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "updated", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
 		OrgID:  h.Org.ID,
 		Runner: harness.DefaultRunner,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time", "ChannelMessage"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time", "ChannelMessage"))
 }
 
 func TestCancelTask_Publishes(t *testing.T) {
@@ -109,15 +109,15 @@ func TestCancelTask_Publishes(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Assert
-	assert.DeepEqual(t, notifications.Next(), model.Notification{
+	assert.DeepEqual(t, notifications.Next(), domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "cancelled", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
 		OrgID:  h.Org.ID,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time", "ChannelMessage"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time", "ChannelMessage"))
 }
 
 func TestArchiveTask_Publishes(t *testing.T) {
@@ -133,15 +133,15 @@ func TestArchiveTask_Publishes(t *testing.T) {
 
 	// Assert
 	n := notifications.Next()
-	assert.DeepEqual(t, n, model.Notification{
+	assert.DeepEqual(t, n, domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "archived", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
 		OrgID:  h.Org.ID,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time", "ChannelMessage"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time", "ChannelMessage"))
 	assert.Assert(t, strings.Contains(n.ChannelMessage, "archived"), "expected archived in message, got %q", n.ChannelMessage)
 }
 
@@ -162,14 +162,14 @@ func TestUploadLogs_Publishes(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Assert
-	assert.DeepEqual(t, notifications.Next(), model.Notification{
+	assert.DeepEqual(t, notifications.Next(), domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
 		OrgID:  h.Org.ID,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time", "ChannelMessage"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time", "ChannelMessage"))
 }
 
 func TestCreateLink_Publishes(t *testing.T) {
@@ -195,15 +195,15 @@ func TestCreateLink_Publishes(t *testing.T) {
 	assert.NilError(t, err)
 
 	// Assert
-	assert.DeepEqual(t, notifications.Next(), model.Notification{
+	assert.DeepEqual(t, notifications.Next(), domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "created", Type: "task_links", ID: task.ID},
 			{Action: "created", Type: "link", ID: resp.Link.Id},
 		},
 		OrgID:  h.Org.ID,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time", "ChannelMessage"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time", "ChannelMessage"))
 }
 
 func TestUpdateTask_ChannelMessage_QueuedOnStart(t *testing.T) {
@@ -216,8 +216,8 @@ func TestUpdateTask_ChannelMessage_QueuedOnStart(t *testing.T) {
 	version := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task.ID}).Version
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: version},
-			{TaskId: task.ID, Event: string(model.RunnerEventStopped), Version: version},
+			{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: version},
+			{TaskId: task.ID, Event: string(domain.RunnerEventStopped), Version: version},
 		},
 	})
 	notifications := h.Org.Subscribe()
@@ -244,7 +244,7 @@ func TestUpdateTask_NoChannelMessage_NameOnly(t *testing.T) {
 	version := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task.ID}).Version
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: version},
+			{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: version},
 		},
 	})
 	notifications := h.Org.Subscribe()
@@ -272,21 +272,21 @@ func TestSubmitRunnerEvents_Publishes(t *testing.T) {
 	// Act
 	_, err := h.Org.Client.SubmitRunnerEvents(t.Context(), &gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: version},
+			{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: version},
 		},
 	})
 	assert.NilError(t, err)
 
 	// Assert
-	assert.DeepEqual(t, notifications.Next(), model.Notification{
+	assert.DeepEqual(t, notifications.Next(), domain.Notification{
 		Type: "change",
-		Resources: []model.NotificationResource{
+		Resources: []domain.NotificationResource{
 			{Action: "updated", Type: "task", ID: task.ID},
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
 		OrgID:  h.Org.ID,
 		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time", "ChannelMessage"))
+	}, cmpopts.IgnoreFields(domain.Notification{}, "Time", "ChannelMessage"))
 }
 
 func TestSubmitRunnerEvents_NotApplied_DoesNotPublish(t *testing.T) {
@@ -300,7 +300,7 @@ func TestSubmitRunnerEvents_NotApplied_DoesNotPublish(t *testing.T) {
 	// Act - a stale version isn't applied, so the notification is ignored.
 	_, err := h.Org.Client.SubmitRunnerEvents(t.Context(), &gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: task.ID, Event: string(model.RunnerEventStarted), Version: 999},
+			{TaskId: task.ID, Event: string(domain.RunnerEventStarted), Version: 999},
 		},
 	})
 	assert.NilError(t, err)
@@ -309,7 +309,7 @@ func TestSubmitRunnerEvents_NotApplied_DoesNotPublish(t *testing.T) {
 	// first shows the stale event published nothing.
 	h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Name: "renamed"})
 	n := notifications.Next()
-	assert.DeepEqual(t, n.Resources, []model.NotificationResource{
+	assert.DeepEqual(t, n.Resources, []domain.NotificationResource{
 		{Action: "updated", Type: "task", ID: task.ID},
 		{Action: "appended", Type: "task_events", ID: task.ID},
 	})

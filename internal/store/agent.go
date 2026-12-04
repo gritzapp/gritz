@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 )
 
 // CreateAgent inserts a and its schedules, and sets their IDs.
-func (s *Store) CreateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) error {
+func (s *Store) CreateAgent(ctx context.Context, tx *sql.Tx, a *domain.Agent) error {
 	cols, err := marshalAgent(a)
 	if err != nil {
 		return err
@@ -46,7 +46,7 @@ func (s *Store) CreateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) err
 
 // GetAgent returns the org's agent by ID, with its schedules, or
 // sql.ErrNoRows when it is deleted or the org has none.
-func (s *Store) GetAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) (*model.Agent, error) {
+func (s *Store) GetAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) (*domain.Agent, error) {
 	row, err := s.q(tx).GetAgent(ctx, sqlc.GetAgentParams{OrgID: orgID, ID: id})
 	if err != nil {
 		return nil, err
@@ -67,13 +67,13 @@ func (s *Store) GetAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) (*mod
 
 // ListAgents returns the org's live agents with their schedules, ordered by
 // name and ID.
-func (s *Store) ListAgents(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.Agent, error) {
+func (s *Store) ListAgents(ctx context.Context, tx *sql.Tx, orgID int64) ([]*domain.Agent, error) {
 	rows, err := s.q(tx).ListAgents(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
-	agents := make([]*model.Agent, len(rows))
-	byID := make(map[int64]*model.Agent, len(rows))
+	agents := make([]*domain.Agent, len(rows))
+	byID := make(map[int64]*domain.Agent, len(rows))
 	for i, row := range rows {
 		a, err := toModelAgent(row)
 		if err != nil {
@@ -99,7 +99,7 @@ func (s *Store) ListAgents(ctx context.Context, tx *sql.Tx, orgID int64) ([]*mod
 // LockAgentSchedules locks the org's agent's schedules until tx ends and
 // returns them by ID. UpdateAgent and DeleteAgent take these locks before the
 // agent's, the order the scheduler takes them in.
-func (s *Store) LockAgentSchedules(ctx context.Context, tx *sql.Tx, orgID, agentID int64) (map[int64]*model.Schedule, error) {
+func (s *Store) LockAgentSchedules(ctx context.Context, tx *sql.Tx, orgID, agentID int64) (map[int64]*domain.Schedule, error) {
 	if tx == nil {
 		panic("store: LockAgentSchedules requires a transaction")
 	}
@@ -107,7 +107,7 @@ func (s *Store) LockAgentSchedules(ctx context.Context, tx *sql.Tx, orgID, agent
 	if err != nil {
 		return nil, err
 	}
-	scheds := make(map[int64]*model.Schedule, len(rows))
+	scheds := make(map[int64]*domain.Schedule, len(rows))
 	for _, row := range rows {
 		scheds[row.ID] = toModelSchedule(row)
 	}
@@ -118,7 +118,7 @@ func (s *Store) LockAgentSchedules(ctx context.Context, tx *sql.Tx, orgID, agent
 // routing actor is a member of that org. A non-member org admits only public
 // triggers and public events of link kinds.
 type EventAgent struct {
-	Agent    *model.Agent
+	Agent    *domain.Agent
 	IsMember bool
 }
 
@@ -170,7 +170,7 @@ func (s *Store) ListAgentsForEvent(ctx context.Context, tx *sql.Tx, userID strin
 // included, at its index in a.Schedules. It returns sql.ErrNoRows when the
 // agent is deleted or the org has none, and an error for a schedule ID that
 // isn't one of the agent's.
-func (s *Store) UpdateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) error {
+func (s *Store) UpdateAgent(ctx context.Context, tx *sql.Tx, a *domain.Agent) error {
 	cols, err := marshalAgent(a)
 	if err != nil {
 		return err
@@ -244,7 +244,7 @@ func (s *Store) UpdateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) err
 
 // insertAgentSchedule inserts sched as the schedule at position i of a, and
 // sets its ID.
-func (s *Store) insertAgentSchedule(ctx context.Context, tx *sql.Tx, a *model.Agent, i int, sched *model.Schedule) error {
+func (s *Store) insertAgentSchedule(ctx context.Context, tx *sql.Tx, a *domain.Agent, i int, sched *domain.Schedule) error {
 	sched.OrgID, sched.AgentID = a.OrgID, a.ID
 	id, err := s.q(tx).InsertAgentSchedule(ctx, sqlc.InsertAgentScheduleParams{
 		OrgID:      a.OrgID,
@@ -321,7 +321,7 @@ type agentColumns struct {
 
 // marshalAgent encodes the agent's JSONB columns. json/v2 encodes a nil map as
 // {} and a nil slice as [], so the columns always hold an object or array.
-func marshalAgent(a *model.Agent) (agentColumns, error) {
+func marshalAgent(a *domain.Agent) (agentColumns, error) {
 	var cols agentColumns
 	var err error
 	if cols.variables, err = json.Marshal(a.Variables); err != nil {
@@ -339,8 +339,8 @@ func marshalAgent(a *model.Agent) (agentColumns, error) {
 	return cols, nil
 }
 
-func toModelAgent(row sqlc.Agent) (*model.Agent, error) {
-	a := &model.Agent{
+func toModelAgent(row sqlc.Agent) (*domain.Agent, error) {
+	a := &domain.Agent{
 		ID:           row.ID,
 		OrgID:        row.OrgID,
 		Name:         row.Name,

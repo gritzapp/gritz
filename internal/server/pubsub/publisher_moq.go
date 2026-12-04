@@ -5,7 +5,7 @@ package pubsub
 
 import (
 	"context"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"sync"
 )
 
@@ -19,7 +19,7 @@ var _ Publisher = &PublisherMock{}
 //
 //		// make and configure a mocked Publisher
 //		mockedPublisher := &PublisherMock{
-//			PublishFunc: func(ctx context.Context, n model.Notification) error {
+//			PublishFunc: func(ctx context.Context, n domain.Notification) error {
 //				panic("mock out the Publish method")
 //			},
 //		}
@@ -30,7 +30,7 @@ var _ Publisher = &PublisherMock{}
 //	}
 type PublisherMock struct {
 	// PublishFunc mocks the Publish method.
-	PublishFunc func(ctx context.Context, n model.Notification) error
+	PublishFunc func(ctx context.Context, n domain.Notification) error
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -39,20 +39,20 @@ type PublisherMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// N is the n argument value.
-			N model.Notification
+			N domain.Notification
 		}
 	}
 	lockPublish sync.RWMutex
 }
 
 // Publish calls PublishFunc.
-func (mock *PublisherMock) Publish(ctx context.Context, n model.Notification) error {
+func (mock *PublisherMock) Publish(ctx context.Context, n domain.Notification) error {
 	if mock.PublishFunc == nil {
 		panic("PublisherMock.PublishFunc: method is nil but Publisher.Publish was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
-		N   model.Notification
+		N   domain.Notification
 	}{
 		Ctx: ctx,
 		N:   n,
@@ -69,11 +69,11 @@ func (mock *PublisherMock) Publish(ctx context.Context, n model.Notification) er
 //	len(mockedPublisher.PublishCalls())
 func (mock *PublisherMock) PublishCalls() []struct {
 	Ctx context.Context
-	N   model.Notification
+	N   domain.Notification
 } {
 	var calls []struct {
 		Ctx context.Context
-		N   model.Notification
+		N   domain.Notification
 	}
 	mock.lockPublish.RLock()
 	calls = mock.calls.Publish

@@ -6,10 +6,10 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 )
 
 // Store is the subset of store.Store used by the custom event webhook handler.
 type Store interface {
-	GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error)
+	GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64) ([]domain.EventTypeDef, error)
 }

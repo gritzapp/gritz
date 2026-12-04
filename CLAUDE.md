@@ -48,7 +48,7 @@ GRITZ is an async agent orchestrator using a central control plane architecture 
 ### Key Concepts
 
 - **Tasks** are the unit of work. Every task belongs to an agent and copies its workspace, runner, auto-archive delay, variables and features from it at creation
-- **Agents** (`internal/model/agent.go`) are org-level definitions of a kind of task: a template (workspace, runner, prompt, variables, features), **triggers** that create tasks from events, **link kinds** that decide which events reach its tasks, and **schedules** that create tasks on a cron. There are no routing rules and no standalone schedules
+- **Agents** (`internal/domain/agent.go`) are org-level definitions of a kind of task: a template (workspace, runner, prompt, variables, features), **triggers** that create tasks from events, **link kinds** that decide which events reach its tasks, and **schedules** that create tasks on a cron. There are no routing rules and no standalone schedules
 - The **coding agent** (Claude Code, Codex, ...) is a different thing: it runs one-to-one with a task inside a container named `gritz-{task-id}`, and is set by the workspace's `agent:`
 - **Workspaces** define container config (image, volumes, env vars) and MCP servers in `workspaces.yaml`
 - **Features** are named additions a workspace declares (`environment`, `secrets`, `mcp_servers`, `commands`, an optional `agent:`). An agent lists the features its tasks get; the runner applies them in that order with `Workspace.WithFeatures`, later wins, and nothing checks for conflicts

@@ -8,12 +8,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 	"github.com/gritzapp/gritz/internal/x/pagination"
 )
 
-func (s *Store) CreateTask(ctx context.Context, tx *sql.Tx, task *model.Task) error {
+func (s *Store) CreateTask(ctx context.Context, tx *sql.Tx, task *domain.Task) error {
 	now := time.Now().UTC()
 	// json/v2 encodes a nil map as {}: tasks.variables holds an object even
 	// when the task has none.
@@ -51,7 +51,7 @@ func (s *Store) CreateTask(ctx context.Context, tx *sql.Tx, task *model.Task) er
 	return nil
 }
 
-func (s *Store) GetTask(ctx context.Context, tx *sql.Tx, id int64, orgID int64) (*model.Task, error) {
+func (s *Store) GetTask(ctx context.Context, tx *sql.Tx, id int64, orgID int64) (*domain.Task, error) {
 	row, err := s.q(tx).GetTask(ctx, sqlc.GetTaskParams{
 		ID:    id,
 		OrgID: orgID,
@@ -62,7 +62,7 @@ func (s *Store) GetTask(ctx context.Context, tx *sql.Tx, id int64, orgID int64) 
 	return toModelTask(row)
 }
 
-func (s *Store) GetTaskForUpdate(ctx context.Context, tx *sql.Tx, id int64, orgID int64) (*model.Task, error) {
+func (s *Store) GetTaskForUpdate(ctx context.Context, tx *sql.Tx, id int64, orgID int64) (*domain.Task, error) {
 	row, err := s.q(tx).GetTaskForUpdate(ctx, sqlc.GetTaskForUpdateParams{
 		ID:    id,
 		OrgID: orgID,
@@ -73,7 +73,7 @@ func (s *Store) GetTaskForUpdate(ctx context.Context, tx *sql.Tx, id int64, orgI
 	return toModelTask(row)
 }
 
-func (s *Store) ListTasks(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.Task, error) {
+func (s *Store) ListTasks(ctx context.Context, tx *sql.Tx, orgID int64) ([]*domain.Task, error) {
 	rows, err := s.q(tx).ListTasks(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -116,7 +116,7 @@ type taskSource struct {
 	params ListTasksPageParams
 }
 
-func (src taskSource) Query(ctx context.Context, after *taskCursor, limit int) ([]*model.Task, error) {
+func (src taskSource) Query(ctx context.Context, after *taskCursor, limit int) ([]*domain.Task, error) {
 	// The token binds the filters it was minted under: a cursor whose Archived
 	// or AgentIDs stamp disagrees with this request is a cross-filter replay,
 	// rejected as a bad request (→ CodeInvalidArgument) rather than silently
@@ -145,7 +145,7 @@ func (src taskSource) Query(ctx context.Context, after *taskCursor, limit int) (
 	return toModelTasks(rows)
 }
 
-func (src taskSource) Cursor(t *model.Task) taskCursor {
+func (src taskSource) Cursor(t *domain.Task) taskCursor {
 	return taskCursor{CreatedAt: t.CreatedAt, ID: t.ID, Archived: src.params.Archived, AgentIDs: src.params.AgentIDs}
 }
 
@@ -158,7 +158,7 @@ func (src taskSource) Cursor(t *model.Task) taskCursor {
 // and the opaque token format. A bad PageSize, an undecodable PageToken, or a
 // token whose filters disagree with the request surfaces as a wrapped
 // pagination.ErrInvalidRequest; query failures surface as-is.
-func (s *Store) ListTasksPage(ctx context.Context, tx *sql.Tx, p ListTasksPageParams) (*pagination.ListPage[*model.Task], error) {
+func (s *Store) ListTasksPage(ctx context.Context, tx *sql.Tx, p ListTasksPageParams) (*pagination.ListPage[*domain.Task], error) {
 	return pagination.List(ctx, taskSource{store: s, tx: tx, params: p}, pagination.Options{
 		DefaultPageSize: 50,
 		MaxPageSize:     100,
@@ -167,7 +167,7 @@ func (s *Store) ListTasksPage(ctx context.Context, tx *sql.Tx, p ListTasksPagePa
 	})
 }
 
-func (s *Store) UpdateTask(ctx context.Context, tx *sql.Tx, task *model.Task) error {
+func (s *Store) UpdateTask(ctx context.Context, tx *sql.Tx, task *domain.Task) error {
 	task.UpdatedAt = time.Now().UTC()
 	return s.q(tx).UpdateTask(ctx, sqlc.UpdateTaskParams{
 		Name:         task.Name,
@@ -225,7 +225,7 @@ func (s *Store) ClearShellSession(ctx context.Context, tx *sql.Tx, session strin
 	})
 }
 
-func toModelTask(row sqlc.Task) (*model.Task, error) {
+func toModelTask(row sqlc.Task) (*domain.Task, error) {
 	var variables map[string]string
 	if err := json.Unmarshal(row.Variables, &variables); err != nil {
 		return nil, fmt.Errorf("decode task %d variables: %w", row.ID, err)
@@ -240,13 +240,13 @@ func toModelTask(row sqlc.Task) (*model.Task, error) {
 	if len(features) == 0 {
 		features = nil
 	}
-	return &model.Task{
+	return &domain.Task{
 		ID:           row.ID,
 		Name:         row.Name,
 		Runner:       row.Runner,
 		Workspace:    row.Workspace,
-		Status:       model.TaskStatus(row.Status),
-		Command:      model.TaskCommand(row.Command),
+		Status:       domain.TaskStatus(row.Status),
+		Command:      domain.TaskCommand(row.Command),
 		Version:      row.Version,
 		OrgID:        row.OrgID,
 		Archived:     row.Archived,
@@ -260,8 +260,8 @@ func toModelTask(row sqlc.Task) (*model.Task, error) {
 	}, nil
 }
 
-func toModelTasks(rows []sqlc.Task) ([]*model.Task, error) {
-	tasks := make([]*model.Task, len(rows))
+func toModelTasks(rows []sqlc.Task) ([]*domain.Task, error) {
+	tasks := make([]*domain.Task, len(rows))
 	for i, row := range rows {
 		task, err := toModelTask(row)
 		if err != nil {

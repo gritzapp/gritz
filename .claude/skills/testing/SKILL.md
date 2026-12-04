@@ -316,13 +316,13 @@ assert.DeepEqual(t, apiErr, &APIError{
 
 The literal must include **every field actually set** -- the whole-value compare covers strictly more than the piecemeal asserts, so it catches fields they ignored (here `Code` and `Message`) and prints a full diff on failure. That extra coverage is the point of collapsing, not just brevity.
 
-**Check the target type for unexported fields first -- go-cmp panics on them.** If the struct has any, either `cmpopts.IgnoreUnexported(T{})` or whitelist the fields you assert with `cmpx.OnlyFields(...)` (see above). Named struct types with all-exported fields (most `model.*` and payload types) need neither.
+**Check the target type for unexported fields first -- go-cmp panics on them.** If the struct has any, either `cmpopts.IgnoreUnexported(T{})` or whitelist the fields you assert with `cmpx.OnlyFields(...)` (see above). Named struct types with all-exported fields (most `domain.*` and payload types) need neither.
 
 **Drop only nondeterministic or generated fields** (timestamps, DB-assigned ids) with `cmpopts.IgnoreFields`, so the rest of the value is still checked whole. Comparing a stored-then-loaded row against the value you wrote is a clean fit:
 
 ```go
 assert.DeepEqual(t, links[0], link,
-    cmpopts.IgnoreFields(model.Link{}, "CreatedAt"),
+    cmpopts.IgnoreFields(domain.Link{}, "CreatedAt"),
 )
 ```
 
@@ -347,24 +347,24 @@ Only extract a helper for genuinely large shared setup (e.g. `teststore.CreateOr
 
 ```go
 // Bad: don't wrap a small struct literal in a helper
-func taskNotification(id int64, msg string) model.Notification {
-    return model.Notification{
+func taskNotification(id int64, msg string) domain.Notification {
+    return domain.Notification{
         Type:           "change",
-        Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: id}},
+        Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: id}},
         ChannelMessage: msg,
     }
 }
 
 // Good: write the literal inline in each test case
-want := model.Notification{
+want := domain.Notification{
     Type:           "change",
-    Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 1}},
+    Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 1}},
     ChannelMessage: "first",
 }
 // ... and again in the next case ...
-want := model.Notification{
+want := domain.Notification{
     Type:           "change",
-    Resources:      []model.NotificationResource{{Action: "updated", Type: "task", ID: 2}},
+    Resources:      []domain.NotificationResource{{Action: "updated", Type: "task", ID: 2}},
     ChannelMessage: "second",
 }
 ```

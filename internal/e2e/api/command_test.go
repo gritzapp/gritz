@@ -3,8 +3,8 @@ package api_test
 import (
 	"testing"
 
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/testx"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -26,7 +26,7 @@ func TestCreateTask_CommandEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: resp.Task.Id,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	})
 	got := testx.ProtoVariantsOf[*gritzv1.CommandPayload](events)
 	assert.DeepEqual(t, got, []*gritzv1.CommandPayload{
@@ -54,7 +54,7 @@ func TestCreateTask_DraftNoCommandEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: resp.Task.Id,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	})
 	assert.Assert(t, cmp.Len(events, 0))
 }
@@ -79,7 +79,7 @@ func TestUpdateTask_StartCommandEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	})
 	got := testx.ProtoVariantsOf[*gritzv1.CommandPayload](events)
 	assert.DeepEqual(t, got, []*gritzv1.CommandPayload{
@@ -117,7 +117,7 @@ func TestUpdateTask_UnchangedCommandNoEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	})
 	assert.Assert(t, cmp.Len(events, 0))
 }
@@ -142,7 +142,7 @@ func TestRestartTask_CommandEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	})
 	got := testx.ProtoVariantsOf[*gritzv1.CommandPayload](events)
 	assert.DeepEqual(t, got, []*gritzv1.CommandPayload{
@@ -181,7 +181,7 @@ func TestCancelTask_PendingCommandEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	})
 	got := testx.ProtoVariantsOf[*gritzv1.CommandPayload](events)
 	assert.DeepEqual(t, got, []*gritzv1.CommandPayload{
@@ -217,7 +217,7 @@ func TestSubmitRunnerEvents_ClearCommandEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	})
 	got := testx.ProtoVariantsOf[*gritzv1.CommandPayload](events)
 	assert.DeepEqual(t, got, []*gritzv1.CommandPayload{
@@ -261,7 +261,7 @@ func TestSubmitRunnerEvents_RunBoundaryCommandEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	})
 	got := testx.ProtoVariantsOf[*gritzv1.CommandPayload](events)
 	assert.DeepEqual(t, got, []*gritzv1.CommandPayload{
@@ -311,7 +311,7 @@ func TestSubmitRunnerEvents_ServerIssuedStopCommandEvent(t *testing.T) {
 	assert.NilError(t, err)
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeCommand},
+		Types:  []string{domain.EventTypeCommand},
 	})
 	got := testx.ProtoVariantsOf[*gritzv1.CommandPayload](events)
 	assert.DeepEqual(t, got, []*gritzv1.CommandPayload{

@@ -12,7 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/x/logctx"
 	"github.com/zitadel/oidc/v3/pkg/client/rp"
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
@@ -104,7 +104,7 @@ type UserResolver interface {
 	// Called from the OIDC callback via WithOnAuthenticated. It returns the
 	// provisioned user with DefaultOrgID populated (the pre-existing org, or
 	// the one just created).
-	Provision(ctx context.Context, user *UserInfo) (*model.User, error)
+	Provision(ctx context.Context, user *UserInfo) (*domain.User, error)
 	// ResolveOrg resolves the org for token issuance.
 	// orgID is the requested org from the query param, or 0 to use the user's default.
 	// Returns the resolved org ID or an error if the user is not a member.

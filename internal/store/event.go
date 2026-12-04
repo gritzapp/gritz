@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 	"github.com/gritzapp/gritz/internal/x/pagination"
 )
 
-func (s *Store) CreateEvent(ctx context.Context, tx *sql.Tx, event *model.Event) error {
+func (s *Store) CreateEvent(ctx context.Context, tx *sql.Tx, event *domain.Event) error {
 	payload, err := json.Marshal(event.Payload)
 	if err != nil {
 		return fmt.Errorf("marshal event payload: %w", err)
@@ -33,7 +33,7 @@ func (s *Store) CreateEvent(ctx context.Context, tx *sql.Tx, event *model.Event)
 	return nil
 }
 
-func (s *Store) GetEvent(ctx context.Context, tx *sql.Tx, id int64, orgID int64) (*model.Event, error) {
+func (s *Store) GetEvent(ctx context.Context, tx *sql.Tx, id int64, orgID int64) (*domain.Event, error) {
 	row, err := s.q(tx).GetEvent(ctx, sqlc.GetEventParams{
 		ID:    id,
 		OrgID: orgID,
@@ -47,7 +47,7 @@ func (s *Store) GetEvent(ctx context.Context, tx *sql.Tx, id int64, orgID int64)
 // ListEvents returns the org event feed newest-first. A nil or empty types
 // filter returns all event types; a non-empty filter narrows to those types —
 // e.g. the org external feed passes ['external'].
-func (s *Store) ListEvents(ctx context.Context, tx *sql.Tx, limit int, orgID int64, types []string) ([]*model.Event, error) {
+func (s *Store) ListEvents(ctx context.Context, tx *sql.Tx, limit int, orgID int64, types []string) ([]*domain.Event, error) {
 	// A nil slice encodes as SQL NULL (cardinality(NULL) is NULL, not 0), which
 	// would filter everything out; coerce to an empty array so the "all types"
 	// case matches the query's cardinality(...) = 0 guard.
@@ -72,7 +72,7 @@ func (s *Store) DeleteEvent(ctx context.Context, tx *sql.Tx, id int64, orgID int
 // ListEventsByTask returns a task's events in chronological stream order. A nil
 // or empty types filter returns all events; a non-empty filter narrows to those
 // event types — e.g. the agent's brief passes instruction + external.
-func (s *Store) ListEventsByTask(ctx context.Context, tx *sql.Tx, taskID int64, orgID int64, types []string) ([]*model.Event, error) {
+func (s *Store) ListEventsByTask(ctx context.Context, tx *sql.Tx, taskID int64, orgID int64, types []string) ([]*domain.Event, error) {
 	// A nil slice encodes as SQL NULL (cardinality(NULL) is NULL, not 0), which
 	// would filter everything out; coerce to an empty array so the "all types"
 	// case matches the query's cardinality(...) = 0 guard.
@@ -125,7 +125,7 @@ func (src eventSource) types() []string {
 	return src.params.Types
 }
 
-func (src eventSource) Older(ctx context.Context, before *eventCursor, limit int) ([]*model.Event, error) {
+func (src eventSource) Older(ctx context.Context, before *eventCursor, limit int) ([]*domain.Event, error) {
 	args := sqlc.ListEventsByTaskDescParams{
 		TaskID:    src.params.TaskID,
 		OrgID:     src.params.OrgID,
@@ -143,7 +143,7 @@ func (src eventSource) Older(ctx context.Context, before *eventCursor, limit int
 	return toModelEvents(rows)
 }
 
-func (src eventSource) Newer(ctx context.Context, after *eventCursor, limit int) ([]*model.Event, error) {
+func (src eventSource) Newer(ctx context.Context, after *eventCursor, limit int) ([]*domain.Event, error) {
 	args := sqlc.ListEventsByTaskAscParams{
 		TaskID:    src.params.TaskID,
 		OrgID:     src.params.OrgID,
@@ -161,7 +161,7 @@ func (src eventSource) Newer(ctx context.Context, after *eventCursor, limit int)
 	return toModelEvents(rows)
 }
 
-func (src eventSource) Cursor(e *model.Event) eventCursor {
+func (src eventSource) Cursor(e *domain.Event) eventCursor {
 	return eventCursor{ID: e.ID}
 }
 
@@ -172,7 +172,7 @@ func (src eventSource) Cursor(e *model.Event) eventCursor {
 // bounds, and the opaque token format. A bad PageSize or an undecodable
 // PageToken surfaces as a wrapped pagination.ErrInvalidRequest; query failures
 // surface as-is.
-func (s *Store) ListEventsByTaskPage(ctx context.Context, tx *sql.Tx, p ListEventsByTaskPageParams) (*pagination.HistoryPage[*model.Event], error) {
+func (s *Store) ListEventsByTaskPage(ctx context.Context, tx *sql.Tx, p ListEventsByTaskPageParams) (*pagination.HistoryPage[*domain.Event], error) {
 	// Timelines are dense (a report/lifecycle/tool row per step), so the default
 	// and max pages are larger than the task list's.
 	return pagination.History(ctx, eventSource{store: s, tx: tx, params: p}, pagination.Options{
@@ -209,7 +209,7 @@ type runnerEventSource struct {
 	params ListRunnerEventsParams
 }
 
-func (src runnerEventSource) Query(ctx context.Context, after *runnerEventCursor, limit int) ([]*model.Event, error) {
+func (src runnerEventSource) Query(ctx context.Context, after *runnerEventCursor, limit int) ([]*domain.Event, error) {
 	args := sqlc.ListRunnerEventsParams{
 		Runner:    src.params.Runner,
 		OrgID:     src.params.OrgID,
@@ -226,7 +226,7 @@ func (src runnerEventSource) Query(ctx context.Context, after *runnerEventCursor
 	return toModelEvents(rows)
 }
 
-func (src runnerEventSource) Cursor(e *model.Event) runnerEventCursor {
+func (src runnerEventSource) Cursor(e *domain.Event) runnerEventCursor {
 	return runnerEventCursor{XID: e.XID, ID: e.ID}
 }
 
@@ -236,7 +236,7 @@ func (src runnerEventSource) Cursor(e *model.Event) runnerEventCursor {
 // last row, or keeps the request's position when the page is empty. A bad
 // PageSize or an undecodable PageToken surfaces as a wrapped
 // pagination.ErrInvalidRequest.
-func (s *Store) ListRunnerEvents(ctx context.Context, tx *sql.Tx, p ListRunnerEventsParams) (*pagination.StreamPage[*model.Event], error) {
+func (s *Store) ListRunnerEvents(ctx context.Context, tx *sql.Tx, p ListRunnerEventsParams) (*pagination.StreamPage[*domain.Event], error) {
 	return pagination.Stream(ctx, runnerEventSource{store: s, tx: tx, params: p}, pagination.Options{
 		DefaultPageSize: 200,
 		MaxPageSize:     1000,
@@ -245,12 +245,12 @@ func (s *Store) ListRunnerEvents(ctx context.Context, tx *sql.Tx, p ListRunnerEv
 	})
 }
 
-func toModelEvent(row sqlc.Event) (*model.Event, error) {
+func toModelEvent(row sqlc.Event) (*domain.Event, error) {
 	payload, err := toEventPayload(row.Type, row.Payload)
 	if err != nil {
 		return nil, err
 	}
-	return &model.Event{
+	return &domain.Event{
 		ID:        row.ID,
 		TaskID:    row.TaskID,
 		OrgID:     row.OrgID,
@@ -261,8 +261,8 @@ func toModelEvent(row sqlc.Event) (*model.Event, error) {
 	}, nil
 }
 
-func toModelEvents(rows []sqlc.Event) ([]*model.Event, error) {
-	events := make([]*model.Event, len(rows))
+func toModelEvents(rows []sqlc.Event) ([]*domain.Event, error) {
+	events := make([]*domain.Event, len(rows))
 	for i, row := range rows {
 		event, err := toModelEvent(row)
 		if err != nil {
@@ -273,44 +273,44 @@ func toModelEvents(rows []sqlc.Event) ([]*model.Event, error) {
 	return events, nil
 }
 
-// toEventPayload picks the concrete model.EventPayload for a stored row by
+// toEventPayload picks the concrete domain.EventPayload for a stored row by
 // switching on its type discriminator, then decodes the jsonb body into it.
 // This is the only place the events.type column is consumed — it is a storage
 // detail, not a field on the Event value.
-func toEventPayload(typ string, data []byte) (model.EventPayload, error) {
+func toEventPayload(typ string, data []byte) (domain.EventPayload, error) {
 	switch typ {
-	case model.EventTypeInstruction:
-		var p model.InstructionPayload
+	case domain.EventTypeInstruction:
+		var p domain.InstructionPayload
 		if err := json.Unmarshal(data, &p); err != nil {
 			return nil, fmt.Errorf("unmarshal instruction payload: %w", err)
 		}
 		return &p, nil
-	case model.EventTypeExternal:
-		var p model.ExternalPayload
+	case domain.EventTypeExternal:
+		var p domain.ExternalPayload
 		if err := json.Unmarshal(data, &p); err != nil {
 			return nil, fmt.Errorf("unmarshal external payload: %w", err)
 		}
 		return &p, nil
-	case model.EventTypeReport:
-		var p model.ReportPayload
+	case domain.EventTypeReport:
+		var p domain.ReportPayload
 		if err := json.Unmarshal(data, &p); err != nil {
 			return nil, fmt.Errorf("unmarshal report payload: %w", err)
 		}
 		return &p, nil
-	case model.EventTypeLifecycle:
-		var p model.LifecyclePayload
+	case domain.EventTypeLifecycle:
+		var p domain.LifecyclePayload
 		if err := json.Unmarshal(data, &p); err != nil {
 			return nil, fmt.Errorf("unmarshal lifecycle payload: %w", err)
 		}
 		return &p, nil
-	case model.EventTypeLink:
-		var p model.LinkPayload
+	case domain.EventTypeLink:
+		var p domain.LinkPayload
 		if err := json.Unmarshal(data, &p); err != nil {
 			return nil, fmt.Errorf("unmarshal link payload: %w", err)
 		}
 		return &p, nil
-	case model.EventTypeCommand:
-		var p model.CommandPayload
+	case domain.EventTypeCommand:
+		var p domain.CommandPayload
 		if err := json.Unmarshal(data, &p); err != nil {
 			return nil, fmt.Errorf("unmarshal command payload: %w", err)
 		}

@@ -16,7 +16,7 @@ import (
 	"github.com/docker/docker/api/types/network"
 	"github.com/gritzapp/gritz/internal/auth/agentauth"
 	"github.com/gritzapp/gritz/internal/configfile"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/runner/agent"
 	"github.com/gritzapp/gritz/internal/runner/agent/puppet"
 	"github.com/gritzapp/gritz/internal/taskvar"
@@ -137,10 +137,10 @@ type Feature struct {
 type Features map[string]Feature
 
 // Decls returns the features' declarations, sorted by name.
-func (f Features) Decls() []model.FeatureDecl {
-	var decls []model.FeatureDecl
+func (f Features) Decls() []domain.FeatureDecl {
+	var decls []domain.FeatureDecl
 	for _, name := range slices.Sorted(maps.Keys(f)) {
-		decls = append(decls, model.FeatureDecl{Name: name, Description: f[name].Description})
+		decls = append(decls, domain.FeatureDecl{Name: name, Description: f[name].Description})
 	}
 	return decls
 }

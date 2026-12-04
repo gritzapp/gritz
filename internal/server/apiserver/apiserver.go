@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/protoconv"
@@ -30,7 +30,7 @@ import (
 // in tests without a real GitHub App.
 type GithubServer interface {
 	AppInstallURL() string
-	VerifyInstallationAccess(ctx context.Context, installationID int64, user *model.User) error
+	VerifyInstallationAccess(ctx context.Context, installationID int64, user *domain.User) error
 }
 
 type Server struct {
@@ -103,7 +103,7 @@ func New(opts Options) *Server {
 	}
 }
 
-func (s *Server) publish(n model.Notification) {
+func (s *Server) publish(n domain.Notification) {
 	if n.Ignore {
 		return
 	}

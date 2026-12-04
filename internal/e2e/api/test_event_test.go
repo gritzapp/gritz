@@ -5,8 +5,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
-	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -311,8 +311,8 @@ func TestTestEventFireWakesThroughTriggerLink(t *testing.T) {
 	// The task finishes its run.
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: taskID, Event: string(model.RunnerEventStarted)},
-			{TaskId: taskID, Event: string(model.RunnerEventStopped)},
+			{TaskId: taskID, Event: string(domain.RunnerEventStarted)},
+			{TaskId: taskID, Event: string(domain.RunnerEventStopped)},
 		},
 	})
 
@@ -401,12 +401,12 @@ func TestTestEventFireCustomRoutesWithoutActor(t *testing.T) {
 	assert.NilError(t, err)
 	// CreateAgent rejects a member-only custom trigger, so the agent is stored
 	// directly: the test needs one to show the caller's membership is ignored.
-	agent := &model.Agent{
+	agent := &domain.Agent{
 		OrgID:     h.Org.ID,
 		Name:      "investigator",
 		Workspace: harness.DefaultWorkspace,
 		Runner:    harness.DefaultRunner,
-		Triggers: []model.AgentTrigger{
+		Triggers: []domain.AgentTrigger{
 			{Source: "custom", Type: "problem"},
 			{Source: "custom", Type: "problem", Public: true},
 		},

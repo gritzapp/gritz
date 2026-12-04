@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/domain"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -29,16 +29,16 @@ type claimAgent struct {
 	advanceErr     error
 }
 
-func (c claimAgent) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*model.Schedule, error) {
+func (c claimAgent) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*domain.Schedule, error) {
 	scheds, err := c.LockAgentSchedules(ctx, tx, c.orgID, c.agentID)
 	if err != nil {
 		return nil, err
 	}
-	var due []*model.Schedule
+	var due []*domain.Schedule
 	for _, sched := range scheds {
 		due = append(due, sched)
 	}
-	slices.SortFunc(due, func(a, b *model.Schedule) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(due, func(a, b *domain.Schedule) int { return cmp.Compare(a.ID, b.ID) })
 	return due, nil
 }
 
@@ -51,9 +51,9 @@ func (c claimAgent) AdvanceSchedule(ctx context.Context, tx *sql.Tx, id, orgID i
 
 // newScheduler returns a Scheduler on st, claiming agent's schedules, and the
 // publisher its task service publishes to.
-func newScheduler(st *store.Store, agent *model.Agent, advanceErr error) (*Scheduler, *pubsub.PublisherMock) {
+func newScheduler(st *store.Store, agent *domain.Agent, advanceErr error) (*Scheduler, *pubsub.PublisherMock) {
 	pub := &pubsub.PublisherMock{
-		PublishFunc: func(context.Context, model.Notification) error { return nil },
+		PublishFunc: func(context.Context, domain.Notification) error { return nil },
 	}
 	sc := New(Options{
 		Store: claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},
@@ -97,7 +97,7 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 			// A stale next_run_at three days back: the fire must realign to the future
 			// rather than to the occurrence after the stored time.
 			stale := before.Add(-72 * time.Hour)
-			agent := teststore.CreateAgent(t, st, org, &model.Agent{
+			agent := teststore.CreateAgent(t, st, org, &domain.Agent{
 				Name:        "deps",
 				Workspace:   "w",
 				Runner:      "r",
@@ -105,7 +105,7 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 				AutoArchive: time.Hour,
 				Variables:   map[string]string{"JIRA_ISSUE": "APP-142"},
 				Features:    []string{"jira", "codex"},
-				Schedules: []*model.Schedule{{
+				Schedules: []*domain.Schedule{{
 					Name:      "nightly",
 					CronExpr:  "0 9 * * *",
 					Timezone:  "UTC",
@@ -125,38 +125,38 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 			assert.NilError(t, err)
 			assert.Assert(t, is.Len(tasks, 1))
 			task := tasks[0]
-			assert.DeepEqual(t, task, &model.Task{
+			assert.DeepEqual(t, task, &domain.Task{
 				ID:          task.ID,
 				Name:        "nightly",
 				Runner:      "r",
 				Workspace:   "w",
-				Status:      model.TaskStatusPending,
-				Command:     model.TaskCommandStart,
+				Status:      domain.TaskStatusPending,
+				Command:     domain.TaskCommandStart,
 				Version:     1,
 				OrgID:       org.OrgID,
 				AgentID:     agent.ID,
 				AutoArchive: time.Hour,
 				Variables:   map[string]string{"JIRA_ISSUE": "APP-142"},
 				Features:    []string{"jira", "codex"},
-			}, cmpopts.IgnoreFields(model.Task{}, "CreatedAt", "UpdatedAt"))
+			}, cmpopts.IgnoreFields(domain.Task{}, "CreatedAt", "UpdatedAt"))
 
 			// The created event first (ScheduleActor) and the start command, then one
 			// wake instruction event per prompt.
-			want := []*model.Event{
+			want := []*domain.Event{
 				{
 					TaskID: task.ID,
 					OrgID:  org.OrgID,
-					Payload: &model.LifecyclePayload{
-						Kind:     model.LifecycleKindCreated,
-						Actor:    model.ScheduleActor,
-						ToStatus: model.TaskStatusPending.Label(),
+					Payload: &domain.LifecyclePayload{
+						Kind:     domain.LifecycleKindCreated,
+						Actor:    domain.ScheduleActor,
+						ToStatus: domain.TaskStatusPending.Label(),
 					},
 				},
 				{
 					TaskID: task.ID,
 					OrgID:  org.OrgID,
-					Payload: &model.CommandPayload{
-						Command:   model.TaskCommandStart,
+					Payload: &domain.CommandPayload{
+						Command:   domain.TaskCommandStart,
 						Version:   1,
 						Runner:    "r",
 						Workspace: "w",
@@ -164,16 +164,16 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 				},
 			}
 			for _, text := range tt.want {
-				want = append(want, &model.Event{
+				want = append(want, &domain.Event{
 					TaskID:  task.ID,
 					OrgID:   org.OrgID,
 					Wake:    true,
-					Payload: &model.InstructionPayload{Text: text},
+					Payload: &domain.InstructionPayload{Text: text},
 				})
 			}
 			events, err := st.ListEventsByTask(ctx, nil, task.ID, org.OrgID, nil)
 			assert.NilError(t, err)
-			assert.DeepEqual(t, events, want, cmpopts.IgnoreFields(model.Event{}, "ID", "CreatedAt", "XID"))
+			assert.DeepEqual(t, events, want, cmpopts.IgnoreFields(domain.Event{}, "ID", "CreatedAt", "XID"))
 
 			// The schedule is advanced (not disabled): next_run_at realigns to the future
 			// and last_task_id points at the new task.
@@ -193,12 +193,12 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 			pubCalls := pub.PublishCalls()
 			assert.Assert(t, is.Len(pubCalls, 2))
 			assert.Equal(t, pubCalls[0].N.OrgID, org.OrgID)
-			assert.DeepEqual(t, pubCalls[0].N.Resources, []model.NotificationResource{
+			assert.DeepEqual(t, pubCalls[0].N.Resources, []domain.NotificationResource{
 				{Action: "created", Type: "task", ID: task.ID},
 				{Action: "appended", Type: "task_events", ID: task.ID},
 			})
 			assert.Equal(t, pubCalls[1].N.OrgID, org.OrgID)
-			assert.DeepEqual(t, pubCalls[1].N.Resources, []model.NotificationResource{
+			assert.DeepEqual(t, pubCalls[1].N.Resources, []domain.NotificationResource{
 				{Action: "updated", Type: "agent", ID: agent.ID},
 			})
 		})
@@ -216,8 +216,8 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 	org := teststore.CreateOrg(t, st, nil)
 
 	past := time.Now().Add(-time.Hour)
-	agent := teststore.CreateAgent(t, st, org, &model.Agent{
-		Schedules: []*model.Schedule{{
+	agent := teststore.CreateAgent(t, st, org, &domain.Agent{
+		Schedules: []*domain.Schedule{{
 			Name:      "nightly",
 			CronExpr:  "0 9 * * *",
 			Timezone:  "Nowhere/Bad",
@@ -236,7 +236,7 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 	events, err := st.ListEventsByTask(ctx, nil, tasks[0].ID, org.OrgID, nil)
 	assert.NilError(t, err)
 	for _, ev := range events {
-		_, isReport := ev.Payload.(*model.ReportPayload)
+		_, isReport := ev.Payload.(*domain.ReportPayload)
 		assert.Assert(t, !isReport, "the invalid-fire path must not emit a report event")
 	}
 
@@ -261,8 +261,8 @@ func TestScheduler_Tick_ErrorPropagatesWithoutPublishing(t *testing.T) {
 	org := teststore.CreateOrg(t, st, nil)
 
 	past := time.Now().Add(-time.Hour)
-	agent := teststore.CreateAgent(t, st, org, &model.Agent{
-		Schedules: []*model.Schedule{{
+	agent := teststore.CreateAgent(t, st, org, &domain.Agent{
+		Schedules: []*domain.Schedule{{
 			CronExpr:  "* * * * *",
 			Timezone:  "UTC",
 			Enabled:   true,
