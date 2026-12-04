@@ -48,7 +48,7 @@ func TestPlanWritesNothing(t *testing.T) {
 	// Assert
 	assert.NilError(t, err)
 	assert.DeepEqual(t, plan, &eventrouter.Plan{
-		Triggers: []eventrouter.TriggerMatch{{OrgID: org.OrgID, Agent: agent, TriggerIndex: 0}},
+		Triggers: []eventrouter.TriggerMatch{{OrgID: org.OrgID, Agent: agent, TriggerIndex: 0, URL: "https://github.com/o/r/issues/1"}},
 	})
 	tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
 	assert.NilError(t, err)
@@ -564,7 +564,7 @@ func TestPlanFirstTriggerWins(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, plan.Triggers, []eventrouter.TriggerMatch{{OrgID: org.OrgID, Agent: agent, TriggerIndex: 1}})
+	assert.DeepEqual(t, plan.Triggers, []eventrouter.TriggerMatch{{OrgID: org.OrgID, Agent: agent, TriggerIndex: 1, URL: "https://github.com/o/r/issues/1"}})
 }
 
 func TestRouteTwoAgentsOnOneEvent(t *testing.T) {
@@ -654,7 +654,7 @@ func TestRouteTriggerYields(t *testing.T) {
 			// Assert - a yield creates nothing, and doesn't forward the event
 			// to the holder, whose kind doesn't list it.
 			assert.Assert(t, cmp.Len(plan.Deliveries, 0))
-			match := eventrouter.TriggerMatch{OrgID: org.OrgID, Agent: responder, TriggerIndex: 0}
+			match := eventrouter.TriggerMatch{OrgID: org.OrgID, Agent: responder, TriggerIndex: 0, URL: url}
 			if tt.yields {
 				match.YieldedTo = []int64{holder.ID}
 			}
@@ -663,6 +663,56 @@ func TestRouteTriggerYields(t *testing.T) {
 			assert.Equal(t, outcomes[0].Created(), !tt.yields)
 		})
 	}
+}
+
+func TestApplyStalePlanYieldsToNewHolder(t *testing.T) {
+	t.Parallel()
+	// Arrange - an agent whose trigger takes the PR's owner claim and yields
+	// to it, and a plan of a comment made while no task holds it.
+	const url = "https://github.com/o/r/pull/1"
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	agent := teststore.CreateAgent(t, s, org, &model.Agent{
+		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment", Link: "owned-pr", YieldTo: []string{"pr-owner"}}},
+		Links:    []model.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"}},
+	})
+	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
+	input := model.InputEvent{
+		Source: "github",
+		Type:   "pull_request_comment",
+		URL:    url + "#issuecomment-9",
+		UserID: org.UserID,
+	}
+	plan, err := r.Plan(t.Context(), input)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, plan.Triggers, []eventrouter.TriggerMatch{{OrgID: org.OrgID, Agent: agent, TriggerIndex: 0, URL: url}})
+
+	// Arrange - another comment on the PR, routed before the plan is
+	// applied, creates the task that holds the claim.
+	_, err = r.Route(t.Context(), model.InputEvent{
+		Source: "github",
+		Type:   "pull_request_comment",
+		URL:    url + "#issuecomment-10",
+		UserID: org.UserID,
+	})
+	assert.NilError(t, err)
+	tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(tasks, 1))
+	holder := tasks[0]
+
+	// Act
+	outcomes := r.Apply(t.Context(), input, plan)
+
+	// Assert - the stale plan yields to the holder, as a fresh plan would.
+	assert.Assert(t, cmp.Len(outcomes, 1))
+	assert.DeepEqual(t, outcomes[0].Triggers, []eventrouter.TriggerMatch{
+		{OrgID: org.OrgID, Agent: agent, TriggerIndex: 0, URL: url, YieldedTo: []int64{holder.ID}},
+	})
+	assert.Assert(t, !outcomes[0].Created())
+	tasks, err = s.ListTasks(t.Context(), nil, org.OrgID)
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(tasks, 1))
 }
 
 func TestRouteTriggerAndDeliveryAreIndependent(t *testing.T) {
@@ -773,7 +823,7 @@ func TestPlanNonMemberOnlyPublicTriggers(t *testing.T) {
 
 	// Assert - only the public trigger admits it.
 	assert.NilError(t, err)
-	assert.DeepEqual(t, plan.Triggers, []eventrouter.TriggerMatch{{OrgID: org.OrgID, Agent: public, TriggerIndex: 1}})
+	assert.DeepEqual(t, plan.Triggers, []eventrouter.TriggerMatch{{OrgID: org.OrgID, Agent: public, TriggerIndex: 1, URL: "https://github.com/o/r/issues/1"}})
 }
 
 func TestPlanEveryMemberOrg(t *testing.T) {
@@ -804,8 +854,8 @@ func TestPlanEveryMemberOrg(t *testing.T) {
 	// Assert
 	assert.NilError(t, err)
 	assert.DeepEqual(t, plan.Triggers, []eventrouter.TriggerMatch{
-		{OrgID: orgA.OrgID, Agent: agentA, TriggerIndex: 0},
-		{OrgID: orgB.OrgID, Agent: agentB, TriggerIndex: 0},
+		{OrgID: orgA.OrgID, Agent: agentA, TriggerIndex: 0, URL: "https://github.com/o/r/issues/1"},
+		{OrgID: orgB.OrgID, Agent: agentB, TriggerIndex: 0, URL: "https://github.com/o/r/issues/1"},
 	})
 }
 

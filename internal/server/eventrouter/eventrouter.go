@@ -32,8 +32,12 @@ type TriggerMatch struct {
 	OrgID        int64
 	Agent        *model.Agent
 	TriggerIndex int
+	// URL is the event's resource in the org: the canonical URL its event
+	// type's link types give it. Empty when they give it none.
+	URL string
 	// YieldedTo are the unarchived tasks holding a claim the trigger yields to
-	// on the event's resource. The trigger creates no task when any do.
+	// on the event's resource. The trigger creates no task when any do: in a
+	// Plan, and in Apply, which reads them again under the resource's lock.
 	YieldedTo []int64
 	// TaskID is the task Apply created; zero in a Plan, for a trigger that
 	// yielded, and when Apply failed to create it.
@@ -43,6 +47,20 @@ type TriggerMatch struct {
 // Trigger returns the trigger that matched.
 func (m TriggerMatch) Trigger() model.AgentTrigger {
 	return m.Agent.Triggers[m.TriggerIndex]
+}
+
+// claims reports whether the trigger involves a claim: it yields to one, or
+// the link kind it links with stamps one.
+func (m TriggerMatch) claims() bool {
+	trigger := m.Trigger()
+	if len(trigger.YieldTo) > 0 {
+		return true
+	}
+	if trigger.Link == "" {
+		return false
+	}
+	kind, ok := m.Agent.Link(trigger.Link)
+	return ok && kind.Claim != ""
 }
 
 // Plan is the side-effect-free result of routing an event: the tasks it is
@@ -142,6 +160,7 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 	// another's. Orgs sharing a resource share a link lookup.
 	var urls []string
 	orgsByURL := map[string][]int64{}
+	urlByOrg := map[int64]string{}
 	for _, orgID := range orgIDs {
 		def, ok := defs[orgID]
 		if !ok {
@@ -155,6 +174,7 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 			urls = append(urls, url)
 		}
 		orgsByURL[url] = append(orgsByURL[url], orgID)
+		urlByOrg[orgID] = url
 	}
 
 	// Every subscribed link on the resource, by org. They hold the claims
@@ -212,6 +232,7 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 			OrgID:        agent.OrgID,
 			Agent:        agent,
 			TriggerIndex: i,
+			URL:          urlByOrg[agent.OrgID],
 			YieldedTo:    agent.Triggers[i].YieldedTo(linksByOrg[agent.OrgID]),
 		})
 	}
@@ -245,10 +266,12 @@ func (r *Router) eventTypes(ctx context.Context, input model.InputEvent, orgIDs 
 
 // Apply is the write half of routing: it adds the event to every planned
 // delivery's task, waking it when the delivery wakes, and creates a task for
-// every trigger match that didn't yield. A task it fails to deliver to or
-// create is logged and left without IDs, so one bad task doesn't stop the
-// rest. It returns one RouteOutcome per
-// org of the plan, in the plan's order. It never invokes OnRouteOutcome; Route
+// every trigger match that didn't yield. A trigger involving a claim also
+// yields when a claim holder has appeared since the plan (see recheckYield);
+// its outcome then reports the holders as a plan's yield does. A task it fails
+// to deliver to or create is logged and left without IDs, so one bad task
+// doesn't stop the rest. It returns one RouteOutcome per org of the plan, in
+// the plan's order. It never invokes OnRouteOutcome; Route
 // layers that on top of the returned outcomes, and TestEvent's fire mode calls
 // Apply directly to route a synthetic event as an ordinary event without any
 // outbound side effects.
@@ -278,12 +301,21 @@ func (r *Router) Apply(ctx context.Context, input model.InputEvent, plan *Plan) 
 	}
 	for _, m := range plan.Triggers {
 		if len(m.YieldedTo) == 0 {
+			var holders []int64
 			task, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Task, error) {
+				var err error
+				holders, err = r.recheckYield(ctx, tx, m)
+				if err != nil || len(holders) > 0 {
+					return nil, err
+				}
 				return r.create(ctx, tx, input, m)
 			})
-			if err != nil {
+			switch {
+			case err != nil:
 				r.Log.Error("failed to create task from trigger", "org_id", m.OrgID, "agent_id", m.Agent.ID, "err", err)
-			} else {
+			case len(holders) > 0:
+				m.YieldedTo = holders
+			default:
 				m.TaskID = task.ID
 			}
 		}
@@ -323,6 +355,35 @@ func (r *Router) Route(ctx context.Context, input model.InputEvent) (int, error)
 		}
 	}
 	return n, nil
+}
+
+// recheckYield locks the event's resource in tx when the trigger involves a
+// claim, then reads again, under the lock, the tasks holding a claim the
+// trigger yields to. Plan's read and the task's creation are otherwise
+// separate, so two events on one resource could both see no holder and both
+// create a task; whoever stamps a claim on the resource (a trigger's link, or
+// CreateLink) holds the same lock until its transaction commits. A trigger
+// without a claim, or an event without a resource, takes no lock.
+func (r *Router) recheckYield(ctx context.Context, tx *taskservice.Tx, m TriggerMatch) ([]int64, error) {
+	if m.URL == "" || !m.claims() {
+		return nil, nil
+	}
+	if err := r.Store.LockResource(ctx, tx.SQL(), m.OrgID, m.URL); err != nil {
+		return nil, err
+	}
+	trigger := m.Trigger()
+	if len(trigger.YieldTo) == 0 {
+		return nil, nil
+	}
+	subscribed, err := r.Store.FindSubscribedLinks(ctx, tx.SQL(), m.URL, []int64{m.OrgID})
+	if err != nil {
+		return nil, err
+	}
+	var links []*model.Link
+	for _, link := range subscribed {
+		links = append(links, link.Link)
+	}
+	return trigger.YieldedTo(links), nil
 }
 
 // create creates a task of the matched trigger's agent in tx: the event as its

@@ -20,3 +20,9 @@ JOIN tasks t ON l.task_id = t.id
 WHERE l.url = sqlc.arg(url) AND l.kind <> '' AND t.archived = FALSE
   AND t.org_id = ANY(sqlc.arg(org_ids)::BIGINT[])
 ORDER BY t.org_id, l.task_id, l.id;
+
+-- name: LockResource :exec
+-- Takes a transaction-scoped advisory lock on the org's resource, keyed on a
+-- hash of its URL seeded with the org ID. A hash collision only makes two
+-- resources wait on each other.
+SELECT pg_advisory_xact_lock(hashtextextended(@url::text, @org_id::bigint));

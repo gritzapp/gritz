@@ -51,6 +51,14 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 	// timeline source of truth. Upsert the projection and append the event in one
 	// transaction so they can't drift. link_id points back at the task_links row.
 	err = s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+		// A claim is what triggers yield to: hold the resource's lock, as a
+		// trigger checking for its holders does, so the check and this link
+		// can't interleave. A link never yields.
+		if link.Claim != "" {
+			if err := s.store.LockResource(ctx, tx, task.OrgID, link.URL); err != nil {
+				return err
+			}
+		}
 		if err := s.store.CreateLink(ctx, tx, link); err != nil {
 			return err
 		}

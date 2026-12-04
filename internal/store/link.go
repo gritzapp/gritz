@@ -44,6 +44,17 @@ func (s *Store) DeleteLink(ctx context.Context, tx *sql.Tx, id int64) error {
 	return s.q(tx).DeleteLink(ctx, id)
 }
 
+// LockResource locks the org's resource, named by its canonical URL, until tx
+// ends. Whoever checks or stamps a claim on a resource holds it, so a check and
+// the write it decides can't interleave with another's. A hash collision only
+// makes two resources wait on each other.
+func (s *Store) LockResource(ctx context.Context, tx *sql.Tx, orgID int64, url string) error {
+	if tx == nil {
+		panic("store: LockResource requires a transaction")
+	}
+	return s.q(tx).LockResource(ctx, sqlc.LockResourceParams{Url: url, OrgID: orgID})
+}
+
 // SubscribedLink is a link with a kind, with its task's org and agent.
 type SubscribedLink struct {
 	Link    *model.Link
