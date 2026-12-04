@@ -26,6 +26,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/scheduler"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/logctx"
 	"github.com/gritzapp/gritz/internal/x/otelx"
@@ -281,6 +282,7 @@ var ServerCommand = &cli.Command{
 			OAuth:          oauth,
 			CORS:           cmd.Bool("cors"),
 			Publisher:      ps,
+			Tasks:          taskservice.New(taskservice.Options{Store: st, Publisher: ps}),
 			Notify:         notify,
 			AppKey:         appKey,
 			OrgResolver:    resolver,

@@ -16,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/version"
 )
@@ -50,6 +51,8 @@ type Server struct {
 	// dry-run path. May be nil in tests that don't exercise TestEvent; the
 	// handler errors if it's called without one.
 	router *eventrouter.Router
+	// tasks makes task changes.
+	tasks *taskservice.Service
 	// maxOrgsPerUser caps the orgs a user can be a member of. CreateOrg and
 	// AddOrgMember refuse to add a membership beyond it.
 	maxOrgsPerUser int
@@ -73,6 +76,7 @@ type Options struct {
 	AppKey    ed25519.PrivateKey
 	Shells    ShellRegistry
 	Router    *eventrouter.Router
+	Tasks     *taskservice.Service
 	// MaxOrgsPerUser defaults to DefaultMaxOrgsPerUser when zero.
 	MaxOrgsPerUser int
 }
@@ -92,6 +96,7 @@ func New(opts Options) *Server {
 		appKey:         opts.AppKey,
 		shells:         opts.Shells,
 		router:         opts.Router,
+		tasks:          opts.Tasks,
 		maxOrgsPerUser: cmp.Or(opts.MaxOrgsPerUser, DefaultMaxOrgsPerUser),
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 )
 
@@ -95,6 +96,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		Store:     st,
 		Auth:      auth,
 		Publisher: ps,
+		Tasks:     taskservice.New(taskservice.Options{Store: st, Publisher: ps}),
 		Atlassian: atlassianserver.New(atlassianserver.Options{
 			Store:     st,
 			BaseURL:   baseURL,
