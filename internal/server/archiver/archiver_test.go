@@ -14,10 +14,6 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-func newTasks(st *store.Store) *taskservice.Service {
-	return taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})
-}
-
 func TestArchiver_Tick_ArchivesEligibleTask(t *testing.T) {
 	t.Parallel()
 	st := teststore.New(t)
@@ -31,7 +27,7 @@ func TestArchiver_Tick_ArchivesEligibleTask(t *testing.T) {
 	task.AutoArchive = -time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: newTasks(st)})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -50,7 +46,7 @@ func TestArchiver_Tick_SkipsDraft(t *testing.T) {
 	task.AutoArchive = -time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: newTasks(st)})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -66,7 +62,7 @@ func TestArchiver_Tick_SkipsTaskWithoutAutoArchive(t *testing.T) {
 		Status: model.TaskStatusCompleted,
 	})
 
-	a := New(Options{Store: st, Tasks: newTasks(st)})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -85,7 +81,7 @@ func TestArchiver_Tick_SkipsNonTerminalTask(t *testing.T) {
 	task.AutoArchive = -time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: newTasks(st)})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -105,7 +101,7 @@ func TestArchiver_Tick_SkipsTaskWithPendingCommand(t *testing.T) {
 	task.Command = model.TaskCommandRestart
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: newTasks(st)})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -124,7 +120,7 @@ func TestArchiver_Tick_SkipsFutureDeadline(t *testing.T) {
 	task.AutoArchive = time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: newTasks(st)})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -166,7 +162,7 @@ func TestArchiver_Tick_SessionTimezoneDoesNotSkewDeadline(t *testing.T) {
 	task.AutoArchive = time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: newTasks(st)})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -192,7 +188,7 @@ func TestArchiver_Tick_BatchSizeBounded(t *testing.T) {
 		taskIDs[i] = task.ID
 	}
 
-	a := New(Options{Store: st, Tasks: newTasks(st), BatchSize: 2})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()}), BatchSize: 2})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	// Exactly batch-size tasks should be archived; the rest remain for later ticks.
