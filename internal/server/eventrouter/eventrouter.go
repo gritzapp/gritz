@@ -349,7 +349,7 @@ func (r *Router) Apply(ctx context.Context, input InputEvent, plan *Plan) []Rout
 	}
 	for _, d := range plan.Deliveries {
 		event, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Event, error) {
-			return r.attach(ctx, tx, d, input)
+			return tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, input.ExternalPayload(), d.Wake)
 		})
 		if err != nil {
 			r.Log.Error("failed to deliver event to task", "task_id", d.TaskID, "err", err)
@@ -406,15 +406,6 @@ func (r *Router) Route(ctx context.Context, input InputEvent) (int, error) {
 		}
 	}
 	return n, nil
-}
-
-// attach adds the event to the delivery's task in tx, starting the task when
-// the delivery wakes (see taskservice.Tx.Attach).
-//
-// It returns the external event row it created so callers that report the
-// written rows (TestEvent's fire mode) can surface it.
-func (r *Router) attach(ctx context.Context, tx *taskservice.Tx, d Delivery, input InputEvent) (*model.Event, error) {
-	return tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, input.ExternalPayload(), d.Wake)
 }
 
 // create creates a task of the matched trigger's agent in tx: the event as its
