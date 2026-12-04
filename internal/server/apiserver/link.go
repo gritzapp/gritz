@@ -14,6 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 )
 
@@ -81,7 +82,7 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 		Time:     time.Now(),
 	})
 	return &gritzv1.CreateLinkResponse{
-		Link: link.Proto(),
+		Link: protoconv.LinkToProto(link),
 	}, nil
 }
 
@@ -150,7 +151,7 @@ func (s *Server) ListLinks(ctx context.Context, req *gritzv1.ListLinksRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	return &gritzv1.ListLinksResponse{
-		Links: model.ProtoMap(links),
+		Links: protoconv.Map(links, protoconv.LinkToProto),
 		Kinds: agent.Proto().Links,
 	}, nil
 }

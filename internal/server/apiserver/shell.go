@@ -9,7 +9,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"github.com/gritzapp/gritz/internal/server/protoconv"
+	"github.com/gritzapp/gritz/internal/server/connecterr"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/shell"
 )
@@ -52,7 +52,7 @@ func (s *Server) OpenShell(ctx context.Context, req *gritzv1.OpenShellRequest) (
 		return tx.OpenShell(ctx, taskservice.User(caller), ref, sessionID)
 	})
 	if err != nil {
-		return nil, protoconv.TaskChangeError(err, req.TaskId)
+		return nil, connecterr.TaskChange(err, req.TaskId)
 	}
 	s.log.InfoContext(ctx, "shell session opened", "session", sessionID)
 	return &gritzv1.OpenShellResponse{SessionId: sessionID}, nil

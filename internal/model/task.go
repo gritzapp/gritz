@@ -214,28 +214,6 @@ type RunnerEvent struct {
 	Reason string
 }
 
-// Proto converts a RunnerEvent to its protobuf representation.
-func (r *RunnerEvent) Proto() *gritzv1.RunnerEvent {
-	return &gritzv1.RunnerEvent{
-		TaskId:    r.TaskID,
-		Event:     string(r.Event),
-		Version:   r.Version,
-		Reconcile: r.Reconcile,
-		Reason:    r.Reason,
-	}
-}
-
-// RunnerEventFromProto converts a protobuf RunnerEvent to a model RunnerEvent.
-func RunnerEventFromProto(pb *gritzv1.RunnerEvent) RunnerEvent {
-	return RunnerEvent{
-		TaskID:    pb.TaskId,
-		Event:     RunnerEventType(pb.Event),
-		Version:   pb.Version,
-		Reconcile: pb.Reconcile,
-		Reason:    pb.Reason,
-	}
-}
-
 // ApplyRunnerEvent applies a runner event to the task, updating its status
 // and command fields according to the state machine rules defined in RFC #149.
 // Returns true if the task was updated, false otherwise.

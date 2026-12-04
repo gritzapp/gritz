@@ -1,15 +1,17 @@
-package model
+package protoconv_test
 
 import (
 	"testing"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"gotest.tools/v3/assert"
 )
 
 func TestLinkProtoRoundTrip(t *testing.T) {
 	// Arrange
-	link := Link{
+	link := model.Link{
 		ID:        7,
 		TaskID:    42,
 		Relevance: "related PR",
@@ -21,7 +23,7 @@ func TestLinkProtoRoundTrip(t *testing.T) {
 	}
 
 	// Act
-	got := LinkFromProto(link.Proto())
+	got := protoconv.LinkFromProto(protoconv.LinkToProto(&link))
 
 	// Assert
 	assert.DeepEqual(t, *got, link)
