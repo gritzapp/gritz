@@ -76,20 +76,23 @@ type Options struct {
 
 func New(opts Options) *Server {
 	log := cmp.Or(opts.Log, slog.Default())
-	// When a debug-shell rendezvous tears down, clear the task's shell_session so
-	// a later restart of that task boots the agent rather than another shell. Best
-	// effort: log a warning on error, never fail teardown on it.
-	onShellClose := func(session string, orgID int64) {
-		if err := opts.Store.ClearShellSession(context.Background(), nil, session, orgID); err != nil {
-			log.Warn("failed to clear shell_session", "session", session, "org", orgID, "err", err)
-		}
-	}
 	shell := shellserver.New(shellserver.Options{
 		Log:              log,
 		EstablishTimeout: shellrelay.DefaultEstablishTimeout,
 		IdleTimeout:      shellrelay.DefaultIdleTimeout,
-		OnClose:          onShellClose,
-		OrgResolver:      opts.OrgResolver,
+		// When a debug-shell rendezvous tears down, clear the task's
+		// shell_session so a later restart of that task boots the agent rather
+		// than another shell. Best effort: log a warning on error, never fail
+		// teardown on it.
+		OnClose: func(session string, orgID int64) {
+			err := opts.Tasks.InTx(context.Background(), func(tx *taskservice.Tx) error {
+				return tx.ClearShellSession(context.Background(), session, orgID)
+			})
+			if err != nil {
+				log.Warn("failed to clear shell_session", "session", session, "org", orgID, "err", err)
+			}
+		},
+		OrgResolver: opts.OrgResolver,
 	})
 	apiOpts := apiserver.Options{
 		Log:            log,

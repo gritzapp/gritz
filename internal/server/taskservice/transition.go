@@ -24,25 +24,33 @@ type record struct {
 	message string
 }
 
-// apply loads the task FOR UPDATE, authorizes the actor, applies f to it and
-// writes the row. It returns the task as it was before f and as it is after.
-func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *model.Task) error) (from, task *model.Task, err error) {
-	st := tx.s.store
-	task, err = st.GetTaskForUpdate(ctx, tx.sql, ref.ID, ref.OrgID)
+// load loads the task FOR UPDATE and authorizes the actor to write it.
+func (tx *Tx) load(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
+	task, err := tx.s.store.GetTaskForUpdate(ctx, tx.sql, ref.ID, ref.OrgID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil, fmt.Errorf("task %d: %w", ref.ID, ErrNotFound)
+			return nil, fmt.Errorf("task %d: %w", ref.ID, ErrNotFound)
 		}
-		return nil, nil, err
+		return nil, err
 	}
 	if a.Scopes != nil && !a.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
-		return nil, nil, fmt.Errorf("cannot write task %d: %w", task.ID, ErrPermissionDenied)
+		return nil, fmt.Errorf("cannot write task %d: %w", task.ID, ErrPermissionDenied)
+	}
+	return task, nil
+}
+
+// apply loads the task (see load), applies f to it and writes the row. It
+// returns the task as it was before f and as it is after.
+func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *model.Task) error) (from, task *model.Task, err error) {
+	task, err = tx.load(ctx, a, ref)
+	if err != nil {
+		return nil, nil, err
 	}
 	from = task.Clone()
 	if err := f(task); err != nil {
 		return nil, nil, err
 	}
-	if err := st.UpdateTask(ctx, tx.sql, task); err != nil {
+	if err := tx.s.store.UpdateTask(ctx, tx.sql, task); err != nil {
 		return nil, nil, err
 	}
 	return from, task, nil
