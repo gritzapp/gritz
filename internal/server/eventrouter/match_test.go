@@ -617,7 +617,7 @@ func TestMatch(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.DeepEqual(t, Match(tt.trigger, tt.event), tt.want)
+			assert.DeepEqual(t, Trigger(tt.trigger).Match(tt.event), tt.want)
 		})
 	}
 }
