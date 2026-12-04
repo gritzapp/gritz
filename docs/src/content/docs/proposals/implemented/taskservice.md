@@ -635,7 +635,9 @@ apart so it is reviewed as one.
 8. **One router (optional)** — Delivers: `gritz server` and the harness build one
    `eventrouter.Router` and pass it to the webhook servers and `server.New`,
    replacing the five literals. Depends on: (5). Verifiable by: the same suites
-   as (5).
+   as (5). **Not done:** layers (1) to (7) landed (#2566, #2568, #2569, #2570,
+   #2571, #2577, #2579); this one was deliberately left out, and each webhook
+   server and `server.New` still builds its own `eventrouter.Router`.
 
 (3) to (7) are independent of each other once their dependency has landed, and
 can be reviewed in parallel. Once (2) and (4) to (7) have landed, every task
