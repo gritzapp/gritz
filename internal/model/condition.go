@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -27,33 +28,20 @@ type Condition struct {
 // a condition and holds for a negated one. An unknown op satisfies no value;
 // ValidateAgent rejects one before a trigger is saved.
 func (c Condition) Match(values []string) bool {
-	return c.anyValueMatches(values) != c.Negate
-}
-
-// anyValueMatches reports whether any of values satisfies c's op against
-// c.Value, ignoring c.Negate.
-func (c Condition) anyValueMatches(values []string) bool {
-	for _, v := range values {
+	matched := slices.ContainsFunc(values, func(v string) bool {
 		switch c.Op {
 		case "equals":
-			if v == c.Value {
-				return true
-			}
+			return v == c.Value
 		case "prefix":
-			if strings.HasPrefix(v, c.Value) {
-				return true
-			}
+			return strings.HasPrefix(v, c.Value)
 		case "contains":
-			if strings.Contains(v, c.Value) {
-				return true
-			}
+			return strings.Contains(v, c.Value)
 		case "glob":
 			// ValidateAgent rejects malformed patterns before a trigger is saved;
 			// MatchUnvalidated reports false for one rather than erroring.
-			if doublestar.MatchUnvalidated(c.Value, v) {
-				return true
-			}
+			return doublestar.MatchUnvalidated(c.Value, v)
 		}
-	}
-	return false
+		return false
+	})
+	return matched != c.Negate
 }
