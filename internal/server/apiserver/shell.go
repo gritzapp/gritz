@@ -39,18 +39,26 @@ func (s *Server) OpenShell(ctx context.Context, req *gritzv1.OpenShellRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	ref := taskservice.Ref{ID: req.TaskId, OrgID: caller.OrgID}
+	var seedErr error
 	err = s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		// Register the rendezvous before the task starts, so a failure to
+		// register aborts the transaction: nothing commits and nothing is
+		// published. A session left registered by a transaction that fails
+		// later hits its establishment timeout, and the close hook finds no
+		// task holding it. The sandbox takes seconds to boot, so the session
+		// is ready well before the driver dials.
+		if err := s.shells.Seed(sessionID, caller.OrgID, req.TaskId); err != nil {
+			seedErr = fmt.Errorf("register shell session: %w", err)
+			return seedErr
+		}
 		_, err := tx.OpenShell(ctx, taskservice.User(caller), ref, sessionID)
 		return err
 	})
+	if seedErr != nil {
+		return nil, connect.NewError(connect.CodeInternal, seedErr)
+	}
 	if err != nil {
 		return nil, protoconv.TaskChangeError(err, req.TaskId)
-	}
-	// Register the rendezvous only after the task update commits, so a failed
-	// transaction can't leave a session dangling. The sandbox takes seconds to
-	// boot, so the session is ready well before the driver dials.
-	if err := s.shells.Seed(sessionID, caller.OrgID, req.TaskId); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("register shell session: %w", err))
 	}
 	s.log.InfoContext(ctx, "shell session opened", "session", sessionID)
 	return &gritzv1.OpenShellResponse{SessionId: sessionID}, nil
