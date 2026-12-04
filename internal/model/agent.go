@@ -159,6 +159,12 @@ func (e AgentLinkEvent) Match(event InputEvent) bool {
 	return event.Satisfies(e.Conditions)
 }
 
+// Admits reports whether the entry admits the event's actor: a member of the
+// link's org, or anyone when the entry is public.
+func (e AgentLinkEvent) Admits(member bool) bool {
+	return member || e.Public
+}
+
 // Event returns the entry whose type is typ, and false if l lists none.
 func (l AgentLink) Event(typ string) (AgentLinkEvent, bool) {
 	for _, e := range l.Events {
