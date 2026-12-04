@@ -265,3 +265,47 @@ func (tx *Tx) Unarchive(ctx context.Context, a Actor, ref Ref) (*model.Task, err
 	tx.s.log.InfoContext(ctx, "task unarchived", "id", task.ID)
 	return task, nil
 }
+
+// AutoArchive archives a task past its auto-archive deadline, if it is still
+// at version (the version its deadline was read at) and can be archived. It
+// reports whether it archived the task. The archive is the server's own, so
+// its lifecycle event's actor is the runner and it writes no command event:
+// archiving issues no command.
+func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, error) {
+	task, err := tx.load(ctx, ArchiverActor, ref)
+	if err != nil {
+		return false, err
+	}
+	if task.Archived || task.Version != version {
+		return false, nil
+	}
+	from := task.Status
+	if !task.Archive() {
+		return false, nil
+	}
+	if err := tx.s.store.UpdateTask(ctx, tx.sql, task); err != nil {
+		return false, err
+	}
+	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
+		TaskID: task.ID,
+		OrgID:  task.OrgID,
+		Payload: &model.LifecyclePayload{
+			Kind:       model.LifecycleKindAutoArchived,
+			Actor:      ArchiverActor.Actor,
+			FromStatus: from.Label(),
+			ToStatus:   task.Status.Label(),
+		},
+	}); err != nil {
+		return false, err
+	}
+	tx.Notify(model.Notification{
+		Type: "change",
+		Resources: []model.NotificationResource{
+			{Action: "archived", Type: "task", ID: task.ID},
+			{Action: "appended", Type: "task_events", ID: task.ID},
+		},
+		OrgID: task.OrgID,
+		Time:  time.Now(),
+	})
+	return true, nil
+}

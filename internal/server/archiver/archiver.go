@@ -2,22 +2,20 @@
 // tasks whose auto_archive deadline has elapsed.
 //
 // The worker is a single goroutine; each tick it asks the store for a small
-// batch of due tasks and archives them through the same transactional path
-// the manual ArchiveTask handler uses, so the same "change" notification fires
-// and the archive event reaches the task's runner, which destroys its sandbox.
+// batch of due tasks and archives them through the task service, like the
+// manual ArchiveTask handler, so the same "change" notification fires and the
+// archive event reaches the task's runner, which destroys its sandbox.
 package archiver
 
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 )
 
@@ -30,7 +28,7 @@ const DefaultBatchSize = 100
 // Archiver periodically archives terminal tasks past their auto_archive deadline.
 type Archiver struct {
 	store     *store.Store
-	publisher pubsub.Publisher
+	tasks     *taskservice.Service
 	interval  time.Duration
 	batchSize int
 	log       *slog.Logger
@@ -39,19 +37,21 @@ type Archiver struct {
 // Options configures the Archiver.
 type Options struct {
 	Store     *store.Store
-	Publisher pubsub.Publisher
+	Tasks     *taskservice.Service
 	Interval  time.Duration
 	BatchSize int
 	Log       *slog.Logger
 }
 
-// New returns a new Archiver. Store is required; Publisher is optional (no
-// SSE notifications are emitted if nil). Interval and BatchSize fall back to
-// DefaultInterval / DefaultBatchSize when unset.
+// New returns a new Archiver. Store and Tasks are required. Interval and
+// BatchSize fall back to DefaultInterval / DefaultBatchSize when unset.
 func New(opts Options) *Archiver {
+	if opts.Store == nil || opts.Tasks == nil {
+		panic("archiver: New requires a Store and Tasks")
+	}
 	return &Archiver{
 		store:     opts.Store,
-		publisher: opts.Publisher,
+		tasks:     opts.Tasks,
 		interval:  cmp.Or(opts.Interval, DefaultInterval),
 		batchSize: cmp.Or(opts.BatchSize, DefaultBatchSize),
 		log:       cmp.Or(opts.Log, slog.Default()),
@@ -104,62 +104,12 @@ func (a *Archiver) Tick(ctx context.Context) error {
 	return nil
 }
 
-// archive runs the same transactional archive flow as ArchiveTask. The version
-// is read from the candidate list; if it no longer matches (because the task
-// was restarted or already archived between the list and the update), the
-// archive is skipped silently.
+// archive auto-archives the task through the task service. The version is
+// read from the candidate list; if it no longer matches (because the task was
+// restarted or already archived between the list and the update), the archive
+// is skipped silently.
 func (a *Archiver) archive(ctx context.Context, due store.TaskDueForArchive) (bool, error) {
-	err := a.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		t, err := a.store.GetTaskForUpdate(ctx, tx, due.ID, due.OrgID)
-		if err != nil {
-			return err
-		}
-		if t.Archived || t.Version != due.Version {
-			return errSkip
-		}
-		from := t.Status
-		if !t.Archive() {
-			return errSkip
-		}
-		if err := a.store.UpdateTask(ctx, tx, t); err != nil {
-			return err
-		}
-		// The auto-archive is a runner-side (server worker) action, not a user
-		// one, so the lifecycle event's actor is the runner.
-		if err := a.store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: t.ID,
-			OrgID:  t.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:       model.LifecycleKindAutoArchived,
-				Actor:      model.RunnerActor,
-				FromStatus: from.Label(),
-				ToStatus:   t.Status.Label(),
-			},
-		}); err != nil {
-			return err
-		}
-		return tx.Commit()
+	return a.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (bool, error) {
+		return tx.AutoArchive(ctx, taskservice.Ref{ID: due.ID, OrgID: due.OrgID}, due.Version)
 	})
-	if errors.Is(err, errSkip) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if a.publisher != nil {
-		if err := a.publisher.Publish(ctx, model.Notification{
-			Type: "change",
-			Resources: []model.NotificationResource{
-				{Action: "archived", Type: "task", ID: due.ID},
-				{Action: "appended", Type: "task_events", ID: due.ID},
-			},
-			OrgID: due.OrgID,
-			Time:  time.Now(),
-		}); err != nil {
-			a.log.Warn("failed to publish archive notification", "id", due.ID, "err", err)
-		}
-	}
-	return true, nil
 }
-
-var errSkip = errors.New("archiver: skip task")

@@ -341,7 +341,7 @@ var ServerCommand = &cli.Command{
 		if interval := cmd.Duration("archive-poll"); interval > 0 {
 			arch := archiver.New(archiver.Options{
 				Store:     st,
-				Publisher: ps,
+				Tasks:     tasks,
 				Interval:  interval,
 				BatchSize: cmd.Int("archive-batch"),
 				Log:       slog.With("component", "archiver"),
