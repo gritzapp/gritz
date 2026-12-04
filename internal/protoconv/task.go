@@ -1,8 +1,6 @@
 package protoconv
 
 import (
-	"time"
-
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -37,33 +35,5 @@ func TaskToProto(t *model.Task, baseURL string) *gritzv1.Task {
 			Start:     t.CanStart(),
 			Reset_:    t.CanReset(),
 		},
-	}
-}
-
-// TaskFromProto converts a protobuf Task to a model Task.
-func TaskFromProto(pb *gritzv1.Task) *model.Task {
-	var createdAt, updatedAt time.Time
-	if pb.CreatedAt != nil {
-		createdAt = pb.CreatedAt.AsTime()
-	}
-	if pb.UpdatedAt != nil {
-		updatedAt = pb.UpdatedAt.AsTime()
-	}
-	return &model.Task{
-		ID:           pb.Id,
-		Name:         pb.Name,
-		Runner:       pb.Runner,
-		Workspace:    pb.Workspace,
-		Status:       model.TaskStatus(pb.Status),
-		Command:      model.TaskCommand(pb.Command),
-		Version:      pb.Version,
-		Archived:     pb.Archived,
-		CreatedAt:    createdAt,
-		UpdatedAt:    updatedAt,
-		AutoArchive:  pb.AutoArchive.AsDuration(),
-		ShellSession: pb.ShellSession,
-		AgentID:      pb.AgentId,
-		Variables:    pb.Variables,
-		Features:     pb.Features,
 	}
 }

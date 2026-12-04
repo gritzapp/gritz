@@ -88,18 +88,21 @@ func (s *Store) DestroyOrg(ctx context.Context, tx *sql.Tx, id int64) error {
 	return s.q(tx).DestroyOrg(ctx, id)
 }
 
+// AddOrgMember adds member to its org and sets its Role and CreatedAt to the
+// stored membership's. A user who is already a member keeps their membership
+// as it is.
 func (s *Store) AddOrgMember(ctx context.Context, tx *sql.Tx, member *model.OrgMember) error {
-	now := time.Now().UTC()
-	err := s.q(tx).AddOrgMember(ctx, sqlc.AddOrgMemberParams{
+	row, err := s.q(tx).AddOrgMember(ctx, sqlc.AddOrgMemberParams{
 		OrgID:     member.OrgID,
 		UserID:    member.UserID,
 		Role:      member.Role,
-		CreatedAt: now,
+		CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
 		return err
 	}
-	member.CreatedAt = now
+	member.Role = row.Role
+	member.CreatedAt = row.CreatedAt
 	return nil
 }
 

@@ -12,10 +12,11 @@ import (
 	"time"
 )
 
-const addOrgMember = `-- name: AddOrgMember :exec
+const addOrgMember = `-- name: AddOrgMember :one
 INSERT INTO org_members (org_id, user_id, role, created_at)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_id, user_id) DO NOTHING
+ON CONFLICT (org_id, user_id) DO UPDATE SET role = org_members.role
+RETURNING role, created_at
 `
 
 type AddOrgMemberParams struct {
@@ -25,14 +26,23 @@ type AddOrgMemberParams struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func (q *Queries) AddOrgMember(ctx context.Context, arg AddOrgMemberParams) error {
-	_, err := q.db.ExecContext(ctx, addOrgMember,
+type AddOrgMemberRow struct {
+	Role      string    `json:"role"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// An existing membership is kept as it is; the no-op update makes RETURNING
+// yield its stored role and creation time.
+func (q *Queries) AddOrgMember(ctx context.Context, arg AddOrgMemberParams) (AddOrgMemberRow, error) {
+	row := q.db.QueryRowContext(ctx, addOrgMember,
 		arg.OrgID,
 		arg.UserID,
 		arg.Role,
 		arg.CreatedAt,
 	)
-	return err
+	var i AddOrgMemberRow
+	err := row.Scan(&i.Role, &i.CreatedAt)
+	return i, err
 }
 
 const archiveOrg = `-- name: ArchiveOrg :exec

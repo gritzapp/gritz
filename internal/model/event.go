@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 )
 
 // Event type discriminators. These are the values of the events.type column —
@@ -131,23 +133,25 @@ var (
 )
 
 // LifecycleKind is the closed set of lifecycle transitions, mapped 1:1 onto the
-// gritzv1.LifecycleKind enum (the TaskChange set, minus Woken).
+// gritzv1.LifecycleKind enum (the TaskChange set, minus Woken). Importing the
+// generated proto package for enum values is the one accepted exception to
+// model not depending on it.
 type LifecycleKind int32
 
 const (
-	LifecycleKindUnspecified    LifecycleKind = 0
-	LifecycleKindCreated        LifecycleKind = 1
-	LifecycleKindUpdated        LifecycleKind = 2
-	LifecycleKindCancelled      LifecycleKind = 3
-	LifecycleKindRestarted      LifecycleKind = 4
-	LifecycleKindArchived       LifecycleKind = 5
-	LifecycleKindUnarchived     LifecycleKind = 6
-	LifecycleKindAutoArchived   LifecycleKind = 7
-	LifecycleKindSandboxStarted LifecycleKind = 8
-	LifecycleKindSandboxExited  LifecycleKind = 9
-	LifecycleKindSandboxFailed  LifecycleKind = 10
-	LifecycleKindResetRequested LifecycleKind = 11
-	LifecycleKindSandboxReset   LifecycleKind = 12
+	LifecycleKindUnspecified    = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_UNSPECIFIED)
+	LifecycleKindCreated        = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_CREATED)
+	LifecycleKindUpdated        = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_UPDATED)
+	LifecycleKindCancelled      = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_CANCELLED)
+	LifecycleKindRestarted      = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_RESTARTED)
+	LifecycleKindArchived       = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_ARCHIVED)
+	LifecycleKindUnarchived     = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_UNARCHIVED)
+	LifecycleKindAutoArchived   = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_AUTO_ARCHIVED)
+	LifecycleKindSandboxStarted = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_STARTED)
+	LifecycleKindSandboxExited  = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_EXITED)
+	LifecycleKindSandboxFailed  = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_FAILED)
+	LifecycleKindResetRequested = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_RESET_REQUESTED)
+	LifecycleKindSandboxReset   = LifecycleKind(gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_RESET)
 )
 
 // LifecyclePayload is the body of a lifecycle event — an about-task record of a

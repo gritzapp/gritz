@@ -6,24 +6,26 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/authscope"
+	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 )
 
 //go:generate stringer -type=TaskStatus -trimprefix=TaskStatus
 
-// TaskStatus represents the current state of a task. Its values are those of
-// the gritzv1.TaskStatus enum.
+// TaskStatus represents the current state of a task. Its values are the
+// gritzv1.TaskStatus enum's: importing the generated proto package for enum
+// values is the one accepted exception to model not depending on it.
 type TaskStatus int32
 
 const (
-	TaskStatusUnspecified TaskStatus = 0
-	TaskStatusPending     TaskStatus = 1
-	TaskStatusRunning     TaskStatus = 2
-	TaskStatusRestarting  TaskStatus = 3
-	TaskStatusCancelling  TaskStatus = 4
-	TaskStatusCompleted   TaskStatus = 5
-	TaskStatusFailed      TaskStatus = 6
-	TaskStatusCancelled   TaskStatus = 7
-	TaskStatusDraft       TaskStatus = 8
+	TaskStatusUnspecified TaskStatus = TaskStatus(gritzv1.TaskStatus_UNSPECIFIED)
+	TaskStatusPending     TaskStatus = TaskStatus(gritzv1.TaskStatus_PENDING)
+	TaskStatusRunning     TaskStatus = TaskStatus(gritzv1.TaskStatus_RUNNING)
+	TaskStatusRestarting  TaskStatus = TaskStatus(gritzv1.TaskStatus_RESTARTING)
+	TaskStatusCancelling  TaskStatus = TaskStatus(gritzv1.TaskStatus_CANCELLING)
+	TaskStatusCompleted   TaskStatus = TaskStatus(gritzv1.TaskStatus_COMPLETED)
+	TaskStatusFailed      TaskStatus = TaskStatus(gritzv1.TaskStatus_FAILED)
+	TaskStatusCancelled   TaskStatus = TaskStatus(gritzv1.TaskStatus_CANCELLED)
+	TaskStatusDraft       TaskStatus = TaskStatus(gritzv1.TaskStatus_DRAFT)
 )
 
 // Label renders a TaskStatus for a lifecycle payload, mapping the zero
@@ -48,15 +50,16 @@ func (s TaskStatus) IsTerminal() bool {
 //go:generate stringer -type=TaskCommand -trimprefix=TaskCommand
 
 // TaskCommand represents a command to be executed by the runner. Its values
-// are those of the gritzv1.TaskCommand enum.
+// are the gritzv1.TaskCommand enum's: importing the generated proto package
+// for enum values is the one accepted exception to model not depending on it.
 type TaskCommand int32
 
 const (
-	TaskCommandNone    TaskCommand = 0
-	TaskCommandRestart TaskCommand = 1
-	TaskCommandStop    TaskCommand = 2
-	TaskCommandStart   TaskCommand = 3
-	TaskCommandReset   TaskCommand = 4
+	TaskCommandNone    TaskCommand = TaskCommand(gritzv1.TaskCommand_NONE)
+	TaskCommandRestart TaskCommand = TaskCommand(gritzv1.TaskCommand_RESTART)
+	TaskCommandStop    TaskCommand = TaskCommand(gritzv1.TaskCommand_STOP)
+	TaskCommandStart   TaskCommand = TaskCommand(gritzv1.TaskCommand_START)
+	TaskCommandReset   TaskCommand = TaskCommand(gritzv1.TaskCommand_RESET)
 )
 
 // Task represents a task in the system. Instructions are no longer a Task field —

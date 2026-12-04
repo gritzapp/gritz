@@ -180,13 +180,11 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 		Time:      time.Now(),
 	})
 	return &gritzv1.AddOrgMemberResponse{
-		Member: &gritzv1.OrgMember{
-			OrgId:  member.OrgID,
-			UserId: member.UserID,
-			Email:  user.Email,
-			Name:   user.Name,
-			Role:   member.Role,
-		},
+		Member: protoconv.OrgMemberWithUserToProto(&model.OrgMemberWithUser{
+			OrgMember: *member,
+			Email:     user.Email,
+			Name:      user.Name,
+		}),
 	}, nil
 }
 
