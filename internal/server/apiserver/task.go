@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
@@ -143,463 +141,144 @@ func (s *Server) GetTask(ctx context.Context, req *gritzv1.GetTaskRequest) (*gri
 func (s *Server) UpdateTask(ctx context.Context, req *gritzv1.UpdateTaskRequest) (*gritzv1.UpdateTaskResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	// Coarse, fail-fast capability gate before entering the transaction (AllowOp
-	// ignores predicates); the per-instance check runs inside the tx against the
-	// row it already loads.
+	// ignores predicates); the per-instance check runs in the transaction against
+	// the row it loads.
 	if !caller.Scopes.AllowOp(authscope.OpTaskWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
 	}
-	notification := model.Notification{
-		Type:     "change",
-		OrgID:    caller.OrgID,
-		UserID:   caller.ID,
-		ClientID: caller.ClientID,
-		Time:     time.Now(),
+	p := taskservice.UpdateParams{
+		Name:  req.Name,
+		Start: req.Start,
 	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		task, err := s.store.GetTaskForUpdate(ctx, tx, req.Id, caller.OrgID)
-		if err != nil {
-			return err
-		}
-		if !caller.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
-			return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
-		}
-		from := task.Clone()
-		var changed []string
-		if req.Name != "" {
-			task.Name = req.Name
-			changed = append(changed, "name")
-		}
-		for _, inst := range req.AddInstructions {
-			// Adding an instruction appends an instruction event to the stream instead
-			// of mutating a tasks.instructions column. The actual restart is driven by
-			// req.Start below via Task.Start(), exactly as before.
-			if err := s.store.CreateEvent(ctx, tx, &model.Event{
-				TaskID: task.ID,
-				OrgID:  task.OrgID,
-				// Only a wake if this update actually starts the task.
-				Wake: req.Start && task.CanStart(),
-				Payload: &model.InstructionPayload{
-					Text: inst.Text,
-					URL:  inst.Url,
-				},
-			}); err != nil {
-				return err
-			}
-			changed = append(changed, "instructions")
-		}
-		if req.Start {
-			task.Start()
-			changed = append(changed, "status")
-		}
-		if req.AutoArchive != nil {
-			task.AutoArchive = req.AutoArchive.AsDuration()
-			changed = append(changed, "auto_archive")
-		}
-		if err := s.store.UpdateTask(ctx, tx, task); err != nil {
-			return err
-		}
-		if err := s.store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: task.ID,
-			OrgID:  task.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:       model.LifecycleKindUpdated,
-				Actor:      model.UserActor(caller.AuditName()),
-				FromStatus: from.Status.Label(),
-				ToStatus:   task.Status.Label(),
-				Fields:     changed,
-			},
-		}); err != nil {
-			return err
-		}
-		if ev, ok := task.CommandEvent(from); ok {
-			if err := s.store.CreateEvent(ctx, tx, ev); err != nil {
-				return err
-			}
-		}
-		notification.Runner = task.PendingRunner()
-		notification.Resources = []model.NotificationResource{
-			{Action: "updated", Type: "task", ID: task.ID},
-			{Action: "appended", Type: "task_events", ID: task.ID},
-		}
-		if req.Start {
-			notification.ChannelMessage = fmt.Sprintf("Task %d queued: %s.", task.ID, strings.Join(changed, ", "))
-		}
-		return tx.Commit()
+	for _, inst := range req.AddInstructions {
+		p.AddInstructions = append(p.AddInstructions, model.InstructionPayload{Text: inst.Text, URL: inst.Url})
+	}
+	if req.AutoArchive != nil {
+		d := req.AutoArchive.AsDuration()
+		p.AutoArchive = &d
+	}
+	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
+	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		_, err := tx.Update(ctx, taskservice.User(caller), ref, p)
+		return err
 	})
 	if err != nil {
-		// The in-tx checks return typed connect errors; surface any of them
-		// as-is rather than re-wrapping them as Internal.
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.Id))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
 	}
-	s.log.InfoContext(ctx, "task updated", "id", req.Id, "name", req.Name, "start", req.Start, "instructions_added", len(req.AddInstructions))
-	s.publish(notification)
 	return &gritzv1.UpdateTaskResponse{}, nil
 }
 
 func (s *Server) ArchiveTask(ctx context.Context, req *gritzv1.ArchiveTaskRequest) (*gritzv1.ArchiveTaskResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	// Coarse, fail-fast capability gate before entering the transaction (AllowOp
-	// ignores predicates); the per-instance check runs inside the tx against the
-	// row it already loads.
+	// ignores predicates); the per-instance check runs in the transaction against
+	// the row it loads.
 	if !caller.Scopes.AllowOp(authscope.OpTaskWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
 	}
-	notification := model.Notification{
-		Type:     "change",
-		OrgID:    caller.OrgID,
-		UserID:   caller.ID,
-		ClientID: caller.ClientID,
-		Time:     time.Now(),
-	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		task, err := s.store.GetTaskForUpdate(ctx, tx, req.Id, caller.OrgID)
-		if err != nil {
-			return err
-		}
-		if !caller.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
-			return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
-		}
-		from := task.Status
-		if !task.Archive() {
-			return fmt.Errorf("cannot archive task with status %s", task.Status)
-		}
-		if err := s.store.UpdateTask(ctx, tx, task); err != nil {
-			return err
-		}
-		if err := s.store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: task.ID,
-			OrgID:  task.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:       model.LifecycleKindArchived,
-				Actor:      model.UserActor(caller.AuditName()),
-				FromStatus: from.Label(),
-				ToStatus:   task.Status.Label(),
-			},
-		}); err != nil {
-			return err
-		}
-		notification.Runner = task.PendingRunner()
-		notification.Resources = []model.NotificationResource{
-			{Action: "archived", Type: "task", ID: task.ID},
-			{Action: "appended", Type: "task_events", ID: task.ID},
-		}
-		notification.ChannelMessage = fmt.Sprintf("Task %d archived.", task.ID)
-		return tx.Commit()
+	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
+	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		_, err := tx.Archive(ctx, taskservice.User(caller), ref)
+		return err
 	})
 	if err != nil {
-		// The in-tx checks return typed connect errors; surface any of them
-		// as-is rather than re-wrapping them as Internal.
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.Id))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
 	}
-	s.log.InfoContext(ctx, "task archived", "id", req.Id)
-	s.publish(notification)
 	return &gritzv1.ArchiveTaskResponse{}, nil
 }
 
 func (s *Server) UnarchiveTask(ctx context.Context, req *gritzv1.UnarchiveTaskRequest) (*gritzv1.UnarchiveTaskResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	// Coarse, fail-fast capability gate before entering the transaction (AllowOp
-	// ignores predicates); the per-instance check runs inside the tx against the
-	// row it already loads.
+	// ignores predicates); the per-instance check runs in the transaction against
+	// the row it loads.
 	if !caller.Scopes.AllowOp(authscope.OpTaskWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
 	}
-	notification := model.Notification{
-		Type:     "change",
-		OrgID:    caller.OrgID,
-		UserID:   caller.ID,
-		ClientID: caller.ClientID,
-		Time:     time.Now(),
-	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		task, err := s.store.GetTaskForUpdate(ctx, tx, req.Id, caller.OrgID)
-		if err != nil {
-			return err
-		}
-		if !caller.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
-			return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
-		}
-		from := task.Status
-		if !task.Unarchive() {
-			return fmt.Errorf("cannot unarchive task: not archived")
-		}
-		// An unarchived task's agent is live: hold it so a concurrent
-		// DeleteAgent sees this task, and refuse a task of a deleted agent.
-		if err := s.store.LockLiveAgent(ctx, tx, task.OrgID, task.AgentID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task %d's agent %d is deleted", task.ID, task.AgentID))
-			}
-			return err
-		}
-		if err := s.store.UpdateTask(ctx, tx, task); err != nil {
-			return err
-		}
-		if err := s.store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: task.ID,
-			OrgID:  task.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:       model.LifecycleKindUnarchived,
-				Actor:      model.UserActor(caller.AuditName()),
-				FromStatus: from.Label(),
-				ToStatus:   task.Status.Label(),
-			},
-		}); err != nil {
-			return err
-		}
-		notification.Runner = task.PendingRunner()
-		notification.Resources = []model.NotificationResource{
-			{Action: "unarchived", Type: "task", ID: task.ID},
-			{Action: "appended", Type: "task_events", ID: task.ID},
-		}
-		return tx.Commit()
+	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
+	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		_, err := tx.Unarchive(ctx, taskservice.User(caller), ref)
+		return err
 	})
 	if err != nil {
-		// The in-tx checks return typed connect errors; surface any of them
-		// as-is rather than re-wrapping them as Internal.
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.Id))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
 	}
-	s.log.InfoContext(ctx, "task unarchived", "id", req.Id)
-	s.publish(notification)
 	return &gritzv1.UnarchiveTaskResponse{}, nil
 }
 
 func (s *Server) CancelTask(ctx context.Context, req *gritzv1.CancelTaskRequest) (*gritzv1.CancelTaskResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	// Coarse, fail-fast capability gate before entering the transaction (AllowOp
-	// ignores predicates); the per-instance check runs inside the tx against the
-	// row it already loads.
+	// ignores predicates); the per-instance check runs in the transaction against
+	// the row it loads.
 	if !caller.Scopes.AllowOp(authscope.OpTaskWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
 	}
-	notification := model.Notification{
-		Type:     "change",
-		OrgID:    caller.OrgID,
-		UserID:   caller.ID,
-		ClientID: caller.ClientID,
-		Time:     time.Now(),
-	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		task, err := s.store.GetTaskForUpdate(ctx, tx, req.Id, caller.OrgID)
-		if err != nil {
-			return err
-		}
-		if !caller.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
-			return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
-		}
-		from := task.Clone()
-		if !task.Cancel() {
-			return fmt.Errorf("cannot cancel task with status %s", task.Status)
-		}
-		if err := s.store.UpdateTask(ctx, tx, task); err != nil {
-			return err
-		}
-		if err := s.store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: task.ID,
-			OrgID:  task.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:       model.LifecycleKindCancelled,
-				Actor:      model.UserActor(caller.AuditName()),
-				FromStatus: from.Status.Label(),
-				ToStatus:   task.Status.Label(),
-			},
-		}); err != nil {
-			return err
-		}
-		if ev, ok := task.CommandEvent(from); ok {
-			if err := s.store.CreateEvent(ctx, tx, ev); err != nil {
-				return err
-			}
-		}
-		notification.Runner = task.PendingRunner()
-		notification.Resources = []model.NotificationResource{
-			{Action: "cancelled", Type: "task", ID: task.ID},
-			{Action: "appended", Type: "task_events", ID: task.ID},
-		}
-		// Only the Pending->Cancelled branch is terminal here; the Running->
-		// Cancelling branch will produce its terminal "cancelled" message via
-		// SubmitRunnerEvents once the runner stops the container.
-		if task.Status == model.TaskStatusCancelled {
-			notification.ChannelMessage = fmt.Sprintf("Task %d cancelled.", task.ID)
-		}
-		return tx.Commit()
+	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
+	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		_, err := tx.Cancel(ctx, taskservice.User(caller), ref)
+		return err
 	})
 	if err != nil {
-		// The in-tx checks return typed connect errors; surface any of them
-		// as-is rather than re-wrapping them as Internal.
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.Id))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
 	}
-	s.log.InfoContext(ctx, "task cancelled", "id", req.Id)
-	s.publish(notification)
 	return &gritzv1.CancelTaskResponse{}, nil
 }
 
 func (s *Server) RestartTask(ctx context.Context, req *gritzv1.RestartTaskRequest) (*gritzv1.RestartTaskResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	// Coarse, fail-fast capability gate before entering the transaction (AllowOp
-	// ignores predicates); the per-instance check runs inside the tx against the
-	// row it already loads.
+	// ignores predicates); the per-instance check runs in the transaction against
+	// the row it loads.
 	if !caller.Scopes.AllowOp(authscope.OpTaskWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
 	}
-	notification := model.Notification{
-		Type:     "change",
-		OrgID:    caller.OrgID,
-		UserID:   caller.ID,
-		ClientID: caller.ClientID,
-		Time:     time.Now(),
-	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		task, err := s.store.GetTaskForUpdate(ctx, tx, req.Id, caller.OrgID)
-		if err != nil {
-			return err
-		}
-		if !caller.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
-			return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
-		}
-		from := task.Clone()
-		if !task.Restart() {
-			return fmt.Errorf("cannot restart task with status %s", task.Status)
-		}
-		if err := s.store.UpdateTask(ctx, tx, task); err != nil {
-			return err
-		}
-		if err := s.store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: task.ID,
-			OrgID:  task.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:       model.LifecycleKindRestarted,
-				Actor:      model.UserActor(caller.AuditName()),
-				FromStatus: from.Status.Label(),
-				ToStatus:   task.Status.Label(),
-			},
-		}); err != nil {
-			return err
-		}
-		if ev, ok := task.CommandEvent(from); ok {
-			if err := s.store.CreateEvent(ctx, tx, ev); err != nil {
-				return err
-			}
-		}
-		notification.Runner = task.PendingRunner()
-		notification.Resources = []model.NotificationResource{
-			{Action: "restarted", Type: "task", ID: task.ID},
-			{Action: "appended", Type: "task_events", ID: task.ID},
-		}
-		notification.ChannelMessage = fmt.Sprintf("Task %d restart requested.", task.ID)
-		return tx.Commit()
+	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
+	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		_, err := tx.Restart(ctx, taskservice.User(caller), ref)
+		return err
 	})
 	if err != nil {
-		// The in-tx checks return typed connect errors; surface any of them
-		// as-is rather than re-wrapping them as Internal.
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.Id))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
 	}
-	s.log.InfoContext(ctx, "task restarted", "id", req.Id)
-	s.publish(notification)
 	return &gritzv1.RestartTaskResponse{}, nil
 }
 
 // ResetSandbox asks the task's runner to delete its sandbox, so that the next
 // start creates a fresh one. Only a finished task with no command in flight can
-// be reset; its status and version are unchanged. Authorization mirrors
-// RestartTask.
+// be reset; its status and version are unchanged.
 func (s *Server) ResetSandbox(ctx context.Context, req *gritzv1.ResetSandboxRequest) (*gritzv1.ResetSandboxResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	// Coarse, fail-fast capability gate before entering the transaction (AllowOp
-	// ignores predicates); the per-instance check runs inside the tx against the
-	// row it already loads.
+	// ignores predicates); the per-instance check runs in the transaction against
+	// the row it loads.
 	if !caller.Scopes.AllowOp(authscope.OpTaskWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
 	}
-	notification := model.Notification{
-		Type:     "change",
-		OrgID:    caller.OrgID,
-		UserID:   caller.ID,
-		ClientID: caller.ClientID,
-		Time:     time.Now(),
-	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		task, err := s.store.GetTaskForUpdate(ctx, tx, req.TaskId, caller.OrgID)
-		if err != nil {
-			return err
-		}
-		if !caller.Scopes.Allow(authscope.OpTaskWrite, task.ScopeAttr()...) {
-			return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
-		}
-		from := task.Clone()
-		if !task.Reset() {
-			return connect.NewError(connect.CodeFailedPrecondition,
-				fmt.Errorf("cannot reset sandbox of task with status %s, command %s, archived %t: task must be finished with no command in flight",
-					task.Status, task.Command, task.Archived))
-		}
-		if err := s.store.UpdateTask(ctx, tx, task); err != nil {
-			return err
-		}
-		if err := s.store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: task.ID,
-			OrgID:  task.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:       model.LifecycleKindResetRequested,
-				Actor:      model.UserActor(caller.AuditName()),
-				FromStatus: from.Status.Label(),
-				ToStatus:   task.Status.Label(),
-			},
-		}); err != nil {
-			return err
-		}
-		if ev, ok := task.CommandEvent(from); ok {
-			if err := s.store.CreateEvent(ctx, tx, ev); err != nil {
-				return err
-			}
-		}
-		notification.Runner = task.PendingRunner()
-		notification.Resources = []model.NotificationResource{
-			{Action: "reset", Type: "task", ID: task.ID},
-			{Action: "appended", Type: "task_events", ID: task.ID},
-		}
-		return tx.Commit()
+	ref := taskservice.Ref{ID: req.TaskId, OrgID: caller.OrgID}
+	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		_, err := tx.Reset(ctx, taskservice.User(caller), ref)
+		return err
 	})
 	if err != nil {
-		// The in-tx checks return typed connect errors; surface any of them
-		// as-is rather than re-wrapping them as Internal.
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, taskChangeError(err, req.TaskId, connect.CodeFailedPrecondition)
 	}
-	s.log.InfoContext(ctx, "task sandbox reset requested", "id", req.TaskId)
-	s.publish(notification)
 	return &gritzv1.ResetSandboxResponse{}, nil
+}
+
+// taskChangeError maps an error from a taskservice change of task id to its
+// Connect error. invalid is the code of a rejected transition.
+func taskChangeError(err error, id int64, invalid connect.Code) error {
+	switch {
+	case errors.Is(err, taskservice.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", id))
+	case errors.Is(err, taskservice.ErrPermissionDenied):
+		return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
+	case errors.Is(err, taskservice.ErrInvalidTransition):
+		return connect.NewError(invalid, err)
+	case errors.Is(err, taskservice.ErrAgentDeleted):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	default:
+		return connect.NewError(connect.CodeInternal, err)
+	}
 }
