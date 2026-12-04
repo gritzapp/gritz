@@ -1,8 +1,6 @@
 package model
 
-import (
-	"time"
-)
+import "time"
 
 // Link represents a link between a task and an external resource.
 type Link struct {

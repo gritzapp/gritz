@@ -12,6 +12,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
@@ -19,6 +20,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/version"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 //go:generate go tool moq -out github_moq_test.go . GithubServer
@@ -127,7 +129,7 @@ func (s *Server) GetCaller(ctx context.Context, req *gritzv1.GetCallerRequest) (
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.GetCallerResponse{Org: org.Proto()}, nil
+	return &gritzv1.GetCallerResponse{Org: protoconv.OrgToProto(org)}, nil
 }
 
 func (s *Server) GetProfile(ctx context.Context, req *gritzv1.GetProfileRequest) (*gritzv1.GetProfileResponse, error) {
@@ -150,8 +152,8 @@ func (s *Server) GetProfile(ctx context.Context, req *gritzv1.GetProfileRequest)
 			Name:  u.Name,
 		},
 		DefaultOrgId:     user.DefaultOrgID,
-		GithubAccount:    user.GitHubAccountProto(),
-		AtlassianAccount: user.AtlassianAccountProto(),
-		Orgs:             model.ProtoMap(orgs),
+		GithubAccount:    protoconv.UserToGitHubAccountProto(user),
+		AtlassianAccount: protoconv.UserToAtlassianAccountProto(user),
+		Orgs:             slicex.Map(orgs, protoconv.OrgToProto),
 	}, nil
 }

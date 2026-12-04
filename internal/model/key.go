@@ -4,8 +4,6 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/authscope"
-	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Key represents a user-generated API key.
@@ -22,17 +20,4 @@ type Key struct {
 // IsExpired returns true if the key has an expiration time that has passed.
 func (k *Key) IsExpired() bool {
 	return k.ExpiresAt != nil && time.Now().After(*k.ExpiresAt)
-}
-
-// Proto converts a Key to its protobuf representation.
-func (k *Key) Proto() *gritzv1.Key {
-	pb := &gritzv1.Key{
-		Id:        k.ID,
-		Name:      k.Name,
-		CreatedAt: timestamppb.New(k.CreatedAt),
-	}
-	if k.ExpiresAt != nil {
-		pb.ExpiresAt = timestamppb.New(*k.ExpiresAt)
-	}
-	return pb
 }

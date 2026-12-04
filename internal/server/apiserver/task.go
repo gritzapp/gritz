@@ -11,6 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/errconv"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -42,7 +43,7 @@ func (s *Server) ListTasks(ctx context.Context, req *gritzv1.ListTasksRequest) (
 		NextPageToken: page.NextToken,
 	}
 	for i, t := range page.Items {
-		resp.Tasks[i] = t.Proto(s.baseURL)
+		resp.Tasks[i] = protoconv.TaskToProto(t, s.baseURL)
 	}
 	return resp, nil
 }
@@ -108,7 +109,7 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	return &gritzv1.CreateTaskResponse{
-		Task: task.Proto(s.baseURL),
+		Task: protoconv.TaskToProto(task, s.baseURL),
 	}, nil
 }
 
@@ -132,7 +133,7 @@ func (s *Server) GetTask(ctx context.Context, req *gritzv1.GetTaskRequest) (*gri
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot read task"))
 	}
 	return &gritzv1.GetTaskResponse{
-		Task: task.Proto(s.baseURL),
+		Task: protoconv.TaskToProto(task, s.baseURL),
 	}, nil
 }
 

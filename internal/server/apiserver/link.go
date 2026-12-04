@@ -153,6 +153,6 @@ func (s *Server) ListLinks(ctx context.Context, req *gritzv1.ListLinksRequest) (
 	}
 	return &gritzv1.ListLinksResponse{
 		Links: slicex.Map(links, protoconv.LinkToProto),
-		Kinds: agent.Proto().Links,
+		Kinds: protoconv.AgentToProto(agent).Links,
 	}, nil
 }
