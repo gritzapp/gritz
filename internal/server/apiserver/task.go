@@ -164,7 +164,7 @@ func (s *Server) UpdateTask(ctx context.Context, req *gritzv1.UpdateTaskRequest)
 		return err
 	})
 	if err != nil {
-		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id)
 	}
 	return &gritzv1.UpdateTaskResponse{}, nil
 }
@@ -183,7 +183,7 @@ func (s *Server) ArchiveTask(ctx context.Context, req *gritzv1.ArchiveTaskReques
 		return err
 	})
 	if err != nil {
-		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id)
 	}
 	return &gritzv1.ArchiveTaskResponse{}, nil
 }
@@ -202,7 +202,7 @@ func (s *Server) UnarchiveTask(ctx context.Context, req *gritzv1.UnarchiveTaskRe
 		return err
 	})
 	if err != nil {
-		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id)
 	}
 	return &gritzv1.UnarchiveTaskResponse{}, nil
 }
@@ -221,7 +221,7 @@ func (s *Server) CancelTask(ctx context.Context, req *gritzv1.CancelTaskRequest)
 		return err
 	})
 	if err != nil {
-		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id)
 	}
 	return &gritzv1.CancelTaskResponse{}, nil
 }
@@ -240,7 +240,7 @@ func (s *Server) RestartTask(ctx context.Context, req *gritzv1.RestartTaskReques
 		return err
 	})
 	if err != nil {
-		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id)
 	}
 	return &gritzv1.RestartTaskResponse{}, nil
 }
@@ -262,7 +262,7 @@ func (s *Server) ResetSandbox(ctx context.Context, req *gritzv1.ResetSandboxRequ
 		return err
 	})
 	if err != nil {
-		return nil, protoconv.TaskChangeError(err, req.TaskId, connect.CodeFailedPrecondition)
+		return nil, protoconv.TaskChangeError(err, req.TaskId)
 	}
 	return &gritzv1.ResetSandboxResponse{}, nil
 }

@@ -3,6 +3,7 @@ package api_test
 import (
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -77,6 +78,10 @@ func TestLifecycle_CancelAppendsCancelledEventBesideProjection(t *testing.T) {
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "status"),
 	)
+	// A finished task can't be cancelled again: the caller's error, not the
+	// server's.
+	_, err = h.Org.Client.CancelTask(t.Context(), &gritzv1.CancelTaskRequest{Id: task.ID})
+	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
 }
 
 func TestLifecycle_TaskMutationsAppendEvents(t *testing.T) {
@@ -94,6 +99,9 @@ func TestLifecycle_TaskMutationsAppendEvents(t *testing.T) {
 		Events: []*gritzv1.RunnerEvent{{TaskId: task.ID, Event: "started", Version: 0}},
 	})
 	assert.NilError(t, err)
+	// A running task can't be archived.
+	_, err = h.Org.Client.ArchiveTask(t.Context(), &gritzv1.ArchiveTaskRequest{Id: task.ID})
+	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
 	_, err = h.Org.Client.RestartTask(t.Context(), &gritzv1.RestartTaskRequest{Id: task.ID})
 	assert.NilError(t, err)
 	// Drive it back to running, then to a terminal status so it can be archived.
@@ -109,6 +117,9 @@ func TestLifecycle_TaskMutationsAppendEvents(t *testing.T) {
 	assert.NilError(t, err)
 	_, err = h.Org.Client.UnarchiveTask(t.Context(), &gritzv1.UnarchiveTaskRequest{Id: task.ID})
 	assert.NilError(t, err)
+	// A task that isn't archived can't be unarchived.
+	_, err = h.Org.Client.UnarchiveTask(t.Context(), &gritzv1.UnarchiveTaskRequest{Id: task.ID})
+	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
 
 	// Assert - collect the set of lifecycle kinds present on the stream.
 	kinds := map[gritzv1.LifecycleKind]bool{}
