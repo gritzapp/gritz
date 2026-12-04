@@ -83,10 +83,8 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	}); err != nil {
 		return nil, nil, err
 	}
-	if ev, ok := task.CommandEvent(nil); ok {
-		if err := st.CreateEvent(ctx, tx.sql, ev); err != nil {
-			return nil, nil, err
-		}
+	if err := tx.writeCommandEvent(ctx, nil, task); err != nil {
+		return nil, nil, err
 	}
 	// task_links is the subscription projection and the link event the
 	// timeline's record of it; both are written here so they can't drift.
