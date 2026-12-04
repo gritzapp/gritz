@@ -29,12 +29,10 @@ func (tx *Tx) Attach(ctx context.Context, ref Ref, ev *model.ExternalPayload, wa
 		Time:  time.Now(),
 	}
 	if wake {
-		var wasDone bool
 		from, task, err := tx.apply(ctx, RouterActor, ref, func(task *model.Task) error {
 			if err := tx.s.store.CreateEvent(ctx, tx.sql, event); err != nil {
 				return err
 			}
-			wasDone = task.IsDone()
 			task.Start()
 			return nil
 		})
@@ -45,7 +43,7 @@ func (tx *Tx) Attach(ctx context.Context, ref Ref, ev *model.ExternalPayload, wa
 			return nil, err
 		}
 		n.Runner = task.PendingRunner()
-		if wasDone {
+		if from.IsDone() {
 			n.ChannelMessage = fmt.Sprintf("Task %d woken by event %d: %s (%s)", task.ID, event.ID, ev.Description, ev.URL)
 		}
 	} else if err := tx.s.store.CreateEvent(ctx, tx.sql, event); err != nil {
