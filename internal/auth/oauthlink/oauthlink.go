@@ -1,6 +1,7 @@
 package oauthlink
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
@@ -36,10 +37,7 @@ type Handler struct {
 }
 
 func New(cfg Config) *Handler {
-	log := cfg.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := cmp.Or(cfg.Log, slog.Default())
 	return &Handler{
 		oauth: &oauth2.Config{
 			ClientID:     cfg.ClientID,

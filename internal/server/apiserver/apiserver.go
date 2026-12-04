@@ -81,10 +81,7 @@ type Options struct {
 const DefaultMaxOrgsPerUser = 20
 
 func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := cmp.Or(opts.Log, slog.Default())
 	return &Server{
 		log:            log,
 		store:          opts.Store,

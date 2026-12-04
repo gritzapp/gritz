@@ -7,6 +7,7 @@
 package validatescript
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -43,9 +44,7 @@ func New(ctx context.Context, opts Options) (*Script, error) {
 	if opts.Path == "" {
 		panic("validatescript: Options.Path is required")
 	}
-	if opts.Output == nil {
-		opts.Output = os.Stderr
-	}
+	opts.Output = cmp.Or(opts.Output, os.Stderr)
 	info, err := os.Stat(opts.Path)
 	if err != nil {
 		return nil, fmt.Errorf("validate script: %w", err)

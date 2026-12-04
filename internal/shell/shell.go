@@ -83,10 +83,7 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 	if opts.Env == nil {
 		panic("shell: ServeOptions.Env is nil; the driver passes the run's environment")
 	}
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := cmp.Or(opts.Log, slog.Default())
 	session := opts.Session
 	log.Info("starting reverse shell", "session", session)
 

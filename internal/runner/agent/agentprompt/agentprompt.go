@@ -4,6 +4,7 @@
 package agentprompt
 
 import (
+	"cmp"
 	_ "embed"
 	"strconv"
 	"strings"
@@ -42,10 +43,7 @@ func renderLink(link *gritzv1.TaskLink) string {
 // has one, and its description when it has one, collapsed onto the line. Registered as the renderLinkKind template func; the init branch
 // loops over Options.LinkKinds.
 func renderLinkKind(kind *gritzv1.AgentLink) string {
-	name := kind.GetKind()
-	if name == "" {
-		name = kind.GetType()
-	}
+	name := cmp.Or(kind.GetKind(), kind.GetType())
 	line := "- `" + name + "`: " + kind.GetType()
 	if claim := kind.GetClaim(); claim != "" {
 		line += ", claim `" + claim + "`"

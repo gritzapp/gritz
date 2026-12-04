@@ -17,6 +17,7 @@
 package shellrelay
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -82,10 +83,7 @@ type SessionOptions struct {
 
 // NewSession creates a rendezvous session and starts its establishment timeout.
 func NewSession(opts SessionOptions) *Session {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := cmp.Or(opts.Log, slog.Default())
 	establishTimeout := opts.EstablishTimeout
 	if establishTimeout <= 0 {
 		establishTimeout = DefaultEstablishTimeout

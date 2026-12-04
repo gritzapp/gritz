@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"log/slog"
@@ -72,10 +73,7 @@ type Options struct {
 }
 
 func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := cmp.Or(opts.Log, slog.Default())
 	// When a debug-shell rendezvous tears down, clear the task's shell_session so
 	// a later restart of that task boots the agent rather than another shell. Best
 	// effort: log a warning on error, never fail teardown on it.

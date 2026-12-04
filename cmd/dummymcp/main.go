@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"log"
 
@@ -20,10 +21,7 @@ func main() {
 		Name:        "ping",
 		Description: "A test tool that returns pong",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input pingInput) (*mcp.CallToolResult, any, error) {
-		msg := input.Message
-		if msg == "" {
-			msg = "pong"
-		}
+		msg := cmp.Or(input.Message, "pong")
 		return &mcp.CallToolResult{
 			Content: []mcp.Content{
 				&mcp.TextContent{Text: msg},

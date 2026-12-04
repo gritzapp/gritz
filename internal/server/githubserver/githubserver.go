@@ -3,6 +3,7 @@
 package githubserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -56,10 +57,7 @@ type Options struct {
 // up-front so configuration errors surface at startup rather than the first
 // token request.
 func New(opts Options) (*Server, error) {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := cmp.Or(opts.Log, slog.Default())
 	if opts.Config == nil {
 		return nil, fmt.Errorf("config is required")
 	}

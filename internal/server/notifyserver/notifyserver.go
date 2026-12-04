@@ -5,6 +5,7 @@
 package notifyserver
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
@@ -34,10 +35,7 @@ type Options struct {
 
 // New returns a new Server.
 func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := cmp.Or(opts.Log, slog.Default())
 	return &Server{
 		log:         log,
 		subscriber:  opts.Subscriber,
