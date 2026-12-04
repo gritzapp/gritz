@@ -11,6 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/server/protoconv"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/taskvar"
@@ -163,7 +164,7 @@ func (s *Server) UpdateTask(ctx context.Context, req *gritzv1.UpdateTaskRequest)
 		return err
 	})
 	if err != nil {
-		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
 	}
 	return &gritzv1.UpdateTaskResponse{}, nil
 }
@@ -182,7 +183,7 @@ func (s *Server) ArchiveTask(ctx context.Context, req *gritzv1.ArchiveTaskReques
 		return err
 	})
 	if err != nil {
-		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
 	}
 	return &gritzv1.ArchiveTaskResponse{}, nil
 }
@@ -201,7 +202,7 @@ func (s *Server) UnarchiveTask(ctx context.Context, req *gritzv1.UnarchiveTaskRe
 		return err
 	})
 	if err != nil {
-		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
 	}
 	return &gritzv1.UnarchiveTaskResponse{}, nil
 }
@@ -220,7 +221,7 @@ func (s *Server) CancelTask(ctx context.Context, req *gritzv1.CancelTaskRequest)
 		return err
 	})
 	if err != nil {
-		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
 	}
 	return &gritzv1.CancelTaskResponse{}, nil
 }
@@ -239,7 +240,7 @@ func (s *Server) RestartTask(ctx context.Context, req *gritzv1.RestartTaskReques
 		return err
 	})
 	if err != nil {
-		return nil, taskChangeError(err, req.Id, connect.CodeInternal)
+		return nil, protoconv.TaskChangeError(err, req.Id, connect.CodeInternal)
 	}
 	return &gritzv1.RestartTaskResponse{}, nil
 }
@@ -261,24 +262,7 @@ func (s *Server) ResetSandbox(ctx context.Context, req *gritzv1.ResetSandboxRequ
 		return err
 	})
 	if err != nil {
-		return nil, taskChangeError(err, req.TaskId, connect.CodeFailedPrecondition)
+		return nil, protoconv.TaskChangeError(err, req.TaskId, connect.CodeFailedPrecondition)
 	}
 	return &gritzv1.ResetSandboxResponse{}, nil
-}
-
-// taskChangeError maps an error from a taskservice change of task id to its
-// Connect error. invalid is the code of a rejected transition.
-func taskChangeError(err error, id int64, invalid connect.Code) error {
-	switch {
-	case errors.Is(err, taskservice.ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", id))
-	case errors.Is(err, taskservice.ErrPermissionDenied):
-		return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
-	case errors.Is(err, taskservice.ErrInvalidTransition):
-		return connect.NewError(invalid, err)
-	case errors.Is(err, taskservice.ErrAgentDeleted):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	default:
-		return connect.NewError(connect.CodeInternal, err)
-	}
 }
