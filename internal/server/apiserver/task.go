@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/taskvar"
 	"github.com/gritzapp/gritz/internal/x/pagination"
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *Server) ListTasks(ctx context.Context, req *gritzv1.ListTasksRequest) (*gritzv1.ListTasksResponse, error) {
@@ -57,7 +57,7 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 	}
 	agent, err := s.store.GetAgent(ctx, nil, caller.OrgID, req.AgentId)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", req.AgentId))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -77,7 +77,7 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 	// workspace may have been unregistered or changed its declarations since.
 	ws, err := s.store.GetWorkspace(ctx, nil, agent.Runner, agent.Workspace, caller.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %d: workspace %q not found on runner %q", agent.ID, agent.Workspace, agent.Runner))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -123,7 +123,7 @@ func (s *Server) GetTask(ctx context.Context, req *gritzv1.GetTaskRequest) (*gri
 	}
 	task, err := s.store.GetTask(ctx, nil, req.Id, caller.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.Id))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)

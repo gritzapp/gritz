@@ -5,8 +5,8 @@ package githubserver
 
 import (
 	"context"
-	"database/sql"
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/jackc/pgx/v5"
 	"sync"
 )
 
@@ -20,16 +20,16 @@ var _ Store = &StoreMock{}
 //
 //		// make and configure a mocked Store
 //		mockedStore := &StoreMock{
-//			ClearGitHubInstallationFunc: func(ctx context.Context, tx *sql.Tx, installationID int64) error {
+//			ClearGitHubInstallationFunc: func(ctx context.Context, tx pgx.Tx, installationID int64) error {
 //				panic("mock out the ClearGitHubInstallation method")
 //			},
-//			GetUserByGitHubUserIDFunc: func(ctx context.Context, tx *sql.Tx, githubUserID int64) (*model.User, error) {
+//			GetUserByGitHubUserIDFunc: func(ctx context.Context, tx pgx.Tx, githubUserID int64) (*model.User, error) {
 //				panic("mock out the GetUserByGitHubUserID method")
 //			},
-//			ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx *sql.Tx, installationID int64) ([]int64, error) {
+//			ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx pgx.Tx, installationID int64) ([]int64, error) {
 //				panic("mock out the ListOrgIDsByGitHubInstallation method")
 //			},
-//			UpdateGitHubUsernameFunc: func(ctx context.Context, tx *sql.Tx, githubUserID int64, username string) error {
+//			UpdateGitHubUsernameFunc: func(ctx context.Context, tx pgx.Tx, githubUserID int64, username string) error {
 //				panic("mock out the UpdateGitHubUsername method")
 //			},
 //		}
@@ -40,16 +40,16 @@ var _ Store = &StoreMock{}
 //	}
 type StoreMock struct {
 	// ClearGitHubInstallationFunc mocks the ClearGitHubInstallation method.
-	ClearGitHubInstallationFunc func(ctx context.Context, tx *sql.Tx, installationID int64) error
+	ClearGitHubInstallationFunc func(ctx context.Context, tx pgx.Tx, installationID int64) error
 
 	// GetUserByGitHubUserIDFunc mocks the GetUserByGitHubUserID method.
-	GetUserByGitHubUserIDFunc func(ctx context.Context, tx *sql.Tx, githubUserID int64) (*model.User, error)
+	GetUserByGitHubUserIDFunc func(ctx context.Context, tx pgx.Tx, githubUserID int64) (*model.User, error)
 
 	// ListOrgIDsByGitHubInstallationFunc mocks the ListOrgIDsByGitHubInstallation method.
-	ListOrgIDsByGitHubInstallationFunc func(ctx context.Context, tx *sql.Tx, installationID int64) ([]int64, error)
+	ListOrgIDsByGitHubInstallationFunc func(ctx context.Context, tx pgx.Tx, installationID int64) ([]int64, error)
 
 	// UpdateGitHubUsernameFunc mocks the UpdateGitHubUsername method.
-	UpdateGitHubUsernameFunc func(ctx context.Context, tx *sql.Tx, githubUserID int64, username string) error
+	UpdateGitHubUsernameFunc func(ctx context.Context, tx pgx.Tx, githubUserID int64, username string) error
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -58,7 +58,7 @@ type StoreMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
-			Tx *sql.Tx
+			Tx pgx.Tx
 			// InstallationID is the installationID argument value.
 			InstallationID int64
 		}
@@ -67,7 +67,7 @@ type StoreMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
-			Tx *sql.Tx
+			Tx pgx.Tx
 			// GithubUserID is the githubUserID argument value.
 			GithubUserID int64
 		}
@@ -76,7 +76,7 @@ type StoreMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
-			Tx *sql.Tx
+			Tx pgx.Tx
 			// InstallationID is the installationID argument value.
 			InstallationID int64
 		}
@@ -85,7 +85,7 @@ type StoreMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
-			Tx *sql.Tx
+			Tx pgx.Tx
 			// GithubUserID is the githubUserID argument value.
 			GithubUserID int64
 			// Username is the username argument value.
@@ -99,13 +99,13 @@ type StoreMock struct {
 }
 
 // ClearGitHubInstallation calls ClearGitHubInstallationFunc.
-func (mock *StoreMock) ClearGitHubInstallation(ctx context.Context, tx *sql.Tx, installationID int64) error {
+func (mock *StoreMock) ClearGitHubInstallation(ctx context.Context, tx pgx.Tx, installationID int64) error {
 	if mock.ClearGitHubInstallationFunc == nil {
 		panic("StoreMock.ClearGitHubInstallationFunc: method is nil but Store.ClearGitHubInstallation was just called")
 	}
 	callInfo := struct {
 		Ctx            context.Context
-		Tx             *sql.Tx
+		Tx             pgx.Tx
 		InstallationID int64
 	}{
 		Ctx:            ctx,
@@ -124,12 +124,12 @@ func (mock *StoreMock) ClearGitHubInstallation(ctx context.Context, tx *sql.Tx, 
 //	len(mockedStore.ClearGitHubInstallationCalls())
 func (mock *StoreMock) ClearGitHubInstallationCalls() []struct {
 	Ctx            context.Context
-	Tx             *sql.Tx
+	Tx             pgx.Tx
 	InstallationID int64
 } {
 	var calls []struct {
 		Ctx            context.Context
-		Tx             *sql.Tx
+		Tx             pgx.Tx
 		InstallationID int64
 	}
 	mock.lockClearGitHubInstallation.RLock()
@@ -139,13 +139,13 @@ func (mock *StoreMock) ClearGitHubInstallationCalls() []struct {
 }
 
 // GetUserByGitHubUserID calls GetUserByGitHubUserIDFunc.
-func (mock *StoreMock) GetUserByGitHubUserID(ctx context.Context, tx *sql.Tx, githubUserID int64) (*model.User, error) {
+func (mock *StoreMock) GetUserByGitHubUserID(ctx context.Context, tx pgx.Tx, githubUserID int64) (*model.User, error) {
 	if mock.GetUserByGitHubUserIDFunc == nil {
 		panic("StoreMock.GetUserByGitHubUserIDFunc: method is nil but Store.GetUserByGitHubUserID was just called")
 	}
 	callInfo := struct {
 		Ctx          context.Context
-		Tx           *sql.Tx
+		Tx           pgx.Tx
 		GithubUserID int64
 	}{
 		Ctx:          ctx,
@@ -164,12 +164,12 @@ func (mock *StoreMock) GetUserByGitHubUserID(ctx context.Context, tx *sql.Tx, gi
 //	len(mockedStore.GetUserByGitHubUserIDCalls())
 func (mock *StoreMock) GetUserByGitHubUserIDCalls() []struct {
 	Ctx          context.Context
-	Tx           *sql.Tx
+	Tx           pgx.Tx
 	GithubUserID int64
 } {
 	var calls []struct {
 		Ctx          context.Context
-		Tx           *sql.Tx
+		Tx           pgx.Tx
 		GithubUserID int64
 	}
 	mock.lockGetUserByGitHubUserID.RLock()
@@ -179,13 +179,13 @@ func (mock *StoreMock) GetUserByGitHubUserIDCalls() []struct {
 }
 
 // ListOrgIDsByGitHubInstallation calls ListOrgIDsByGitHubInstallationFunc.
-func (mock *StoreMock) ListOrgIDsByGitHubInstallation(ctx context.Context, tx *sql.Tx, installationID int64) ([]int64, error) {
+func (mock *StoreMock) ListOrgIDsByGitHubInstallation(ctx context.Context, tx pgx.Tx, installationID int64) ([]int64, error) {
 	if mock.ListOrgIDsByGitHubInstallationFunc == nil {
 		panic("StoreMock.ListOrgIDsByGitHubInstallationFunc: method is nil but Store.ListOrgIDsByGitHubInstallation was just called")
 	}
 	callInfo := struct {
 		Ctx            context.Context
-		Tx             *sql.Tx
+		Tx             pgx.Tx
 		InstallationID int64
 	}{
 		Ctx:            ctx,
@@ -204,12 +204,12 @@ func (mock *StoreMock) ListOrgIDsByGitHubInstallation(ctx context.Context, tx *s
 //	len(mockedStore.ListOrgIDsByGitHubInstallationCalls())
 func (mock *StoreMock) ListOrgIDsByGitHubInstallationCalls() []struct {
 	Ctx            context.Context
-	Tx             *sql.Tx
+	Tx             pgx.Tx
 	InstallationID int64
 } {
 	var calls []struct {
 		Ctx            context.Context
-		Tx             *sql.Tx
+		Tx             pgx.Tx
 		InstallationID int64
 	}
 	mock.lockListOrgIDsByGitHubInstallation.RLock()
@@ -219,13 +219,13 @@ func (mock *StoreMock) ListOrgIDsByGitHubInstallationCalls() []struct {
 }
 
 // UpdateGitHubUsername calls UpdateGitHubUsernameFunc.
-func (mock *StoreMock) UpdateGitHubUsername(ctx context.Context, tx *sql.Tx, githubUserID int64, username string) error {
+func (mock *StoreMock) UpdateGitHubUsername(ctx context.Context, tx pgx.Tx, githubUserID int64, username string) error {
 	if mock.UpdateGitHubUsernameFunc == nil {
 		panic("StoreMock.UpdateGitHubUsernameFunc: method is nil but Store.UpdateGitHubUsername was just called")
 	}
 	callInfo := struct {
 		Ctx          context.Context
-		Tx           *sql.Tx
+		Tx           pgx.Tx
 		GithubUserID int64
 		Username     string
 	}{
@@ -246,13 +246,13 @@ func (mock *StoreMock) UpdateGitHubUsername(ctx context.Context, tx *sql.Tx, git
 //	len(mockedStore.UpdateGitHubUsernameCalls())
 func (mock *StoreMock) UpdateGitHubUsernameCalls() []struct {
 	Ctx          context.Context
-	Tx           *sql.Tx
+	Tx           pgx.Tx
 	GithubUserID int64
 	Username     string
 } {
 	var calls []struct {
 		Ctx          context.Context
-		Tx           *sql.Tx
+		Tx           pgx.Tx
 		GithubUserID int64
 		Username     string
 	}

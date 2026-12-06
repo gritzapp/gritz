@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -10,9 +9,10 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 	"github.com/gritzapp/gritz/internal/x/pagination"
+	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) CreateEvent(ctx context.Context, tx *sql.Tx, event *model.Event) error {
+func (s *Store) CreateEvent(ctx context.Context, tx pgx.Tx, event *model.Event) error {
 	payload, err := json.Marshal(event.Payload)
 	if err != nil {
 		return fmt.Errorf("marshal event payload: %w", err)
@@ -33,7 +33,7 @@ func (s *Store) CreateEvent(ctx context.Context, tx *sql.Tx, event *model.Event)
 	return nil
 }
 
-func (s *Store) GetEvent(ctx context.Context, tx *sql.Tx, id int64, orgID int64) (*model.Event, error) {
+func (s *Store) GetEvent(ctx context.Context, tx pgx.Tx, id int64, orgID int64) (*model.Event, error) {
 	row, err := s.q(tx).GetEvent(ctx, sqlc.GetEventParams{
 		ID:    id,
 		OrgID: orgID,
@@ -47,7 +47,7 @@ func (s *Store) GetEvent(ctx context.Context, tx *sql.Tx, id int64, orgID int64)
 // ListEvents returns the org event feed newest-first. A nil or empty types
 // filter returns all event types; a non-empty filter narrows to those types —
 // e.g. the org external feed passes ['external'].
-func (s *Store) ListEvents(ctx context.Context, tx *sql.Tx, limit int, orgID int64, types []string) ([]*model.Event, error) {
+func (s *Store) ListEvents(ctx context.Context, tx pgx.Tx, limit int, orgID int64, types []string) ([]*model.Event, error) {
 	// A nil slice encodes as SQL NULL (cardinality(NULL) is NULL, not 0), which
 	// would filter everything out; coerce to an empty array so the "all types"
 	// case matches the query's cardinality(...) = 0 guard.
@@ -65,14 +65,14 @@ func (s *Store) ListEvents(ctx context.Context, tx *sql.Tx, limit int, orgID int
 	return toModelEvents(rows)
 }
 
-func (s *Store) DeleteEvent(ctx context.Context, tx *sql.Tx, id int64, orgID int64) error {
+func (s *Store) DeleteEvent(ctx context.Context, tx pgx.Tx, id int64, orgID int64) error {
 	return s.q(tx).DeleteEvent(ctx, sqlc.DeleteEventParams{ID: id, OrgID: orgID})
 }
 
 // ListEventsByTask returns a task's events in chronological stream order. A nil
 // or empty types filter returns all events; a non-empty filter narrows to those
 // event types — e.g. the agent's brief passes instruction + external.
-func (s *Store) ListEventsByTask(ctx context.Context, tx *sql.Tx, taskID int64, orgID int64, types []string) ([]*model.Event, error) {
+func (s *Store) ListEventsByTask(ctx context.Context, tx pgx.Tx, taskID int64, orgID int64, types []string) ([]*model.Event, error) {
 	// A nil slice encodes as SQL NULL (cardinality(NULL) is NULL, not 0), which
 	// would filter everything out; coerce to an empty array so the "all types"
 	// case matches the query's cardinality(...) = 0 guard.
@@ -110,7 +110,7 @@ type ListEventsByTaskPageParams struct {
 // reads the Desc SQL and Newer the Asc SQL.
 type eventSource struct {
 	store  *Store
-	tx     *sql.Tx
+	tx     pgx.Tx
 	params ListEventsByTaskPageParams
 }
 
@@ -172,7 +172,7 @@ func (src eventSource) Cursor(e *model.Event) eventCursor {
 // bounds, and the opaque token format. A bad PageSize or an undecodable
 // PageToken surfaces as a wrapped pagination.ErrInvalidRequest; query failures
 // surface as-is.
-func (s *Store) ListEventsByTaskPage(ctx context.Context, tx *sql.Tx, p ListEventsByTaskPageParams) (*pagination.HistoryPage[*model.Event], error) {
+func (s *Store) ListEventsByTaskPage(ctx context.Context, tx pgx.Tx, p ListEventsByTaskPageParams) (*pagination.HistoryPage[*model.Event], error) {
 	// Timelines are dense (a report/lifecycle/tool row per step), so the default
 	// and max pages are larger than the task list's.
 	return pagination.History(ctx, eventSource{store: s, tx: tx, params: p}, pagination.Options{
@@ -205,7 +205,7 @@ type ListRunnerEventsParams struct {
 // watermark, with a nil cursor at the start of the log.
 type runnerEventSource struct {
 	store  *Store
-	tx     *sql.Tx
+	tx     pgx.Tx
 	params ListRunnerEventsParams
 }
 
@@ -236,7 +236,7 @@ func (src runnerEventSource) Cursor(e *model.Event) runnerEventCursor {
 // last row, or keeps the request's position when the page is empty. A bad
 // PageSize or an undecodable PageToken surfaces as a wrapped
 // pagination.ErrInvalidRequest.
-func (s *Store) ListRunnerEvents(ctx context.Context, tx *sql.Tx, p ListRunnerEventsParams) (*pagination.StreamPage[*model.Event], error) {
+func (s *Store) ListRunnerEvents(ctx context.Context, tx pgx.Tx, p ListRunnerEventsParams) (*pagination.StreamPage[*model.Event], error) {
 	return pagination.Stream(ctx, runnerEventSource{store: s, tx: tx, params: p}, pagination.Options{
 		DefaultPageSize: 200,
 		MaxPageSize:     1000,

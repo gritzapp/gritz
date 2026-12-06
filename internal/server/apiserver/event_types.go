@@ -3,7 +3,6 @@ package apiserver
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 // GetEventTypes returns the event types the caller's org can route on, so
@@ -70,7 +70,7 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 	if err := eventrouter.DefaultSchemaRegistry.ValidateCustomEventTypes(defs); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.store.LockOrg(ctx, tx, caller.OrgID); err != nil {
 			return err
 		}
@@ -87,7 +87,7 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 		if err := s.store.SetOrgCustomEventTypes(ctx, tx, caller.OrgID, defs); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {

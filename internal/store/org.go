@@ -2,16 +2,16 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
+	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) CreateOrg(ctx context.Context, tx *sql.Tx, org *model.Org) error {
+func (s *Store) CreateOrg(ctx context.Context, tx pgx.Tx, org *model.Org) error {
 	now := time.Now().UTC()
 	id, err := s.q(tx).CreateOrg(ctx, sqlc.CreateOrgParams{
 		Name:      org.Name,
@@ -28,7 +28,7 @@ func (s *Store) CreateOrg(ctx context.Context, tx *sql.Tx, org *model.Org) error
 	return nil
 }
 
-func (s *Store) GetOrg(ctx context.Context, tx *sql.Tx, id int64) (*model.Org, error) {
+func (s *Store) GetOrg(ctx context.Context, tx pgx.Tx, id int64) (*model.Org, error) {
 	row, err := s.q(tx).GetOrg(ctx, id)
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func (s *Store) GetOrg(ctx context.Context, tx *sql.Tx, id int64) (*model.Org, e
 	}, nil
 }
 
-func (s *Store) ListOrgsByMember(ctx context.Context, tx *sql.Tx, userID string) ([]*model.Org, error) {
+func (s *Store) ListOrgsByMember(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
 	rows, err := s.q(tx).ListOrgsByMember(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -67,11 +67,11 @@ func (s *Store) ListOrgsByMember(ctx context.Context, tx *sql.Tx, userID string)
 
 // CountOrgMembershipsByUser returns the number of non-archived orgs the user
 // is a member of: the same set ListOrgsByMember returns.
-func (s *Store) CountOrgMembershipsByUser(ctx context.Context, tx *sql.Tx, userID string) (int64, error) {
+func (s *Store) CountOrgMembershipsByUser(ctx context.Context, tx pgx.Tx, userID string) (int64, error) {
 	return s.q(tx).CountOrgMembershipsByUser(ctx, userID)
 }
 
-func (s *Store) UpdateOrg(ctx context.Context, tx *sql.Tx, org *model.Org) error {
+func (s *Store) UpdateOrg(ctx context.Context, tx pgx.Tx, org *model.Org) error {
 	org.UpdatedAt = time.Now().UTC()
 	return s.q(tx).UpdateOrg(ctx, sqlc.UpdateOrgParams{
 		ID:        org.ID,
@@ -80,18 +80,18 @@ func (s *Store) UpdateOrg(ctx context.Context, tx *sql.Tx, org *model.Org) error
 	})
 }
 
-func (s *Store) ArchiveOrg(ctx context.Context, tx *sql.Tx, id int64) error {
+func (s *Store) ArchiveOrg(ctx context.Context, tx pgx.Tx, id int64) error {
 	return s.q(tx).ArchiveOrg(ctx, id)
 }
 
-func (s *Store) DestroyOrg(ctx context.Context, tx *sql.Tx, id int64) error {
+func (s *Store) DestroyOrg(ctx context.Context, tx pgx.Tx, id int64) error {
 	return s.q(tx).DestroyOrg(ctx, id)
 }
 
 // AddOrgMember adds member to its org and sets its Role and CreatedAt to the
 // stored membership's. A user who is already a member keeps their membership
 // as it is.
-func (s *Store) AddOrgMember(ctx context.Context, tx *sql.Tx, member *model.OrgMember) error {
+func (s *Store) AddOrgMember(ctx context.Context, tx pgx.Tx, member *model.OrgMember) error {
 	row, err := s.q(tx).AddOrgMember(ctx, sqlc.AddOrgMemberParams{
 		OrgID:     member.OrgID,
 		UserID:    member.UserID,
@@ -106,14 +106,14 @@ func (s *Store) AddOrgMember(ctx context.Context, tx *sql.Tx, member *model.OrgM
 	return nil
 }
 
-func (s *Store) RemoveOrgMember(ctx context.Context, tx *sql.Tx, orgID int64, userID string) error {
+func (s *Store) RemoveOrgMember(ctx context.Context, tx pgx.Tx, orgID int64, userID string) error {
 	return s.q(tx).RemoveOrgMember(ctx, sqlc.RemoveOrgMemberParams{
 		OrgID:  orgID,
 		UserID: userID,
 	})
 }
 
-func (s *Store) ListOrgMembers(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.OrgMember, error) {
+func (s *Store) ListOrgMembers(ctx context.Context, tx pgx.Tx, orgID int64) ([]*model.OrgMember, error) {
 	rows, err := s.q(tx).ListOrgMembers(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -125,7 +125,7 @@ func (s *Store) ListOrgMembers(ctx context.Context, tx *sql.Tx, orgID int64) ([]
 	return members, nil
 }
 
-func (s *Store) ListOrgMembersWithUsers(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.OrgMemberWithUser, error) {
+func (s *Store) ListOrgMembersWithUsers(ctx context.Context, tx pgx.Tx, orgID int64) ([]*model.OrgMemberWithUser, error) {
 	rows, err := s.q(tx).ListOrgMembersWithUsers(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func (s *Store) ListOrgMembersWithUsers(ctx context.Context, tx *sql.Tx, orgID i
 	return members, nil
 }
 
-func (s *Store) IsOrgMember(ctx context.Context, tx *sql.Tx, orgID int64, userID string) (bool, error) {
+func (s *Store) IsOrgMember(ctx context.Context, tx pgx.Tx, orgID int64, userID string) (bool, error) {
 	return s.q(tx).IsOrgMember(ctx, sqlc.IsOrgMemberParams{
 		OrgID:  orgID,
 		UserID: userID,
@@ -155,7 +155,7 @@ func (s *Store) IsOrgMember(ctx context.Context, tx *sql.Tx, orgID int64, userID
 
 // ResolveOrgOwner verifies that the user is a member of the given org and
 // returns the org ID. Returns an error if the user is not a member.
-func (s *Store) ResolveOrgOwner(ctx context.Context, tx *sql.Tx, orgID int64, userID string) (int64, error) {
+func (s *Store) ResolveOrgOwner(ctx context.Context, tx pgx.Tx, orgID int64, userID string) (int64, error) {
 	ok, err := s.IsOrgMember(ctx, tx, orgID, userID)
 	if err != nil {
 		return 0, err
@@ -166,32 +166,32 @@ func (s *Store) ResolveOrgOwner(ctx context.Context, tx *sql.Tx, orgID int64, us
 	return orgID, nil
 }
 
-func (s *Store) GetOrgAtlassianWebhookSecret(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+func (s *Store) GetOrgAtlassianWebhookSecret(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 	return s.q(tx).GetOrgAtlassianWebhookSecret(ctx, orgID)
 }
 
-func (s *Store) SetOrgAtlassianWebhookSecret(ctx context.Context, tx *sql.Tx, orgID int64, secret string) error {
+func (s *Store) SetOrgAtlassianWebhookSecret(ctx context.Context, tx pgx.Tx, orgID int64, secret string) error {
 	return s.q(tx).SetOrgAtlassianWebhookSecret(ctx, sqlc.SetOrgAtlassianWebhookSecretParams{
 		ID:                     orgID,
 		AtlassianWebhookSecret: secret,
 	})
 }
 
-func (s *Store) SetOrgGitHubInstallation(ctx context.Context, tx *sql.Tx, orgID, installationID int64) error {
+func (s *Store) SetOrgGitHubInstallation(ctx context.Context, tx pgx.Tx, orgID, installationID int64) error {
 	return s.q(tx).SetOrgGitHubInstallation(ctx, sqlc.SetOrgGitHubInstallationParams{
 		ID:                   orgID,
 		GithubInstallationID: installationID,
 	})
 }
 
-func (s *Store) ClearGitHubInstallation(ctx context.Context, tx *sql.Tx, installationID int64) error {
+func (s *Store) ClearGitHubInstallation(ctx context.Context, tx pgx.Tx, installationID int64) error {
 	return s.q(tx).ClearGitHubInstallation(ctx, installationID)
 }
 
 // ListOrgIDsByGitHubInstallation returns the ids of the non-archived orgs that
 // share the given GitHub App installation. It resolves a webhook's installation
 // to the orgs an event belongs to, independent of the actor's membership.
-func (s *Store) ListOrgIDsByGitHubInstallation(ctx context.Context, tx *sql.Tx, installationID int64) ([]int64, error) {
+func (s *Store) ListOrgIDsByGitHubInstallation(ctx context.Context, tx pgx.Tx, installationID int64) ([]int64, error) {
 	return s.q(tx).ListOrgIDsByGitHubInstallation(ctx, installationID)
 }
 
@@ -206,14 +206,14 @@ func toModelOrgMember(row sqlc.OrgMember) *model.OrgMember {
 
 // LockOrg takes a row lock on the org until tx ends. It serializes changes to
 // the org's custom event types and its PagerDuty webhooks.
-func (s *Store) LockOrg(ctx context.Context, tx *sql.Tx, orgID int64) error {
+func (s *Store) LockOrg(ctx context.Context, tx pgx.Tx, orgID int64) error {
 	if tx == nil {
 		panic("store: LockOrg requires a transaction")
 	}
 	return s.q(tx).LockOrg(ctx, orgID)
 }
 
-func (s *Store) GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
+func (s *Store) GetOrgCustomEventTypes(ctx context.Context, tx pgx.Tx, orgID int64) ([]model.EventTypeDef, error) {
 	data, err := s.q(tx).GetOrgCustomEventTypes(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -225,7 +225,7 @@ func (s *Store) GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID in
 	return defs, nil
 }
 
-func (s *Store) SetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64, defs []model.EventTypeDef) error {
+func (s *Store) SetOrgCustomEventTypes(ctx context.Context, tx pgx.Tx, orgID int64, defs []model.EventTypeDef) error {
 	data, err := json.Marshal(defs)
 	if err != nil {
 		return err

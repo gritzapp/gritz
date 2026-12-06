@@ -7,7 +7,6 @@ package taskservice
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"log/slog"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // ErrNotFound reports that the task does not exist in the org.
@@ -60,12 +60,12 @@ func New(opts Options) *Service {
 // the notifications queued in it.
 func (s *Service) InTx(ctx context.Context, f func(tx *Tx) error) error {
 	t := &Tx{s: s}
-	err := s.store.WithTx(ctx, nil, func(sqlTx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(sqlTx pgx.Tx) error {
 		t.sql = sqlTx
 		if err := f(t); err != nil {
 			return err
 		}
-		return sqlTx.Commit()
+		return sqlTx.Commit(ctx)
 	})
 	if err != nil {
 		return err
@@ -104,13 +104,13 @@ func (s *Service) publish(n model.Notification) {
 // Tx is a transaction in which tasks are changed.
 type Tx struct {
 	s             *Service
-	sql           *sql.Tx
+	sql           pgx.Tx
 	notifications []model.Notification
 }
 
 // SQL returns the underlying transaction, for the caller's own writes and locks
 // beside its task changes.
-func (tx *Tx) SQL() *sql.Tx { return tx.sql }
+func (tx *Tx) SQL() pgx.Tx { return tx.sql }
 
 // Notify queues a notification of the caller's own, published with the
 // changes' after commit.

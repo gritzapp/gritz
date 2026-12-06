@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (*gritzv1.CreateOrgResponse, error) {
@@ -29,7 +29,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		Name:  req.Name,
 		Owner: caller.ID,
 	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		// Not locked: concurrent adds can overshoot the cap slightly.
 		n, err := s.store.CountOrgMembershipsByUser(ctx, tx, caller.ID)
 		if err != nil {
@@ -48,7 +48,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		}); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {
@@ -79,7 +79,7 @@ func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (
 	}
 	org, err := s.store.GetOrg(ctx, nil, req.Id)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("org not found"))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -97,7 +97,7 @@ func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (
 	// Archiving the org closes its auth, including the runner's key. A task's
 	// sandbox is destroyed when the runner sees the task archived, so the
 	// user must archive every task while the runner can still see it.
-	err = s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err = s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.store.ArchiveOrg(ctx, tx, req.Id); err != nil {
 			return err
 		}
@@ -111,7 +111,7 @@ func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (
 		if err := s.store.DisableSchedules(ctx, tx, req.Id); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {
@@ -140,7 +140,7 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 	}
 	user, err := s.store.GetUserByEmail(ctx, nil, req.Email)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no user found with email %q", req.Email))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -150,7 +150,7 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 		UserID: user.ID,
 		Role:   "member",
 	}
-	err = s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err = s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		// Not locked: concurrent adds can overshoot the cap slightly.
 		n, err := s.store.CountOrgMembershipsByUser(ctx, tx, user.ID)
 		if err != nil {
@@ -162,7 +162,7 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 		if err := s.store.AddOrgMember(ctx, tx, member); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {

@@ -8,8 +8,6 @@ package sqlc
 import (
 	"context"
 	"time"
-
-	"github.com/lib/pq"
 )
 
 const createLink = `-- name: CreateLink :one
@@ -29,7 +27,7 @@ type CreateLinkParams struct {
 }
 
 func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, createLink,
+	row := q.db.QueryRow(ctx, createLink,
 		arg.TaskID,
 		arg.Relevance,
 		arg.Url,
@@ -48,7 +46,7 @@ DELETE FROM task_links WHERE id = $1
 `
 
 func (q *Queries) DeleteLink(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteLink, id)
+	_, err := q.db.Exec(ctx, deleteLink, id)
 	return err
 }
 
@@ -80,7 +78,7 @@ type FindSubscribedLinksRow struct {
 }
 
 func (q *Queries) FindSubscribedLinks(ctx context.Context, arg FindSubscribedLinksParams) ([]FindSubscribedLinksRow, error) {
-	rows, err := q.db.QueryContext(ctx, findSubscribedLinks, arg.Url, pq.Array(arg.OrgIds))
+	rows, err := q.db.Query(ctx, findSubscribedLinks, arg.Url, arg.OrgIds)
 	if err != nil {
 		return nil, err
 	}
@@ -104,9 +102,6 @@ func (q *Queries) FindSubscribedLinks(ctx context.Context, arg FindSubscribedLin
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -127,7 +122,7 @@ type ListLinksByTaskParams struct {
 }
 
 func (q *Queries) ListLinksByTask(ctx context.Context, arg ListLinksByTaskParams) ([]TaskLink, error) {
-	rows, err := q.db.QueryContext(ctx, listLinksByTask, arg.TaskID, arg.OrgID)
+	rows, err := q.db.Query(ctx, listLinksByTask, arg.TaskID, arg.OrgID)
 	if err != nil {
 		return nil, err
 	}
@@ -148,9 +143,6 @@ func (q *Queries) ListLinksByTask(ctx context.Context, arg ListLinksByTaskParams
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

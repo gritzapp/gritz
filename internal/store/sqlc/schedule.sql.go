@@ -8,8 +8,6 @@ package sqlc
 import (
 	"context"
 	"database/sql"
-
-	"github.com/lib/pq"
 )
 
 const advanceSchedule = `-- name: AdvanceSchedule :exec
@@ -28,7 +26,7 @@ type AdvanceScheduleParams struct {
 }
 
 func (q *Queries) AdvanceSchedule(ctx context.Context, arg AdvanceScheduleParams) error {
-	_, err := q.db.ExecContext(ctx, advanceSchedule,
+	_, err := q.db.Exec(ctx, advanceSchedule,
 		arg.Enabled,
 		arg.NextRunAt,
 		arg.LastRunAt,
@@ -58,7 +56,7 @@ FOR UPDATE SKIP LOCKED
 // the same schedule. The locks are held until the caller's transaction commits, by which
 // point next_run_at has been advanced past now, so the row is no longer due.
 func (q *Queries) ClaimDueSchedules(ctx context.Context, limit int32) ([]Schedule, error) {
-	rows, err := q.db.QueryContext(ctx, claimDueSchedules, limit)
+	rows, err := q.db.Query(ctx, claimDueSchedules, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -84,9 +82,6 @@ func (q *Queries) ClaimDueSchedules(ctx context.Context, limit int32) ([]Schedul
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -105,7 +100,7 @@ type DeleteAgentSchedulesExceptParams struct {
 }
 
 func (q *Queries) DeleteAgentSchedulesExcept(ctx context.Context, arg DeleteAgentSchedulesExceptParams) error {
-	_, err := q.db.ExecContext(ctx, deleteAgentSchedulesExcept, arg.OrgID, arg.AgentID, pq.Array(arg.KeepIds))
+	_, err := q.db.Exec(ctx, deleteAgentSchedulesExcept, arg.OrgID, arg.AgentID, arg.KeepIds)
 	return err
 }
 
@@ -116,7 +111,7 @@ WHERE org_id = $1
 `
 
 func (q *Queries) DisableSchedules(ctx context.Context, orgID int64) error {
-	_, err := q.db.ExecContext(ctx, disableSchedules, orgID)
+	_, err := q.db.Exec(ctx, disableSchedules, orgID)
 	return err
 }
 
@@ -141,7 +136,7 @@ type InsertAgentScheduleParams struct {
 }
 
 func (q *Queries) InsertAgentSchedule(ctx context.Context, arg InsertAgentScheduleParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertAgentSchedule,
+	row := q.db.QueryRow(ctx, insertAgentSchedule,
 		arg.OrgID,
 		arg.Name,
 		arg.AgentID,
@@ -172,7 +167,7 @@ type ListAgentSchedulesParams struct {
 }
 
 func (q *Queries) ListAgentSchedules(ctx context.Context, arg ListAgentSchedulesParams) ([]Schedule, error) {
-	rows, err := q.db.QueryContext(ctx, listAgentSchedules, arg.OrgID, arg.AgentID)
+	rows, err := q.db.Query(ctx, listAgentSchedules, arg.OrgID, arg.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -197,9 +192,6 @@ func (q *Queries) ListAgentSchedules(ctx context.Context, arg ListAgentSchedules
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -215,7 +207,7 @@ ORDER BY agent_id, position, id
 `
 
 func (q *Queries) ListOrgAgentSchedules(ctx context.Context, orgID int64) ([]Schedule, error) {
-	rows, err := q.db.QueryContext(ctx, listOrgAgentSchedules, orgID)
+	rows, err := q.db.Query(ctx, listOrgAgentSchedules, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -240,9 +232,6 @@ func (q *Queries) ListOrgAgentSchedules(ctx context.Context, orgID int64) ([]Sch
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -265,7 +254,7 @@ type LockAgentSchedulesParams struct {
 // Locks the agent's schedules until the transaction ends. Saving or deleting
 // an agent takes these locks before the agent's, in the scheduler's order.
 func (q *Queries) LockAgentSchedules(ctx context.Context, arg LockAgentSchedulesParams) ([]Schedule, error) {
-	rows, err := q.db.QueryContext(ctx, lockAgentSchedules, arg.OrgID, arg.AgentID)
+	rows, err := q.db.Query(ctx, lockAgentSchedules, arg.OrgID, arg.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -290,9 +279,6 @@ func (q *Queries) LockAgentSchedules(ctx context.Context, arg LockAgentSchedules
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -325,7 +311,7 @@ type UpdateAgentScheduleParams struct {
 // Matches the schedule by its agent too, so a save can't take over another
 // agent's schedule.
 func (q *Queries) UpdateAgentSchedule(ctx context.Context, arg UpdateAgentScheduleParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateAgentSchedule,
+	result, err := q.db.Exec(ctx, updateAgentSchedule,
 		arg.Name,
 		arg.Position,
 		arg.CronExpr,
@@ -342,5 +328,5 @@ func (q *Queries) UpdateAgentSchedule(ctx context.Context, arg UpdateAgentSchedu
 	if err != nil {
 		return 0, err
 	}
-	return result.RowsAffected()
+	return result.RowsAffected(), nil
 }

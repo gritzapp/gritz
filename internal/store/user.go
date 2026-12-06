@@ -7,11 +7,12 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
+	"github.com/jackc/pgx/v5"
 )
 
 // UpsertUser creates or updates the user by ID. The email is stored
 // lower-cased, and user.Email is updated to match.
-func (s *Store) UpsertUser(ctx context.Context, tx *sql.Tx, user *model.User) error {
+func (s *Store) UpsertUser(ctx context.Context, tx pgx.Tx, user *model.User) error {
 	user.Email = strings.ToLower(user.Email)
 	row, err := s.q(tx).UpsertUser(ctx, sqlc.UpsertUserParams{
 		ID:    user.ID,
@@ -29,7 +30,7 @@ func (s *Store) UpsertUser(ctx context.Context, tx *sql.Tx, user *model.User) er
 
 // CreateUser creates the user. The email is stored lower-cased, and
 // user.Email is updated to match.
-func (s *Store) CreateUser(ctx context.Context, tx *sql.Tx, user *model.User) error {
+func (s *Store) CreateUser(ctx context.Context, tx pgx.Tx, user *model.User) error {
 	user.Email = strings.ToLower(user.Email)
 	row, err := s.q(tx).CreateUser(ctx, sqlc.CreateUserParams{
 		ID:    user.ID,
@@ -57,7 +58,7 @@ func (s *Store) CreateUser(ctx context.Context, tx *sql.Tx, user *model.User) er
 	return nil
 }
 
-func (s *Store) GetUser(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+func (s *Store) GetUser(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
 	row, err := s.q(tx).GetUser(ctx, id)
 	if err != nil {
 		return nil, err
@@ -77,7 +78,7 @@ func (s *Store) GetUser(ctx context.Context, tx *sql.Tx, id string) (*model.User
 }
 
 // GetUserByEmail returns the user with the given email, ignoring case.
-func (s *Store) GetUserByEmail(ctx context.Context, tx *sql.Tx, email string) (*model.User, error) {
+func (s *Store) GetUserByEmail(ctx context.Context, tx pgx.Tx, email string) (*model.User, error) {
 	row, err := s.q(tx).GetUserByEmail(ctx, strings.ToLower(email))
 	if err != nil {
 		return nil, err
@@ -96,7 +97,7 @@ func (s *Store) GetUserByEmail(ctx context.Context, tx *sql.Tx, email string) (*
 	}, nil
 }
 
-func (s *Store) GetUserByGitHubUserID(ctx context.Context, tx *sql.Tx, githubUserID int64) (*model.User, error) {
+func (s *Store) GetUserByGitHubUserID(ctx context.Context, tx pgx.Tx, githubUserID int64) (*model.User, error) {
 	row, err := s.q(tx).GetUserByGitHubUserID(ctx, sql.NullInt64{Int64: githubUserID, Valid: true})
 	if err != nil {
 		return nil, err
@@ -115,7 +116,7 @@ func (s *Store) GetUserByGitHubUserID(ctx context.Context, tx *sql.Tx, githubUse
 	}, nil
 }
 
-func (s *Store) GetUserByAtlassianAccountID(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*model.User, error) {
+func (s *Store) GetUserByAtlassianAccountID(ctx context.Context, tx pgx.Tx, atlassianAccountID string) (*model.User, error) {
 	row, err := s.q(tx).GetUserByAtlassianAccountID(ctx, sql.NullString{
 		String: atlassianAccountID,
 		Valid:  true,
@@ -137,7 +138,7 @@ func (s *Store) GetUserByAtlassianAccountID(ctx context.Context, tx *sql.Tx, atl
 	}, nil
 }
 
-func (s *Store) LinkGitHubAccount(ctx context.Context, tx *sql.Tx, userID string, githubUserID int64, githubUsername string) error {
+func (s *Store) LinkGitHubAccount(ctx context.Context, tx pgx.Tx, userID string, githubUserID int64, githubUsername string) error {
 	return s.q(tx).LinkGitHubAccount(ctx, sqlc.LinkGitHubAccountParams{
 		ID:             userID,
 		GithubUserID:   sql.NullInt64{Int64: githubUserID, Valid: true},
@@ -145,25 +146,25 @@ func (s *Store) LinkGitHubAccount(ctx context.Context, tx *sql.Tx, userID string
 	})
 }
 
-func (s *Store) UnlinkGitHubAccount(ctx context.Context, tx *sql.Tx, userID string) error {
+func (s *Store) UnlinkGitHubAccount(ctx context.Context, tx pgx.Tx, userID string) error {
 	return s.q(tx).UnlinkGitHubAccount(ctx, userID)
 }
 
-func (s *Store) UpdateGitHubUsername(ctx context.Context, tx *sql.Tx, githubUserID int64, username string) error {
+func (s *Store) UpdateGitHubUsername(ctx context.Context, tx pgx.Tx, githubUserID int64, username string) error {
 	return s.q(tx).UpdateGitHubUsername(ctx, sqlc.UpdateGitHubUsernameParams{
 		GithubUsername: sql.NullString{String: username, Valid: true},
 		GithubUserID:   sql.NullInt64{Int64: githubUserID, Valid: true},
 	})
 }
 
-func (s *Store) UpdateDefaultOrgID(ctx context.Context, tx *sql.Tx, userID string, orgID int64) error {
+func (s *Store) UpdateDefaultOrgID(ctx context.Context, tx pgx.Tx, userID string, orgID int64) error {
 	return s.q(tx).UpdateDefaultOrgID(ctx, sqlc.UpdateDefaultOrgIDParams{
 		ID:           userID,
 		DefaultOrgID: sql.NullInt64{Int64: orgID, Valid: orgID != 0},
 	})
 }
 
-func (s *Store) LinkAtlassianAccount(ctx context.Context, tx *sql.Tx, userID string, atlassianAccountID, atlassianUsername string) error {
+func (s *Store) LinkAtlassianAccount(ctx context.Context, tx pgx.Tx, userID string, atlassianAccountID, atlassianUsername string) error {
 	return s.q(tx).LinkAtlassianAccount(ctx, sqlc.LinkAtlassianAccountParams{
 		ID:                 userID,
 		AtlassianAccountID: sql.NullString{String: atlassianAccountID, Valid: true},
@@ -171,6 +172,6 @@ func (s *Store) LinkAtlassianAccount(ctx context.Context, tx *sql.Tx, userID str
 	})
 }
 
-func (s *Store) UnlinkAtlassianAccount(ctx context.Context, tx *sql.Tx, userID string) error {
+func (s *Store) UnlinkAtlassianAccount(ctx context.Context, tx pgx.Tx, userID string) error {
 	return s.q(tx).UnlinkAtlassianAccount(ctx, userID)
 }

@@ -7,10 +7,11 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
+	"github.com/jackc/pgx/v5"
 )
 
 // DisableSchedules disables all of the org's schedules.
-func (s *Store) DisableSchedules(ctx context.Context, tx *sql.Tx, orgID int64) error {
+func (s *Store) DisableSchedules(ctx context.Context, tx pgx.Tx, orgID int64) error {
 	return s.q(tx).DisableSchedules(ctx, orgID)
 }
 
@@ -19,7 +20,7 @@ func (s *Store) DisableSchedules(ctx context.Context, tx *sql.Tx, orgID int64) e
 // The locks are held until tx commits, so a caller must pass a real transaction:
 // two schedulers ticking at once partition the due set instead of both firing the
 // same schedule.
-func (s *Store) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*model.Schedule, error) {
+func (s *Store) ClaimDueSchedules(ctx context.Context, tx pgx.Tx, limit int) ([]*model.Schedule, error) {
 	rows, err := s.q(tx).ClaimDueSchedules(ctx, int32(limit))
 	if err != nil {
 		return nil, err
@@ -42,7 +43,7 @@ type ScheduleAdvance struct {
 // the schedule. Called in
 // the same transaction as the fire so the advance and the task creation commit
 // together (exactly-once).
-func (s *Store) AdvanceSchedule(ctx context.Context, tx *sql.Tx, id int64, orgID int64, adv ScheduleAdvance) error {
+func (s *Store) AdvanceSchedule(ctx context.Context, tx pgx.Tx, id int64, orgID int64, adv ScheduleAdvance) error {
 	return s.q(tx).AdvanceSchedule(ctx, sqlc.AdvanceScheduleParams{
 		Enabled:    adv.NextRunAt != nil,
 		NextRunAt:  nullTime(adv.NextRunAt),

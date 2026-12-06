@@ -2,7 +2,6 @@ package customserver
 
 import (
 	"context"
-	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -24,7 +24,7 @@ func TestWebhookHandler(t *testing.T) {
 		},
 	}
 	store := &StoreMock{
-		GetOrgCustomEventTypesFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
+		GetOrgCustomEventTypesFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]model.EventTypeDef, error) {
 			return []model.EventTypeDef{{
 				Source: eventrouter.SourceCustom,
 				Type:   "problem",
@@ -205,7 +205,7 @@ func TestWebhookHandler_InvalidEnvelope(t *testing.T) {
 			h := &WebhookHandler{
 				Router: router,
 				Store: &StoreMock{
-					GetOrgCustomEventTypesFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
+					GetOrgCustomEventTypesFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]model.EventTypeDef, error) {
 						return []model.EventTypeDef{{
 							Source: eventrouter.SourceCustom,
 							Type:   "problem",

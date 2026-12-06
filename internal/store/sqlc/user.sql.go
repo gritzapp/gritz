@@ -26,7 +26,7 @@ type CreateUserParams struct {
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
-	row := q.db.QueryRowContext(ctx, createUser,
+	row := q.db.QueryRow(ctx, createUser,
 		arg.ID,
 		arg.Email,
 		arg.Name,
@@ -57,7 +57,7 @@ WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
-	row := q.db.QueryRowContext(ctx, getUser, id)
+	row := q.db.QueryRow(ctx, getUser, id)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -81,7 +81,7 @@ WHERE atlassian_account_id = $1
 `
 
 func (q *Queries) GetUserByAtlassianAccountID(ctx context.Context, atlassianAccountID sql.NullString) (User, error) {
-	row := q.db.QueryRowContext(ctx, getUserByAtlassianAccountID, atlassianAccountID)
+	row := q.db.QueryRow(ctx, getUserByAtlassianAccountID, atlassianAccountID)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -105,7 +105,7 @@ WHERE email = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
+	row := q.db.QueryRow(ctx, getUserByEmail, email)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -129,7 +129,7 @@ WHERE github_user_id = $1
 `
 
 func (q *Queries) GetUserByGitHubUserID(ctx context.Context, githubUserID sql.NullInt64) (User, error) {
-	row := q.db.QueryRowContext(ctx, getUserByGitHubUserID, githubUserID)
+	row := q.db.QueryRow(ctx, getUserByGitHubUserID, githubUserID)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -161,7 +161,7 @@ type LinkAtlassianAccountParams struct {
 }
 
 func (q *Queries) LinkAtlassianAccount(ctx context.Context, arg LinkAtlassianAccountParams) error {
-	_, err := q.db.ExecContext(ctx, linkAtlassianAccount, arg.ID, arg.AtlassianAccountID, arg.AtlassianUsername)
+	_, err := q.db.Exec(ctx, linkAtlassianAccount, arg.ID, arg.AtlassianAccountID, arg.AtlassianUsername)
 	return err
 }
 
@@ -180,7 +180,7 @@ type LinkGitHubAccountParams struct {
 }
 
 func (q *Queries) LinkGitHubAccount(ctx context.Context, arg LinkGitHubAccountParams) error {
-	_, err := q.db.ExecContext(ctx, linkGitHubAccount, arg.ID, arg.GithubUserID, arg.GithubUsername)
+	_, err := q.db.Exec(ctx, linkGitHubAccount, arg.ID, arg.GithubUserID, arg.GithubUsername)
 	return err
 }
 
@@ -193,7 +193,7 @@ WHERE id = $1
 `
 
 func (q *Queries) UnlinkAtlassianAccount(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, unlinkAtlassianAccount, id)
+	_, err := q.db.Exec(ctx, unlinkAtlassianAccount, id)
 	return err
 }
 
@@ -206,7 +206,7 @@ WHERE id = $1
 `
 
 func (q *Queries) UnlinkGitHubAccount(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, unlinkGitHubAccount, id)
+	_, err := q.db.Exec(ctx, unlinkGitHubAccount, id)
 	return err
 }
 
@@ -223,7 +223,7 @@ type UpdateDefaultOrgIDParams struct {
 }
 
 func (q *Queries) UpdateDefaultOrgID(ctx context.Context, arg UpdateDefaultOrgIDParams) error {
-	_, err := q.db.ExecContext(ctx, updateDefaultOrgID, arg.ID, arg.DefaultOrgID)
+	_, err := q.db.Exec(ctx, updateDefaultOrgID, arg.ID, arg.DefaultOrgID)
 	return err
 }
 
@@ -240,7 +240,7 @@ type UpdateGitHubUsernameParams struct {
 }
 
 func (q *Queries) UpdateGitHubUsername(ctx context.Context, arg UpdateGitHubUsernameParams) error {
-	_, err := q.db.ExecContext(ctx, updateGitHubUsername, arg.GithubUsername, arg.GithubUserID)
+	_, err := q.db.Exec(ctx, updateGitHubUsername, arg.GithubUsername, arg.GithubUserID)
 	return err
 }
 
@@ -261,7 +261,7 @@ type UpsertUserParams struct {
 }
 
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) (User, error) {
-	row := q.db.QueryRowContext(ctx, upsertUser, arg.ID, arg.Email, arg.Name)
+	row := q.db.QueryRow(ctx, upsertUser, arg.ID, arg.Email, arg.Name)
 	var i User
 	err := row.Scan(
 		&i.ID,

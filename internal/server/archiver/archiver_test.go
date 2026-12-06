@@ -150,7 +150,7 @@ func TestArchiver_Tick_SessionTimezoneDoesNotSkewDeadline(t *testing.T) {
 	q.Set("timezone", "Asia/Tokyo")
 	u.RawQuery = q.Encode()
 
-	db, err := store.Open(u.String(), false)
+	db, err := store.Open(t.Context(), u.String(), false)
 	assert.NilError(t, err)
 	t.Cleanup(func() { db.Close() })
 	st := store.New(db)

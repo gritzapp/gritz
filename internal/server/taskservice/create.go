@@ -2,12 +2,12 @@ package taskservice
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/jackc/pgx/v5"
 )
 
 // CreateParams describes a task to create from an agent.
@@ -50,7 +50,7 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	}
 	// Hold the agent so a concurrent DeleteAgent sees this task.
 	if err := st.LockLiveAgent(ctx, tx.sql, task.OrgID, task.AgentID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("agent %d: %w", task.AgentID, ErrAgentDeleted)
 		}
 		return nil, err

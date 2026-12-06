@@ -16,7 +16,6 @@ package scheduler
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -25,14 +24,15 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // Store is the subset of *store.Store the scheduler uses. *store.Store
 // satisfies it; tests narrow the claim to their own schedules.
 type Store interface {
-	ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*model.Schedule, error)
-	AdvanceSchedule(ctx context.Context, tx *sql.Tx, id int64, orgID int64, adv store.ScheduleAdvance) error
-	GetAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) (*model.Agent, error)
+	ClaimDueSchedules(ctx context.Context, tx pgx.Tx, limit int) ([]*model.Schedule, error)
+	AdvanceSchedule(ctx context.Context, tx pgx.Tx, id int64, orgID int64, adv store.ScheduleAdvance) error
+	GetAgent(ctx context.Context, tx pgx.Tx, orgID, id int64) (*model.Agent, error)
 }
 
 // DefaultInterval is how often the scheduler tick fires when no override is set.

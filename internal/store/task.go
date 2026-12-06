@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json/v2"
 	"fmt"
 	"slices"
@@ -11,9 +10,10 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 	"github.com/gritzapp/gritz/internal/x/pagination"
+	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) CreateTask(ctx context.Context, tx *sql.Tx, task *model.Task) error {
+func (s *Store) CreateTask(ctx context.Context, tx pgx.Tx, task *model.Task) error {
 	now := time.Now().UTC()
 	// json/v2 encodes a nil map as {}: tasks.variables holds an object even
 	// when the task has none.
@@ -51,7 +51,7 @@ func (s *Store) CreateTask(ctx context.Context, tx *sql.Tx, task *model.Task) er
 	return nil
 }
 
-func (s *Store) GetTask(ctx context.Context, tx *sql.Tx, id int64, orgID int64) (*model.Task, error) {
+func (s *Store) GetTask(ctx context.Context, tx pgx.Tx, id int64, orgID int64) (*model.Task, error) {
 	row, err := s.q(tx).GetTask(ctx, sqlc.GetTaskParams{
 		ID:    id,
 		OrgID: orgID,
@@ -62,7 +62,7 @@ func (s *Store) GetTask(ctx context.Context, tx *sql.Tx, id int64, orgID int64) 
 	return toModelTask(row)
 }
 
-func (s *Store) GetTaskForUpdate(ctx context.Context, tx *sql.Tx, id int64, orgID int64) (*model.Task, error) {
+func (s *Store) GetTaskForUpdate(ctx context.Context, tx pgx.Tx, id int64, orgID int64) (*model.Task, error) {
 	row, err := s.q(tx).GetTaskForUpdate(ctx, sqlc.GetTaskForUpdateParams{
 		ID:    id,
 		OrgID: orgID,
@@ -73,7 +73,7 @@ func (s *Store) GetTaskForUpdate(ctx context.Context, tx *sql.Tx, id int64, orgI
 	return toModelTask(row)
 }
 
-func (s *Store) ListTasks(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.Task, error) {
+func (s *Store) ListTasks(ctx context.Context, tx pgx.Tx, orgID int64) ([]*model.Task, error) {
 	rows, err := s.q(tx).ListTasks(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ func (s *Store) ListTasks(ctx context.Context, tx *sql.Tx, orgID int64) ([]*mode
 }
 
 // HasUnarchivedTasks reports whether the org has any unarchived task.
-func (s *Store) HasUnarchivedTasks(ctx context.Context, tx *sql.Tx, orgID int64) (bool, error) {
+func (s *Store) HasUnarchivedTasks(ctx context.Context, tx pgx.Tx, orgID int64) (bool, error) {
 	return s.q(tx).HasUnarchivedTasks(ctx, orgID)
 }
 
@@ -112,7 +112,7 @@ type ListTasksPageParams struct {
 // it newest first.
 type taskSource struct {
 	store  *Store
-	tx     *sql.Tx
+	tx     pgx.Tx
 	params ListTasksPageParams
 }
 
@@ -158,7 +158,7 @@ func (src taskSource) Cursor(t *model.Task) taskCursor {
 // and the opaque token format. A bad PageSize, an undecodable PageToken, or a
 // token whose filters disagree with the request surfaces as a wrapped
 // pagination.ErrInvalidRequest; query failures surface as-is.
-func (s *Store) ListTasksPage(ctx context.Context, tx *sql.Tx, p ListTasksPageParams) (*pagination.ListPage[*model.Task], error) {
+func (s *Store) ListTasksPage(ctx context.Context, tx pgx.Tx, p ListTasksPageParams) (*pagination.ListPage[*model.Task], error) {
 	return pagination.List(ctx, taskSource{store: s, tx: tx, params: p}, pagination.Options{
 		DefaultPageSize: 50,
 		MaxPageSize:     100,
@@ -167,7 +167,7 @@ func (s *Store) ListTasksPage(ctx context.Context, tx *sql.Tx, p ListTasksPagePa
 	})
 }
 
-func (s *Store) UpdateTask(ctx context.Context, tx *sql.Tx, task *model.Task) error {
+func (s *Store) UpdateTask(ctx context.Context, tx pgx.Tx, task *model.Task) error {
 	task.UpdatedAt = time.Now().UTC()
 	return s.q(tx).UpdateTask(ctx, sqlc.UpdateTaskParams{
 		Name:         task.Name,
@@ -195,7 +195,7 @@ type TaskDueForArchive struct {
 	OrgID   int64
 }
 
-func (s *Store) ListTasksDueForArchive(ctx context.Context, tx *sql.Tx, limit int) ([]TaskDueForArchive, error) {
+func (s *Store) ListTasksDueForArchive(ctx context.Context, tx pgx.Tx, limit int) ([]TaskDueForArchive, error) {
 	rows, err := s.q(tx).ListTasksDueForArchive(ctx, int32(limit))
 	if err != nil {
 		return nil, err
@@ -207,7 +207,7 @@ func (s *Store) ListTasksDueForArchive(ctx context.Context, tx *sql.Tx, limit in
 	return out, nil
 }
 
-func (s *Store) DeleteTask(ctx context.Context, tx *sql.Tx, id int64, orgID int64) error {
+func (s *Store) DeleteTask(ctx context.Context, tx pgx.Tx, id int64, orgID int64) error {
 	return s.q(tx).DeleteTask(ctx, sqlc.DeleteTaskParams{
 		ID:    id,
 		OrgID: orgID,
@@ -218,7 +218,7 @@ func (s *Store) DeleteTask(ctx context.Context, tx *sql.Tx, id int64, orgID int6
 // currently holds session. Called when a debug-shell rendezvous tears down so a
 // later restart of that task is a normal agent run, not another shell. A no-op
 // if no task holds the session.
-func (s *Store) ClearShellSession(ctx context.Context, tx *sql.Tx, session string, orgID int64) error {
+func (s *Store) ClearShellSession(ctx context.Context, tx pgx.Tx, session string, orgID int64) error {
 	return s.q(tx).ClearShellSession(ctx, sqlc.ClearShellSessionParams{
 		ShellSession: session,
 		OrgID:        orgID,

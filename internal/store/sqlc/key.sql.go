@@ -9,8 +9,6 @@ import (
 	"context"
 	"database/sql"
 	"time"
-
-	"github.com/lib/pq"
 )
 
 const createKey = `-- name: CreateKey :exec
@@ -29,14 +27,14 @@ type CreateKeyParams struct {
 }
 
 func (q *Queries) CreateKey(ctx context.Context, arg CreateKeyParams) error {
-	_, err := q.db.ExecContext(ctx, createKey,
+	_, err := q.db.Exec(ctx, createKey,
 		arg.ID,
 		arg.Name,
 		arg.TokenHash,
 		arg.ExpiresAt,
 		arg.CreatedAt,
 		arg.OrgID,
-		pq.Array(arg.Scopes),
+		arg.Scopes,
 	)
 	return err
 }
@@ -51,7 +49,7 @@ type DeleteKeyParams struct {
 }
 
 func (q *Queries) DeleteKey(ctx context.Context, arg DeleteKeyParams) error {
-	_, err := q.db.ExecContext(ctx, deleteKey, arg.ID, arg.OrgID)
+	_, err := q.db.Exec(ctx, deleteKey, arg.ID, arg.OrgID)
 	return err
 }
 
@@ -67,7 +65,7 @@ type GetKeyParams struct {
 }
 
 func (q *Queries) GetKey(ctx context.Context, arg GetKeyParams) (Key, error) {
-	row := q.db.QueryRowContext(ctx, getKey, arg.ID, arg.OrgID)
+	row := q.db.QueryRow(ctx, getKey, arg.ID, arg.OrgID)
 	var i Key
 	err := row.Scan(
 		&i.ID,
@@ -76,7 +74,7 @@ func (q *Queries) GetKey(ctx context.Context, arg GetKeyParams) (Key, error) {
 		&i.OrgID,
 		&i.ExpiresAt,
 		&i.CreatedAt,
-		pq.Array(&i.Scopes),
+		&i.Scopes,
 	)
 	return i, err
 }
@@ -90,7 +88,7 @@ WHERE k.token_hash = $1 AND o.archived = FALSE
 
 // A key of an archived org matches nothing, so it fails authentication.
 func (q *Queries) GetKeyByHash(ctx context.Context, tokenHash string) (Key, error) {
-	row := q.db.QueryRowContext(ctx, getKeyByHash, tokenHash)
+	row := q.db.QueryRow(ctx, getKeyByHash, tokenHash)
 	var i Key
 	err := row.Scan(
 		&i.ID,
@@ -99,7 +97,7 @@ func (q *Queries) GetKeyByHash(ctx context.Context, tokenHash string) (Key, erro
 		&i.OrgID,
 		&i.ExpiresAt,
 		&i.CreatedAt,
-		pq.Array(&i.Scopes),
+		&i.Scopes,
 	)
 	return i, err
 }
@@ -112,7 +110,7 @@ ORDER BY created_at DESC
 `
 
 func (q *Queries) ListKeys(ctx context.Context, orgID int64) ([]Key, error) {
-	rows, err := q.db.QueryContext(ctx, listKeys, orgID)
+	rows, err := q.db.Query(ctx, listKeys, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -127,14 +125,11 @@ func (q *Queries) ListKeys(ctx context.Context, orgID int64) ([]Key, error) {
 			&i.OrgID,
 			&i.ExpiresAt,
 			&i.CreatedAt,
-			pq.Array(&i.Scopes),
+			&i.Scopes,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

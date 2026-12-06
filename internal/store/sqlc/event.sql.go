@@ -9,8 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"time"
-
-	"github.com/lib/pq"
 )
 
 const createEvent = `-- name: CreateEvent :one
@@ -34,7 +32,7 @@ type CreateEventRow struct {
 }
 
 func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (CreateEventRow, error) {
-	row := q.db.QueryRowContext(ctx, createEvent,
+	row := q.db.QueryRow(ctx, createEvent,
 		arg.TaskID,
 		arg.OrgID,
 		arg.Type,
@@ -57,7 +55,7 @@ type DeleteEventParams struct {
 }
 
 func (q *Queries) DeleteEvent(ctx context.Context, arg DeleteEventParams) error {
-	_, err := q.db.ExecContext(ctx, deleteEvent, arg.ID, arg.OrgID)
+	_, err := q.db.Exec(ctx, deleteEvent, arg.ID, arg.OrgID)
 	return err
 }
 
@@ -73,7 +71,7 @@ type GetEventParams struct {
 }
 
 func (q *Queries) GetEvent(ctx context.Context, arg GetEventParams) (Event, error) {
-	row := q.db.QueryRowContext(ctx, getEvent, arg.ID, arg.OrgID)
+	row := q.db.QueryRow(ctx, getEvent, arg.ID, arg.OrgID)
 	var i Event
 	err := row.Scan(
 		&i.ID,
@@ -109,7 +107,7 @@ type ListEventsParams struct {
 // out non-external arms (instruction/link/...) that also carry an org_id but are
 // not org-feed rows.
 func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]Event, error) {
-	rows, err := q.db.QueryContext(ctx, listEvents, arg.OrgID, arg.Limit, pq.Array(arg.Types))
+	rows, err := q.db.Query(ctx, listEvents, arg.OrgID, arg.Limit, arg.Types)
 	if err != nil {
 		return nil, err
 	}
@@ -130,9 +128,6 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]Event
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -161,7 +156,7 @@ type ListEventsByTaskParams struct {
 // docs/src/content/docs/proposals/implemented/unified-task-event-stream.md
 // "The agent's brief").
 func (q *Queries) ListEventsByTask(ctx context.Context, arg ListEventsByTaskParams) ([]Event, error) {
-	rows, err := q.db.QueryContext(ctx, listEventsByTask, arg.TaskID, arg.OrgID, pq.Array(arg.Types))
+	rows, err := q.db.Query(ctx, listEventsByTask, arg.TaskID, arg.OrgID, arg.Types)
 	if err != nil {
 		return nil, err
 	}
@@ -182,9 +177,6 @@ func (q *Queries) ListEventsByTask(ctx context.Context, arg ListEventsByTaskPara
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -215,10 +207,10 @@ type ListEventsByTaskAscParams struct {
 // walk; a cursor of 0 follows from the start. The optional types filter
 // matches ListEventsByTask; covered by idx_events_task_id_id (no new migration).
 func (q *Queries) ListEventsByTaskAsc(ctx context.Context, arg ListEventsByTaskAscParams) ([]Event, error) {
-	rows, err := q.db.QueryContext(ctx, listEventsByTaskAsc,
+	rows, err := q.db.Query(ctx, listEventsByTaskAsc,
 		arg.TaskID,
 		arg.OrgID,
-		pq.Array(arg.Types),
+		arg.Types,
 		arg.CursorID,
 		arg.PageLimit,
 	)
@@ -242,9 +234,6 @@ func (q *Queries) ListEventsByTaskAsc(ctx context.Context, arg ListEventsByTaskA
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -277,10 +266,10 @@ type ListEventsByTaskDescParams struct {
 // The optional types filter matches ListEventsByTask; covered by
 // idx_events_task_id_id (no new migration).
 func (q *Queries) ListEventsByTaskDesc(ctx context.Context, arg ListEventsByTaskDescParams) ([]Event, error) {
-	rows, err := q.db.QueryContext(ctx, listEventsByTaskDesc,
+	rows, err := q.db.Query(ctx, listEventsByTaskDesc,
 		arg.TaskID,
 		arg.OrgID,
-		pq.Array(arg.Types),
+		arg.Types,
 		arg.UseCursor,
 		arg.CursorID,
 		arg.PageLimit,
@@ -305,9 +294,6 @@ func (q *Queries) ListEventsByTaskDesc(ctx context.Context, arg ListEventsByTask
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -341,7 +327,7 @@ type ListRunnerEventsParams struct {
 // held back until everything older has finished. Covered by idx_events_xid_id.
 // See docs/src/content/docs/proposals/implemented/runner-event-replica.md.
 func (q *Queries) ListRunnerEvents(ctx context.Context, arg ListRunnerEventsParams) ([]Event, error) {
-	rows, err := q.db.QueryContext(ctx, listRunnerEvents,
+	rows, err := q.db.Query(ctx, listRunnerEvents,
 		arg.Runner,
 		arg.OrgID,
 		arg.AfterXid,
@@ -368,9 +354,6 @@ func (q *Queries) ListRunnerEvents(ctx context.Context, arg ListRunnerEventsPara
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

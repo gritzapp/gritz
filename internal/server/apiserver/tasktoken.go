@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/jackc/pgx/v5"
 )
 
 // CreateTaskToken mints a narrow app JWT for a task. The runner calls it instead
@@ -39,7 +39,7 @@ func (s *Server) CreateTaskToken(ctx context.Context, req *gritzv1.CreateTaskTok
 	// turns another org's task into NotFound rather than leaking its existence.
 	task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)

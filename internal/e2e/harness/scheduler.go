@@ -2,11 +2,11 @@ package harness
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/scheduler"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // FireSchedule fires the agent's schedule once through the server's
@@ -32,14 +32,14 @@ type claimOne struct {
 	orgID, agentID, id int64
 }
 
-func (c claimOne) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*model.Schedule, error) {
+func (c claimOne) ClaimDueSchedules(ctx context.Context, tx pgx.Tx, limit int) ([]*model.Schedule, error) {
 	scheds, err := c.LockAgentSchedules(ctx, tx, c.orgID, c.agentID)
 	if err != nil {
 		return nil, err
 	}
 	sched, ok := scheds[c.id]
 	if !ok {
-		return nil, sql.ErrNoRows
+		return nil, pgx.ErrNoRows
 	}
 	return []*model.Schedule{sched}, nil
 }

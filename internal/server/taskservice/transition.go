@@ -2,7 +2,6 @@ package taskservice
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/jackc/pgx/v5"
 )
 
 // record is what a change applied to a task records: its lifecycle event and
@@ -28,7 +28,7 @@ type record struct {
 func (tx *Tx) load(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
 	task, err := tx.s.store.GetTaskForUpdate(ctx, tx.sql, ref.ID, ref.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("task %d: %w", ref.ID, ErrNotFound)
 		}
 		return nil, err
@@ -252,7 +252,7 @@ func (tx *Tx) Unarchive(ctx context.Context, a Actor, ref Ref) (*model.Task, err
 		// An unarchived task's agent is live: hold it so a concurrent
 		// DeleteAgent sees this task, and refuse a task of a deleted agent.
 		if err := tx.s.store.LockLiveAgent(ctx, tx.sql, task.OrgID, task.AgentID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
+			if errors.Is(err, pgx.ErrNoRows) {
 				return record{}, fmt.Errorf("task %d's agent %d: %w", task.ID, task.AgentID, ErrAgentDeleted)
 			}
 			return record{}, err

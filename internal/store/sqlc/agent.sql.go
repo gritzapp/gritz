@@ -10,8 +10,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"time"
-
-	"github.com/lib/pq"
 )
 
 const agentInUse = `-- name: AgentInUse :one
@@ -28,7 +26,7 @@ type AgentInUseParams struct {
 
 // Whether an unarchived task references the agent.
 func (q *Queries) AgentInUse(ctx context.Context, arg AgentInUseParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, agentInUse, arg.AgentID, arg.OrgID)
+	row := q.db.QueryRow(ctx, agentInUse, arg.AgentID, arg.OrgID)
 	var in_use bool
 	err := row.Scan(&in_use)
 	return in_use, err
@@ -56,7 +54,7 @@ type CreateAgentParams struct {
 }
 
 func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, createAgent,
+	row := q.db.QueryRow(ctx, createAgent,
 		arg.OrgID,
 		arg.Name,
 		arg.Workspace,
@@ -87,7 +85,7 @@ type DeleteAgentParams struct {
 
 // Soft-deletes the agent: archived tasks keep referencing its row.
 func (q *Queries) DeleteAgent(ctx context.Context, arg DeleteAgentParams) error {
-	_, err := q.db.ExecContext(ctx, deleteAgent, arg.ID, arg.OrgID)
+	_, err := q.db.Exec(ctx, deleteAgent, arg.ID, arg.OrgID)
 	return err
 }
 
@@ -103,7 +101,7 @@ type GetAgentParams struct {
 }
 
 func (q *Queries) GetAgent(ctx context.Context, arg GetAgentParams) (Agent, error) {
-	row := q.db.QueryRowContext(ctx, getAgent, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getAgent, arg.OrgID, arg.ID)
 	var i Agent
 	err := row.Scan(
 		&i.ID,
@@ -134,7 +132,7 @@ ORDER BY name, id
 `
 
 func (q *Queries) ListAgents(ctx context.Context, orgID int64) ([]Agent, error) {
-	rows, err := q.db.QueryContext(ctx, listAgents, orgID)
+	rows, err := q.db.Query(ctx, listAgents, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -163,9 +161,6 @@ func (q *Queries) ListAgents(ctx context.Context, orgID int64) ([]Agent, error) 
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -229,7 +224,7 @@ type ListAgentsForEventRow struct {
 // the actor already belongs to). An empty org_ids reduces this to the member
 // orgs; an empty user_id yields just the non-member branch.
 func (q *Queries) ListAgentsForEvent(ctx context.Context, arg ListAgentsForEventParams) ([]ListAgentsForEventRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAgentsForEvent, arg.UserID, pq.Array(arg.OrgIds))
+	rows, err := q.db.Query(ctx, listAgentsForEvent, arg.UserID, arg.OrgIds)
 	if err != nil {
 		return nil, err
 	}
@@ -260,9 +255,6 @@ func (q *Queries) ListAgentsForEvent(ctx context.Context, arg ListAgentsForEvent
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -281,7 +273,7 @@ type LockAgentForDeleteParams struct {
 }
 
 func (q *Queries) LockAgentForDelete(ctx context.Context, arg LockAgentForDeleteParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, lockAgentForDelete, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, lockAgentForDelete, arg.OrgID, arg.ID)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -302,7 +294,7 @@ type LockLiveAgentParams struct {
 // locks it for update) can't delete it while a task of it is created or
 // unarchived.
 func (q *Queries) LockLiveAgent(ctx context.Context, arg LockLiveAgentParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, lockLiveAgent, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, lockLiveAgent, arg.OrgID, arg.ID)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -333,7 +325,7 @@ type UpdateAgentParams struct {
 }
 
 func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateAgent,
+	result, err := q.db.Exec(ctx, updateAgent,
 		arg.Name,
 		arg.Workspace,
 		arg.Runner,
@@ -351,5 +343,5 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (int64
 	if err != nil {
 		return 0, err
 	}
-	return result.RowsAffected()
+	return result.RowsAffected(), nil
 }

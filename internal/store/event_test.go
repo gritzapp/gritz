@@ -1,7 +1,6 @@
 package store_test
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/pagination"
 	"github.com/gritzapp/gritz/internal/x/testx"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -298,11 +298,11 @@ func TestListRunnerEvents_CommitOutOfIDOrder(t *testing.T) {
 
 	// Act - Tx A inserts first (lower id), Tx B inserts second and commits
 	// first; read while A is still open, then again once A commits.
-	err := s.WithTx(t.Context(), nil, func(txA *sql.Tx) error {
+	err := s.WithTx(t.Context(), nil, func(txA pgx.Tx) error {
 		assert.NilError(t, s.CreateEvent(t.Context(), txA, eventA))
-		err := s.WithTx(t.Context(), nil, func(txB *sql.Tx) error {
+		err := s.WithTx(t.Context(), nil, func(txB pgx.Tx) error {
 			assert.NilError(t, s.CreateEvent(t.Context(), txB, eventB))
-			return txB.Commit()
+			return txB.Commit(t.Context())
 		})
 		assert.NilError(t, err)
 		heldBack, err = s.ListRunnerEvents(t.Context(), nil, store.ListRunnerEventsParams{
@@ -310,7 +310,7 @@ func TestListRunnerEvents_CommitOutOfIDOrder(t *testing.T) {
 			Runner: "runner-1",
 		})
 		assert.NilError(t, err)
-		return txA.Commit()
+		return txA.Commit(t.Context())
 	})
 	assert.NilError(t, err)
 	got, _ := teststore.WaitRunnerEvents(t, s, org, teststore.WaitRunnerEventsOptions{

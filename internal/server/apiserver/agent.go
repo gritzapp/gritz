@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/taskvar"
 	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 // Agents are org configuration: reading one needs OpOrgRead and changing one
@@ -33,7 +33,7 @@ func (s *Server) CreateAgent(ctx context.Context, req *gritzv1.CreateAgentReques
 	for _, sched := range agent.Schedules {
 		sched.ID = 0
 	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.validateAgent(ctx, tx, agent); err != nil {
 			return err
 		}
@@ -46,7 +46,7 @@ func (s *Server) CreateAgent(ctx context.Context, req *gritzv1.CreateAgentReques
 		if err := s.store.CreateAgent(ctx, tx, agent); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {
@@ -73,7 +73,7 @@ func (s *Server) GetAgent(ctx context.Context, req *gritzv1.GetAgentRequest) (*g
 	}
 	agent, err := s.store.GetAgent(ctx, nil, caller.OrgID, req.Id)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", req.Id))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -103,7 +103,7 @@ func (s *Server) UpdateAgent(ctx context.Context, req *gritzv1.UpdateAgentReques
 	}
 	agent := protoconv.AgentFromProto(caller.OrgID, req.GetAgent())
 	now := time.Now()
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.validateAgent(ctx, tx, agent); err != nil {
 			return err
 		}
@@ -134,13 +134,13 @@ func (s *Server) UpdateAgent(ctx context.Context, req *gritzv1.UpdateAgentReques
 		if err := s.store.UpdateAgent(ctx, tx, agent); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {
 			return nil, err
 		}
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", agent.ID))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -162,14 +162,14 @@ func (s *Server) DeleteAgent(ctx context.Context, req *gritzv1.DeleteAgentReques
 	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.store.DeleteAgent(ctx, tx, caller.OrgID, req.Id); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", req.Id))
 		}
 		if errors.Is(err, store.ErrAgentInUse) {
@@ -194,7 +194,7 @@ func (s *Server) DeleteAgent(ctx context.Context, req *gritzv1.DeleteAgentReques
 // org's custom event types, its template: a name, a workspace registered on
 // its runner, and variables the workspace accepts, and its schedules' cron
 // expressions and timezones.
-func (s *Server) validateAgent(ctx context.Context, tx *sql.Tx, agent *model.Agent) error {
+func (s *Server) validateAgent(ctx context.Context, tx pgx.Tx, agent *model.Agent) error {
 	if agent.Name == "" {
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
 	}
@@ -212,7 +212,7 @@ func (s *Server) validateAgent(ctx context.Context, tx *sql.Tx, agent *model.Age
 	}
 	ws, err := s.store.GetWorkspace(ctx, tx, agent.Runner, agent.Workspace, agent.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("workspace %q not found on runner %q", agent.Workspace, agent.Runner))
 		}
 		return err

@@ -3,7 +3,6 @@ package scheduler
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"slices"
 	"testing"
@@ -15,6 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
 )
@@ -29,7 +29,7 @@ type claimAgent struct {
 	advanceErr     error
 }
 
-func (c claimAgent) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int) ([]*model.Schedule, error) {
+func (c claimAgent) ClaimDueSchedules(ctx context.Context, tx pgx.Tx, limit int) ([]*model.Schedule, error) {
 	scheds, err := c.LockAgentSchedules(ctx, tx, c.orgID, c.agentID)
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (c claimAgent) ClaimDueSchedules(ctx context.Context, tx *sql.Tx, limit int
 	return due, nil
 }
 
-func (c claimAgent) AdvanceSchedule(ctx context.Context, tx *sql.Tx, id, orgID int64, adv store.ScheduleAdvance) error {
+func (c claimAgent) AdvanceSchedule(ctx context.Context, tx pgx.Tx, id, orgID int64, adv store.ScheduleAdvance) error {
 	if c.advanceErr != nil {
 		return c.advanceErr
 	}
