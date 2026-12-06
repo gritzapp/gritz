@@ -2,12 +2,12 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // UpsertUser creates or updates the user by ID. The email is stored
@@ -36,15 +36,15 @@ func (s *Store) CreateUser(ctx context.Context, tx pgx.Tx, user *model.User) err
 		ID:    user.ID,
 		Email: user.Email,
 		Name:  user.Name,
-		GithubUserID: sql.NullInt64{
+		GithubUserID: pgtype.Int8{
 			Int64: user.GitHubUserID,
 			Valid: user.GitHubUserID != 0,
 		},
-		GithubUsername: sql.NullString{
+		GithubUsername: pgtype.Text{
 			String: user.GitHubUsername,
 			Valid:  user.GitHubUsername != "",
 		},
-		DefaultOrgID: sql.NullInt64{
+		DefaultOrgID: pgtype.Int8{
 			Int64: user.DefaultOrgID,
 			Valid: user.DefaultOrgID != 0,
 		},
@@ -98,7 +98,7 @@ func (s *Store) GetUserByEmail(ctx context.Context, tx pgx.Tx, email string) (*m
 }
 
 func (s *Store) GetUserByGitHubUserID(ctx context.Context, tx pgx.Tx, githubUserID int64) (*model.User, error) {
-	row, err := s.q(tx).GetUserByGitHubUserID(ctx, sql.NullInt64{Int64: githubUserID, Valid: true})
+	row, err := s.q(tx).GetUserByGitHubUserID(ctx, pgtype.Int8{Int64: githubUserID, Valid: true})
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (s *Store) GetUserByGitHubUserID(ctx context.Context, tx pgx.Tx, githubUser
 }
 
 func (s *Store) GetUserByAtlassianAccountID(ctx context.Context, tx pgx.Tx, atlassianAccountID string) (*model.User, error) {
-	row, err := s.q(tx).GetUserByAtlassianAccountID(ctx, sql.NullString{
+	row, err := s.q(tx).GetUserByAtlassianAccountID(ctx, pgtype.Text{
 		String: atlassianAccountID,
 		Valid:  true,
 	})
@@ -141,8 +141,8 @@ func (s *Store) GetUserByAtlassianAccountID(ctx context.Context, tx pgx.Tx, atla
 func (s *Store) LinkGitHubAccount(ctx context.Context, tx pgx.Tx, userID string, githubUserID int64, githubUsername string) error {
 	return s.q(tx).LinkGitHubAccount(ctx, sqlc.LinkGitHubAccountParams{
 		ID:             userID,
-		GithubUserID:   sql.NullInt64{Int64: githubUserID, Valid: true},
-		GithubUsername: sql.NullString{String: githubUsername, Valid: true},
+		GithubUserID:   pgtype.Int8{Int64: githubUserID, Valid: true},
+		GithubUsername: pgtype.Text{String: githubUsername, Valid: true},
 	})
 }
 
@@ -152,22 +152,22 @@ func (s *Store) UnlinkGitHubAccount(ctx context.Context, tx pgx.Tx, userID strin
 
 func (s *Store) UpdateGitHubUsername(ctx context.Context, tx pgx.Tx, githubUserID int64, username string) error {
 	return s.q(tx).UpdateGitHubUsername(ctx, sqlc.UpdateGitHubUsernameParams{
-		GithubUsername: sql.NullString{String: username, Valid: true},
-		GithubUserID:   sql.NullInt64{Int64: githubUserID, Valid: true},
+		GithubUsername: pgtype.Text{String: username, Valid: true},
+		GithubUserID:   pgtype.Int8{Int64: githubUserID, Valid: true},
 	})
 }
 
 func (s *Store) UpdateDefaultOrgID(ctx context.Context, tx pgx.Tx, userID string, orgID int64) error {
 	return s.q(tx).UpdateDefaultOrgID(ctx, sqlc.UpdateDefaultOrgIDParams{
 		ID:           userID,
-		DefaultOrgID: sql.NullInt64{Int64: orgID, Valid: orgID != 0},
+		DefaultOrgID: pgtype.Int8{Int64: orgID, Valid: orgID != 0},
 	})
 }
 
 func (s *Store) LinkAtlassianAccount(ctx context.Context, tx pgx.Tx, userID string, atlassianAccountID, atlassianUsername string) error {
 	return s.q(tx).LinkAtlassianAccount(ctx, sqlc.LinkAtlassianAccountParams{
 		ID:                 userID,
-		AtlassianAccountID: sql.NullString{String: atlassianAccountID, Valid: true},
+		AtlassianAccountID: pgtype.Text{String: atlassianAccountID, Valid: true},
 		AtlassianUsername:  atlassianUsername,
 	})
 }

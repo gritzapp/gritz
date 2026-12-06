@@ -7,9 +7,10 @@ package sqlc
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const agentInUse = `-- name: AgentInUse :one
@@ -49,7 +50,7 @@ type CreateAgentParams struct {
 	Triggers     json.RawMessage `json:"triggers"`
 	Links        json.RawMessage `json:"links"`
 	Features     json.RawMessage `json:"features"`
-	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
+	MonogramHue  pgtype.Int4     `json:"monogram_hue"`
 	MonogramText string          `json:"monogram_text"`
 }
 
@@ -197,23 +198,23 @@ type ListAgentsForEventParams struct {
 }
 
 type ListAgentsForEventRow struct {
-	ID           int64           `json:"id"`
-	OrgID        int64           `json:"org_id"`
-	Name         string          `json:"name"`
-	Workspace    string          `json:"workspace"`
-	Runner       string          `json:"runner"`
-	Prompt       string          `json:"prompt"`
-	AutoArchive  int64           `json:"auto_archive"`
-	Variables    json.RawMessage `json:"variables"`
-	Triggers     json.RawMessage `json:"triggers"`
-	Links        json.RawMessage `json:"links"`
-	CreatedAt    time.Time       `json:"created_at"`
-	UpdatedAt    time.Time       `json:"updated_at"`
-	DeletedAt    sql.NullTime    `json:"deleted_at"`
-	Features     json.RawMessage `json:"features"`
-	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
-	MonogramText string          `json:"monogram_text"`
-	IsMember     bool            `json:"is_member"`
+	ID           int64              `json:"id"`
+	OrgID        int64              `json:"org_id"`
+	Name         string             `json:"name"`
+	Workspace    string             `json:"workspace"`
+	Runner       string             `json:"runner"`
+	Prompt       string             `json:"prompt"`
+	AutoArchive  int64              `json:"auto_archive"`
+	Variables    json.RawMessage    `json:"variables"`
+	Triggers     json.RawMessage    `json:"triggers"`
+	Links        json.RawMessage    `json:"links"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+	DeletedAt    pgtype.Timestamptz `json:"deleted_at"`
+	Features     json.RawMessage    `json:"features"`
+	MonogramHue  pgtype.Int4        `json:"monogram_hue"`
+	MonogramText string             `json:"monogram_text"`
+	IsMember     bool               `json:"is_member"`
 }
 
 // The live agents of every org an event routes in, with whether the actor is
@@ -318,7 +319,7 @@ type UpdateAgentParams struct {
 	Triggers     json.RawMessage `json:"triggers"`
 	Links        json.RawMessage `json:"links"`
 	Features     json.RawMessage `json:"features"`
-	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
+	MonogramHue  pgtype.Int4     `json:"monogram_hue"`
 	MonogramText string          `json:"monogram_text"`
 	ID           int64           `json:"id"`
 	OrgID        int64           `json:"org_id"`

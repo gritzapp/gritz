@@ -2,12 +2,12 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // DisableSchedules disables all of the org's schedules.
@@ -78,40 +78,40 @@ func toModelSchedules(rows []sqlc.Schedule) []*model.Schedule {
 	return schedules
 }
 
-// nullTime maps an optional UTC instant to sql.NullTime.
-func nullTime(t *time.Time) sql.NullTime {
+// nullTime maps an optional UTC instant to a nullable timestamp column.
+func nullTime(t *time.Time) pgtype.Timestamp {
 	if t == nil {
-		return sql.NullTime{}
+		return pgtype.Timestamp{}
 	}
-	return sql.NullTime{Time: *t, Valid: true}
+	return pgtype.Timestamp{Time: *t, Valid: true}
 }
 
 // timePtr maps a nullable timestamp column back to an optional instant.
-func timePtr(t sql.NullTime) *time.Time {
+func timePtr(t pgtype.Timestamp) *time.Time {
 	if !t.Valid {
 		return nil
 	}
 	return &t.Time
 }
 
-// nullInt64 maps an optional id to sql.NullInt64.
-func nullInt64(v *int64) sql.NullInt64 {
+// nullInt64 maps an optional id to a nullable bigint column.
+func nullInt64(v *int64) pgtype.Int8 {
 	if v == nil {
-		return sql.NullInt64{}
+		return pgtype.Int8{}
 	}
-	return sql.NullInt64{Int64: *v, Valid: true}
+	return pgtype.Int8{Int64: *v, Valid: true}
 }
 
 // nullInt32 maps an optional value to a nullable integer column.
-func nullInt32(v *int32) sql.NullInt32 {
+func nullInt32(v *int32) pgtype.Int4 {
 	if v == nil {
-		return sql.NullInt32{}
+		return pgtype.Int4{}
 	}
-	return sql.NullInt32{Int32: *v, Valid: true}
+	return pgtype.Int4{Int32: *v, Valid: true}
 }
 
 // int32Ptr maps a nullable integer column back to an optional value.
-func int32Ptr(v sql.NullInt32) *int32 {
+func int32Ptr(v pgtype.Int4) *int32 {
 	if !v.Valid {
 		return nil
 	}
@@ -119,7 +119,7 @@ func int32Ptr(v sql.NullInt32) *int32 {
 }
 
 // int64Ptr maps a nullable bigint column back to an optional id.
-func int64Ptr(v sql.NullInt64) *int64 {
+func int64Ptr(v pgtype.Int8) *int64 {
 	if !v.Valid {
 		return nil
 	}

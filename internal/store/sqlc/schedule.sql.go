@@ -7,7 +7,8 @@ package sqlc
 
 import (
 	"context"
-	"database/sql"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const advanceSchedule = `-- name: AdvanceSchedule :exec
@@ -17,12 +18,12 @@ WHERE id = $5 AND org_id = $6
 `
 
 type AdvanceScheduleParams struct {
-	Enabled    bool          `json:"enabled"`
-	NextRunAt  sql.NullTime  `json:"next_run_at"`
-	LastRunAt  sql.NullTime  `json:"last_run_at"`
-	LastTaskID sql.NullInt64 `json:"last_task_id"`
-	ID         int64         `json:"id"`
-	OrgID      int64         `json:"org_id"`
+	Enabled    bool             `json:"enabled"`
+	NextRunAt  pgtype.Timestamp `json:"next_run_at"`
+	LastRunAt  pgtype.Timestamp `json:"last_run_at"`
+	LastTaskID pgtype.Int8      `json:"last_task_id"`
+	ID         int64            `json:"id"`
+	OrgID      int64            `json:"org_id"`
 }
 
 func (q *Queries) AdvanceSchedule(ctx context.Context, arg AdvanceScheduleParams) error {
@@ -122,17 +123,17 @@ RETURNING id
 `
 
 type InsertAgentScheduleParams struct {
-	OrgID      int64         `json:"org_id"`
-	Name       string        `json:"name"`
-	AgentID    int64         `json:"agent_id"`
-	Position   int32         `json:"position"`
-	CronExpr   string        `json:"cron_expr"`
-	Timezone   string        `json:"timezone"`
-	Enabled    bool          `json:"enabled"`
-	NextRunAt  sql.NullTime  `json:"next_run_at"`
-	LastRunAt  sql.NullTime  `json:"last_run_at"`
-	LastTaskID sql.NullInt64 `json:"last_task_id"`
-	Prompt     string        `json:"prompt"`
+	OrgID      int64            `json:"org_id"`
+	Name       string           `json:"name"`
+	AgentID    int64            `json:"agent_id"`
+	Position   int32            `json:"position"`
+	CronExpr   string           `json:"cron_expr"`
+	Timezone   string           `json:"timezone"`
+	Enabled    bool             `json:"enabled"`
+	NextRunAt  pgtype.Timestamp `json:"next_run_at"`
+	LastRunAt  pgtype.Timestamp `json:"last_run_at"`
+	LastTaskID pgtype.Int8      `json:"last_task_id"`
+	Prompt     string           `json:"prompt"`
 }
 
 func (q *Queries) InsertAgentSchedule(ctx context.Context, arg InsertAgentScheduleParams) (int64, error) {
@@ -294,18 +295,18 @@ WHERE id = $10 AND agent_id = $11 AND org_id = $12
 `
 
 type UpdateAgentScheduleParams struct {
-	Name       string        `json:"name"`
-	Position   int32         `json:"position"`
-	CronExpr   string        `json:"cron_expr"`
-	Timezone   string        `json:"timezone"`
-	Enabled    bool          `json:"enabled"`
-	Prompt     string        `json:"prompt"`
-	NextRunAt  sql.NullTime  `json:"next_run_at"`
-	LastRunAt  sql.NullTime  `json:"last_run_at"`
-	LastTaskID sql.NullInt64 `json:"last_task_id"`
-	ID         int64         `json:"id"`
-	AgentID    int64         `json:"agent_id"`
-	OrgID      int64         `json:"org_id"`
+	Name       string           `json:"name"`
+	Position   int32            `json:"position"`
+	CronExpr   string           `json:"cron_expr"`
+	Timezone   string           `json:"timezone"`
+	Enabled    bool             `json:"enabled"`
+	Prompt     string           `json:"prompt"`
+	NextRunAt  pgtype.Timestamp `json:"next_run_at"`
+	LastRunAt  pgtype.Timestamp `json:"last_run_at"`
+	LastTaskID pgtype.Int8      `json:"last_task_id"`
+	ID         int64            `json:"id"`
+	AgentID    int64            `json:"agent_id"`
+	OrgID      int64            `json:"org_id"`
 }
 
 // Matches the schedule by its agent too, so a save can't take over another
