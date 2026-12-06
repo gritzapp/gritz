@@ -34,12 +34,14 @@ give every other source:
 ### Today's code
 
 - **Scheduler.** [`scheduler.Tick`](https://github.com/gritzapp/gritz/blob/master/internal/server/scheduler/scheduler.go)
-  claims due schedules with `ClaimDueSchedules` (`FOR UPDATE SKIP LOCKED`) and,
-  for each, `fire` locks the agent (`LockLiveAgent`), creates
-  `agent.Task(sched.Name)`, seeds `agent.Events(task, model.ScheduleActor,
-  sched.Prompt)` and calls `AdvanceSchedule` (`last_run_at`, `last_task_id`,
-  `next_run_at`), all in one transaction. A fire that fails rolls back the
-  whole tick. Notifications are published after commit.
+  runs in one `taskservice.Service.InTx` transaction: it claims due schedules
+  with `ClaimDueSchedules` (`FOR UPDATE SKIP LOCKED`, oldest `next_run_at`
+  first) and, for each, `fire` reads the agent, creates the task with
+  `taskservice.Tx.Create` (which share-locks the agent with `LockLiveAgent`)
+  as `ScheduleActor`, and calls `AdvanceSchedule` (`last_run_at`,
+  `last_task_id`, `next_run_at`). A fire that fails rolls back the whole
+  tick, and its schedules stay due. The `taskservice.Tx` queues the
+  notifications and publishes them after commit.
 - **Schedules** (`model.Schedule`, edited inside the agent since
   [agent schedules](/proposals/implemented/agent-schedules/)) have an `ID`,
   `AgentID`, an optional `Name` (the name of every task they create), a cron
@@ -50,10 +52,11 @@ give every other source:
   each org `IsMember` by `input.UserID`), delivers to subscribed links on the
   event's canonical URL, and picks each agent's first matching trigger, which
   yields while a task holds one of its `yield_to` claims on the URL. `Apply`
-  writes the plan best-effort: `attach` and `create` each open and commit
-  their own transaction (`WithTx(ctx, nil, ...)` then `tx.Commit()`), and a
-  failure is logged and skipped. `create` leaves the task unnamed and records
-  `RouterActor` on its created event.
+  writes the plan best-effort: each delivery (`taskservice.Tx.Attach`) and
+  each creation (`Router.create`, then `Tx.Create`) runs in its own
+  `Tasks.InTxValue` transaction, and a failure is logged and skipped. Its
+  callers are `Route` (the webhooks) and `TestEvent`'s fire mode. `create`
+  leaves the task unnamed and records `RouterActor` on its created event.
 - **Sources** register link and event types into
   `eventrouter.DefaultSchemaRegistry` from `init` (`githubserver`,
   `atlassianserver`, `pagerdutyserver`, `customserver`). An event type with
@@ -228,30 +231,107 @@ still creates a task beside the woken one.
 ### Exactly once
 
 The scheduler routes the event inside its claim transaction, so an
-occurrence's task and the `next_run_at` advance commit together, as today.
+occurrence's task and its `next_run_at` advance commit together, as today.
 
-`Router` gets `ApplyTx`, which is `Apply` inside a caller's transaction:
-`attach` and `create` take a `tx`, join it instead of opening their own, and
-return their notifications instead of publishing them. `Apply` becomes
-`ApplyTx` in a transaction of its own, per delivery and creation as today, so
-its behaviour doesn't change.
+That works because the router's write half always runs in its caller's
+transaction. `Router.Apply` takes a `*taskservice.Tx` and never opens, commits
+or rolls back a transaction itself. Every caller opens one with
+`taskservice.Service.InTx` and passes it in:
 
-`ApplyTx` keeps `Apply`'s best-effort contract: each delivery and creation runs
-under a savepoint (`SAVEPOINT` / `ROLLBACK TO SAVEPOINT`), so one that fails is
-logged and rolled back alone, and doesn't abort the scheduler's transaction.
-`Plan` stays outside the transaction; it only reads.
+| Caller | Transaction |
+| --- | --- |
+| `Router.Route` (the webhooks, `FireSchedule`) | its own, around `Apply` alone |
+| `TestEvent`'s fire mode | its own, around `Apply` alone |
+| `scheduler.fire` | the tick's, which also holds the claim and the advance |
+
+It is a `taskservice.Tx` rather than a `*sql.Tx` because task writes go
+through it: `Attach` and `Create` are its methods, and it queues their
+notifications and publishes them after commit. `Tick` already runs in one.
+
+`Plan` stays outside the transaction, because it only reads. `Apply` writes
+every delivery and creation of the plan in the one transaction it is given,
+and returns the outcomes with the IDs of the rows it wrote. Those IDs are real
+only once the caller commits. Every caller uses them either after commit
+(`Route`'s `OnRouteOutcome`, `TestEvent`'s response) or inside the same
+transaction (`fire`'s `last_task_id`).
+
+#### What fails a plan
+
+Postgres aborts a transaction on any error, so in a shared transaction a step
+can't fail on its own while the rest of the plan stays writable. `Apply` sorts
+what can go wrong into two cases:
+
+- **Races with the plan are skipped.** `Plan` reads without locks, so a planned
+  task or a matched agent can be deleted before `Apply` writes. `Tx.Create`
+  already detects a deleted agent: `LockLiveAgent` is a `SELECT` that finds
+  no row, and returns `ErrAgentDeleted`. `Tx.Attach` loads the task with
+  `GetTaskForUpdate` on both of its paths, not only when it wakes, so a
+  deleted task is `ErrNotFound` instead of a foreign-key violation on the
+  event insert. Neither of these aborts the transaction. `Apply` logs the
+  step, leaves its `EventID` or `TaskID` zero, and moves on.
+- **Any other error fails the plan.** `Apply` returns it right away and the
+  caller's `InTx` rolls back, so nothing of the plan is written and nothing is
+  published. What's left is a failure that doesn't belong to one step: a lost
+  connection, a deadlock, a bug. Retrying the whole plan handles it as well as
+  anything.
+
+For the webhooks, `Route` returns the error and the handler answers 500, as
+it does today when `Plan` fails. Since nothing committed, a redelivery (for
+example GitHub's **Redeliver**) routes the whole event again without
+duplicating part of it. For the scheduler, a failed plan fails `fire` and
+with it the tick. The tick's schedules stay due and fire on the next tick,
+as a failed fire does today.
+
+#### One transaction per plan
+
+Today `Apply` commits each step separately. In one transaction, four things
+change for `Route` and `TestEvent`:
+
+- **All or nothing.** An event's deliveries and creations commit together,
+  and a failed commit loses all of them.
+- **Notifications after the plan.** The runner wake channel and the Web UI
+  hear about each task once the whole plan commits, not step by step. A
+  plan is a handful of rows, so the delay is milliseconds.
+- **Locks held to the end.** A delivery's task row lock (`GetTaskForUpdate`,
+  `FOR UPDATE`) and a creation's `LockLiveAgent` (`FOR SHARE`) last until the
+  plan commits instead of until the end of their step. Until then, a runner's
+  report on a delivered task (`ApplyRunnerEvent`) waits for the plan, and so
+  do `UpdateAgent` and `DeleteAgent` on a matched agent.
+- **Lock order.** Two events that reach the same tasks lock them in plan
+  order. `Plan` orders deliveries by canonical URL, then by org, task and link
+  (`FindSubscribedLinks`), and trigger matches by org, agent name and ID
+  (`ListAgentsForEvent`). That is deterministic, but it isn't one total order.
+  When an event's orgs canonicalize its URL differently (only custom event
+  types can), deliveries are grouped by URL first. Two such events can then
+  reach the same two tasks in opposite orders and deadlock. So `Plan` sorts
+  its deliveries by org and task ID at the end, and any two plans lock tasks
+  in the same order. Trigger matches take only share locks on agents, which
+  don't conflict with each other, and every plan takes its task locks before
+  its agent locks.
+
+A scheduler tick holds its locks longer: across every occurrence in its batch,
+in claim order. Two ticks on different servers never claim the same schedule,
+but their batches can reach the same tasks in opposite orders, for example a
+task linked to two schedules. Postgres detects the deadlock and aborts one of
+the ticks, and that tick's schedules stay due for its next run. The tick
+takes the schedule locks from `ClaimDueSchedules` before the agent lock from
+`LockLiveAgent`, as it does today. `UpdateAgent` locks the agent row before
+its schedule rows, which is the opposite order, so `fire` can already
+deadlock with it. This design doesn't add that risk.
 
 `fire` becomes:
 
-1. Route `gritzevents.ScheduleEvent(sched)` with `Plan` and `ApplyTx` in the
-   tick's transaction.
-2. `AdvanceSchedule` with `LastRunAt` now and `LastTaskID` set to the task the
-   schedule's agent's trigger created, or nil when none did (it yielded, or no
-   trigger matched).
-3. Collect the notifications, which `Tick` publishes after commit as it does
-   today.
+1. Route `gritzevents.ScheduleEvent(sched)`: `Router.Plan`, then
+   `Router.Apply` in the tick's transaction. An error from `Apply` fails the
+   tick.
+2. `AdvanceSchedule` with `LastRunAt` set to now and `LastTaskID` set to the
+   task the schedule's agent's trigger created. `LastTaskID` is nil when no
+   task was created: the trigger yielded, no trigger matched, or the agent
+   was deleted after the plan.
+3. The notifications are queued on the tick's `taskservice.Tx`, which
+   publishes them after commit, as today.
 
-`fire` no longer locks or reads the agent: `Router.create` already does
+`fire` no longer reads or locks the agent, because `Tx.Create` does
 `LockLiveAgent` in the transaction it is given.
 
 ### Fire now
@@ -301,11 +381,11 @@ func ScheduleURL(id int64) string
 func RegisterSchemas(r *eventrouter.SchemaRegistry)
 
 // ScheduleEvent builds the schedule.fired event of sched.
-func ScheduleEvent(sched *model.Schedule) eventrouter.InputEvent
+func ScheduleEvent(sched *model.Schedule) model.InputEvent
 ```
 
 ```go
-package eventrouter
+package model
 
 type InputEvent struct {
 	// ...
@@ -317,10 +397,34 @@ type InputEvent struct {
 	// TaskName names a task a trigger creates from the event. // new
 	TaskName string
 }
+```
 
-// ApplyTx is Apply inside the caller's tx: it writes the plan without
-// committing and returns the notifications to publish after commit. // new
-func (r *Router) ApplyTx(ctx context.Context, tx *sql.Tx, input InputEvent, plan *Plan) ([]RouteOutcome, []model.Notification)
+```go
+package eventrouter
+
+// Plan routes the event without side effects. Its deliveries are sorted by
+// org and task ID, the order Apply locks their tasks in. // changed
+func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error)
+
+// Apply writes the plan in the caller's tx without committing it, and queues
+// its notifications on tx. A delivery to a task or a creation for an agent
+// deleted since the plan is skipped; any other error is returned, and the
+// caller rolls tx back. // changed: takes tx, returns an error
+func (r *Router) Apply(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, plan *Plan) ([]RouteOutcome, error)
+
+// Route plans the event, applies the plan in a transaction of its own, and
+// hands each org's outcome to OnRouteOutcome after commit. // changed: one transaction
+func (r *Router) Route(ctx context.Context, input model.InputEvent) (int, error)
+```
+
+```go
+package taskservice
+
+// Attach loads the task for update before it appends the event, whether or
+// not the event wakes it, so a deleted task is ErrNotFound. // changed
+func (tx *Tx) Attach(ctx context.Context, ref Ref, ev *model.ExternalPayload, wake bool) (*model.Event, error)
+
+// ScheduleActor // removed: scheduled tasks are created by the router
 ```
 
 ```go
@@ -330,8 +434,6 @@ type Schedule struct {
 	// ...
 	// Prompt string // removed: moves to the trigger on schedule.fired
 }
-
-// ScheduleActor // removed: scheduled tasks are created by the router
 ```
 
 ```go
@@ -343,16 +445,19 @@ type Options struct {
 	Router *eventrouter.Router // new
 }
 
-// Store loses CreateTask, CreateEvent, GetAgent and LockLiveAgent: the
-// router writes the task. // changed
+// Store loses GetAgent: the router reads the agents. // changed
 type Store interface{ ... }
 ```
 
 **How it fits:** `gritzevents` registers its schemas from `init`. The server
-constructs the scheduler with a `Router` on `DefaultSchemaRegistry`. `fire`
-calls `Router.Plan` and `Router.ApplyTx` with `ScheduleEvent`, then
-`AdvanceSchedule`. The `FireSchedule` handler loads the schedule in the
-caller's org and calls `Router.Route`. `apiserver.validateAgent` checks schedule names.
+constructs the scheduler with the `Router` it gives the webhooks, on
+`DefaultSchemaRegistry`. Every `Router.Apply` runs in a transaction its caller
+opened with `taskservice.Service.InTx`. `Router.Route` opens one around
+`Apply` alone, for the webhooks and for `FireSchedule`, whose handler loads
+the schedule in the caller's org and calls `Route`. `TestEvent`'s fire mode
+opens one around `Apply`. `Tick` opens one per batch, and in it `fire` calls
+`Router.Plan` and `Router.Apply` with `ScheduleEvent`, then
+`AdvanceSchedule`. `apiserver.validateAgent` checks schedule names.
 
 Proto changes:
 
@@ -382,12 +487,18 @@ message AgentSchedule {
 
 ## Implementation Plan
 
-1. **Router in a caller's transaction** — Delivers: `ApplyTx` with savepoints,
-   `attach`/`create` joining a passed-in `tx`, and `Apply` reimplemented on
-   it. Depends on: nothing. Verifiable by: the existing router tests; a test
-   where one failing delivery inside `ApplyTx` leaves the others and the
-   caller's transaction intact; a rolled-back caller transaction leaves no
-   task.
+1. **Router in the caller's transaction** — Delivers: `Router.Apply` taking
+   a `*taskservice.Tx` and returning an error, with no transaction of its
+   own; `Route` and `TestEvent`'s fire mode each running `Apply` in one
+   `Tasks.InTx`, and `Route` calling `OnRouteOutcome` after commit; deleted
+   tasks and agents skipped (`ErrNotFound`, `ErrAgentDeleted`) and any other
+   error returned; `Tx.Attach` loading the task on both paths; `Plan` sorting
+   deliveries by org and task ID. Depends on: nothing. Verifiable by: the
+   existing router tests, moved onto a caller's transaction; a test where a
+   planned task and a matched agent are deleted between `Plan` and `Apply`,
+   and the other deliveries and creations commit with only their
+   notifications published; a rolled-back caller transaction leaves no task
+   and publishes nothing.
 2. **The `gritz` source** — Delivers: `gritzevents` with `gritz.schedule` and
    `schedule.fired`, `InputEvent.Internal`, `AgentID` and `TaskName` in
    `Plan` and `create`, and the Web UI rendering `gritz://schedule/` links.
@@ -398,13 +509,15 @@ message AgentSchedule {
    schedule names unique within the agent, and the migration naming existing
    ones. Depends on: nothing. Verifiable by: saving an agent with a duplicate
    or empty schedule name fails.
-4. **Schedules emit** — Delivers: `fire` routing `schedule.fired` through
-   `ApplyTx`, the migration moving each schedule's prompt into a prepended
+4. **Schedules emit** — Delivers: `fire` routing `schedule.fired` with
+   `Router.Apply` in the tick's transaction, the scheduler's `Router` option,
+   the migration moving each schedule's prompt into a prepended
    trigger and dropping `schedules.prompt`, the proto field reserved, and
    `ScheduleActor` removed. Depends on: (1), (2), (3). Verifiable by: the
    scheduler and e2e schedule tests rewritten against triggers, producing the
    same tasks; a schedule whose trigger yields to a held claim creates none.
-5. **Fire now** — Delivers: `FireSchedule` and the `fire_schedule` MCP tool.
+5. **Fire now** — Delivers: `FireSchedule` through `Router.Route` (which
+   opens the transaction), and the `fire_schedule` MCP tool in `gritz mcp`.
    Depends on: (4). Verifiable by: an e2e test that fires a schedule, gets a
    task, and finds its `next_run_at` unchanged; a task linked to the schedule
    with a waking kind is woken.
@@ -445,13 +558,36 @@ message AgentSchedule {
 - **Reference a schedule by ID in conditions.** Stable across renames, but a
   schedule has no ID until the agent is saved, so the editor couldn't write
   the trigger for a new schedule in the same save.
-- **Route outside the claim transaction**, after commit. No `ApplyTx`, but a
-  crash between the commit and the routing loses the occurrence, and routing
-  before the commit duplicates it on retry. Exactly-once is the scheduler's
-  existing guarantee.
-- **Fail the tick on any routing error** instead of savepoints. Simpler, but
-  one broken delivery to a linked task would wedge the schedule, and every
-  other due schedule in the batch, on every tick.
+- **Route outside the claim transaction**, after commit. `Apply` could keep
+  its own transactions, but a crash between the commit and the routing loses
+  the occurrence, and routing before the commit duplicates it on retry.
+  Exactly-once is the scheduler's existing guarantee.
+- **A savepoint per step**, so a delivery or creation that fails rolls back
+  alone and the rest of the plan commits, keeping today's best-effort
+  `Apply`. The reachable failures that belong to one step, a task or agent
+  deleted after the plan, are already skipped without aborting the
+  transaction. A savepoint would isolate only the rest: lost connections,
+  deadlocks and bugs, which aren't confined to one step. In exchange, every
+  step pays a `SAVEPOINT` round trip and has to drop the notifications it
+  queued when it rolls back. A scheduler tick of 100 occurrences would also
+  open hundreds of subtransactions, more than the 64 Postgres caches per
+  backend, and past that point every snapshot taken anywhere in the database
+  has to consult `pg_subtrans` until the tick ends. For webhooks, a
+  half-applied event can't be redelivered without duplicating the half that
+  committed.
+- **A transaction per step for webhooks, the caller's only for the
+  scheduler.** This would leave the webhooks' behaviour as it is today. But
+  `Apply` would need two modes, its own transactions or the caller's, chosen
+  by a callback, and its IDs and notifications would mean different things
+  depending on the caller. One contract, in which the caller always owns the
+  transaction, is simpler, and the webhooks gain all-or-nothing events.
+- **Isolate a broken occurrence from the rest of its tick.** A deterministic
+  error in one occurrence fails its tick on every retry, together with up to
+  the batch size of other due schedules claimed with it. Running each
+  occurrence in its own transaction would contain that, but `ClaimDueSchedules`
+  claims the whole batch in one, which is today's design and today's failure
+  mode: a fire that fails already rolls back the whole tick. The error is
+  logged on every tick, and fixing the bug clears it.
 
 ## Open Questions
 
@@ -460,5 +596,3 @@ message AgentSchedule {
    `last_task_id`, and the editor shows the run as "no task created". That
    doesn't say whether it yielded (and to which task), matched no trigger, or
    only woke linked tasks. Is that enough, or should the outcome be stored?
-2. **`fire_schedule` in `gritz mcp`.** Worth a tool, or is the editor's
-   **Fire now** enough for a first cut?
