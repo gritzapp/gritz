@@ -7,8 +7,9 @@ package sqlc
 
 import (
 	"context"
-	"database/sql"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createKey = `-- name: CreateKey :exec
@@ -17,13 +18,13 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type CreateKeyParams struct {
-	ID        string       `json:"id"`
-	Name      string       `json:"name"`
-	TokenHash string       `json:"token_hash"`
-	ExpiresAt sql.NullTime `json:"expires_at"`
-	CreatedAt time.Time    `json:"created_at"`
-	OrgID     int64        `json:"org_id"`
-	Scopes    []string     `json:"scopes"`
+	ID        string           `json:"id"`
+	Name      string           `json:"name"`
+	TokenHash string           `json:"token_hash"`
+	ExpiresAt pgtype.Timestamp `json:"expires_at"`
+	CreatedAt time.Time        `json:"created_at"`
+	OrgID     int64            `json:"org_id"`
+	Scopes    []string         `json:"scopes"`
 }
 
 func (q *Queries) CreateKey(ctx context.Context, arg CreateKeyParams) error {

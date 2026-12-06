@@ -7,9 +7,10 @@ package sqlc
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const addOrgMember = `-- name: AddOrgMember :one
@@ -121,14 +122,14 @@ WHERE id = $1
 `
 
 type GetOrgRow struct {
-	ID                     int64         `json:"id"`
-	Name                   string        `json:"name"`
-	Owner                  string        `json:"owner"`
-	CreatedAt              time.Time     `json:"created_at"`
-	UpdatedAt              time.Time     `json:"updated_at"`
-	Archived               bool          `json:"archived"`
-	GithubInstallationID   sql.NullInt64 `json:"github_installation_id"`
-	AtlassianWebhookSecret string        `json:"atlassian_webhook_secret"`
+	ID                     int64       `json:"id"`
+	Name                   string      `json:"name"`
+	Owner                  string      `json:"owner"`
+	CreatedAt              time.Time   `json:"created_at"`
+	UpdatedAt              time.Time   `json:"updated_at"`
+	Archived               bool        `json:"archived"`
+	GithubInstallationID   pgtype.Int8 `json:"github_installation_id"`
+	AtlassianWebhookSecret string      `json:"atlassian_webhook_secret"`
 }
 
 func (q *Queries) GetOrg(ctx context.Context, id int64) (GetOrgRow, error) {
@@ -303,13 +304,13 @@ ORDER BY o.name
 `
 
 type ListOrgsByMemberRow struct {
-	ID                   int64         `json:"id"`
-	Name                 string        `json:"name"`
-	Owner                string        `json:"owner"`
-	CreatedAt            time.Time     `json:"created_at"`
-	UpdatedAt            time.Time     `json:"updated_at"`
-	Archived             bool          `json:"archived"`
-	GithubInstallationID sql.NullInt64 `json:"github_installation_id"`
+	ID                   int64       `json:"id"`
+	Name                 string      `json:"name"`
+	Owner                string      `json:"owner"`
+	CreatedAt            time.Time   `json:"created_at"`
+	UpdatedAt            time.Time   `json:"updated_at"`
+	Archived             bool        `json:"archived"`
+	GithubInstallationID pgtype.Int8 `json:"github_installation_id"`
 }
 
 func (q *Queries) ListOrgsByMember(ctx context.Context, userID string) ([]ListOrgsByMemberRow, error) {

@@ -23,40 +23,10 @@ sql:
             go_type:
               import: "time"
               type: "Time"
-          - db_type: "pg_catalog.timestamptz"
-            nullable: true
-            go_type:
-              import: "database/sql"
-              type: "NullTime"
           - db_type: "pg_catalog.timestamp"
             go_type:
               import: "time"
               type: "Time"
-          - db_type: "pg_catalog.timestamp"
-            nullable: true
-            go_type:
-              import: "database/sql"
-              type: "NullTime"
-          - db_type: "text"
-            nullable: true
-            go_type:
-              import: "database/sql"
-              type: "NullString"
-          - db_type: "pg_catalog.int8"
-            nullable: true
-            go_type:
-              import: "database/sql"
-              type: "NullInt64"
-          - db_type: "pg_catalog.int4"
-            nullable: true
-            go_type:
-              import: "database/sql"
-              type: "NullInt32"
-          - db_type: "pg_catalog.bool"
-            nullable: true
-            go_type:
-              import: "database/sql"
-              type: "NullBool"
   - engine: "sqlite"
     queries: "internal/runner/runnerstore/sql/queries/"
     schema: "internal/runner/runnerstore/sql/migrations/"

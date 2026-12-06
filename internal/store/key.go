@@ -2,20 +2,20 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func (s *Store) CreateKey(ctx context.Context, tx pgx.Tx, key *model.Key) error {
 	now := time.Now().UTC()
-	var expiresAt sql.NullTime
+	var expiresAt pgtype.Timestamp
 	if key.ExpiresAt != nil {
-		expiresAt = sql.NullTime{Time: *key.ExpiresAt, Valid: true}
+		expiresAt = pgtype.Timestamp{Time: *key.ExpiresAt, Valid: true}
 	}
 	err := s.q(tx).CreateKey(ctx, sqlc.CreateKeyParams{
 		ID:        key.ID,
