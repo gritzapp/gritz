@@ -73,6 +73,9 @@ var _ Client = &ClientMock{}
 //			DeletePagerDutyWebhookFunc: func(contextMoqParam context.Context, deletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error) {
 //				panic("mock out the DeletePagerDutyWebhook method")
 //			},
+//			FireScheduleFunc: func(contextMoqParam context.Context, fireScheduleRequest *gritzv1.FireScheduleRequest) (*gritzv1.FireScheduleResponse, error) {
+//				panic("mock out the FireSchedule method")
+//			},
 //			GenerateAtlassianWebhookSecretFunc: func(contextMoqParam context.Context, generateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest) (*gritzv1.GenerateAtlassianWebhookSecretResponse, error) {
 //				panic("mock out the GenerateAtlassianWebhookSecret method")
 //			},
@@ -244,6 +247,9 @@ type ClientMock struct {
 
 	// DeletePagerDutyWebhookFunc mocks the DeletePagerDutyWebhook method.
 	DeletePagerDutyWebhookFunc func(contextMoqParam context.Context, deletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error)
+
+	// FireScheduleFunc mocks the FireSchedule method.
+	FireScheduleFunc func(contextMoqParam context.Context, fireScheduleRequest *gritzv1.FireScheduleRequest) (*gritzv1.FireScheduleResponse, error)
 
 	// GenerateAtlassianWebhookSecretFunc mocks the GenerateAtlassianWebhookSecret method.
 	GenerateAtlassianWebhookSecretFunc func(contextMoqParam context.Context, generateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest) (*gritzv1.GenerateAtlassianWebhookSecretResponse, error)
@@ -483,6 +489,13 @@ type ClientMock struct {
 			ContextMoqParam context.Context
 			// DeletePagerDutyWebhookRequest is the deletePagerDutyWebhookRequest argument value.
 			DeletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest
+		}
+		// FireSchedule holds details about calls to the FireSchedule method.
+		FireSchedule []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// FireScheduleRequest is the fireScheduleRequest argument value.
+			FireScheduleRequest *gritzv1.FireScheduleRequest
 		}
 		// GenerateAtlassianWebhookSecret holds details about calls to the GenerateAtlassianWebhookSecret method.
 		GenerateAtlassianWebhookSecret []struct {
@@ -762,6 +775,7 @@ type ClientMock struct {
 	lockDeleteKey                      sync.RWMutex
 	lockDeleteOrg                      sync.RWMutex
 	lockDeletePagerDutyWebhook         sync.RWMutex
+	lockFireSchedule                   sync.RWMutex
 	lockGenerateAtlassianWebhookSecret sync.RWMutex
 	lockGetAgent                       sync.RWMutex
 	lockGetCaller                      sync.RWMutex
@@ -1446,6 +1460,42 @@ func (mock *ClientMock) DeletePagerDutyWebhookCalls() []struct {
 	mock.lockDeletePagerDutyWebhook.RLock()
 	calls = mock.calls.DeletePagerDutyWebhook
 	mock.lockDeletePagerDutyWebhook.RUnlock()
+	return calls
+}
+
+// FireSchedule calls FireScheduleFunc.
+func (mock *ClientMock) FireSchedule(contextMoqParam context.Context, fireScheduleRequest *gritzv1.FireScheduleRequest) (*gritzv1.FireScheduleResponse, error) {
+	if mock.FireScheduleFunc == nil {
+		panic("ClientMock.FireScheduleFunc: method is nil but Client.FireSchedule was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam     context.Context
+		FireScheduleRequest *gritzv1.FireScheduleRequest
+	}{
+		ContextMoqParam:     contextMoqParam,
+		FireScheduleRequest: fireScheduleRequest,
+	}
+	mock.lockFireSchedule.Lock()
+	mock.calls.FireSchedule = append(mock.calls.FireSchedule, callInfo)
+	mock.lockFireSchedule.Unlock()
+	return mock.FireScheduleFunc(contextMoqParam, fireScheduleRequest)
+}
+
+// FireScheduleCalls gets all the calls that were made to FireSchedule.
+// Check the length with:
+//
+//	len(mockedClient.FireScheduleCalls())
+func (mock *ClientMock) FireScheduleCalls() []struct {
+	ContextMoqParam     context.Context
+	FireScheduleRequest *gritzv1.FireScheduleRequest
+} {
+	var calls []struct {
+		ContextMoqParam     context.Context
+		FireScheduleRequest *gritzv1.FireScheduleRequest
+	}
+	mock.lockFireSchedule.RLock()
+	calls = mock.calls.FireSchedule
+	mock.lockFireSchedule.RUnlock()
 	return calls
 }
 

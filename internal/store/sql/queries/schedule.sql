@@ -61,3 +61,8 @@ WHERE id = @id AND agent_id = @agent_id AND org_id = @org_id;
 -- name: DeleteAgentSchedulesExcept :exec
 DELETE FROM schedules
 WHERE org_id = @org_id AND agent_id = @agent_id AND NOT (id = ANY(@keep_ids::BIGINT[]));
+
+-- name: GetSchedule :one
+SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position
+FROM schedules
+WHERE id = $1 AND org_id = $2;

@@ -100,6 +100,9 @@ service GritzService {
   // `failed_precondition` while an unarchived task belongs to the agent. A
   // deleted agent is gone from every agent RPC; its archived tasks keep its id.
   rpc DeleteAgent(DeleteAgentRequest) returns (DeleteAgentResponse);
+  // FireSchedule routes one schedule.fired event of the schedule, as an
+  // occurrence would, without moving its next or last run. Requires org.write.
+  rpc FireSchedule(FireScheduleRequest) returns (FireScheduleResponse);
 }
 
 message PingRequest {}
@@ -1062,6 +1065,15 @@ message AgentSchedule {
   google.protobuf.Timestamp last_run_at = 7;  // Unset when it has never run.
   int64 last_task_id = 8;                     // 0 when no task was created.
   reserved 9;  // prompt: moved to the trigger on schedule.fired
+}
+
+message FireScheduleRequest {
+  int64 schedule_id = 1;
+}
+
+message FireScheduleResponse {
+  // The tasks the event created or was delivered to.
+  repeated int64 task_ids = 1;
 }
 
 // AgentTrigger creates a task of its agent when an event matches it.

@@ -28,6 +28,15 @@ func (s *Store) ClaimDueSchedules(ctx context.Context, tx pgx.Tx, limit int) ([]
 	return toModelSchedules(rows), nil
 }
 
+// GetSchedule returns the org's schedule id, or pgx.ErrNoRows.
+func (s *Store) GetSchedule(ctx context.Context, tx pgx.Tx, orgID, id int64) (*model.Schedule, error) {
+	row, err := s.q(tx).GetSchedule(ctx, sqlc.GetScheduleParams{ID: id, OrgID: orgID})
+	if err != nil {
+		return nil, err
+	}
+	return toModelSchedule(row), nil
+}
+
 // ScheduleAdvance carries the bookkeeping a fire writes back to a schedule: the
 // recomputed next occurrence, the instant it just fired, and the task that fire
 // created. Grouping the two *time.Time and the *int64 into named fields keeps
