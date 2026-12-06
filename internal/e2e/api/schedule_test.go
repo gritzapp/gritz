@@ -8,6 +8,7 @@ import (
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/testing/protocmp"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -67,10 +68,10 @@ func TestAgentSchedule_Enable(t *testing.T) {
 	assert.Assert(t, resp.Agent.Schedules[0].NextRunAt == nil)
 }
 
-// A fire creates one task of the schedule's agent, named after the schedule,
-// with the created event attributed to the schedule and no instruction when
-// neither the agent nor the schedule has a prompt, and records the run on the
-// schedule.
+// A fire routes the schedule's schedule.fired event, and its agent's trigger
+// creates one task, named like any other triggered task, with the event first,
+// the created event attributed to the router and no instruction when neither
+// the agent nor the trigger has a prompt, and records the run on the schedule.
 func TestAgentSchedule_Fire(t *testing.T) {
 	t.Parallel()
 	// Arrange
@@ -79,6 +80,7 @@ func TestAgentSchedule_Fire(t *testing.T) {
 		Name:      "deps",
 		Workspace: harness.DefaultWorkspace,
 		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
 		Schedules: []*gritzv1.AgentSchedule{{Name: "nightly", CronExpr: "0 9 * * *", Enabled: true}},
 	}})
 	before := time.Now()
@@ -94,7 +96,6 @@ func TestAgentSchedule_Fire(t *testing.T) {
 		task,
 		&gritzv1.Task{
 			Id:        task.Id,
-			Name:      "nightly",
 			Workspace: harness.DefaultWorkspace,
 			Runner:    harness.DefaultRunner,
 			AgentId:   agent.Id,
@@ -102,14 +103,21 @@ func TestAgentSchedule_Fire(t *testing.T) {
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "name", "workspace", "runner", "agent_id"),
 	)
-	// The created event first (the schedule), then the start command. The
-	// server-assigned id, task_id and created_at are ignored.
+	// The schedule.fired event first, then the created event (the router),
+	// then the start command. The server-assigned id, task_id and created_at
+	// are ignored.
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task.Id}),
 		[]*gritzv1.Event{
+			{Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+				Description: `Schedule "nightly" fired`,
+				Url:         gritzevents.ScheduleURL(agent.Schedules[0].Id),
+				Source:      gritzevents.Source,
+				Type:        gritzevents.EventTypeScheduleFired,
+			}}},
 			{Payload: &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{
 				Kind:     gritzv1.LifecycleKind_LIFECYCLE_KIND_CREATED,
-				Actor:    &gritzv1.Actor{Kind: model.ActorKindSchedule},
+				Actor:    &gritzv1.Actor{Kind: model.ActorKindRouter},
 				ToStatus: model.TaskStatusPending.Label(),
 			}}},
 			{Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{
@@ -131,7 +139,7 @@ func TestAgentSchedule_Fire(t *testing.T) {
 
 // A fire creates a task of the schedule's agent as it is when it fires: its
 // workspace, runner, auto-archive, variables and prompt, followed by the
-// schedule's prompt.
+// prompt of the trigger on the schedule.
 func TestAgentSchedule_FireAgentTemplate(t *testing.T) {
 	t.Parallel()
 	// Arrange
@@ -153,7 +161,13 @@ func TestAgentSchedule_FireAgentTemplate(t *testing.T) {
 		Prompt:      "Groom the backlog.",
 		AutoArchive: durationpb.New(time.Hour),
 		Variables:   map[string]string{"JIRA_ISSUE": "APP-142"},
-		Schedules:   []*gritzv1.AgentSchedule{{Name: "nightly", CronExpr: "@daily", Enabled: true, Prompt: "Start with the oldest epic."}},
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source:     gritzevents.Source,
+			Type:       gritzevents.EventTypeScheduleFired,
+			Conditions: []*gritzv1.RuleCondition{{Attr: "schedule", Op: "equals", Value: "nightly"}},
+			Prompt:     "Start with the oldest epic.",
+		}},
+		Schedules: []*gritzv1.AgentSchedule{{Name: "nightly", CronExpr: "@daily", Enabled: true}},
 	}})
 	agent.Variables = map[string]string{"JIRA_ISSUE": "APP-143"}
 	agent.Prompt = "Groom the backlog, oldest first."
@@ -171,7 +185,6 @@ func TestAgentSchedule_FireAgentTemplate(t *testing.T) {
 		task,
 		&gritzv1.Task{
 			Id:          task.Id,
-			Name:        "nightly",
 			Workspace:   "story",
 			Runner:      "runner-1",
 			AgentId:     agent.Id,
@@ -181,11 +194,13 @@ func TestAgentSchedule_FireAgentTemplate(t *testing.T) {
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "name", "workspace", "runner", "agent_id", "auto_archive", "variables"),
 	)
-	// The created and start command events carry no instruction; the agent's
-	// prompt and then the schedule's are separate instructions.
+	// The schedule.fired, created and start command events carry no
+	// instruction; the agent's prompt and then the trigger's are separate
+	// instructions.
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task.Id}),
 		[]*gritzv1.Event{
+			{},
 			{},
 			{},
 			{Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{

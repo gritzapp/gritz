@@ -2,8 +2,10 @@ package harness
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/scheduler"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -19,6 +21,12 @@ func (o *Org) FireSchedule(agentID, id int64) {
 	sched := scheduler.New(scheduler.Options{
 		Store: claimOne{Store: o.server.Store, orgID: o.ID, agentID: agentID, id: id},
 		Tasks: o.server.tasks,
+		Router: &eventrouter.Router{
+			Log:      slog.Default(),
+			Store:    o.server.Store,
+			Tasks:    o.server.tasks,
+			Registry: eventrouter.DefaultSchemaRegistry,
+		},
 	})
 	if err := sched.Tick(t.Context()); err != nil {
 		t.Fatalf("fire schedule %d: %v", id, err)

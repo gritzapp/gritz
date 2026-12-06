@@ -111,7 +111,6 @@ func AgentFromProto(orgID int64, pb *gritzv1.Agent) *model.Agent {
 			CronExpr: sched.GetCronExpr(),
 			Timezone: cmp.Or(sched.GetTimezone(), "UTC"),
 			Enabled:  sched.GetEnabled(),
-			Prompt:   sched.GetPrompt(),
 		})
 	}
 	return a

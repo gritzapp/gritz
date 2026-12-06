@@ -99,7 +99,6 @@ type Schedule struct {
 	LastTaskID pgtype.Int8      `json:"last_task_id"`
 	AgentID    int64            `json:"agent_id"`
 	Position   int32            `json:"position"`
-	Prompt     string           `json:"prompt"`
 }
 
 type SchemaMigration struct {

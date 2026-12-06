@@ -4,12 +4,15 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -55,35 +58,48 @@ func newScheduler(st *store.Store, agent *model.Agent, advanceErr error) (*Sched
 	pub := &pubsub.PublisherMock{
 		PublishFunc: func(context.Context, model.Notification) error { return nil },
 	}
+	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: pub})
 	sc := New(Options{
-		Store: claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},
-		Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pub}),
+		Store:  claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},
+		Tasks:  tasks,
+		Router: &eventrouter.Router{Log: slog.Default(), Store: st, Tasks: tasks, Registry: eventrouter.DefaultSchemaRegistry},
 	})
 	return sc, pub
 }
 
+// firedTrigger returns a trigger on the schedule.fired events of the schedule
+// named name, with prompt.
+func firedTrigger(name, prompt string) model.AgentTrigger {
+	return model.AgentTrigger{
+		Source:     gritzevents.Source,
+		Type:       gritzevents.EventTypeScheduleFired,
+		Conditions: []model.Condition{{Attr: "schedule", Op: "equals", Value: name}},
+		Prompt:     prompt,
+	}
+}
+
 // TestScheduler_Tick_FiresDueSchedule is the happy path: a due schedule claimed
-// in the tick creates one task of its agent (a created event attributed to
-// ScheduleActor, then the agent's prompt and the schedule's as separate
-// instructions, each only when set), advances next_run_at to the first occurrence after
-// now (skip-only), and the change notifications are published after the
-// transaction.
+// in the tick routes its schedule.fired event, and its agent's trigger creates
+// one task (the event, a created event attributed to RouterActor, then the
+// agent's prompt and the trigger's as separate instructions, each only when
+// set), advances next_run_at to the first occurrence after now (skip-only), and
+// the change notifications are published after the transaction.
 func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name           string
-		agentPrompt    string
-		schedulePrompt string
-		want           []string
+		name          string
+		agentPrompt   string
+		triggerPrompt string
+		want          []string
 	}{
 		{name: "neither"},
 		{name: "agent only", agentPrompt: "Bump outdated dependencies.", want: []string{"Bump outdated dependencies."}},
-		{name: "schedule only", schedulePrompt: "Start with Go modules.", want: []string{"Start with Go modules."}},
+		{name: "trigger only", triggerPrompt: "Start with Go modules.", want: []string{"Start with Go modules."}},
 		{
-			name:           "both",
-			agentPrompt:    "Bump outdated dependencies.",
-			schedulePrompt: "Start with Go modules.",
-			want:           []string{"Bump outdated dependencies.", "Start with Go modules."},
+			name:          "both",
+			agentPrompt:   "Bump outdated dependencies.",
+			triggerPrompt: "Start with Go modules.",
+			want:          []string{"Bump outdated dependencies.", "Start with Go modules."},
 		},
 	}
 	for _, tt := range tests {
@@ -105,13 +121,13 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 				AutoArchive: time.Hour,
 				Variables:   map[string]string{"JIRA_ISSUE": "APP-142"},
 				Features:    []string{"jira", "codex"},
+				Triggers:    []model.AgentTrigger{firedTrigger("nightly", tt.triggerPrompt)},
 				Schedules: []*model.Schedule{{
 					Name:      "nightly",
 					CronExpr:  "0 9 * * *",
 					Timezone:  "UTC",
 					Enabled:   true,
 					NextRunAt: &stale,
-					Prompt:    tt.schedulePrompt,
 				}},
 			})
 			sched := agent.Schedules[0]
@@ -119,15 +135,14 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 			sc, pub := newScheduler(st, agent, nil)
 			assert.NilError(t, sc.Tick(ctx))
 
-			// Exactly one pending/start task of the agent, with its template and the
-			// schedule's name.
+			// Exactly one pending/start task of the agent, with its template, named
+			// like any other triggered task.
 			tasks, err := st.ListTasks(ctx, nil, org.OrgID)
 			assert.NilError(t, err)
 			assert.Assert(t, is.Len(tasks, 1))
 			task := tasks[0]
 			assert.DeepEqual(t, task, &model.Task{
 				ID:          task.ID,
-				Name:        "nightly",
 				Runner:      "r",
 				Workspace:   "w",
 				Status:      model.TaskStatusPending,
@@ -140,15 +155,25 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 				Features:    []string{"jira", "codex"},
 			}, cmpopts.IgnoreFields(model.Task{}, "CreatedAt", "UpdatedAt"))
 
-			// The created event first (ScheduleActor) and the start command, then one
-			// wake instruction event per prompt.
+			// The schedule.fired event, the created event (RouterActor) and the
+			// start command, then one wake instruction event per prompt.
 			want := []*model.Event{
+				{
+					TaskID: task.ID,
+					OrgID:  org.OrgID,
+					Payload: &model.ExternalPayload{
+						Description: `Schedule "nightly" fired`,
+						URL:         gritzevents.ScheduleURL(sched.ID),
+						Source:      gritzevents.Source,
+						EventType:   gritzevents.EventTypeScheduleFired,
+					},
+				},
 				{
 					TaskID: task.ID,
 					OrgID:  org.OrgID,
 					Payload: &model.LifecyclePayload{
 						Kind:     model.LifecycleKindCreated,
-						Actor:    model.ScheduleActor,
+						Actor:    model.RouterActor,
 						ToStatus: model.TaskStatusPending.Label(),
 					},
 				},
@@ -205,6 +230,46 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 	}
 }
 
+// TestScheduler_Tick_YieldsToClaim fires a schedule whose trigger links the
+// task it creates to the schedule with a claim, and yields to that claim: the
+// first occurrence creates a task, the second creates none while it is
+// unarchived and still advances the schedule, with no last task.
+func TestScheduler_Tick_YieldsToClaim(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	st := teststore.New(t)
+	org := teststore.CreateOrg(t, st, nil)
+
+	trigger := firedTrigger("nightly", "")
+	trigger.Link = "schedule"
+	trigger.YieldTo = []string{"owner"}
+	past := time.Now().Add(-time.Hour)
+	agent := teststore.CreateAgent(t, st, org, &model.Agent{
+		Links:    []model.AgentLink{{Type: gritzevents.LinkTypeSchedule, Kind: "schedule", Claim: "owner"}},
+		Triggers: []model.AgentTrigger{trigger},
+		Schedules: []*model.Schedule{{
+			Name:      "nightly",
+			CronExpr:  "0 9 * * *",
+			Timezone:  "UTC",
+			Enabled:   true,
+			NextRunAt: &past,
+		}},
+	})
+
+	sc, _ := newScheduler(st, agent, nil)
+	assert.NilError(t, sc.Tick(ctx))
+	assert.NilError(t, sc.Tick(ctx))
+
+	tasks, err := st.ListTasks(ctx, nil, org.OrgID)
+	assert.NilError(t, err)
+	assert.Assert(t, is.Len(tasks, 1))
+	got, err := st.GetAgent(ctx, nil, org.OrgID, agent.ID)
+	assert.NilError(t, err)
+	adv := got.Schedules[0]
+	assert.Assert(t, adv.LastRunAt != nil)
+	assert.Assert(t, adv.LastTaskID == nil, "a yielded occurrence records no task")
+}
+
 // TestScheduler_Tick_DisablesInvalidSchedule covers the invalid-at-fire-time edge
 // case: when Next fails (a timezone that can no longer be resolved) the due
 // occurrence still fires, then the schedule is advanced with a nil next_run_at,
@@ -217,6 +282,7 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 
 	past := time.Now().Add(-time.Hour)
 	agent := teststore.CreateAgent(t, st, org, &model.Agent{
+		Triggers: []model.AgentTrigger{firedTrigger("nightly", "")},
 		Schedules: []*model.Schedule{{
 			Name:      "nightly",
 			CronExpr:  "0 9 * * *",
@@ -262,6 +328,7 @@ func TestScheduler_Tick_ErrorPropagatesWithoutPublishing(t *testing.T) {
 
 	past := time.Now().Add(-time.Hour)
 	agent := teststore.CreateAgent(t, st, org, &model.Agent{
+		Triggers: []model.AgentTrigger{firedTrigger("", "")},
 		Schedules: []*model.Schedule{{
 			CronExpr:  "* * * * *",
 			Timezone:  "UTC",

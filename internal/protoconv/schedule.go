@@ -16,7 +16,6 @@ func ScheduleToAgentProto(s *model.Schedule) *gritzv1.AgentSchedule {
 		CronExpr: s.CronExpr,
 		Timezone: s.Timezone,
 		Enabled:  s.Enabled,
-		Prompt:   s.Prompt,
 	}
 	if s.NextRunAt != nil {
 		pb.NextRunAt = timestamppb.New(*s.NextRunAt)

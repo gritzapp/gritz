@@ -26,7 +26,7 @@ type Agent struct {
 	Triggers []AgentTrigger
 	// Links are the kinds of subscribed link the agent's tasks may create.
 	Links []AgentLink
-	// Schedules create tasks of the agent on a cron schedule, in order. Nil
+	// Schedules emit schedule.fired events on a cron, in order. Nil
 	// on agents loaded for routing.
 	Schedules []*Schedule
 	// MonogramHue is the hue of the agent's monogram in degrees; nil derives
