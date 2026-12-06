@@ -161,8 +161,6 @@ only), and Follows.
   never fire.
 - **Removing a schedule** removes the `schedule.fired` triggers that match
   none of the schedules left.
-- **Renaming a schedule** renames the value in `schedule` conditions, on
-  triggers and on link kind entries, that equal the old name.
 - **The `schedule` attribute** offers the agent's schedule names as a
   dropdown in conditions.
 - **What an occurrence reaches.** Each schedule shows, from the draft, the
@@ -504,7 +502,7 @@ message AgentSchedule {
    task, and finds its `next_run_at` unchanged; a task linked to the schedule
    with a waking kind is woken.
 5. **Web UI** — Delivers: the **Schedules** section without a prompt, the unconditioned trigger added with a schedule and
-   removed with the last one it matches, renames followed in conditions, the
+   removed with the last one it matches, the
    `schedule` dropdown, what each occurrence reaches, "no task created", no
    **Public** switch on gritz events, and **Fire now**. Depends on: (3), (4).
    Verifiable by: building the examples above in the editor.
