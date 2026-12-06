@@ -53,9 +53,16 @@ transactions or savepoints.
 outbound webhooks and has the database-fit and operations findings. This
 proposal relies on them and doesn't repeat them:
 
-- **Edition and driver.** Open-source River on `riverdatabasesql`, so
-  `InsertTx` and `JobCompleteTx` take the store's own `*sql.Tx`
-  (`taskservice.Tx.SQL()`). Poll-only fetching (about 1s pickup).
+- **Edition and driver.** Open-source River on `riverpgxv5`, so `InsertTx`
+  and `JobCompleteTx` take the store's own `pgx.Tx` (`taskservice.Tx.SQL()`,
+  since the store moved to pgx in
+  [#2604](https://github.com/gritzapp/gritz/pull/2604)).
+- **Fetching.** With `riverpgxv5`, River uses `LISTEN`/`NOTIFY`: an insert
+  notifies the queue (with `InsertTx`, when the transaction commits) and an
+  idle client fetches at once, so pickup takes milliseconds. Polling remains
+  only as a fallback. `LISTEN` needs a session-level connection, which the
+  client's pool provides: production connects to Postgres directly, with no
+  transaction pooler in between.
 - **Migrations.** River's tables exported with `river migrate-get` into one
   dbmate migration.
 - **Client setup.** The `internal/server/jobs` package (`jobs.Client`,
@@ -88,9 +95,8 @@ Two overlaps beyond the foundation:
 ### What a job is
 
 **One job is one producer call's events in one org.** A producer call is one
-webhook request, one scheduler occurrence, one `TestEvent` fire. The job
-routes them in order, inside a single transaction that also completes the
-job:
+webhook request or one scheduler occurrence. The job routes them in order,
+inside a single transaction that also completes the job:
 
 ```go
 // RouteArgs routes a producer call's events in one org.
@@ -114,11 +120,13 @@ func (RouteArgs) Kind() string { return "route_events" }
 3. **Run the outcome hooks** for the event's source (see
    [Outcome hooks](#outcome-hooks)), which insert follow-up jobs in the same
    transaction.
-4. **Complete the job** with `river.JobCompleteTx` on the same transaction,
-   and record the outcomes as the job's output (`river.RecordOutput`), which
-   `TestEvent` reads.
+4. **Complete the job** with `river.JobCompleteTx` on the same transaction.
 
 The transaction commits, and `InTx` publishes the queued notifications.
+
+Steps 1 to 3 are one function, `Routing.RouteTx`, shared with the callers
+that route inline (`TestEvent` fire and `FireSchedule`, see
+[Inline routing](#inline-routing)). The worker adds only step 4.
 
 **What a retry does.** Any error rolls the whole transaction back: no event
 row, no task, no claim, no follow-up job, and the job is still `running`.
@@ -143,7 +151,7 @@ is applied exactly once:
   `JobCompleteTx` only completes a job that is still `running`, so the second
   run blocks on the first one's row lock and then fails to complete it, and
   its transaction rolls back. This has to be confirmed against
-  `riverdatabasesql` in slice 3.
+  `riverpgxv5` in slice 4.
 - A redelivered webhook is deduplicated at insert: `RouteArgs` is unique by
   `(org_id, key)` when the producer has a delivery ID (see
   [Producers](#producers)). River's default unique states include
@@ -185,7 +193,7 @@ back the others. It loses on everything else:
   too complex.
 - **Outcomes are scattered.** A GitHub reaction depends on whether any
   delivery woke or any creation created, which is now spread over several
-  jobs, and `TestEvent` would have to wait for all of them.
+  jobs.
 
 With one transaction per producer call and org, the plan and its writes can't
 disagree, and the cost is that one failing step retries the call's other
@@ -216,9 +224,9 @@ reach and inserts one `RouteArgs` per org, in a transaction of its own;
 | Jira webhook | `Router.Route` per event, `200 processed` | `Enqueue` | `X-Atlassian-Webhook-Identifier` | `202 Accepted` |
 | PagerDuty webhook | `Router.Route`, `200 processed` | `Enqueue` | `X-Webhook-Id` (`pagerduty.WebhookIDHeader`) | `202 Accepted` |
 | Custom webhook | `Router.Route`, `200 {"routed": n}` | `Enqueue` | none | `202 Accepted`, empty body |
-| `TestEvent` fire | `Router.Plan` + `Router.Apply` | `EnqueueOrg` + wait | none | the outcome, or the plan with `pending` |
+| `TestEvent` fire | `Router.Plan` + `Router.Apply` | no queue: `Routing.Route` inline | n/a | the outcome |
 | Scheduler (schedule-events) | `ApplyTx` in the claim transaction | `EnqueueTx` in the claim transaction | none | n/a |
-| `FireSchedule` (schedule-events) | `Router.Route` | `EnqueueOrg` + wait | none | as `TestEvent` |
+| `FireSchedule` (schedule-events) | `Router.Route` | no queue: `Routing.Route` inline | n/a | the outcome |
 
 Nothing else calls `Route`, `Apply` or `Plan`. `Plan` stays a read: the
 `TestEvent` dry run calls it with a nil transaction.
@@ -244,25 +252,23 @@ couldn't act on them anyway; they are River's retries.
   `integrations/custom-events` and `reference/custom-event-envelope` pages
   change accordingly; per CLAUDE.md that docs PR follows the code.
 
-**`TestEvent` fire.** It enqueues one job for the caller's org
-(`EnqueueOrg`, which skips org resolution) and then waits for it:
-`eventqueue.Wait` polls the job (`JobGet`, every 100ms) until it completes or
-10s pass, and reads the outcomes the job recorded as its output.
+### Inline routing
 
-- Completed: the response is built from the outcomes, as today, with
-  `created_task_id` and `event_id` set.
-- Not completed in time (the job is retrying, or the queue is backed up): the
-  response carries the plan `TestEvent` computed before enqueueing, with no
-  IDs, `pending` set and the `job_id`. The event is fired either way; the UI
-  says it is still being routed, and the tasks appear through the usual
-  notifications.
+`TestEvent` fire and `FireSchedule` (schedule-events) answer with what the
+router did: the task created, the event delivered. They don't enqueue. Each
+calls `Routing.Route` for the caller's org, which runs `RouteTx` in a
+`taskservice.InTx` of its own: `store.LockResource` on (org, URL),
+`Router.Route`, and the same outcome hooks as the worker. The response is
+built from the returned outcomes, as today, with `created_task_id` and
+`event_id` set.
 
-`TestEvent` is then routed by the same worker as any webhook event, under the
-same lock, which is what
+It is the same lock and the same code as the worker's, so a fired test event
+is serialized with webhook-born events on its resource and routed exactly as
+one, which is what
 [test event injection](/proposals/implemented/test-event-injection/) asks of
-fire mode ("no different from a webhook-born event"). The e2e harness's
-`Org.TestEvent` keeps returning the outcome, because tests run the client
-with a short `FetchPollInterval`.
+fire mode ("no different from a webhook-born event"). What it doesn't get is
+the queue's retries: an error rolls the transaction back and is returned to
+the caller, who sees it and can fire again.
 
 ### Outcome hooks
 
@@ -368,8 +374,8 @@ schedule: the task is created later, by the routing job. So:
   the task the schedule's agent's trigger created, so an occurrence that is
   routed after the next one has fired doesn't overwrite it. The hook writes
   in the routing transaction, so `last_task_id` and the task commit together.
-- Between the tick and the job's commit (about a second, or the retry backoff
-  while a job retries), the schedule shows a last run with no task. That's
+- Between the tick and the job's commit (the retry backoff while a job
+  retries), the schedule shows a last run with no task. That's
   the same "no task created" state as an occurrence whose trigger yielded.
   Its open question 1 (what a skipped occurrence records) gets a natural home:
   the hook sees the whole outcome and can store more than the task ID.
@@ -381,9 +387,9 @@ the `gritz` outcome hook instead of its layer 1, and calls `EnqueueTx` instead
 of `Plan` and `ApplyTx`. Its verification is unchanged, with the test draining
 the queue.
 
-**Layer 5 ("Fire now").** `FireSchedule` calls `EnqueueOrg` and waits like
-`TestEvent` fire. `FireScheduleResponse` gains `pending` and `job_id` beside
-`task_ids`.
+**Layer 5 ("Fire now").** `FireSchedule` routes inline with `Routing.Route`,
+like `TestEvent` fire (see [Inline routing](#inline-routing)), and answers
+with `task_ids` from the outcomes. `FireScheduleResponse` is unchanged.
 
 **Its API section** loses `ApplyTx`, and **its Trade-offs** lose "Route outside
 the claim transaction" and "Fail the tick on any routing error": both were
@@ -417,16 +423,25 @@ func NewEnqueuer(st *store.Store, c *jobs.Client) *Enqueuer
 func (e *Enqueuer) Enqueue(ctx context.Context, key string, events []model.InputEvent) error
 
 // EnqueueTx inserts one route job per org the events reach, in tx.
-func (e *Enqueuer) EnqueueTx(ctx context.Context, tx *sql.Tx, key string, events []model.InputEvent) error
-
-// EnqueueOrg inserts one route job for orgID and returns its ID.
-func (e *Enqueuer) EnqueueOrg(ctx context.Context, orgID int64, events []model.InputEvent) (int64, error)
-
-// Wait returns the outcomes of job id once it completes, or false after timeout.
-func (e *Enqueuer) Wait(ctx context.Context, id int64, timeout time.Duration) ([]eventrouter.RouteOutcome, bool, error)
+func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, key string, events []model.InputEvent) error
 
 // OutcomeHook runs in the routing transaction for each routed event of its source.
 type OutcomeHook func(ctx context.Context, tx *taskservice.Tx, o eventrouter.RouteOutcome) error
+
+// Routing is the routing body shared by the worker and the inline callers.
+type Routing struct{ ... }
+
+// NewRouting returns a Routing routing with r, writing through tasks, and
+// running hooks by event source.
+func NewRouting(r *eventrouter.Router, tasks *taskservice.Service, hooks map[string]OutcomeHook) *Routing
+
+// RouteTx locks the events' resource in orgID, routes them in order and runs
+// the outcome hooks, in tx.
+func (r *Routing) RouteTx(ctx context.Context, tx *taskservice.Tx, orgID int64, events []model.InputEvent) ([]eventrouter.RouteOutcome, error)
+
+// Route runs RouteTx in a transaction of its own, for callers that need the
+// outcomes synchronously (TestEvent fire, FireSchedule).
+func (r *Routing) Route(ctx context.Context, orgID int64, events []model.InputEvent) ([]eventrouter.RouteOutcome, error)
 
 // Worker routes RouteArgs jobs.
 type Worker struct {
@@ -434,11 +449,10 @@ type Worker struct {
 	// ...
 }
 
-// NewWorker returns a Worker routing with r, writing through tasks, and
-// running hooks by event source.
-func NewWorker(r *eventrouter.Router, tasks *taskservice.Service, hooks map[string]OutcomeHook) *Worker
+// NewWorker returns a Worker routing with r.
+func NewWorker(r *Routing) *Worker
 
-// Work locks the resource, routes the events, runs the hooks and completes the job, in one transaction.
+// Work runs RouteTx and completes the job, in one transaction.
 func (w *Worker) Work(ctx context.Context, job *river.Job[RouteArgs]) error
 
 // Timeout caps each attempt.
@@ -458,7 +472,7 @@ type Router struct {
 }
 
 // Plan routes the event in orgID without side effects, reading in tx (nil for none). // changed: one org, a tx
-func (r *Router) Plan(ctx context.Context, tx *sql.Tx, orgID int64, input model.InputEvent) (*Plan, error)
+func (r *Router) Plan(ctx context.Context, tx pgx.Tx, orgID int64, input model.InputEvent) (*Plan, error)
 
 // Route plans and applies each event in orgID inside tx, in order, and returns
 // one outcome per event; the caller holds the resource lock. // changed
@@ -483,10 +497,10 @@ package store
 
 // ListEventOrgs returns the orgs an event of userID in orgs reaches: those
 // among orgs and userID's member orgs with a live agent. // new
-func (s *Store) ListEventOrgs(ctx context.Context, tx *sql.Tx, userID string, orgs []int64) ([]int64, error)
+func (s *Store) ListEventOrgs(ctx context.Context, tx pgx.Tx, userID string, orgs []int64) ([]int64, error)
 
 // LockResource takes the transaction-scoped advisory lock of url in orgID. // new
-func (s *Store) LockResource(ctx context.Context, tx *sql.Tx, orgID int64, url string) error
+func (s *Store) LockResource(ctx context.Context, tx pgx.Tx, orgID int64, url string) error
 ```
 
 ```go
@@ -508,27 +522,14 @@ The Jira, PagerDuty and custom `WebhookHandler`s change the same way:
 `Router` becomes `Events *eventqueue.Enqueuer`.
 
 **How it fits:** `gritz server` builds the `jobs.Client` (#2214), one
-`eventrouter.Router`, one `eventqueue.Enqueuer`, and registers
-`eventqueue.Worker` (with the `github` and `gritz` hooks) and
-`githubserver.ReactionWorker` on it. The webhook handlers call `Enqueue`, the
-scheduler `EnqueueTx` in its tick, `TestEvent` and `FireSchedule` call
-`EnqueueOrg` and `Wait`, and the `TestEvent` dry run calls `Router.Plan`
-directly.
+`eventrouter.Router`, one `eventqueue.Routing` (with the `github` and `gritz`
+hooks), one `eventqueue.Enqueuer`, and registers `eventqueue.Worker` (on that
+`Routing`) and `githubserver.ReactionWorker` on the client. The webhook
+handlers call `Enqueue`, the scheduler `EnqueueTx` in its tick, `TestEvent`
+fire and `FireSchedule` call `Routing.Route`, and the `TestEvent` dry run
+calls `Router.Plan` directly.
 
-Proto changes:
-
-```proto
-message TestEventResponse {
-  reserved 1;
-  bool fired = 2;
-  repeated TestEventAgent agents = 3;
-  // Set when fired and the event was still being routed when the response
-  // was written: agents is then what the event would do, without IDs. // new
-  bool pending = 4;
-  // The route job of a fired event, for operators. // new
-  int64 job_id = 5;
-}
-```
+No proto changes.
 
 ## Implementation Plan
 
@@ -549,7 +550,7 @@ goes first.
    `store.ListEventOrgs`, `Attach` locking the task on the no-wake path, and
    the deterministic skips. The handlers and `TestEvent` call it through a
    temporary synchronous wrapper (one `InTx` per org, the old
-   `OnRouteOutcome` after commit), which slice 5 deletes. `Router.Apply` goes.
+   `OnRouteOutcome` after commit), which slice 6 deletes. `Router.Apply` goes.
    Until slice 5, a step that fails with a transient error drops the event in
    that org, where today it drops only that step; slices 3 to 5 should land
    together.
@@ -558,32 +559,34 @@ goes first.
    create one task; a delivery to a task deleted after the plan is a skip,
    not an aborted transaction.
 4. **Route worker** — Delivers: `eventqueue` (`RouteArgs`, `Enqueuer`,
-   `Worker`, `Wait`, outcome hooks), `InputEvent` as JSON with `Meta` as
+   `Routing`, `Worker`, outcome hooks), `InputEvent` as JSON with `Meta` as
    `json.RawMessage`, registered on the client. No producer uses it yet.
-   Depends on: (2), (3). Verifiable by: `rivertest.Worker` tests: a job
-   writes its events and completes in one transaction; a forced error leaves
-   nothing written and the job retryable; a second run of a completed job
-   (simulated rescue) writes nothing; uniqueness drops a second insert with
-   the same key.
+   Depends on: (2), (3). Verifiable by: `rivertest.Worker` tests on
+   `riverpgxv5`: a job writes its events and completes in one transaction; a
+   forced error leaves nothing written and the job retryable; a second run of
+   a completed job (simulated rescue) writes nothing; uniqueness drops a
+   second insert with the same key; an inserted job is picked up on `NOTIFY`
+   without waiting for the poll interval.
 5. **Webhook handlers enqueue, and GitHub reactions as jobs** — Delivers: the
    GitHub, Jira, PagerDuty and custom handlers calling `Enqueue` with their
    delivery keys and answering `202`; the `github` outcome hook and
-   `ReactionWorker` (or #2214's reaction job moved into the hook); the
-   synchronous wrapper and `OnRouteOutcome` deleted. Depends on: (4).
+   `ReactionWorker` (or #2214's reaction job moved into the hook). Depends
+   on: (4).
    Verifiable by: handler tests asserting the inserted job and `202`; e2e
    tests for each source with a draining client; a redelivered GitHub webhook
    routes once; a reaction is retried after a failing GraphQL call.
-6. **`TestEvent` fire through the queue** — Delivers: `EnqueueOrg` and `Wait`
-   in `TestEvent`, `pending` and `job_id` in the proto, the test-event form
-   showing a pending fire, and the `test_event` MCP tool's description.
-   Depends on: (4). Verifiable by: the e2e tests that fire events, unchanged;
-   a test with no worker running gets `pending` and the plan.
+6. **`TestEvent` fire routes through the shared transactional path** —
+   Delivers: `TestEvent` fire calling `Routing.Route` (lock, route, hooks in
+   one transaction); the synchronous wrapper and `OnRouteOutcome` deleted.
+   No proto, UI or MCP changes. Depends on: (5). Verifiable by: the e2e tests that fire events,
+   unchanged; a fired test event on a GitHub PR gets its reaction job.
 7. **Schedules as an event source** — the schedule-events proposal's layers
    2 to 6 as amended [above](#changes-to-schedules-as-an-event-source), with
    the `gritz` outcome hook in its layer 4. Its layer 1 is dropped. Depends
-   on: (4), and (6) for its **Fire now**. Verifiable by: its own plan.
+   on: (4), and (6) for its **Fire now**, which calls `Routing.Route` the
+   same way. Verifiable by: its own plan.
 
-The docs task follows slices 5 and 6 with the custom webhook's `202` response
+The docs task follows slice 5 with the custom webhook's `202` response
 (`integrations/custom-events`, `reference/custom-event-envelope`).
 
 ## Trade-offs
@@ -604,14 +607,14 @@ The docs task follows slices 5 and 6 with the custom webhook's `202` response
   malformed request or an unknown custom type: those stay synchronous `4xx`s.
   The parsed `InputEvent`s are what the router needs, and what `TestEvent`
   and the scheduler produce.
-- **Route `TestEvent` fire inline** with `Router.Route` in its own
-  transaction, keeping the synchronous response. That's a second routing path
-  beside the worker, and a fired test event would no longer be "no different
-  from a webhook-born event". Waiting on the job keeps the response for the
-  common case.
-- **Return `202` with no wait and drop the IDs from `TestEvent`.** Simpler,
-  but the test-event form, the `test_event` MCP tool and the e2e tests all use
-  the created task, and the job usually finishes within a second.
+- **Enqueue `TestEvent` fire and `FireSchedule` and wait on the job.** Every
+  routed event would go through the queue and get its retries, but the caller
+  needs the router's output synchronously: the test-event form, the
+  `test_event` MCP tool and the e2e tests use the created task. Waiting means
+  polling the job, recording outcomes as job output, and a `pending` response
+  (and proto fields) for a job that doesn't finish in time. Routing inline
+  through the same `RouteTx` already gives the same lock and code path, and
+  an error goes straight back to a caller who can fire again.
 - **Keep `ApplyTx` and savepoints for the scheduler** (#2600). It works, but
   it's a second write path, it puts routing inside the tick's lock-holding
   transaction, and a failing delivery is still logged and lost rather than
