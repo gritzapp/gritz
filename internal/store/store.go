@@ -60,6 +60,8 @@ func Open(ctx context.Context, dsn string, migrate bool) (*pgxpool.Pool, error) 
 	if err != nil {
 		return nil, err
 	}
-	cfg.ConnConfig.Tracer = otelpgx.NewTracer()
+	// A pool.acquire span on every query doubles the span count for little
+	// insight.
+	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithDisableAcquireTracer())
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
