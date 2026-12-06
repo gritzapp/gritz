@@ -1051,7 +1051,7 @@ message AgentSchedule {
   // Set by the server. UpdateAgent keeps the schedule with this id, and its
   // last run; 0 adds a schedule. CreateAgent ignores it.
   int64 id = 1;
-  string name = 2;  // The name of every task it creates.
+  string name = 2;  // Its schedule.fired events' schedule attr.
   string cron_expr = 3;
   string timezone = 4;  // IANA name; empty is "UTC".
   bool enabled = 5;
@@ -1060,10 +1060,8 @@ message AgentSchedule {
   // enabled changed.
   google.protobuf.Timestamp next_run_at = 6;  // Unset when disabled.
   google.protobuf.Timestamp last_run_at = 7;  // Unset when it has never run.
-  int64 last_task_id = 8;                     // 0 when it has never run.
-  // Static text every task it creates gets as an instruction after the
-  // agent's prompt. Empty adds none.
-  string prompt = 9;
+  int64 last_task_id = 8;                     // 0 when no task was created.
+  reserved 9;  // prompt: moved to the trigger on schedule.fired
 }
 
 // AgentTrigger creates a task of its agent when an event matches it.

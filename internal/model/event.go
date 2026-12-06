@@ -112,24 +112,21 @@ type Actor struct {
 }
 
 // Actor kinds. user actions carry a Name; the server-internal
-// runner/router/schedule actors do not.
+// runner/router actors do not.
 const (
-	ActorKindUser     = "user"
-	ActorKindRunner   = "runner"
-	ActorKindRouter   = "router"
-	ActorKindSchedule = "schedule"
+	ActorKindUser   = "user"
+	ActorKindRunner = "runner"
+	ActorKindRouter = "router"
 )
 
 // UserActor returns a user Actor with the given display name.
 func UserActor(name string) Actor { return Actor{Kind: ActorKindUser, Name: name} }
 
-// RunnerActor, RouterActor, and ScheduleActor are the server-internal actors for
-// container lifecycle transitions, trigger-created tasks, and
-// scheduler-fired tasks respectively.
+// RunnerActor and RouterActor are the server-internal actors for container
+// lifecycle transitions and trigger-created tasks respectively.
 var (
-	RunnerActor   = Actor{Kind: ActorKindRunner}
-	RouterActor   = Actor{Kind: ActorKindRouter}
-	ScheduleActor = Actor{Kind: ActorKindSchedule}
+	RunnerActor = Actor{Kind: ActorKindRunner}
+	RouterActor = Actor{Kind: ActorKindRouter}
 )
 
 // LifecycleKind is the closed set of lifecycle transitions, mapped 1:1 onto the

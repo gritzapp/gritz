@@ -18,26 +18,22 @@ var cronParser = cron.NewParser(
 )
 
 // Schedule names an agent and a cron spec. A server-side scheduler worker
-// creates a task of the agent on each occurrence, starting with the agent's
-// prompt and then its own (see
-// docs/src/content/docs/proposals/implemented/agent-schedules.md).
+// routes a schedule.fired event on each occurrence; the agent's triggers on it
+// create the tasks (see
+// docs/src/content/docs/proposals/draft/schedule-events.md).
 type Schedule struct {
 	ID    int64  `json:"id"`
 	OrgID int64  `json:"org_id"`
 	Name  string `json:"name"`
 
-	// AgentID is the agent the schedule's tasks belong to; they take its
-	// template.
+	// AgentID is the agent whose triggers turn the schedule's events into
+	// tasks.
 	AgentID int64 `json:"agent_id"`
 
 	// Schedule spec.
 	CronExpr string `json:"cron_expr"`
 	Timezone string `json:"timezone"`
 	Enabled  bool   `json:"enabled"`
-
-	// Prompt is static text each task gets as an instruction after the
-	// agent's prompt. Empty adds none.
-	Prompt string `json:"prompt,omitempty"`
 
 	// Scheduler bookkeeping.
 	NextRunAt  *time.Time `json:"next_run_at,omitempty"` // UTC; nil when disabled/paused

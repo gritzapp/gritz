@@ -21,6 +21,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/archiver"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
+	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
@@ -357,8 +358,14 @@ var ServerCommand = &cli.Command{
 
 		if interval := cmd.Duration("schedule-poll"); interval > 0 {
 			sched := scheduler.New(scheduler.Options{
-				Store:     st,
-				Tasks:     tasks,
+				Store: st,
+				Tasks: tasks,
+				Router: &eventrouter.Router{
+					Log:      slog.With("component", "scheduler"),
+					Store:    st,
+					Tasks:    tasks,
+					Registry: eventrouter.DefaultSchemaRegistry,
+				},
 				Interval:  interval,
 				BatchSize: cmd.Int("schedule-batch"),
 				Log:       slog.With("component", "scheduler"),

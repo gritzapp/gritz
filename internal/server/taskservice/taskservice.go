@@ -139,12 +139,11 @@ func User(u *apiauth.UserInfo) Actor {
 	}
 }
 
-// RouterActor, ScheduleActor and ArchiverActor are the server-internal actors
-// of the event router, of a schedule's fire and of the archiver. The archiver
+// RouterActor and ArchiverActor are the server-internal actors of the event
+// router and of the archiver. The archiver
 // is a server worker, not a user, so it records itself as the runner.
 var (
 	RouterActor   = Actor{Actor: model.RouterActor}
-	ScheduleActor = Actor{Actor: model.ScheduleActor}
 	ArchiverActor = Actor{Actor: model.RunnerActor}
 )
 

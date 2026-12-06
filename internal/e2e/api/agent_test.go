@@ -10,6 +10,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/proto"
@@ -576,7 +577,7 @@ func TestAgentSchedules(t *testing.T) {
 		Workspace: harness.DefaultWorkspace,
 		Runner:    harness.DefaultRunner,
 		Schedules: []*gritzv1.AgentSchedule{
-			{Id: 4242, Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, LastTaskId: 7, Prompt: "Bump outdated dependencies."},
+			{Id: 4242, Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, LastTaskId: 7},
 			{Name: "Weekend bump", CronExpr: "0 9 * * 6"},
 		},
 	}
@@ -594,7 +595,7 @@ func TestAgentSchedules(t *testing.T) {
 	assert.DeepEqual(t,
 		got,
 		[]*gritzv1.AgentSchedule{
-			{Id: got[0].Id, Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, NextRunAt: got[0].NextRunAt, Prompt: "Bump outdated dependencies."},
+			{Id: got[0].Id, Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, NextRunAt: got[0].NextRunAt},
 			{Id: got[1].Id, Name: "Weekend bump", CronExpr: "0 9 * * 6", Timezone: "UTC"},
 		},
 		protocmp.Transform(),
@@ -716,6 +717,7 @@ func TestAgentSchedule_EditBetweenFires(t *testing.T) {
 		Workspace: harness.DefaultWorkspace,
 		Runner:    harness.DefaultRunner,
 		Prompt:    "Bump outdated dependencies.",
+		Triggers:  []*gritzv1.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
 		Schedules: []*gritzv1.AgentSchedule{{Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true}},
 	}})
 	sched := agent.Schedules[0]
@@ -724,7 +726,6 @@ func TestAgentSchedule_EditBetweenFires(t *testing.T) {
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	first := tasks[0]
-	assert.Equal(t, first.Name, "Nightly bump")
 	assert.Equal(t, fired.LastTaskId, first.Id)
 	assert.Assert(t, fired.LastRunAt != nil && fired.NextRunAt != nil)
 
@@ -765,10 +766,10 @@ func TestAgentSchedule_EditBetweenFires(t *testing.T) {
 			second = task
 		}
 	}
-	assert.Equal(t, second.Name, "Nightly bump v2")
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: second.Id}),
 		[]*gritzv1.Event{
+			{},
 			{},
 			{},
 			{Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{

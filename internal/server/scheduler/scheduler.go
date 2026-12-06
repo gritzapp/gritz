@@ -1,7 +1,8 @@
 // Package scheduler runs a periodic background loop that fires recurring
 // schedules: each tick it claims the schedules whose next_run_at has passed and,
-// for each, creates a normal task through the exact same store path CreateTask
-// uses, then advances next_run_at to the following occurrence.
+// for each, routes a schedule.fired event through the event router, whose
+// triggers create the tasks, then advances next_run_at to the following
+// occurrence.
 //
 // The worker is structurally the archiver (internal/server/archiver): a single
 // Run(ctx) goroutine ticking on a time.Ticker, each tick processing a bounded
@@ -22,6 +23,8 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -32,7 +35,6 @@ import (
 type Store interface {
 	ClaimDueSchedules(ctx context.Context, tx pgx.Tx, limit int) ([]*model.Schedule, error)
 	AdvanceSchedule(ctx context.Context, tx pgx.Tx, id int64, orgID int64, adv store.ScheduleAdvance) error
-	GetAgent(ctx context.Context, tx pgx.Tx, orgID, id int64) (*model.Agent, error)
 }
 
 // DefaultInterval is how often the scheduler tick fires when no override is set.
@@ -48,6 +50,7 @@ const DefaultBatchSize = 100
 type Scheduler struct {
 	store     Store
 	tasks     *taskservice.Service
+	router    *eventrouter.Router
 	interval  time.Duration
 	batchSize int
 	log       *slog.Logger
@@ -55,22 +58,25 @@ type Scheduler struct {
 
 // Options configures the Scheduler.
 type Options struct {
-	Store     Store
-	Tasks     *taskservice.Service
+	Store Store
+	Tasks *taskservice.Service
+	// Router routes each occurrence's schedule.fired event.
+	Router    *eventrouter.Router
 	Interval  time.Duration
 	BatchSize int
 	Log       *slog.Logger
 }
 
-// New returns a new Scheduler. Store and Tasks are required. Interval and
+// New returns a new Scheduler. Store, Tasks and Router are required. Interval and
 // BatchSize fall back to DefaultInterval / DefaultBatchSize when unset.
 func New(opts Options) *Scheduler {
-	if opts.Store == nil || opts.Tasks == nil {
-		panic("scheduler: New requires a Store and Tasks")
+	if opts.Store == nil || opts.Tasks == nil || opts.Router == nil {
+		panic("scheduler: New requires a Store, Tasks and a Router")
 	}
 	return &Scheduler{
 		store:     opts.Store,
 		tasks:     opts.Tasks,
+		router:    opts.Router,
 		interval:  cmp.Or(opts.Interval, DefaultInterval),
 		batchSize: cmp.Or(opts.BatchSize, DefaultBatchSize),
 		log:       cmp.Or(opts.Log, slog.Default()),
@@ -127,44 +133,40 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	return nil
 }
 
-// fire materializes one schedule occurrence inside tx: it creates a task of
-// the schedule's agent, named after the schedule and attributed to
-// model.ScheduleActor, with the agent's prompt and the schedule's as separate
-// instructions, each only when set, then advances the schedule to its next
-// occurrence. The next fire is computed as the first occurrence strictly after
-// now, never after the stored next_run_at, so any occurrences missed while the
-// scheduler was down collapse into this single fire (skip-only, never
-// backfill).
+// fire routes one occurrence of sched inside tx: its schedule.fired event is
+// delivered to the tasks linked to the schedule, and its agent's matching
+// trigger creates a task, then the schedule advances to its next occurrence.
+// The next fire is computed as the first occurrence strictly after now, never
+// after the stored next_run_at, so any occurrences missed while the scheduler
+// was down collapse into this single fire (skip-only, never backfill).
 func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.Schedule) error {
 	now := time.Now()
-	// Deleting an agent deletes its schedules, so the agent is live; Create
-	// share-locks it until tx ends.
-	agent, err := s.store.GetAgent(ctx, tx.SQL(), sched.OrgID, sched.AgentID)
+	input := gritzevents.ScheduleEvent(sched)
+	plan, err := s.router.Plan(ctx, input)
 	if err != nil {
-		return fmt.Errorf("agent %d: %w", sched.AgentID, err)
+		return fmt.Errorf("plan: %w", err)
 	}
-	var instructions []model.InstructionPayload
-	for _, text := range []string{agent.Prompt, sched.Prompt} {
-		if text != "" {
-			instructions = append(instructions, model.InstructionPayload{Text: text})
-		}
-	}
-	task, err := tx.Create(ctx, taskservice.ScheduleActor, taskservice.CreateParams{
-		Agent:        agent,
-		Name:         sched.Name,
-		Instructions: instructions,
-	})
+	outcomes, err := s.router.ApplyTx(ctx, tx, input, plan)
 	if err != nil {
-		return err
+		return fmt.Errorf("apply: %w", err)
 	}
 
-	adv := store.ScheduleAdvance{LastRunAt: new(now.UTC()), LastTaskID: &task.ID}
+	// The event's triggers are its agent's alone, so a created task is the
+	// schedule's.
+	adv := store.ScheduleAdvance{LastRunAt: new(now.UTC())}
+	for _, o := range outcomes {
+		for _, m := range o.Triggers {
+			if m.TaskID != 0 {
+				adv.LastTaskID = &m.TaskID
+			}
+		}
+	}
 	if next, err := sched.Next(now); err != nil {
 		// The spec was valid when written, so this only happens if the tz database
 		// dropped the schedule's timezone under us, or the expression's dates ran
 		// out. Rather than let the row wedge as
 		// permanently due, leave NextRunAt nil, which disables it, so the claim
-		// query skips it. The due occurrence still fired above — creating its task
+		// query skips it. The due occurrence still fired above — routing its event
 		// never needed Next(); only advancing did.
 		s.log.Error("scheduler disabling schedule with unresolvable next occurrence", "id", sched.ID, "err", err)
 	} else {
@@ -177,8 +179,8 @@ func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.S
 	// The fire moves the schedule's last and next run, which its agent shows.
 	tx.Notify(model.Notification{
 		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "updated", Type: "agent", ID: agent.ID}},
-		OrgID:     agent.OrgID,
+		Resources: []model.NotificationResource{{Action: "updated", Type: "agent", ID: sched.AgentID}},
+		OrgID:     sched.OrgID,
 		Time:      time.Now(),
 	})
 	return nil

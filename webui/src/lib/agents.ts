@@ -88,8 +88,6 @@ export interface ScheduleDraft {
   cronExpr: string
   timezone: string
   enabled: boolean
-  // An instruction after the agent's prompt, or '' for none.
-  prompt: string
 }
 
 // MonogramStyle is how an agent's monogram is customised. An undefined hue is
@@ -157,7 +155,6 @@ export function emptySchedule(): ScheduleDraft {
     cronExpr: DEFAULT_CRON,
     timezone: browserTimezone(),
     enabled: true,
-    prompt: '',
   }
 }
 
@@ -199,7 +196,6 @@ export function agentFormValues(agent: Agent): AgentFormValues {
       cronExpr: s.cronExpr,
       timezone: s.timezone,
       enabled: s.enabled,
-      prompt: s.prompt,
     })),
     links: agent.links.map((l) => ({
       type: l.type,
@@ -268,7 +264,6 @@ export function buildAgent(values: AgentFormValues, id: bigint): Agent {
       cronExpr: s.cronExpr.trim(),
       timezone: s.timezone,
       enabled: s.enabled,
-      prompt: s.prompt,
     })),
     links: values.links.map((l) => ({
       type: l.type,
