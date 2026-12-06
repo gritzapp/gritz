@@ -23,6 +23,14 @@ type InputEvent struct {
 	// a link kind's public event admits the event in one of these orgs even when UserID is empty
 	// or the actor is not a member.
 	Orgs []int64
+	// Internal marks an event the server produced: every org in Orgs routes
+	// it as a member's.
+	Internal bool
+	// AgentID, when set, limits triggers to that agent's. Deliveries are not
+	// limited.
+	AgentID int64
+	// TaskName names a task a trigger creates from the event.
+	TaskName string
 	// Attrs carries the event's matchable dimensions keyed by dimension name
 	// (e.g. "mention", "assignee", "label"), which the attribute matcher reads.
 	Attrs Attrs

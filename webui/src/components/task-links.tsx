@@ -2,6 +2,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt'
 import type { TaskLink } from '@/gen/gritz/v1/gritz_pb'
 import { linkTypeFromUrl } from '@/lib/timeline'
 import { LinkTypeIcon } from '@/components/agent-overview'
+import { ResourceLink } from '@/components/resource-link'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 // TaskLinks is the read-only links section of the task sidebar: a stack of
@@ -36,10 +37,8 @@ function sortKey(link: TaskLink): number {
 function LinkCard({ link }: { link: TaskLink }) {
   return (
     <li>
-      <a
-        href={link.url}
-        target="_blank"
-        rel="noopener noreferrer"
+      <ResourceLink
+        url={link.url}
         title={link.url}
         className="flex items-start gap-2.5 rounded-lg border bg-card p-2.5 transition-colors hover:border-muted-foreground/40 hover:bg-accent/50"
       >
@@ -53,7 +52,7 @@ function LinkCard({ link }: { link: TaskLink }) {
           )}
           <LinkKindMark kind={link.kind} claim={link.claim} />
         </span>
-      </a>
+      </ResourceLink>
     </li>
   )
 }

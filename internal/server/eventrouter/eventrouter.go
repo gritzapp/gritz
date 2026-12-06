@@ -108,7 +108,10 @@ type Router struct {
 //   - Triggers: each agent's first trigger that matches the event and admits
 //     the actor (a public trigger, for a non-member). A trigger with YieldTo
 //     yields while an unarchived task holds one of those claims on the
-//     resource.
+//     resource. With input.AgentID set, only that agent's triggers are
+//     considered; deliveries are not restricted.
+//
+// An internal event (input.Internal) is routed as a member's in every org.
 //
 // Deliveries are sorted by org and task ID, the order Apply locks their tasks
 // in, so two plans that reach the same tasks can't deadlock on them.
@@ -136,7 +139,9 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 		if _, seen := member[ea.Agent.OrgID]; !seen {
 			orgIDs = append(orgIDs, ea.Agent.OrgID)
 		}
-		member[ea.Agent.OrgID] = ea.IsMember
+		// The server produced an internal event, so every org routes it as
+		// a member's.
+		member[ea.Agent.OrgID] = ea.IsMember || input.Internal
 	}
 	defs, err := r.eventTypes(ctx, input, orgIDs)
 	if err != nil {
@@ -209,6 +214,9 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 	}
 
 	for _, agent := range agents {
+		if input.AgentID != 0 && agent.ID != input.AgentID {
+			continue
+		}
 		i, ok := agent.MatchTrigger(input, member[agent.OrgID])
 		if !ok {
 			continue
@@ -351,9 +359,9 @@ func (r *Router) Route(ctx context.Context, input model.InputEvent) (int, error)
 	return n, nil
 }
 
-// create creates a task of the matched trigger's agent in tx: the event as its
-// first event, the trigger's link, and the agent's and the trigger's prompts as
-// its instructions. The task gets the trigger's link only when the link kind's
+// create creates a task of the matched trigger's agent in tx, named
+// input.TaskName: the event as its first event, the trigger's link, and the
+// agent's and the trigger's prompts as its instructions. The task gets the trigger's link only when the link kind's
 // type accepts the event's URL.
 func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, match TriggerMatch) (*model.Task, error) {
 	agent := match.Agent
@@ -387,6 +395,7 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.Inp
 	// plan creates nothing.
 	return tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 		Agent:        agent,
+		Name:         input.TaskName,
 		Trigger:      input.ExternalPayload(),
 		Link:         link,
 		Instructions: instructions,

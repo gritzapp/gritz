@@ -97,6 +97,7 @@ const dynatraceHostSuffixes = [
 // no source field (LinkPayload has none), and for custom external events, whose
 // persisted source is always "custom".
 export function sourceFromUrl(url: string): string {
+  if (url.startsWith('gritz://')) return 'gritz'
   if (/github\.com/i.test(url)) return 'github'
   if (/atlassian\.net|jira/i.test(url)) return 'jira'
   if (dynatraceHostSuffixes.some((suffix) => hostname(url).endsWith(suffix))) return 'dynatrace'
@@ -105,8 +106,8 @@ export function sourceFromUrl(url: string): string {
 }
 
 // linkTypeFromUrl infers the link type a URL would be linked as (github.pr,
-// github.issue, github.workflow_run, jira.issue, pagerduty.incident), or '' when it isn't
-// recognized. Links don't carry their type, only their kind, which an agent may
+// github.issue, github.workflow_run, jira.issue, pagerduty.incident,
+// gritz.schedule), or '' when it isn't recognized. Links don't carry their type, only their kind, which an agent may
 // name anything.
 export function linkTypeFromUrl(url: string): string {
   switch (sourceFromUrl(url)) {
@@ -119,9 +120,18 @@ export function linkTypeFromUrl(url: string): string {
       return 'jira.issue'
     case 'pagerduty':
       return /^\/incidents\/[A-Z0-9]+(\/|$)/.test(pathname(url)) ? 'pagerduty.incident' : ''
+    case 'gritz':
+      return scheduleIdFromUrl(url) === undefined ? '' : 'gritz.schedule'
     default:
       return ''
   }
+}
+
+// scheduleIdFromUrl returns the ID of the schedule a gritz://schedule/<id> URL
+// names, or undefined for any other URL.
+export function scheduleIdFromUrl(url: string): bigint | undefined {
+  const m = /^gritz:\/\/schedule\/([1-9]\d*)$/.exec(url)
+  return m ? BigInt(m[1]) : undefined
 }
 
 // isPagerDutyAccountHost reports whether host is a PagerDuty account's web app,

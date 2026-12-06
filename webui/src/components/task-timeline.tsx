@@ -21,6 +21,7 @@ import { RelativeTime } from '@/components/relative-time'
 import { externalSourceStyle } from '@/components/external-source'
 import { LinkKindMark } from '@/components/task-links'
 import { LinkTypeIcon } from '@/components/agent-overview'
+import { ResourceLink } from '@/components/resource-link'
 import { useAgent } from '@/components/agent-select'
 import { linkTypeFromUrl, sourceFromUrl } from '@/lib/timeline'
 import type { TimelineItem, LifecycleCategory } from '@/lib/timeline'
@@ -224,14 +225,12 @@ function LinkRow({ item }: { item: Extract<TimelineItem, { kind: 'link' }> }) {
       meta={<LinkKindMark kind={item.linkKind} claim={item.claim} />}
       at={item.at}
     >
-      <a
-        href={item.url}
-        target="_blank"
-        rel="noopener noreferrer"
+      <ResourceLink
+        url={item.url}
         className="block text-sm font-medium break-words hover:underline"
       >
         {item.title}
-      </a>
+      </ResourceLink>
       {item.relevance && <p className="mt-0.5 text-xs text-muted-foreground">{item.relevance}</p>}
     </Card>
   )
@@ -273,14 +272,12 @@ function WakeMark() {
 
 function SourceLink({ url }: { url: string }) {
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
+    <ResourceLink
+      url={url}
       className="mt-2 inline-block break-all text-xs text-muted-foreground hover:text-primary"
     >
       {url}
-    </a>
+    </ResourceLink>
   )
 }
 

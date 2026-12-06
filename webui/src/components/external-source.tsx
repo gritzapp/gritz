@@ -1,4 +1,4 @@
-import { Bell } from 'lucide-react'
+import { Bell, CalendarClock } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
 import { AtlassianIcon } from '@/components/atlassian-icon'
 import { DynatraceIcon } from '@/components/dynatrace-icon'
@@ -7,7 +7,7 @@ import { PagerDutyIcon } from '@/components/pagerduty-icon'
 // externalSourceStyle maps a source string — the persisted ExternalPayload.source
 // for external events, or the URL-inferred source (sourceFromUrl) for links —
 // onto the icon and label shown in the timeline and links list.
-// github/jira/dynatrace/pagerduty are recognized; anything else (including empty) falls through to a
+// github/jira/dynatrace/pagerduty/gritz are recognized; anything else (including empty) falls through to a
 // generic "External" style.
 export function externalSourceStyle(source: string): {
   icon: React.ReactNode
@@ -36,6 +36,11 @@ export function externalSourceStyle(source: string): {
       return {
         icon: <PagerDutyIcon className="h-4 w-4" />,
         label: 'PagerDuty',
+      }
+    case 'gritz':
+      return {
+        icon: <CalendarClock className="h-4 w-4" />,
+        label: 'gritz',
       }
     default:
       return {
