@@ -2,6 +2,7 @@ package eventrouter_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -927,4 +928,108 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 	assert.Assert(t, !byOrg[delivering.OrgID].Created())
 	assert.Assert(t, cmp.Len(byOrg[quiet.OrgID].Deliveries, 1))
 	assert.Assert(t, !byOrg[quiet.OrgID].Woke())
+}
+
+func TestApplyTxFailedDelivery(t *testing.T) {
+	t.Parallel()
+	// Arrange - three tasks subscribed to the PR, and the second one deleted
+	// between the plan and its application, so delivering to it fails inside
+	// the caller's transaction.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	const url = "https://github.com/o/r/pull/1"
+	agent := teststore.CreateAgent(t, s, org, &model.Agent{
+		Links: []model.AgentLink{{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_comment"}}}},
+	})
+	for range 3 {
+		teststore.CreateTask(t, s, org, &teststore.TaskOptions{
+			AgentID: agent.ID,
+			Links:   []teststore.LinkOptions{{URL: url, Kind: "github.pr"}},
+		})
+	}
+	pub := &pubsub.PublisherMock{
+		PublishFunc: func(_ context.Context, _ model.Notification) error { return nil },
+	}
+	tasks := taskservice.New(taskservice.Options{Store: s, Publisher: pub})
+	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: tasks, Registry: registry}
+	input := model.InputEvent{
+		Source: "github",
+		Type:   "pull_request_comment",
+		URL:    url,
+		UserID: org.UserID,
+	}
+	plan, err := r.Plan(t.Context(), input)
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(plan.Deliveries, 3))
+	deleted := plan.Deliveries[1].TaskID
+	assert.NilError(t, s.DeleteTask(t.Context(), nil, deleted, org.OrgID))
+
+	// Act
+	var outcomes []eventrouter.RouteOutcome
+	err = tasks.InTx(t.Context(), func(tx *taskservice.Tx) error {
+		outcomes = r.ApplyTx(t.Context(), tx, input, plan)
+		return nil
+	})
+
+	// Assert - the caller's transaction commits the other two deliveries, and
+	// publishes only their notifications.
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(outcomes, 1))
+	var delivered []int64
+	for _, d := range outcomes[0].Deliveries {
+		if d.EventID != 0 {
+			delivered = append(delivered, d.TaskID)
+		}
+	}
+	want := []int64{plan.Deliveries[0].TaskID, plan.Deliveries[2].TaskID}
+	assert.DeepEqual(t, delivered, want)
+	for _, id := range want {
+		events, err := s.ListEventsByTask(t.Context(), nil, id, org.OrgID, []string{model.EventTypeExternal})
+		assert.NilError(t, err)
+		assert.Assert(t, cmp.Len(events, 1))
+	}
+	var notified []int64
+	for _, n := range pub.PublishedNotifications() {
+		notified = append(notified, n.Resources[0].ID)
+	}
+	assert.DeepEqual(t, notified, want)
+}
+
+func TestApplyTxCallerRollback(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	teststore.CreateAgent(t, s, org, &model.Agent{
+		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment"}},
+	})
+	pub := &pubsub.PublisherMock{
+		PublishFunc: func(_ context.Context, _ model.Notification) error { return nil },
+	}
+	tasks := taskservice.New(taskservice.Options{Store: s, Publisher: pub})
+	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: tasks, Registry: registry}
+	input := model.InputEvent{
+		Source: "github",
+		Type:   "pull_request_comment",
+		URL:    "https://github.com/o/r/pull/1",
+		UserID: org.UserID,
+	}
+	plan, err := r.Plan(t.Context(), input)
+	assert.NilError(t, err)
+
+	// Act - the trigger creates a task, then the caller's transaction fails.
+	var outcomes []eventrouter.RouteOutcome
+	err = tasks.InTx(t.Context(), func(tx *taskservice.Tx) error {
+		outcomes = r.ApplyTx(t.Context(), tx, input, plan)
+		return errors.New("caller failed")
+	})
+
+	// Assert - the rollback takes the task and its notification with it.
+	assert.ErrorContains(t, err, "caller failed")
+	assert.Assert(t, cmp.Len(outcomes, 1))
+	assert.Assert(t, outcomes[0].Created())
+	got, err := s.ListTasks(t.Context(), nil, org.OrgID)
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(got, 0))
+	assert.Assert(t, cmp.Len(pub.PublishCalls(), 0))
 }
