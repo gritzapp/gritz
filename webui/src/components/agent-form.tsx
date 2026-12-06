@@ -70,17 +70,14 @@ import {
   isScheduleTrigger,
   linkEventTypes,
   linkKindName,
-  scheduleReach,
   scheduleTrigger,
   splitClaims,
   triggerLinkKinds,
-  triggerMatchesSchedule,
   type AgentFormValues,
   type ConditionDraft,
   type LinkEventDraft,
   type LinkKindDraft,
   type ScheduleDraft,
-  type ScheduleReach,
   type TriggerDraft,
 } from '@/lib/agents'
 import { AUTO_ARCHIVE_PRESETS } from '@/lib/duration'
@@ -206,34 +203,25 @@ export function AgentForm({
       schedules: prev.schedules.map((s, i) => (i === index ? schedule : s)),
     }))
   // Adding a schedule adds a trigger on every schedule.fired of the agent,
-  // unless a trigger already matches the new schedule: the first match wins,
-  // so a second one would never fire.
+  // unless it already has a trigger on schedule.fired.
   const addSchedule = () => {
-    const schedule = emptySchedule()
-    const matched = values.triggers.some((t) => triggerMatchesSchedule(t, schedule))
+    const add = !values.triggers.some(isScheduleTrigger)
     setValues({
       ...values,
-      schedules: [...values.schedules, schedule],
-      triggers: matched ? values.triggers : [...values.triggers, scheduleTrigger],
+      schedules: [...values.schedules, emptySchedule()],
+      triggers: add ? [...values.triggers, scheduleTrigger] : values.triggers,
     })
     setScheduleKeys((prev) => [...prev, newKey()])
-    if (!matched) setTriggerKeys((prev) => [...prev, newKey()])
+    if (add) setTriggerKeys((prev) => [...prev, newKey()])
   }
   const moveSchedule = (index: number, by: number) => {
     setValues((prev) => ({ ...prev, schedules: moveItem(prev.schedules, index, by) }))
     setScheduleKeys((prev) => moveItem(prev, index, by))
   }
-  // Removing a schedule removes the schedule.fired triggers that matched it
-  // and match none of the schedules left.
+  // Removing the last schedule removes the triggers on schedule.fired.
   const removeSchedule = (index: number) => {
-    const removed = values.schedules[index]
     const schedules = values.schedules.filter((_, i) => i !== index)
-    const keep = values.triggers.map(
-      (t) =>
-        !isScheduleTrigger(t) ||
-        !triggerMatchesSchedule(t, removed) ||
-        schedules.some((s) => triggerMatchesSchedule(t, s)),
-    )
+    const keep = values.triggers.map((t) => schedules.length > 0 || !isScheduleTrigger(t))
     setValues({ ...values, schedules, triggers: values.triggers.filter((_, i) => keep[i]) })
     setScheduleKeys((prev) => prev.filter((_, i) => i !== index))
     setTriggerKeys((prev) => prev.filter((_, i) => keep[i]))
@@ -480,8 +468,6 @@ export function AgentForm({
                       count={values.schedules.length}
                       schedule={schedule}
                       saved={savedSchedules?.find((s) => String(s.id) === schedule.id)}
-                      reach={scheduleReach(values, schedule)}
-                      triggers={values.triggers}
                       timezones={timezones}
                       onChange={(s) => setSchedule(index, s)}
                       onMove={(by) => moveSchedule(index, by)}
@@ -1093,8 +1079,6 @@ function ScheduleEditor({
   count,
   schedule,
   saved,
-  reach,
-  triggers,
   timezones,
   onChange,
   onMove,
@@ -1105,9 +1089,6 @@ function ScheduleEditor({
   schedule: ScheduleDraft
   // The schedule as last loaded, for its run state; unset for a new one.
   saved: AgentSchedule | undefined
-  // What an occurrence reaches under the draft, and the draft's triggers.
-  reach: ScheduleReach
-  triggers: TriggerDraft[]
   timezones: string[]
   onChange: (schedule: ScheduleDraft) => void
   onMove: (by: number) => void
@@ -1192,12 +1173,7 @@ function ScheduleEditor({
           </Button>
         </>
       }
-      footer={
-        <div className="space-y-1">
-          <ScheduleReachLine reach={reach} triggers={triggers} />
-          {saved && <ScheduleRunState schedule={saved} />}
-        </div>
-      }
+      footer={saved && <ScheduleRunState schedule={saved} />}
     >
       <div className="space-y-2">
         <FieldLabel
@@ -1253,48 +1229,6 @@ function ScheduleEditor({
         </div>
       </div>
     </RuleCard>
-  )
-}
-
-// ScheduleReachLine says what an occurrence of a schedule reaches: the
-// trigger that creates a task and the claims it yields to, and the link kinds
-// that deliver the event to the tasks linked to the schedule.
-function ScheduleReachLine({
-  reach,
-  triggers,
-}: {
-  reach: ScheduleReach
-  triggers: TriggerDraft[]
-}) {
-  const yieldTo = reach.trigger >= 0 ? splitClaims(triggers[reach.trigger].yieldTo) : []
-  return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      <span>
-        Creates:{' '}
-        <span className="text-foreground">
-          {reach.trigger >= 0 ? `a task, by trigger ${reach.trigger + 1}` : 'no task'}
-        </span>
-        {yieldTo.length > 0 && (
-          <>
-            , yielding to <code className="font-mono text-foreground">{yieldTo.join(', ')}</code>
-          </>
-        )}
-      </span>
-      <span>
-        Delivers to links:{' '}
-        {reach.links.length === 0 ? (
-          <span className="text-foreground">none</span>
-        ) : (
-          reach.links.map((l, i) => (
-            <span key={l.kind}>
-              {i > 0 && ', '}
-              <code className="font-mono text-foreground">{l.kind}</code>
-              {l.wake && ' (wakes)'}
-            </span>
-          ))
-        )}
-      </span>
-    </div>
   )
 }
 
