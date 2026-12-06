@@ -44,7 +44,8 @@ func (s *Store) WithTx(ctx context.Context, tx pgx.Tx, f func(tx pgx.Tx) error) 
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	// After a commit, Rollback is a no-op that returns ErrTxClosed.
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	return f(tx)
 }
 
