@@ -156,14 +156,10 @@ only), and Follows.
 - **The schedule form** loses its prompt.
 - **Adding a schedule adds a trigger** on `schedule.fired` with **no
   condition**, so it fires on every schedule of the agent, and its prompt is
-  where the instruction goes. A schedule added when a trigger already matches
-  it adds none: under first-match-wins a second unconditioned trigger would
-  never fire.
-- **Removing a schedule** removes the `schedule.fired` triggers that match
-  none of the schedules left.
-- **What an occurrence reaches.** Each schedule shows, from the draft, the
-  trigger that creates a task (and the claims it yields to), and the link
-  kinds that deliver the event, marked when they wake.
+  where the instruction goes. It adds none when the agent already has a
+  trigger on `schedule.fired`.
+- **Removing the last schedule** removes the agent's triggers on
+  `schedule.fired`. Removing any other schedule leaves the triggers alone.
 - **Run state.** A saved schedule shows its last and next run; a last run
   that created no task shows as "no task created".
 - **Fire now** is a button on each saved schedule (see [Fire now](#fire-now)).
@@ -500,7 +496,7 @@ message AgentSchedule {
    task, and finds its `next_run_at` unchanged; a task linked to the schedule
    with a waking kind is woken.
 5. **Web UI** — Delivers: the **Schedules** section without a prompt, the unconditioned trigger added with a schedule and
-   removed with the last one it matches, what each occurrence reaches, "no task created", no
+   removed with the last schedule, "no task created", no
    **Public** switch on gritz events, and **Fire now**. Depends on: (3), (4).
    Verifiable by: building the examples above in the editor.
 

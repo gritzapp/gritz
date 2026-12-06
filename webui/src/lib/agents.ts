@@ -314,6 +314,24 @@ export function triggerLinkKinds(
     .map(linkKindName)
 }
 
+// The source of gritz's own events, and the event a schedule emits on each
+// occurrence.
+export const GRITZ_SOURCE = 'gritz'
+export const SCHEDULE_FIRED = 'schedule.fired'
+
+// scheduleTrigger is the trigger adding a schedule adds: every schedule.fired
+// of the agent, with no condition.
+export const scheduleTrigger: TriggerDraft = {
+  ...emptyTrigger,
+  source: GRITZ_SOURCE,
+  type: SCHEDULE_FIRED,
+}
+
+// isScheduleTrigger reports whether trigger is on schedule.fired.
+export function isScheduleTrigger(trigger: TriggerDraft): boolean {
+  return trigger.source === GRITZ_SOURCE && trigger.type === SCHEDULE_FIRED
+}
+
 // agentFormError returns why the draft can't be saved, or null. The server
 // validates the agent fully; this only catches incomplete rows and duplicate
 // kinds before sending.

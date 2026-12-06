@@ -325,3 +325,11 @@ export const updateAgent = GritzService.method.updateAgent;
  * @generated from rpc gritz.v1.GritzService.DeleteAgent
  */
 export const deleteAgent = GritzService.method.deleteAgent;
+
+/**
+ * FireSchedule routes one schedule.fired event of the schedule, as an
+ * occurrence would, without moving its next or last run. Requires org.write.
+ *
+ * @generated from rpc gritz.v1.GritzService.FireSchedule
+ */
+export const fireSchedule = GritzService.method.fireSchedule;
