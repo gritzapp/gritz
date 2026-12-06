@@ -253,7 +253,15 @@ func (r *Router) eventTypes(ctx context.Context, input model.InputEvent, orgIDs 
 	return defs, nil
 }
 
-// Apply is the write half of routing: in the caller's tx, it adds the event to
+// Apply applies plan in a transaction of its own (see ApplyTx), and returns
+// the outcomes once it commits. An error rolls the whole plan back.
+func (r *Router) Apply(ctx context.Context, input model.InputEvent, plan *Plan) ([]RouteOutcome, error) {
+	return r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) ([]RouteOutcome, error) {
+		return r.ApplyTx(ctx, tx, input, plan)
+	})
+}
+
+// ApplyTx is the write half of routing: in the caller's tx, it adds the event to
 // every planned delivery's task, waking it when the delivery wakes, and creates
 // a task for every trigger match that didn't yield. It never commits or rolls
 // back tx, and the notifications it queues on tx publish when the caller
@@ -267,7 +275,7 @@ func (r *Router) eventTypes(ctx context.Context, input model.InputEvent, orgIDs 
 // never invokes OnRouteOutcome; Route layers that on top of the returned
 // outcomes, and TestEvent's fire mode calls Apply directly to route a
 // synthetic event as an ordinary event without any outbound side effects.
-func (r *Router) Apply(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, plan *Plan) ([]RouteOutcome, error) {
+func (r *Router) ApplyTx(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, plan *Plan) ([]RouteOutcome, error) {
 	var outcomes []RouteOutcome
 	index := map[int64]int{}
 	outcome := func(orgID int64) *RouteOutcome {
@@ -326,9 +334,7 @@ func (r *Router) Route(ctx context.Context, input model.InputEvent) (int, error)
 	if err != nil {
 		return 0, err
 	}
-	outcomes, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) ([]RouteOutcome, error) {
-		return r.Apply(ctx, tx, input, plan)
-	})
+	outcomes, err := r.Apply(ctx, input, plan)
 	if err != nil {
 		return 0, err
 	}

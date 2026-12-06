@@ -14,7 +14,6 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/x/slicex"
 	"github.com/jackc/pgx/v5"
 )
@@ -201,9 +200,7 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 	// applied in one transaction, all or nothing; the outcome carries the plan
 	// with the written rows' IDs set.
 	if req.Fire {
-		outcomes, err := s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) ([]eventrouter.RouteOutcome, error) {
-			return s.router.Apply(ctx, tx, input, plan)
-		})
+		outcomes, err := s.router.Apply(ctx, input, plan)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
