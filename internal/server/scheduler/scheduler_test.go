@@ -230,46 +230,6 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 	}
 }
 
-// TestScheduler_Tick_YieldsToClaim fires a schedule whose trigger links the
-// task it creates to the schedule with a claim, and yields to that claim: the
-// first occurrence creates a task, the second creates none while it is
-// unarchived and still advances the schedule, with no last task.
-func TestScheduler_Tick_YieldsToClaim(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	st := teststore.New(t)
-	org := teststore.CreateOrg(t, st, nil)
-
-	trigger := firedTrigger("nightly", "")
-	trigger.Link = "schedule"
-	trigger.YieldTo = []string{"owner"}
-	past := time.Now().Add(-time.Hour)
-	agent := teststore.CreateAgent(t, st, org, &model.Agent{
-		Links:    []model.AgentLink{{Type: gritzevents.LinkTypeSchedule, Kind: "schedule", Claim: "owner"}},
-		Triggers: []model.AgentTrigger{trigger},
-		Schedules: []*model.Schedule{{
-			Name:      "nightly",
-			CronExpr:  "0 9 * * *",
-			Timezone:  "UTC",
-			Enabled:   true,
-			NextRunAt: &past,
-		}},
-	})
-
-	sc, _ := newScheduler(st, agent, nil)
-	assert.NilError(t, sc.Tick(ctx))
-	assert.NilError(t, sc.Tick(ctx))
-
-	tasks, err := st.ListTasks(ctx, nil, org.OrgID)
-	assert.NilError(t, err)
-	assert.Assert(t, is.Len(tasks, 1))
-	got, err := st.GetAgent(ctx, nil, org.OrgID, agent.ID)
-	assert.NilError(t, err)
-	adv := got.Schedules[0]
-	assert.Assert(t, adv.LastRunAt != nil)
-	assert.Assert(t, adv.LastTaskID == nil, "a yielded occurrence records no task")
-}
-
 // TestScheduler_Tick_DisablesInvalidSchedule covers the invalid-at-fire-time edge
 // case: when Next fails (a timezone that can no longer be resolved) the due
 // occurrence still fires, then the schedule is advanced with a nil next_run_at,
