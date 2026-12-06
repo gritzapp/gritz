@@ -1346,8 +1346,8 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 	var ghUserID int64 = 12345
 	var installationID int64 = 99
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
-			return []int64{1}, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
+			return 1, nil
 		},
 	}
 	store := &StoreMock{
@@ -1430,8 +1430,8 @@ func TestHandleGitHubWebhookIgnoredEventType(t *testing.T) {
 
 func TestHandleGitHubWebhookPushProcessed(t *testing.T) {
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
-			return nil, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
+			return 0, nil
 		},
 	}
 	store := &StoreMock{
@@ -1469,8 +1469,8 @@ func TestHandleGitHubWebhookPushProcessed(t *testing.T) {
 
 func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
-			return nil, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
+			return 0, nil
 		},
 	}
 	store := &StoreMock{
@@ -1573,8 +1573,8 @@ func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 
 func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
-			return nil, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
+			return 0, nil
 		},
 	}
 	store := &StoreMock{
@@ -1760,8 +1760,8 @@ func TestHandleGitHubWebhookInstallationOtherAction(t *testing.T) {
 func TestHandleGitHubWebhookUnlinkedActorRoutesViaInstallationOrgs(t *testing.T) {
 	var installationID int64 = 55
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
-			return []int64{1}, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
+			return 1, nil
 		},
 	}
 	store := &StoreMock{

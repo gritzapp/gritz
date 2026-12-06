@@ -241,9 +241,27 @@ func (s *Server) FireSchedule(ctx context.Context, req *gritzv1.FireScheduleRequ
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	taskIDs, err := s.router.Route(ctx, gritzevents.ScheduleEvent(sched))
+	input := gritzevents.ScheduleEvent(sched)
+	plan, err := s.router.Plan(ctx, input)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	outcomes, err := s.router.Apply(ctx, input, plan)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	var taskIDs []int64
+	for _, outcome := range outcomes {
+		for _, d := range outcome.Deliveries {
+			if d.EventID != 0 {
+				taskIDs = append(taskIDs, d.TaskID)
+			}
+		}
+		for _, m := range outcome.Triggers {
+			if m.TaskID != 0 {
+				taskIDs = append(taskIDs, m.TaskID)
+			}
+		}
 	}
 	return &gritzv1.FireScheduleResponse{TaskIds: taskIDs}, nil
 }

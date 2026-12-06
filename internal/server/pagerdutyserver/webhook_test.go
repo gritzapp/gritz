@@ -218,8 +218,8 @@ func TestWebhookHandler(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			router := &RouterMock{RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
-				return []int64{1}, tt.routeErr
+			router := &RouterMock{RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
+				return 1, tt.routeErr
 			}}
 			h := &WebhookHandler{
 				Router: router,
@@ -241,8 +241,8 @@ func TestWebhookHandler(t *testing.T) {
 
 func TestWebhookHandler_Routes(t *testing.T) {
 	// Arrange
-	router := &RouterMock{RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
-		return []int64{1}, nil
+	router := &RouterMock{RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
+		return 1, nil
 	}}
 	store := &StoreMock{ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]string, error) {
 		return []string{"s3cret"}, nil

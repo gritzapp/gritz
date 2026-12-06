@@ -19,8 +19,8 @@ import (
 func TestWebhookHandler(t *testing.T) {
 	// Arrange
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
-			return []int64{1, 2}, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
+			return 2, nil
 		},
 	}
 	store := &StoreMock{

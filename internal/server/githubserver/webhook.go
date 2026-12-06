@@ -96,7 +96,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		slog.Info("GitHub webhook processed", "url", input.URL, "type", input.Type, "tasks_routed", len(routed))
+		slog.Info("GitHub webhook processed", "url", input.URL, "type", input.Type, "tasks_routed", routed)
 	}
 
 	fmt.Fprintf(w, "processed")
