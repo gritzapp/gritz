@@ -152,6 +152,9 @@ export function LinkTypeIcon({ type, className }: { type: string; className?: st
   if (type === 'pagerduty.incident') {
     return <PagerDutyIcon className={cn(cls, 'text-green-600 dark:text-green-500')} />
   }
+  if (type === 'gritz.schedule') {
+    return <CalendarClock className={cn(cls, 'text-muted-foreground')} />
+  }
   return <Link2 className={cn(cls, 'text-muted-foreground')} />
 }
 

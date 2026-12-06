@@ -108,7 +108,10 @@ type Router struct {
 //   - Triggers: each agent's first trigger that matches the event and admits
 //     the actor (a public trigger, for a non-member). A trigger with YieldTo
 //     yields while an unarchived task holds one of those claims on the
-//     resource.
+//     resource. With input.AgentID set, only that agent's triggers are
+//     considered; deliveries are not restricted.
+//
+// An internal event (input.Internal) is routed as a member's in every org.
 //
 // Deliveries are sorted by org and task ID, the order Apply locks their tasks
 // in, so two plans that reach the same tasks can't deadlock on them.
@@ -136,7 +139,9 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 		if _, seen := member[ea.Agent.OrgID]; !seen {
 			orgIDs = append(orgIDs, ea.Agent.OrgID)
 		}
-		member[ea.Agent.OrgID] = ea.IsMember
+		// The server produced an internal event, so every org routes it as
+		// a member's.
+		member[ea.Agent.OrgID] = ea.IsMember || input.Internal
 	}
 	defs, err := r.eventTypes(ctx, input, orgIDs)
 	if err != nil {
@@ -209,6 +214,9 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 	}
 
 	for _, agent := range agents {
+		if input.AgentID != 0 && agent.ID != input.AgentID {
+			continue
+		}
 		i, ok := agent.MatchTrigger(input, member[agent.OrgID])
 		if !ok {
 			continue

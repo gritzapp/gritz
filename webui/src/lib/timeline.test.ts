@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { create } from '@bufbuild/protobuf'
 import { EventSchema, LifecycleKind, LifecyclePayloadSchema } from '@/gen/gritz/v1/gritz_pb'
-import { eventsToTimeline, linkTypeFromUrl, sourceFromUrl } from './timeline'
+import { eventsToTimeline, linkTypeFromUrl, scheduleIdFromUrl, sourceFromUrl } from './timeline'
 
 describe('sourceFromUrl', () => {
   it('recognizes Dynatrace hosts', () => {
@@ -39,6 +39,22 @@ describe('PagerDuty URLs', () => {
     expect(linkTypeFromUrl('https://api.pagerduty.com/incidents/Q1ABCD2EFGH3IJ')).toBe('')
     expect(linkTypeFromUrl('https://acme.pagerduty.com/service-directory/PF9KMXH')).toBe('')
     expect(sourceFromUrl('https://acme.pagerduty.com.evil.example/incidents/Q1')).toBe('other')
+  })
+})
+
+describe('gritz URLs', () => {
+  it('recognizes schedules', () => {
+    expect(sourceFromUrl('gritz://schedule/42')).toBe('gritz')
+    expect(linkTypeFromUrl('gritz://schedule/42')).toBe('gritz.schedule')
+    expect(scheduleIdFromUrl('gritz://schedule/42')).toBe(42n)
+  })
+
+  it('rejects other URLs', () => {
+    for (const url of ['gritz://schedule/', 'gritz://schedule/0', 'gritz://task/42']) {
+      expect(linkTypeFromUrl(url)).toBe('')
+      expect(scheduleIdFromUrl(url)).toBeUndefined()
+    }
+    expect(scheduleIdFromUrl('https://example.com/gritz://schedule/42')).toBeUndefined()
   })
 })
 

@@ -11,6 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store/teststore"
@@ -24,6 +25,7 @@ var registry = func() *eventrouter.SchemaRegistry {
 	reg := eventrouter.NewSchemaRegistry()
 	githubserver.RegisterSchemas(reg)
 	customserver.RegisterSchemas(reg)
+	gritzevents.RegisterSchemas(reg)
 	return reg
 }()
 
@@ -776,6 +778,55 @@ func TestPlanNonMemberOnlyPublicTriggers(t *testing.T) {
 	// Assert - only the public trigger admits it.
 	assert.NilError(t, err)
 	assert.DeepEqual(t, plan.Triggers, []eventrouter.TriggerMatch{{OrgID: org.OrgID, Agent: public, TriggerIndex: 1}})
+}
+
+func TestRouteInternalEvent(t *testing.T) {
+	t.Parallel()
+	// Arrange - two agents with a member-only trigger on schedule.fired, and a
+	// task of the second linked to the first's schedule.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	owner := teststore.CreateAgent(t, s, org, &model.Agent{
+		Name:     "owner",
+		Triggers: []model.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
+	})
+	listener := teststore.CreateAgent(t, s, org, &model.Agent{
+		Name:     "listener",
+		Triggers: []model.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
+		Links: []model.AgentLink{{
+			Type:   gritzevents.LinkTypeSchedule,
+			Events: []model.AgentLinkEvent{{Type: gritzevents.EventTypeScheduleFired, Wake: true}},
+		}},
+	})
+	sched := &model.Schedule{ID: 7, OrgID: org.OrgID, AgentID: owner.ID, Name: "nightly"}
+	linked := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
+		AgentID: listener.ID,
+		Status:  model.TaskStatusCompleted,
+		Links:   []teststore.LinkOptions{{URL: gritzevents.ScheduleURL(sched.ID), Kind: gritzevents.LinkTypeSchedule}},
+	})
+	r := &eventrouter.Router{Log: slog.Default(), Store: s, Tasks: taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), Registry: registry}
+
+	// Act - an internal event has no actor.
+	n, err := r.Route(t.Context(), gritzevents.ScheduleEvent(sched))
+
+	// Assert - the schedule's agent alone creates a task, though its trigger
+	// isn't public; the linked task of the other
+	// agent is still delivered to.
+	assert.NilError(t, err)
+	assert.Equal(t, n, 2)
+	tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
+	assert.NilError(t, err)
+	var created []*model.Task
+	for _, task := range tasks {
+		if task.ID != linked.ID {
+			created = append(created, task)
+		}
+	}
+	assert.Assert(t, cmp.Len(created, 1))
+	assert.Equal(t, created[0].AgentID, owner.ID)
+	got, err := s.GetTask(t.Context(), nil, linked.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.Equal(t, got.Status, model.TaskStatusPending)
 }
 
 func TestPlanEveryMemberOrg(t *testing.T) {

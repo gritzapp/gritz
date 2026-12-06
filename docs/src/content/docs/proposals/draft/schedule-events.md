@@ -136,13 +136,12 @@ triggers:
 - **Schedules are named.** The `schedule` condition is how a trigger tells an
   agent's schedules apart, so `apiserver.validateAgent`, which already runs
   `Schedule.Validate` on each, requires every schedule to have a non-empty
-  name, unique within its agent. Names stay the task name too. A trigger with no
-  `schedule` condition fires on every schedule of its agent; a condition on
+  name, unique within its agent. A trigger with no `schedule` condition fires on every schedule of its agent; a condition on
   `schedule` is how one schedule gets its own prompt.
-- **Task name.** `InputEvent` gets a `TaskName`, which `Router.create` sets on
-  the task it creates. `ScheduleEvent` sets it to the schedule's name, so
-  scheduled tasks keep today's names. The created event's actor becomes
-  `RouterActor`, like every other triggered task; `ScheduleActor` is removed.
+- **Task name.** A task created on `schedule.fired` is named like every other
+  triggered task: the schedule's name is no longer its task name. The created
+  event's actor becomes `RouterActor`, like every other triggered task;
+  `ScheduleActor` is removed.
 - **A schedule with no trigger** is valid. It creates nothing, and its
   occurrences reach only the tasks linked to it (see
   [below](#two-things-this-buys)). A task gets such a link from a trigger's
@@ -356,8 +355,8 @@ A data migration rewrites every agent with schedules:
   win for `schedule.fired`.
 - The `schedules.prompt` column is dropped.
 
-The result fires the same tasks as today, with the same names and
-instructions: no `yield_to` and no link, so occurrences still run side by
+The result fires the same tasks as today, with the same instructions, named
+like every other triggered task: no `yield_to` and no link, so occurrences still run side by
 side until an admin opts in.
 
 ### API
@@ -394,8 +393,6 @@ type InputEvent struct {
 	Internal bool
 	// AgentID, when set, limits triggers to that agent's. // new
 	AgentID int64
-	// TaskName names a task a trigger creates from the event. // new
-	TaskName string
 }
 ```
 
@@ -478,8 +475,7 @@ message FireScheduleResponse {
 }
 
 message AgentSchedule {
-  // Required, and unique within the agent; also the name of every task it
-  // creates. // changed
+  // Required, and unique within the agent. // changed
   string name = 2;
   reserved 9;  // prompt: moved to the trigger on schedule.fired
 }
@@ -500,8 +496,7 @@ message AgentSchedule {
    notifications published; a rolled-back caller transaction leaves no task
    and publishes nothing.
 2. **The `gritz` source** — Delivers: `gritzevents` with `gritz.schedule` and
-   `schedule.fired`, `InputEvent.Internal`, `AgentID` and `TaskName` in
-   `Plan` and `create`, and the Web UI rendering `gritz://schedule/` links.
+   `schedule.fired`, `InputEvent.Internal` and `AgentID` in `Plan`, and the Web UI rendering `gritz://schedule/` links.
    Depends on: nothing. Verifiable by: registry tests, and router tests that
    an internal event reaches non-public triggers and only the named agent's
    triggers.
