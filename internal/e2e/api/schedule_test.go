@@ -214,3 +214,63 @@ func TestAgentSchedule_FireAgentTemplate(t *testing.T) {
 		cmpx.OnlyProtoFields(&gritzv1.Event{}, "instruction"),
 	)
 }
+
+// Fire now routes one schedule.fired event of the schedule without touching
+// its run state: the agent's trigger creates a task, and a task linked to the
+// schedule with a waking kind is woken.
+func TestFireSchedule(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "deps",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   gritzevents.LinkTypeSchedule,
+			Events: []*gritzv1.AgentLinkEvent{{Type: gritzevents.EventTypeScheduleFired, Wake: true}},
+		}},
+		Schedules: []*gritzv1.AgentSchedule{{Name: "nightly", CronExpr: "0 9 * * *", Enabled: true}},
+	}})
+	sched := agent.Schedules[0]
+	url := gritzevents.ScheduleURL(sched.Id)
+	linked := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
+	h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: linked.ID, Url: url, Kind: gritzevents.LinkTypeSchedule})
+
+	// Act
+	resp, err := h.Org.Client.FireSchedule(t.Context(), &gritzv1.FireScheduleRequest{ScheduleId: sched.Id})
+
+	// Assert - the linked task and one created task.
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(resp.TaskIds, 2))
+	assert.Equal(t, resp.TaskIds[0], linked.ID)
+	created := resp.TaskIds[1]
+	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: created}).AgentId, agent.Id)
+	// The linked task gets the event, which wakes it: a start command follows.
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: linked.ID})
+	assert.DeepEqual(t,
+		events[len(events)-2:],
+		[]*gritzv1.Event{
+			{
+				Wake: true,
+				Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+					Description: `Schedule "nightly" fired`,
+					Url:         url,
+					Source:      gritzevents.Source,
+					Type:        gritzevents.EventTypeScheduleFired,
+				}},
+			},
+			{Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{
+				Command:   gritzv1.TaskCommand_START,
+				Version:   1,
+				Runner:    harness.DefaultRunner,
+				Workspace: harness.DefaultWorkspace,
+			}}},
+		},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.Event{}, "wake", "external", "command"),
+	)
+	// The schedule's run state is untouched.
+	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: agent.Id}).Schedules[0], sched, protocmp.Transform())
+}

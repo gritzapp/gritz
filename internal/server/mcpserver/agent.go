@@ -52,6 +52,11 @@ func (h *handlers) addAgentTools(server *mcp.Server) {
 			DestructiveHint: new(true),
 		},
 	}, h.deleteAgent)
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "fire_schedule",
+		Description: "Fire a schedule now: emit one schedule.fired event of it, as an occurrence would, without moving its next or last run. Returns the tasks the event created or was delivered to.",
+	}, h.fireSchedule)
 }
 
 type listAgentsInput struct{}
@@ -115,4 +120,17 @@ func (h *handlers) deleteAgent(ctx context.Context, req *mcp.CallToolRequest, in
 		Deleted int64 `json:"deleted"`
 	}
 	return mcpx.JSONResult(deleted{Deleted: input.ID}), nil, nil
+}
+
+type fireScheduleInput struct {
+	ScheduleID int64 `json:"schedule_id" jsonschema:"The schedule ID, from the agent's schedules"`
+}
+
+func (h *handlers) fireSchedule(ctx context.Context, req *mcp.CallToolRequest, input fireScheduleInput) (*mcp.CallToolResult, any, error) {
+	service := h.service()
+	resp, err := service.FireSchedule(ctx, &gritzv1.FireScheduleRequest{ScheduleId: input.ScheduleID})
+	if err != nil {
+		return mcpx.ErrorResult("failed to fire schedule: %v", err), nil, nil
+	}
+	return mcpx.ProtoJSONResult(resp), nil, nil
 }

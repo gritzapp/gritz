@@ -10,5 +10,5 @@ import (
 
 // Router routes events to subscribed tasks.
 type Router interface {
-	Route(ctx context.Context, input model.InputEvent) (int, error)
+	Route(ctx context.Context, input model.InputEvent) ([]int64, error)
 }

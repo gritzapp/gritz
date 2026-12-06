@@ -19,7 +19,7 @@ var _ Router = &RouterMock{}
 //
 //		// make and configure a mocked Router
 //		mockedRouter := &RouterMock{
-//			RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
+//			RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
 //				panic("mock out the Route method")
 //			},
 //		}
@@ -30,7 +30,7 @@ var _ Router = &RouterMock{}
 //	}
 type RouterMock struct {
 	// RouteFunc mocks the Route method.
-	RouteFunc func(ctx context.Context, input model.InputEvent) (int, error)
+	RouteFunc func(ctx context.Context, input model.InputEvent) ([]int64, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -46,7 +46,7 @@ type RouterMock struct {
 }
 
 // Route calls RouteFunc.
-func (mock *RouterMock) Route(ctx context.Context, input model.InputEvent) (int, error) {
+func (mock *RouterMock) Route(ctx context.Context, input model.InputEvent) ([]int64, error) {
 	if mock.RouteFunc == nil {
 		panic("RouterMock.RouteFunc: method is nil but Router.Route was just called")
 	}

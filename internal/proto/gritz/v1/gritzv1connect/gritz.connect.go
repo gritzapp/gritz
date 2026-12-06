@@ -176,6 +176,9 @@ const (
 	// GritzServiceDeleteAgentProcedure is the fully-qualified name of the GritzService's DeleteAgent
 	// RPC.
 	GritzServiceDeleteAgentProcedure = "/gritz.v1.GritzService/DeleteAgent"
+	// GritzServiceFireScheduleProcedure is the fully-qualified name of the GritzService's FireSchedule
+	// RPC.
+	GritzServiceFireScheduleProcedure = "/gritz.v1.GritzService/FireSchedule"
 )
 
 // GritzServiceClient is a client for the gritz.v1.GritzService service.
@@ -269,6 +272,9 @@ type GritzServiceClient interface {
 	// `failed_precondition` while an unarchived task belongs to the agent. A
 	// deleted agent is gone from every agent RPC; its archived tasks keep its id.
 	DeleteAgent(context.Context, *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error)
+	// FireSchedule routes one schedule.fired event of the schedule, as an
+	// occurrence would, without moving its next or last run. Requires org.write.
+	FireSchedule(context.Context, *v1.FireScheduleRequest) (*v1.FireScheduleResponse, error)
 }
 
 // NewGritzServiceClient constructs a client for the gritz.v1.GritzService service. By default, it
@@ -612,6 +618,12 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(gritzServiceMethods.ByName("DeleteAgent")),
 			connect.WithClientOptions(opts...),
 		),
+		fireSchedule: connect.NewClient[v1.FireScheduleRequest, v1.FireScheduleResponse](
+			httpClient,
+			baseURL+GritzServiceFireScheduleProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("FireSchedule")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -672,6 +684,7 @@ type gritzServiceClient struct {
 	listAgents                     *connect.Client[v1.ListAgentsRequest, v1.ListAgentsResponse]
 	updateAgent                    *connect.Client[v1.UpdateAgentRequest, v1.UpdateAgentResponse]
 	deleteAgent                    *connect.Client[v1.DeleteAgentRequest, v1.DeleteAgentResponse]
+	fireSchedule                   *connect.Client[v1.FireScheduleRequest, v1.FireScheduleResponse]
 }
 
 // Ping calls gritz.v1.GritzService.Ping.
@@ -1169,6 +1182,15 @@ func (c *gritzServiceClient) DeleteAgent(ctx context.Context, req *v1.DeleteAgen
 	return nil, err
 }
 
+// FireSchedule calls gritz.v1.GritzService.FireSchedule.
+func (c *gritzServiceClient) FireSchedule(ctx context.Context, req *v1.FireScheduleRequest) (*v1.FireScheduleResponse, error) {
+	response, err := c.fireSchedule.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // GritzServiceHandler is an implementation of the gritz.v1.GritzService service.
 type GritzServiceHandler interface {
 	Ping(context.Context, *v1.PingRequest) (*v1.PingResponse, error)
@@ -1260,6 +1282,9 @@ type GritzServiceHandler interface {
 	// `failed_precondition` while an unarchived task belongs to the agent. A
 	// deleted agent is gone from every agent RPC; its archived tasks keep its id.
 	DeleteAgent(context.Context, *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error)
+	// FireSchedule routes one schedule.fired event of the schedule, as an
+	// occurrence would, without moving its next or last run. Requires org.write.
+	FireSchedule(context.Context, *v1.FireScheduleRequest) (*v1.FireScheduleResponse, error)
 }
 
 // NewGritzServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1599,6 +1624,12 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(gritzServiceMethods.ByName("DeleteAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gritzServiceFireScheduleHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceFireScheduleProcedure,
+		svc.FireSchedule,
+		connect.WithSchema(gritzServiceMethods.ByName("FireSchedule")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gritz.v1.GritzService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GritzServicePingProcedure:
@@ -1711,6 +1742,8 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceUpdateAgentHandler.ServeHTTP(w, r)
 		case GritzServiceDeleteAgentProcedure:
 			gritzServiceDeleteAgentHandler.ServeHTTP(w, r)
+		case GritzServiceFireScheduleProcedure:
+			gritzServiceFireScheduleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1938,4 +1971,8 @@ func (UnimplementedGritzServiceHandler) UpdateAgent(context.Context, *v1.UpdateA
 
 func (UnimplementedGritzServiceHandler) DeleteAgent(context.Context, *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DeleteAgent is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) FireSchedule(context.Context, *v1.FireScheduleRequest) (*v1.FireScheduleResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.FireSchedule is not implemented"))
 }

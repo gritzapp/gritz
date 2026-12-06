@@ -106,10 +106,10 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	slog.Info("custom event processed", "org_id", caller.OrgID, "url", input.URL, "type", input.Type, "tasks_routed", routed)
+	slog.Info("custom event processed", "org_id", caller.OrgID, "url", input.URL, "type", input.Type, "tasks_routed", len(routed))
 
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(map[string]int{"routed": routed}); err != nil {
+	if err := json.NewEncoder(w).Encode(map[string]int{"routed": len(routed)}); err != nil {
 		slog.Error("failed to write response", "err", err)
 	}
 }

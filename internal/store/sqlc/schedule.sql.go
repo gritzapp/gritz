@@ -115,6 +115,36 @@ func (q *Queries) DisableSchedules(ctx context.Context, orgID int64) error {
 	return err
 }
 
+const getSchedule = `-- name: GetSchedule :one
+SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position
+FROM schedules
+WHERE id = $1 AND org_id = $2
+`
+
+type GetScheduleParams struct {
+	ID    int64 `json:"id"`
+	OrgID int64 `json:"org_id"`
+}
+
+func (q *Queries) GetSchedule(ctx context.Context, arg GetScheduleParams) (Schedule, error) {
+	row := q.db.QueryRow(ctx, getSchedule, arg.ID, arg.OrgID)
+	var i Schedule
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.CronExpr,
+		&i.Timezone,
+		&i.Enabled,
+		&i.NextRunAt,
+		&i.LastRunAt,
+		&i.LastTaskID,
+		&i.AgentID,
+		&i.Position,
+	)
+	return i, err
+}
+
 const insertAgentSchedule = `-- name: InsertAgentSchedule :one
 INSERT INTO schedules (org_id, name, agent_id, position, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)

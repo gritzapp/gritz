@@ -551,8 +551,8 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
+			return []int64{1}, nil
 		},
 	}
 	h := &WebhookHandler{
@@ -607,8 +607,8 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
+			return []int64{1}, nil
 		},
 	}
 	h := &WebhookHandler{
@@ -665,8 +665,8 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
+			return []int64{1}, nil
 		},
 	}
 	h := &WebhookHandler{
@@ -756,8 +756,8 @@ func TestHandleAtlassianWebhookIgnoredEventType(t *testing.T) {
 func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 	secret := "test-webhook-secret"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
+			return []int64{1}, nil
 		},
 	}
 	h := &WebhookHandler{
@@ -804,8 +804,8 @@ func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 	// Arrange
 	secret := "test-webhook-secret"
 	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+		RouteFunc: func(ctx context.Context, input model.InputEvent) ([]int64, error) {
+			return []int64{1}, nil
 		},
 	}
 	h := &WebhookHandler{

@@ -13,6 +13,7 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/taskvar"
 	"github.com/gritzapp/gritz/internal/x/slicex"
@@ -224,4 +225,25 @@ func (s *Server) validateAgent(ctx context.Context, tx pgx.Tx, agent *model.Agen
 		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("workspace %q: %w", agent.Workspace, err))
 	}
 	return nil
+}
+
+// FireSchedule routes one schedule.fired event of the caller's schedule, as an
+// occurrence would, without touching its run state.
+func (s *Server) FireSchedule(ctx context.Context, req *gritzv1.FireScheduleRequest) (*gritzv1.FireScheduleResponse, error) {
+	caller := apiauth.MustCaller(ctx)
+	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
+	}
+	sched, err := s.store.GetSchedule(ctx, nil, caller.OrgID, req.ScheduleId)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("schedule %d not found", req.ScheduleId))
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	taskIDs, err := s.router.Route(ctx, gritzevents.ScheduleEvent(sched))
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return &gritzv1.FireScheduleResponse{TaskIds: taskIDs}, nil
 }

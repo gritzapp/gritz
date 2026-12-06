@@ -331,38 +331,38 @@ func (r *Router) ApplyTx(ctx context.Context, tx *taskservice.Tx, input model.In
 // Route plans the event and applies the plan in a transaction of its own (see
 // Plan and Apply), then, once it commits, hands each org's outcome to
 // OnRouteOutcome. An error from Apply rolls the whole plan back. Returns the
-// number of tasks the event was added to or created.
-func (r *Router) Route(ctx context.Context, input model.InputEvent) (int, error) {
+// tasks the event was added to or created.
+func (r *Router) Route(ctx context.Context, input model.InputEvent) ([]int64, error) {
 	// The URL names the event's resource, which subscribed links and claims
 	// are keyed on.
 	if input.URL == "" {
-		return 0, nil
+		return nil, nil
 	}
 	plan, err := r.Plan(ctx, input)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	outcomes, err := r.Apply(ctx, input, plan)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	var n int
+	var taskIDs []int64
 	for _, outcome := range outcomes {
 		for _, d := range outcome.Deliveries {
 			if d.EventID != 0 {
-				n++
+				taskIDs = append(taskIDs, d.TaskID)
 			}
 		}
 		for _, m := range outcome.Triggers {
 			if m.TaskID != 0 {
-				n++
+				taskIDs = append(taskIDs, m.TaskID)
 			}
 		}
 		if r.OnRouteOutcome != nil {
 			r.OnRouteOutcome(ctx, outcome)
 		}
 	}
-	return n, nil
+	return taskIDs, nil
 }
 
 // create creates a task of the matched trigger's agent in tx: the event as its

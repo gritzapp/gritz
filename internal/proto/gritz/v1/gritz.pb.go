@@ -7791,6 +7791,95 @@ func (x *AgentSchedule) GetLastTaskId() int64 {
 	return 0
 }
 
+type FireScheduleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ScheduleId    int64                  `protobuf:"varint,1,opt,name=schedule_id,json=scheduleId,proto3" json:"schedule_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FireScheduleRequest) Reset() {
+	*x = FireScheduleRequest{}
+	mi := &file_gritz_v1_gritz_proto_msgTypes[135]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FireScheduleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FireScheduleRequest) ProtoMessage() {}
+
+func (x *FireScheduleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gritz_v1_gritz_proto_msgTypes[135]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FireScheduleRequest.ProtoReflect.Descriptor instead.
+func (*FireScheduleRequest) Descriptor() ([]byte, []int) {
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{135}
+}
+
+func (x *FireScheduleRequest) GetScheduleId() int64 {
+	if x != nil {
+		return x.ScheduleId
+	}
+	return 0
+}
+
+type FireScheduleResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tasks the event created or was delivered to.
+	TaskIds       []int64 `protobuf:"varint,1,rep,packed,name=task_ids,json=taskIds,proto3" json:"task_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FireScheduleResponse) Reset() {
+	*x = FireScheduleResponse{}
+	mi := &file_gritz_v1_gritz_proto_msgTypes[136]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FireScheduleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FireScheduleResponse) ProtoMessage() {}
+
+func (x *FireScheduleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gritz_v1_gritz_proto_msgTypes[136]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FireScheduleResponse.ProtoReflect.Descriptor instead.
+func (*FireScheduleResponse) Descriptor() ([]byte, []int) {
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{136}
+}
+
+func (x *FireScheduleResponse) GetTaskIds() []int64 {
+	if x != nil {
+		return x.TaskIds
+	}
+	return nil
+}
+
 // AgentTrigger creates a task of its agent when an event matches it.
 type AgentTrigger struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
@@ -7815,7 +7904,7 @@ type AgentTrigger struct {
 
 func (x *AgentTrigger) Reset() {
 	*x = AgentTrigger{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[135]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7827,7 +7916,7 @@ func (x *AgentTrigger) String() string {
 func (*AgentTrigger) ProtoMessage() {}
 
 func (x *AgentTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[135]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7840,7 +7929,7 @@ func (x *AgentTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentTrigger.ProtoReflect.Descriptor instead.
 func (*AgentTrigger) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{135}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *AgentTrigger) GetSource() string {
@@ -7912,7 +8001,7 @@ type AgentLink struct {
 
 func (x *AgentLink) Reset() {
 	*x = AgentLink{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[136]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7924,7 +8013,7 @@ func (x *AgentLink) String() string {
 func (*AgentLink) ProtoMessage() {}
 
 func (x *AgentLink) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[136]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7937,7 +8026,7 @@ func (x *AgentLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentLink.ProtoReflect.Descriptor instead.
 func (*AgentLink) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{136}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *AgentLink) GetType() string {
@@ -7994,7 +8083,7 @@ type AgentLinkEvent struct {
 
 func (x *AgentLinkEvent) Reset() {
 	*x = AgentLinkEvent{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[137]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8006,7 +8095,7 @@ func (x *AgentLinkEvent) String() string {
 func (*AgentLinkEvent) ProtoMessage() {}
 
 func (x *AgentLinkEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[137]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8019,7 +8108,7 @@ func (x *AgentLinkEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentLinkEvent.ProtoReflect.Descriptor instead.
 func (*AgentLinkEvent) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{137}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *AgentLinkEvent) GetType() string {
@@ -8060,7 +8149,7 @@ type CreateAgentRequest struct {
 
 func (x *CreateAgentRequest) Reset() {
 	*x = CreateAgentRequest{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[138]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8072,7 +8161,7 @@ func (x *CreateAgentRequest) String() string {
 func (*CreateAgentRequest) ProtoMessage() {}
 
 func (x *CreateAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[138]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8085,7 +8174,7 @@ func (x *CreateAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAgentRequest.ProtoReflect.Descriptor instead.
 func (*CreateAgentRequest) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{138}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *CreateAgentRequest) GetAgent() *Agent {
@@ -8104,7 +8193,7 @@ type CreateAgentResponse struct {
 
 func (x *CreateAgentResponse) Reset() {
 	*x = CreateAgentResponse{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[139]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8116,7 +8205,7 @@ func (x *CreateAgentResponse) String() string {
 func (*CreateAgentResponse) ProtoMessage() {}
 
 func (x *CreateAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[139]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8129,7 +8218,7 @@ func (x *CreateAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAgentResponse.ProtoReflect.Descriptor instead.
 func (*CreateAgentResponse) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{139}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *CreateAgentResponse) GetAgent() *Agent {
@@ -8148,7 +8237,7 @@ type GetAgentRequest struct {
 
 func (x *GetAgentRequest) Reset() {
 	*x = GetAgentRequest{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[140]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8160,7 +8249,7 @@ func (x *GetAgentRequest) String() string {
 func (*GetAgentRequest) ProtoMessage() {}
 
 func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[140]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8173,7 +8262,7 @@ func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentRequest) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{140}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *GetAgentRequest) GetId() int64 {
@@ -8192,7 +8281,7 @@ type GetAgentResponse struct {
 
 func (x *GetAgentResponse) Reset() {
 	*x = GetAgentResponse{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[141]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8204,7 +8293,7 @@ func (x *GetAgentResponse) String() string {
 func (*GetAgentResponse) ProtoMessage() {}
 
 func (x *GetAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[141]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8217,7 +8306,7 @@ func (x *GetAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentResponse.ProtoReflect.Descriptor instead.
 func (*GetAgentResponse) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{141}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *GetAgentResponse) GetAgent() *Agent {
@@ -8235,7 +8324,7 @@ type ListAgentsRequest struct {
 
 func (x *ListAgentsRequest) Reset() {
 	*x = ListAgentsRequest{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[142]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8247,7 +8336,7 @@ func (x *ListAgentsRequest) String() string {
 func (*ListAgentsRequest) ProtoMessage() {}
 
 func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[142]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8260,7 +8349,7 @@ func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentsRequest) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{142}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{144}
 }
 
 type ListAgentsResponse struct {
@@ -8272,7 +8361,7 @@ type ListAgentsResponse struct {
 
 func (x *ListAgentsResponse) Reset() {
 	*x = ListAgentsResponse{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[143]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8284,7 +8373,7 @@ func (x *ListAgentsResponse) String() string {
 func (*ListAgentsResponse) ProtoMessage() {}
 
 func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[143]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8297,7 +8386,7 @@ func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsResponse.ProtoReflect.Descriptor instead.
 func (*ListAgentsResponse) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{143}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *ListAgentsResponse) GetAgents() []*Agent {
@@ -8318,7 +8407,7 @@ type UpdateAgentRequest struct {
 
 func (x *UpdateAgentRequest) Reset() {
 	*x = UpdateAgentRequest{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[144]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8330,7 +8419,7 @@ func (x *UpdateAgentRequest) String() string {
 func (*UpdateAgentRequest) ProtoMessage() {}
 
 func (x *UpdateAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[144]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8343,7 +8432,7 @@ func (x *UpdateAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentRequest.ProtoReflect.Descriptor instead.
 func (*UpdateAgentRequest) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{144}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *UpdateAgentRequest) GetAgent() *Agent {
@@ -8362,7 +8451,7 @@ type UpdateAgentResponse struct {
 
 func (x *UpdateAgentResponse) Reset() {
 	*x = UpdateAgentResponse{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[145]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8374,7 +8463,7 @@ func (x *UpdateAgentResponse) String() string {
 func (*UpdateAgentResponse) ProtoMessage() {}
 
 func (x *UpdateAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[145]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8387,7 +8476,7 @@ func (x *UpdateAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentResponse.ProtoReflect.Descriptor instead.
 func (*UpdateAgentResponse) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{145}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *UpdateAgentResponse) GetAgent() *Agent {
@@ -8406,7 +8495,7 @@ type DeleteAgentRequest struct {
 
 func (x *DeleteAgentRequest) Reset() {
 	*x = DeleteAgentRequest{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[146]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8418,7 +8507,7 @@ func (x *DeleteAgentRequest) String() string {
 func (*DeleteAgentRequest) ProtoMessage() {}
 
 func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[146]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8431,7 +8520,7 @@ func (x *DeleteAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAgentRequest) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{146}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *DeleteAgentRequest) GetId() int64 {
@@ -8449,7 +8538,7 @@ type DeleteAgentResponse struct {
 
 func (x *DeleteAgentResponse) Reset() {
 	*x = DeleteAgentResponse{}
-	mi := &file_gritz_v1_gritz_proto_msgTypes[147]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8461,7 +8550,7 @@ func (x *DeleteAgentResponse) String() string {
 func (*DeleteAgentResponse) ProtoMessage() {}
 
 func (x *DeleteAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gritz_v1_gritz_proto_msgTypes[147]
+	mi := &file_gritz_v1_gritz_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8474,7 +8563,7 @@ func (x *DeleteAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAgentResponse) Descriptor() ([]byte, []int) {
-	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{147}
+	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{149}
 }
 
 var File_gritz_v1_gritz_proto protoreflect.FileDescriptor
@@ -8994,7 +9083,12 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\vlast_run_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tlastRunAt\x12 \n" +
 	"\flast_task_id\x18\b \x01(\x03R\n" +
 	"lastTaskIdJ\x04\b\t\x10\n" +
-	"\"\xd2\x01\n" +
+	"\"6\n" +
+	"\x13FireScheduleRequest\x12\x1f\n" +
+	"\vschedule_id\x18\x01 \x01(\x03R\n" +
+	"scheduleId\"1\n" +
+	"\x14FireScheduleResponse\x12\x19\n" +
+	"\btask_ids\x18\x01 \x03(\x03R\ataskIds\"\xd2\x01\n" +
 	"\fAgentTrigger\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x127\n" +
@@ -9070,7 +9164,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x1dLIFECYCLE_KIND_SANDBOX_FAILED\x10\n" +
 	"\x12\"\n" +
 	"\x1eLIFECYCLE_KIND_RESET_REQUESTED\x10\v\x12 \n" +
-	"\x1cLIFECYCLE_KIND_SANDBOX_RESET\x10\f2\xbf#\n" +
+	"\x1cLIFECYCLE_KIND_SANDBOX_RESET\x10\f2\x8e$\n" +
 	"\fGritzService\x125\n" +
 	"\x04Ping\x12\x15.gritz.v1.PingRequest\x1a\x16.gritz.v1.PingResponse\x12G\n" +
 	"\n" +
@@ -9133,7 +9227,8 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\n" +
 	"ListAgents\x12\x1b.gritz.v1.ListAgentsRequest\x1a\x1c.gritz.v1.ListAgentsResponse\x12J\n" +
 	"\vUpdateAgent\x12\x1c.gritz.v1.UpdateAgentRequest\x1a\x1d.gritz.v1.UpdateAgentResponse\x12J\n" +
-	"\vDeleteAgent\x12\x1c.gritz.v1.DeleteAgentRequest\x1a\x1d.gritz.v1.DeleteAgentResponseB;Z9github.com/gritzapp/gritz/internal/proto/gritz/v1;gritzv1b\x06proto3"
+	"\vDeleteAgent\x12\x1c.gritz.v1.DeleteAgentRequest\x1a\x1d.gritz.v1.DeleteAgentResponse\x12M\n" +
+	"\fFireSchedule\x12\x1d.gritz.v1.FireScheduleRequest\x1a\x1e.gritz.v1.FireScheduleResponseB;Z9github.com/gritzapp/gritz/internal/proto/gritz/v1;gritzv1b\x06proto3"
 
 var (
 	file_gritz_v1_gritz_proto_rawDescOnce sync.Once
@@ -9148,7 +9243,7 @@ func file_gritz_v1_gritz_proto_rawDescGZIP() []byte {
 }
 
 var file_gritz_v1_gritz_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_gritz_v1_gritz_proto_msgTypes = make([]protoimpl.MessageInfo, 155)
+var file_gritz_v1_gritz_proto_msgTypes = make([]protoimpl.MessageInfo, 157)
 var file_gritz_v1_gritz_proto_goTypes = []any{
 	(TaskStatus)(0),                                // 0: gritz.v1.TaskStatus
 	(TaskCommand)(0),                               // 1: gritz.v1.TaskCommand
@@ -9288,38 +9383,40 @@ var file_gritz_v1_gritz_proto_goTypes = []any{
 	(*CreateGitHubTokenResponse)(nil),              // 135: gritz.v1.CreateGitHubTokenResponse
 	(*Agent)(nil),                                  // 136: gritz.v1.Agent
 	(*AgentSchedule)(nil),                          // 137: gritz.v1.AgentSchedule
-	(*AgentTrigger)(nil),                           // 138: gritz.v1.AgentTrigger
-	(*AgentLink)(nil),                              // 139: gritz.v1.AgentLink
-	(*AgentLinkEvent)(nil),                         // 140: gritz.v1.AgentLinkEvent
-	(*CreateAgentRequest)(nil),                     // 141: gritz.v1.CreateAgentRequest
-	(*CreateAgentResponse)(nil),                    // 142: gritz.v1.CreateAgentResponse
-	(*GetAgentRequest)(nil),                        // 143: gritz.v1.GetAgentRequest
-	(*GetAgentResponse)(nil),                       // 144: gritz.v1.GetAgentResponse
-	(*ListAgentsRequest)(nil),                      // 145: gritz.v1.ListAgentsRequest
-	(*ListAgentsResponse)(nil),                     // 146: gritz.v1.ListAgentsResponse
-	(*UpdateAgentRequest)(nil),                     // 147: gritz.v1.UpdateAgentRequest
-	(*UpdateAgentResponse)(nil),                    // 148: gritz.v1.UpdateAgentResponse
-	(*DeleteAgentRequest)(nil),                     // 149: gritz.v1.DeleteAgentRequest
-	(*DeleteAgentResponse)(nil),                    // 150: gritz.v1.DeleteAgentResponse
-	nil,                                            // 151: gritz.v1.Task.VariablesEntry
-	nil,                                            // 152: gritz.v1.McpServer.EnvEntry
-	nil,                                            // 153: gritz.v1.ExternalPayload.DetailsEntry
-	nil,                                            // 154: gritz.v1.GetRunSpecInputsResponse.VariablesEntry
-	nil,                                            // 155: gritz.v1.TestEventRequest.AttrsEntry
-	nil,                                            // 156: gritz.v1.TestEventRequest.DetailsEntry
-	nil,                                            // 157: gritz.v1.Agent.VariablesEntry
-	(*timestamppb.Timestamp)(nil),                  // 158: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),                    // 159: google.protobuf.Duration
+	(*FireScheduleRequest)(nil),                    // 138: gritz.v1.FireScheduleRequest
+	(*FireScheduleResponse)(nil),                   // 139: gritz.v1.FireScheduleResponse
+	(*AgentTrigger)(nil),                           // 140: gritz.v1.AgentTrigger
+	(*AgentLink)(nil),                              // 141: gritz.v1.AgentLink
+	(*AgentLinkEvent)(nil),                         // 142: gritz.v1.AgentLinkEvent
+	(*CreateAgentRequest)(nil),                     // 143: gritz.v1.CreateAgentRequest
+	(*CreateAgentResponse)(nil),                    // 144: gritz.v1.CreateAgentResponse
+	(*GetAgentRequest)(nil),                        // 145: gritz.v1.GetAgentRequest
+	(*GetAgentResponse)(nil),                       // 146: gritz.v1.GetAgentResponse
+	(*ListAgentsRequest)(nil),                      // 147: gritz.v1.ListAgentsRequest
+	(*ListAgentsResponse)(nil),                     // 148: gritz.v1.ListAgentsResponse
+	(*UpdateAgentRequest)(nil),                     // 149: gritz.v1.UpdateAgentRequest
+	(*UpdateAgentResponse)(nil),                    // 150: gritz.v1.UpdateAgentResponse
+	(*DeleteAgentRequest)(nil),                     // 151: gritz.v1.DeleteAgentRequest
+	(*DeleteAgentResponse)(nil),                    // 152: gritz.v1.DeleteAgentResponse
+	nil,                                            // 153: gritz.v1.Task.VariablesEntry
+	nil,                                            // 154: gritz.v1.McpServer.EnvEntry
+	nil,                                            // 155: gritz.v1.ExternalPayload.DetailsEntry
+	nil,                                            // 156: gritz.v1.GetRunSpecInputsResponse.VariablesEntry
+	nil,                                            // 157: gritz.v1.TestEventRequest.AttrsEntry
+	nil,                                            // 158: gritz.v1.TestEventRequest.DetailsEntry
+	nil,                                            // 159: gritz.v1.Agent.VariablesEntry
+	(*timestamppb.Timestamp)(nil),                  // 160: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),                    // 161: google.protobuf.Duration
 }
 var file_gritz_v1_gritz_proto_depIdxs = []int32{
 	0,   // 0: gritz.v1.Task.status:type_name -> gritz.v1.TaskStatus
-	158, // 1: gritz.v1.Task.created_at:type_name -> google.protobuf.Timestamp
-	158, // 2: gritz.v1.Task.updated_at:type_name -> google.protobuf.Timestamp
+	160, // 1: gritz.v1.Task.created_at:type_name -> google.protobuf.Timestamp
+	160, // 2: gritz.v1.Task.updated_at:type_name -> google.protobuf.Timestamp
 	1,   // 3: gritz.v1.Task.command:type_name -> gritz.v1.TaskCommand
 	6,   // 4: gritz.v1.Task.actions:type_name -> gritz.v1.TaskActions
-	159, // 5: gritz.v1.Task.auto_archive:type_name -> google.protobuf.Duration
-	151, // 6: gritz.v1.Task.variables:type_name -> gritz.v1.Task.VariablesEntry
-	152, // 7: gritz.v1.McpServer.env:type_name -> gritz.v1.McpServer.EnvEntry
+	161, // 5: gritz.v1.Task.auto_archive:type_name -> google.protobuf.Duration
+	153, // 6: gritz.v1.Task.variables:type_name -> gritz.v1.Task.VariablesEntry
+	154, // 7: gritz.v1.McpServer.env:type_name -> gritz.v1.McpServer.EnvEntry
 	9,   // 8: gritz.v1.GetProfileResponse.profile:type_name -> gritz.v1.Profile
 	96,  // 9: gritz.v1.GetProfileResponse.orgs:type_name -> gritz.v1.Org
 	88,  // 10: gritz.v1.GetProfileResponse.github_account:type_name -> gritz.v1.GitHubAccount
@@ -9331,23 +9428,23 @@ var file_gritz_v1_gritz_proto_depIdxs = []int32{
 	7,   // 16: gritz.v1.CreateTaskResponse.task:type_name -> gritz.v1.Task
 	7,   // 17: gritz.v1.GetTaskResponse.task:type_name -> gritz.v1.Task
 	5,   // 18: gritz.v1.UpdateTaskRequest.add_instructions:type_name -> gritz.v1.Instruction
-	159, // 19: gritz.v1.UpdateTaskRequest.auto_archive:type_name -> google.protobuf.Duration
-	158, // 20: gritz.v1.LogEntry.created_at:type_name -> google.protobuf.Timestamp
+	161, // 19: gritz.v1.UpdateTaskRequest.auto_archive:type_name -> google.protobuf.Duration
+	160, // 20: gritz.v1.LogEntry.created_at:type_name -> google.protobuf.Timestamp
 	36,  // 21: gritz.v1.UploadLogsRequest.entries:type_name -> gritz.v1.LogEntry
-	158, // 22: gritz.v1.LogChunk.created_at:type_name -> google.protobuf.Timestamp
+	160, // 22: gritz.v1.LogChunk.created_at:type_name -> google.protobuf.Timestamp
 	39,  // 23: gritz.v1.ListLogChunksByTaskResponse.chunks:type_name -> gritz.v1.LogChunk
-	158, // 24: gritz.v1.TaskLink.created_at:type_name -> google.protobuf.Timestamp
+	160, // 24: gritz.v1.TaskLink.created_at:type_name -> google.protobuf.Timestamp
 	44,  // 25: gritz.v1.CreateLinkResponse.link:type_name -> gritz.v1.TaskLink
 	44,  // 26: gritz.v1.ListLinksResponse.links:type_name -> gritz.v1.TaskLink
-	139, // 27: gritz.v1.ListLinksResponse.kinds:type_name -> gritz.v1.AgentLink
-	158, // 28: gritz.v1.Event.created_at:type_name -> google.protobuf.Timestamp
+	141, // 27: gritz.v1.ListLinksResponse.kinds:type_name -> gritz.v1.AgentLink
+	160, // 28: gritz.v1.Event.created_at:type_name -> google.protobuf.Timestamp
 	50,  // 29: gritz.v1.Event.instruction:type_name -> gritz.v1.InstructionPayload
 	51,  // 30: gritz.v1.Event.external:type_name -> gritz.v1.ExternalPayload
 	52,  // 31: gritz.v1.Event.report:type_name -> gritz.v1.ReportPayload
 	55,  // 32: gritz.v1.Event.lifecycle:type_name -> gritz.v1.LifecyclePayload
 	53,  // 33: gritz.v1.Event.link:type_name -> gritz.v1.LinkPayload
 	54,  // 34: gritz.v1.Event.command:type_name -> gritz.v1.CommandPayload
-	153, // 35: gritz.v1.ExternalPayload.details:type_name -> gritz.v1.ExternalPayload.DetailsEntry
+	155, // 35: gritz.v1.ExternalPayload.details:type_name -> gritz.v1.ExternalPayload.DetailsEntry
 	1,   // 36: gritz.v1.CommandPayload.command:type_name -> gritz.v1.TaskCommand
 	2,   // 37: gritz.v1.LifecyclePayload.kind:type_name -> gritz.v1.LifecycleKind
 	56,  // 38: gritz.v1.LifecyclePayload.actor:type_name -> gritz.v1.Actor
@@ -9355,28 +9452,28 @@ var file_gritz_v1_gritz_proto_depIdxs = []int32{
 	49,  // 40: gritz.v1.GetEventResponse.event:type_name -> gritz.v1.Event
 	49,  // 41: gritz.v1.ListEventsByTaskResponse.events:type_name -> gritz.v1.Event
 	65,  // 42: gritz.v1.SubmitRunnerEventsRequest.events:type_name -> gritz.v1.RunnerEvent
-	154, // 43: gritz.v1.GetRunSpecInputsResponse.variables:type_name -> gritz.v1.GetRunSpecInputsResponse.VariablesEntry
-	158, // 44: gritz.v1.RegisteredWorkspace.updated_at:type_name -> google.protobuf.Timestamp
+	156, // 43: gritz.v1.GetRunSpecInputsResponse.variables:type_name -> gritz.v1.GetRunSpecInputsResponse.VariablesEntry
+	160, // 44: gritz.v1.RegisteredWorkspace.updated_at:type_name -> google.protobuf.Timestamp
 	72,  // 45: gritz.v1.RegisteredWorkspace.variables:type_name -> gritz.v1.VariableDecl
 	73,  // 46: gritz.v1.RegisteredWorkspace.features:type_name -> gritz.v1.FeatureDecl
 	74,  // 47: gritz.v1.RegisterWorkspacesRequest.workspaces:type_name -> gritz.v1.RegisteredWorkspace
 	74,  // 48: gritz.v1.ListWorkspacesResponse.workspaces:type_name -> gritz.v1.RegisteredWorkspace
-	158, // 49: gritz.v1.Key.expires_at:type_name -> google.protobuf.Timestamp
-	158, // 50: gritz.v1.Key.created_at:type_name -> google.protobuf.Timestamp
-	158, // 51: gritz.v1.CreateKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	160, // 49: gritz.v1.Key.expires_at:type_name -> google.protobuf.Timestamp
+	160, // 50: gritz.v1.Key.created_at:type_name -> google.protobuf.Timestamp
+	160, // 51: gritz.v1.CreateKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
 	81,  // 52: gritz.v1.CreateKeyResponse.key:type_name -> gritz.v1.Key
 	81,  // 53: gritz.v1.ListKeysResponse.keys:type_name -> gritz.v1.Key
-	158, // 54: gritz.v1.GitHubAccount.created_at:type_name -> google.protobuf.Timestamp
-	158, // 55: gritz.v1.AtlassianAccount.created_at:type_name -> google.protobuf.Timestamp
-	158, // 56: gritz.v1.Org.created_at:type_name -> google.protobuf.Timestamp
-	158, // 57: gritz.v1.Org.updated_at:type_name -> google.protobuf.Timestamp
-	158, // 58: gritz.v1.OrgMember.created_at:type_name -> google.protobuf.Timestamp
+	160, // 54: gritz.v1.GitHubAccount.created_at:type_name -> google.protobuf.Timestamp
+	160, // 55: gritz.v1.AtlassianAccount.created_at:type_name -> google.protobuf.Timestamp
+	160, // 56: gritz.v1.Org.created_at:type_name -> google.protobuf.Timestamp
+	160, // 57: gritz.v1.Org.updated_at:type_name -> google.protobuf.Timestamp
+	160, // 58: gritz.v1.OrgMember.created_at:type_name -> google.protobuf.Timestamp
 	96,  // 59: gritz.v1.CreateOrgResponse.org:type_name -> gritz.v1.Org
 	96,  // 60: gritz.v1.ListOrgsResponse.orgs:type_name -> gritz.v1.Org
 	97,  // 61: gritz.v1.AddOrgMemberResponse.member:type_name -> gritz.v1.OrgMember
 	97,  // 62: gritz.v1.ListOrgMembersResponse.members:type_name -> gritz.v1.OrgMember
 	114, // 63: gritz.v1.GetOrgSettingsResponse.pagerduty_webhooks:type_name -> gritz.v1.PagerDutyWebhook
-	158, // 64: gritz.v1.PagerDutyWebhook.created_at:type_name -> google.protobuf.Timestamp
+	160, // 64: gritz.v1.PagerDutyWebhook.created_at:type_name -> google.protobuf.Timestamp
 	114, // 65: gritz.v1.AddPagerDutyWebhookResponse.webhook:type_name -> gritz.v1.PagerDutyWebhook
 	120, // 66: gritz.v1.EventTypeDef.attrs:type_name -> gritz.v1.AttrDef
 	121, // 67: gritz.v1.GetEventTypesResponse.event_types:type_name -> gritz.v1.EventTypeDef
@@ -9384,20 +9481,20 @@ var file_gritz_v1_gritz_proto_depIdxs = []int32{
 	121, // 69: gritz.v1.GetCustomEventTypesResponse.event_types:type_name -> gritz.v1.EventTypeDef
 	121, // 70: gritz.v1.SetCustomEventTypesRequest.event_types:type_name -> gritz.v1.EventTypeDef
 	121, // 71: gritz.v1.SetCustomEventTypesResponse.event_types:type_name -> gritz.v1.EventTypeDef
-	155, // 72: gritz.v1.TestEventRequest.attrs:type_name -> gritz.v1.TestEventRequest.AttrsEntry
-	156, // 73: gritz.v1.TestEventRequest.details:type_name -> gritz.v1.TestEventRequest.DetailsEntry
+	157, // 72: gritz.v1.TestEventRequest.attrs:type_name -> gritz.v1.TestEventRequest.AttrsEntry
+	158, // 73: gritz.v1.TestEventRequest.details:type_name -> gritz.v1.TestEventRequest.DetailsEntry
 	132, // 74: gritz.v1.TestEventResponse.agents:type_name -> gritz.v1.TestEventAgent
 	133, // 75: gritz.v1.TestEventAgent.deliveries:type_name -> gritz.v1.TestEventDelivery
-	158, // 76: gritz.v1.CreateGitHubTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	159, // 77: gritz.v1.Agent.auto_archive:type_name -> google.protobuf.Duration
-	157, // 78: gritz.v1.Agent.variables:type_name -> gritz.v1.Agent.VariablesEntry
-	138, // 79: gritz.v1.Agent.triggers:type_name -> gritz.v1.AgentTrigger
-	139, // 80: gritz.v1.Agent.links:type_name -> gritz.v1.AgentLink
+	160, // 76: gritz.v1.CreateGitHubTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	161, // 77: gritz.v1.Agent.auto_archive:type_name -> google.protobuf.Duration
+	159, // 78: gritz.v1.Agent.variables:type_name -> gritz.v1.Agent.VariablesEntry
+	140, // 79: gritz.v1.Agent.triggers:type_name -> gritz.v1.AgentTrigger
+	141, // 80: gritz.v1.Agent.links:type_name -> gritz.v1.AgentLink
 	137, // 81: gritz.v1.Agent.schedules:type_name -> gritz.v1.AgentSchedule
-	158, // 82: gritz.v1.AgentSchedule.next_run_at:type_name -> google.protobuf.Timestamp
-	158, // 83: gritz.v1.AgentSchedule.last_run_at:type_name -> google.protobuf.Timestamp
+	160, // 82: gritz.v1.AgentSchedule.next_run_at:type_name -> google.protobuf.Timestamp
+	160, // 83: gritz.v1.AgentSchedule.last_run_at:type_name -> google.protobuf.Timestamp
 	119, // 84: gritz.v1.AgentTrigger.conditions:type_name -> gritz.v1.RuleCondition
-	140, // 85: gritz.v1.AgentLink.events:type_name -> gritz.v1.AgentLinkEvent
+	142, // 85: gritz.v1.AgentLink.events:type_name -> gritz.v1.AgentLinkEvent
 	119, // 86: gritz.v1.AgentLinkEvent.conditions:type_name -> gritz.v1.RuleCondition
 	136, // 87: gritz.v1.CreateAgentRequest.agent:type_name -> gritz.v1.Agent
 	136, // 88: gritz.v1.CreateAgentResponse.agent:type_name -> gritz.v1.Agent
@@ -9456,68 +9553,70 @@ var file_gritz_v1_gritz_proto_depIdxs = []int32{
 	127, // 141: gritz.v1.GritzService.SetCustomEventTypes:input_type -> gritz.v1.SetCustomEventTypesRequest
 	129, // 142: gritz.v1.GritzService.TestEvent:input_type -> gritz.v1.TestEventRequest
 	134, // 143: gritz.v1.GritzService.CreateGitHubToken:input_type -> gritz.v1.CreateGitHubTokenRequest
-	141, // 144: gritz.v1.GritzService.CreateAgent:input_type -> gritz.v1.CreateAgentRequest
-	143, // 145: gritz.v1.GritzService.GetAgent:input_type -> gritz.v1.GetAgentRequest
-	145, // 146: gritz.v1.GritzService.ListAgents:input_type -> gritz.v1.ListAgentsRequest
-	147, // 147: gritz.v1.GritzService.UpdateAgent:input_type -> gritz.v1.UpdateAgentRequest
-	149, // 148: gritz.v1.GritzService.DeleteAgent:input_type -> gritz.v1.DeleteAgentRequest
-	4,   // 149: gritz.v1.GritzService.Ping:output_type -> gritz.v1.PingResponse
-	11,  // 150: gritz.v1.GritzService.GetProfile:output_type -> gritz.v1.GetProfileResponse
-	13,  // 151: gritz.v1.GritzService.GetCaller:output_type -> gritz.v1.GetCallerResponse
-	15,  // 152: gritz.v1.GritzService.ListTasks:output_type -> gritz.v1.ListTasksResponse
-	17,  // 153: gritz.v1.GritzService.ListRunnerEvents:output_type -> gritz.v1.ListRunnerEventsResponse
-	19,  // 154: gritz.v1.GritzService.CreateTask:output_type -> gritz.v1.CreateTaskResponse
-	21,  // 155: gritz.v1.GritzService.GetTask:output_type -> gritz.v1.GetTaskResponse
-	23,  // 156: gritz.v1.GritzService.UpdateTask:output_type -> gritz.v1.UpdateTaskResponse
-	25,  // 157: gritz.v1.GritzService.ArchiveTask:output_type -> gritz.v1.ArchiveTaskResponse
-	27,  // 158: gritz.v1.GritzService.UnarchiveTask:output_type -> gritz.v1.UnarchiveTaskResponse
-	29,  // 159: gritz.v1.GritzService.CancelTask:output_type -> gritz.v1.CancelTaskResponse
-	31,  // 160: gritz.v1.GritzService.RestartTask:output_type -> gritz.v1.RestartTaskResponse
-	33,  // 161: gritz.v1.GritzService.OpenShell:output_type -> gritz.v1.OpenShellResponse
-	35,  // 162: gritz.v1.GritzService.ResetSandbox:output_type -> gritz.v1.ResetSandboxResponse
-	38,  // 163: gritz.v1.GritzService.UploadLogs:output_type -> gritz.v1.UploadLogsResponse
-	41,  // 164: gritz.v1.GritzService.AppendLogChunk:output_type -> gritz.v1.AppendLogChunkResponse
-	43,  // 165: gritz.v1.GritzService.ListLogChunksByTask:output_type -> gritz.v1.ListLogChunksByTaskResponse
-	46,  // 166: gritz.v1.GritzService.CreateLink:output_type -> gritz.v1.CreateLinkResponse
-	48,  // 167: gritz.v1.GritzService.ListLinks:output_type -> gritz.v1.ListLinksResponse
-	58,  // 168: gritz.v1.GritzService.ListExternalEvents:output_type -> gritz.v1.ListExternalEventsResponse
-	60,  // 169: gritz.v1.GritzService.GetEvent:output_type -> gritz.v1.GetEventResponse
-	62,  // 170: gritz.v1.GritzService.DeleteEvent:output_type -> gritz.v1.DeleteEventResponse
-	64,  // 171: gritz.v1.GritzService.ListEventsByTask:output_type -> gritz.v1.ListEventsByTaskResponse
-	67,  // 172: gritz.v1.GritzService.SubmitRunnerEvents:output_type -> gritz.v1.SubmitRunnerEventsResponse
-	69,  // 173: gritz.v1.GritzService.CreateTaskToken:output_type -> gritz.v1.CreateTaskTokenResponse
-	71,  // 174: gritz.v1.GritzService.GetRunSpecInputs:output_type -> gritz.v1.GetRunSpecInputsResponse
-	76,  // 175: gritz.v1.GritzService.RegisterWorkspaces:output_type -> gritz.v1.RegisterWorkspacesResponse
-	78,  // 176: gritz.v1.GritzService.ListWorkspaces:output_type -> gritz.v1.ListWorkspacesResponse
-	80,  // 177: gritz.v1.GritzService.ClearWorkspaces:output_type -> gritz.v1.ClearWorkspacesResponse
-	83,  // 178: gritz.v1.GritzService.CreateKey:output_type -> gritz.v1.CreateKeyResponse
-	85,  // 179: gritz.v1.GritzService.ListKeys:output_type -> gritz.v1.ListKeysResponse
-	87,  // 180: gritz.v1.GritzService.DeleteKey:output_type -> gritz.v1.DeleteKeyResponse
-	90,  // 181: gritz.v1.GritzService.UnlinkGitHubAccount:output_type -> gritz.v1.UnlinkGitHubAccountResponse
-	92,  // 182: gritz.v1.GritzService.LinkGitHubInstallation:output_type -> gritz.v1.LinkGitHubInstallationResponse
-	95,  // 183: gritz.v1.GritzService.UnlinkAtlassianAccount:output_type -> gritz.v1.UnlinkAtlassianAccountResponse
-	99,  // 184: gritz.v1.GritzService.CreateOrg:output_type -> gritz.v1.CreateOrgResponse
-	101, // 185: gritz.v1.GritzService.ListOrgs:output_type -> gritz.v1.ListOrgsResponse
-	103, // 186: gritz.v1.GritzService.DeleteOrg:output_type -> gritz.v1.DeleteOrgResponse
-	105, // 187: gritz.v1.GritzService.AddOrgMember:output_type -> gritz.v1.AddOrgMemberResponse
-	107, // 188: gritz.v1.GritzService.RemoveOrgMember:output_type -> gritz.v1.RemoveOrgMemberResponse
-	109, // 189: gritz.v1.GritzService.ListOrgMembers:output_type -> gritz.v1.ListOrgMembersResponse
-	111, // 190: gritz.v1.GritzService.GetOrgSettings:output_type -> gritz.v1.GetOrgSettingsResponse
-	113, // 191: gritz.v1.GritzService.GenerateAtlassianWebhookSecret:output_type -> gritz.v1.GenerateAtlassianWebhookSecretResponse
-	116, // 192: gritz.v1.GritzService.AddPagerDutyWebhook:output_type -> gritz.v1.AddPagerDutyWebhookResponse
-	118, // 193: gritz.v1.GritzService.DeletePagerDutyWebhook:output_type -> gritz.v1.DeletePagerDutyWebhookResponse
-	124, // 194: gritz.v1.GritzService.GetEventTypes:output_type -> gritz.v1.GetEventTypesResponse
-	126, // 195: gritz.v1.GritzService.GetCustomEventTypes:output_type -> gritz.v1.GetCustomEventTypesResponse
-	128, // 196: gritz.v1.GritzService.SetCustomEventTypes:output_type -> gritz.v1.SetCustomEventTypesResponse
-	131, // 197: gritz.v1.GritzService.TestEvent:output_type -> gritz.v1.TestEventResponse
-	135, // 198: gritz.v1.GritzService.CreateGitHubToken:output_type -> gritz.v1.CreateGitHubTokenResponse
-	142, // 199: gritz.v1.GritzService.CreateAgent:output_type -> gritz.v1.CreateAgentResponse
-	144, // 200: gritz.v1.GritzService.GetAgent:output_type -> gritz.v1.GetAgentResponse
-	146, // 201: gritz.v1.GritzService.ListAgents:output_type -> gritz.v1.ListAgentsResponse
-	148, // 202: gritz.v1.GritzService.UpdateAgent:output_type -> gritz.v1.UpdateAgentResponse
-	150, // 203: gritz.v1.GritzService.DeleteAgent:output_type -> gritz.v1.DeleteAgentResponse
-	149, // [149:204] is the sub-list for method output_type
-	94,  // [94:149] is the sub-list for method input_type
+	143, // 144: gritz.v1.GritzService.CreateAgent:input_type -> gritz.v1.CreateAgentRequest
+	145, // 145: gritz.v1.GritzService.GetAgent:input_type -> gritz.v1.GetAgentRequest
+	147, // 146: gritz.v1.GritzService.ListAgents:input_type -> gritz.v1.ListAgentsRequest
+	149, // 147: gritz.v1.GritzService.UpdateAgent:input_type -> gritz.v1.UpdateAgentRequest
+	151, // 148: gritz.v1.GritzService.DeleteAgent:input_type -> gritz.v1.DeleteAgentRequest
+	138, // 149: gritz.v1.GritzService.FireSchedule:input_type -> gritz.v1.FireScheduleRequest
+	4,   // 150: gritz.v1.GritzService.Ping:output_type -> gritz.v1.PingResponse
+	11,  // 151: gritz.v1.GritzService.GetProfile:output_type -> gritz.v1.GetProfileResponse
+	13,  // 152: gritz.v1.GritzService.GetCaller:output_type -> gritz.v1.GetCallerResponse
+	15,  // 153: gritz.v1.GritzService.ListTasks:output_type -> gritz.v1.ListTasksResponse
+	17,  // 154: gritz.v1.GritzService.ListRunnerEvents:output_type -> gritz.v1.ListRunnerEventsResponse
+	19,  // 155: gritz.v1.GritzService.CreateTask:output_type -> gritz.v1.CreateTaskResponse
+	21,  // 156: gritz.v1.GritzService.GetTask:output_type -> gritz.v1.GetTaskResponse
+	23,  // 157: gritz.v1.GritzService.UpdateTask:output_type -> gritz.v1.UpdateTaskResponse
+	25,  // 158: gritz.v1.GritzService.ArchiveTask:output_type -> gritz.v1.ArchiveTaskResponse
+	27,  // 159: gritz.v1.GritzService.UnarchiveTask:output_type -> gritz.v1.UnarchiveTaskResponse
+	29,  // 160: gritz.v1.GritzService.CancelTask:output_type -> gritz.v1.CancelTaskResponse
+	31,  // 161: gritz.v1.GritzService.RestartTask:output_type -> gritz.v1.RestartTaskResponse
+	33,  // 162: gritz.v1.GritzService.OpenShell:output_type -> gritz.v1.OpenShellResponse
+	35,  // 163: gritz.v1.GritzService.ResetSandbox:output_type -> gritz.v1.ResetSandboxResponse
+	38,  // 164: gritz.v1.GritzService.UploadLogs:output_type -> gritz.v1.UploadLogsResponse
+	41,  // 165: gritz.v1.GritzService.AppendLogChunk:output_type -> gritz.v1.AppendLogChunkResponse
+	43,  // 166: gritz.v1.GritzService.ListLogChunksByTask:output_type -> gritz.v1.ListLogChunksByTaskResponse
+	46,  // 167: gritz.v1.GritzService.CreateLink:output_type -> gritz.v1.CreateLinkResponse
+	48,  // 168: gritz.v1.GritzService.ListLinks:output_type -> gritz.v1.ListLinksResponse
+	58,  // 169: gritz.v1.GritzService.ListExternalEvents:output_type -> gritz.v1.ListExternalEventsResponse
+	60,  // 170: gritz.v1.GritzService.GetEvent:output_type -> gritz.v1.GetEventResponse
+	62,  // 171: gritz.v1.GritzService.DeleteEvent:output_type -> gritz.v1.DeleteEventResponse
+	64,  // 172: gritz.v1.GritzService.ListEventsByTask:output_type -> gritz.v1.ListEventsByTaskResponse
+	67,  // 173: gritz.v1.GritzService.SubmitRunnerEvents:output_type -> gritz.v1.SubmitRunnerEventsResponse
+	69,  // 174: gritz.v1.GritzService.CreateTaskToken:output_type -> gritz.v1.CreateTaskTokenResponse
+	71,  // 175: gritz.v1.GritzService.GetRunSpecInputs:output_type -> gritz.v1.GetRunSpecInputsResponse
+	76,  // 176: gritz.v1.GritzService.RegisterWorkspaces:output_type -> gritz.v1.RegisterWorkspacesResponse
+	78,  // 177: gritz.v1.GritzService.ListWorkspaces:output_type -> gritz.v1.ListWorkspacesResponse
+	80,  // 178: gritz.v1.GritzService.ClearWorkspaces:output_type -> gritz.v1.ClearWorkspacesResponse
+	83,  // 179: gritz.v1.GritzService.CreateKey:output_type -> gritz.v1.CreateKeyResponse
+	85,  // 180: gritz.v1.GritzService.ListKeys:output_type -> gritz.v1.ListKeysResponse
+	87,  // 181: gritz.v1.GritzService.DeleteKey:output_type -> gritz.v1.DeleteKeyResponse
+	90,  // 182: gritz.v1.GritzService.UnlinkGitHubAccount:output_type -> gritz.v1.UnlinkGitHubAccountResponse
+	92,  // 183: gritz.v1.GritzService.LinkGitHubInstallation:output_type -> gritz.v1.LinkGitHubInstallationResponse
+	95,  // 184: gritz.v1.GritzService.UnlinkAtlassianAccount:output_type -> gritz.v1.UnlinkAtlassianAccountResponse
+	99,  // 185: gritz.v1.GritzService.CreateOrg:output_type -> gritz.v1.CreateOrgResponse
+	101, // 186: gritz.v1.GritzService.ListOrgs:output_type -> gritz.v1.ListOrgsResponse
+	103, // 187: gritz.v1.GritzService.DeleteOrg:output_type -> gritz.v1.DeleteOrgResponse
+	105, // 188: gritz.v1.GritzService.AddOrgMember:output_type -> gritz.v1.AddOrgMemberResponse
+	107, // 189: gritz.v1.GritzService.RemoveOrgMember:output_type -> gritz.v1.RemoveOrgMemberResponse
+	109, // 190: gritz.v1.GritzService.ListOrgMembers:output_type -> gritz.v1.ListOrgMembersResponse
+	111, // 191: gritz.v1.GritzService.GetOrgSettings:output_type -> gritz.v1.GetOrgSettingsResponse
+	113, // 192: gritz.v1.GritzService.GenerateAtlassianWebhookSecret:output_type -> gritz.v1.GenerateAtlassianWebhookSecretResponse
+	116, // 193: gritz.v1.GritzService.AddPagerDutyWebhook:output_type -> gritz.v1.AddPagerDutyWebhookResponse
+	118, // 194: gritz.v1.GritzService.DeletePagerDutyWebhook:output_type -> gritz.v1.DeletePagerDutyWebhookResponse
+	124, // 195: gritz.v1.GritzService.GetEventTypes:output_type -> gritz.v1.GetEventTypesResponse
+	126, // 196: gritz.v1.GritzService.GetCustomEventTypes:output_type -> gritz.v1.GetCustomEventTypesResponse
+	128, // 197: gritz.v1.GritzService.SetCustomEventTypes:output_type -> gritz.v1.SetCustomEventTypesResponse
+	131, // 198: gritz.v1.GritzService.TestEvent:output_type -> gritz.v1.TestEventResponse
+	135, // 199: gritz.v1.GritzService.CreateGitHubToken:output_type -> gritz.v1.CreateGitHubTokenResponse
+	144, // 200: gritz.v1.GritzService.CreateAgent:output_type -> gritz.v1.CreateAgentResponse
+	146, // 201: gritz.v1.GritzService.GetAgent:output_type -> gritz.v1.GetAgentResponse
+	148, // 202: gritz.v1.GritzService.ListAgents:output_type -> gritz.v1.ListAgentsResponse
+	150, // 203: gritz.v1.GritzService.UpdateAgent:output_type -> gritz.v1.UpdateAgentResponse
+	152, // 204: gritz.v1.GritzService.DeleteAgent:output_type -> gritz.v1.DeleteAgentResponse
+	139, // 205: gritz.v1.GritzService.FireSchedule:output_type -> gritz.v1.FireScheduleResponse
+	150, // [150:206] is the sub-list for method output_type
+	94,  // [94:150] is the sub-list for method input_type
 	94,  // [94:94] is the sub-list for extension type_name
 	94,  // [94:94] is the sub-list for extension extendee
 	0,   // [0:94] is the sub-list for field type_name
@@ -9543,7 +9642,7 @@ func file_gritz_v1_gritz_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gritz_v1_gritz_proto_rawDesc), len(file_gritz_v1_gritz_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   155,
+			NumMessages:   157,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

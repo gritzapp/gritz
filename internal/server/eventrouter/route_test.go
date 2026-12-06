@@ -155,11 +155,11 @@ func TestRouteDeliversByKind(t *testing.T) {
 			events, err := s.ListEventsByTask(t.Context(), nil, task.ID, org.OrgID, []string{model.EventTypeExternal})
 			assert.NilError(t, err)
 			if tt.delivered {
-				assert.Equal(t, n, 1)
+				assert.Equal(t, len(n), 1)
 				assert.Assert(t, cmp.Len(events, 1))
 				assert.Equal(t, events[0].Wake, tt.woken)
 			} else {
-				assert.Equal(t, n, 0)
+				assert.Equal(t, len(n), 0)
 				assert.Assert(t, cmp.Len(events, 0))
 			}
 			if tt.woken {
@@ -200,7 +200,7 @@ func TestRouteDeliversOncePerTask(t *testing.T) {
 
 	// Assert - one event, through the first link.
 	assert.NilError(t, err)
-	assert.Equal(t, n, 1)
+	assert.Equal(t, len(n), 1)
 	events, err := s.ListEventsByTask(t.Context(), nil, task.ID, org.OrgID, []string{model.EventTypeExternal})
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(events, 1))
@@ -360,7 +360,7 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 	// Assert - a task of the agent, from its template; variables and features
 	// are copied as saved, for the runner to resolve and apply.
 	assert.NilError(t, err)
-	assert.Equal(t, n, 1)
+	assert.Equal(t, len(n), 1)
 	tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(tasks, 1))
@@ -465,7 +465,7 @@ func TestRouteTriggerLink(t *testing.T) {
 
 			// Assert
 			assert.NilError(t, err)
-			assert.Equal(t, n, 1)
+			assert.Equal(t, len(n), 1)
 			tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
 			assert.NilError(t, err)
 			assert.Assert(t, cmp.Len(tasks, 1))
@@ -594,7 +594,7 @@ func TestRouteTwoAgentsOnOneEvent(t *testing.T) {
 
 	// Assert - a task of each.
 	assert.NilError(t, err)
-	assert.Equal(t, n, 2)
+	assert.Equal(t, len(n), 2)
 	tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
 	assert.NilError(t, err)
 	var agents []int64
@@ -813,7 +813,7 @@ func TestRouteInternalEvent(t *testing.T) {
 	// isn't public; the linked task of the other
 	// agent is still delivered to.
 	assert.NilError(t, err)
-	assert.Equal(t, n, 2)
+	assert.Equal(t, len(n), 2)
 	tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
 	assert.NilError(t, err)
 	var created []*model.Task
@@ -967,7 +967,7 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 
 	// Assert - one outcome per org the event did something in, with its Meta.
 	assert.NilError(t, err)
-	assert.Equal(t, n, 3)
+	assert.Equal(t, len(n), 3)
 	assert.Assert(t, cmp.Len(got, 3))
 	byOrg := map[int64]eventrouter.RouteOutcome{}
 	for _, o := range got {
