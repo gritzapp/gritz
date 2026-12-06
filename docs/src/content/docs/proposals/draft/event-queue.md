@@ -8,7 +8,7 @@ Issue: https://github.com/gritzapp/gritz/issues/2601
 Related:
 [River as the server's job queue](https://github.com/gritzapp/gritz/pull/2214)
 (issue [#2213](https://github.com/gritzapp/gritz/issues/2213), not merged),
-[Schedules as an event source](/proposals/draft/schedule-events/)
+[Schedules as an event source](/proposals/implemented/schedule-events/)
 ([#2534](https://github.com/gritzapp/gritz/issues/2534), parked on this), and
 the `yield_to` race ([#2558](https://github.com/gritzapp/gritz/issues/2558)).
 
@@ -340,7 +340,7 @@ cross orgs.
 
 ### Changes to Schedules as an event source
 
-[Schedules as an event source](/proposals/draft/schedule-events/) (#2534) is
+[Schedules as an event source](/proposals/implemented/schedule-events/) (#2534) is
 parked on this proposal. Its file is not edited here; these are the changes it
 takes once this is accepted.
 
