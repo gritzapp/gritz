@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { AgentMonogramPicker } from '@/components/agent-monogram-picker'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@connectrpc/connect-query'
+import { useMutation, useQuery } from '@connectrpc/connect-query'
 import {
+  fireSchedule,
   getEventTypes,
   listAgents,
   listWorkspaces,
@@ -31,14 +32,8 @@ import { VariableFields } from '@/components/variable-fields'
 import { Badge } from '@/components/ui/badge'
 import { Combobox } from '@/components/combobox'
 import { EventTypePicker, SOURCE_LABELS } from '@/components/event-type-picker'
-import { FieldLabel, Hint, SaveBar, SectionHeading } from '@/components/form-layout'
-import {
-  LinkKindItem,
-  LinkTypeIcon,
-  linkTypeName,
-  SectionLabel,
-  TriggerItem,
-} from '@/components/agent-overview'
+import { FieldLabel, SaveBar, SectionHeading } from '@/components/form-layout'
+import { LinkKindItem, LinkTypeIcon, linkTypeName, TriggerItem } from '@/components/agent-overview'
 import { DeleteAgentDialog } from '@/components/delete-agent-dialog'
 import {
   DropdownMenu,
@@ -71,15 +66,21 @@ import {
   emptyLinkKind,
   emptySchedule,
   emptyTrigger,
+  GRITZ_SOURCE,
+  isScheduleTrigger,
   linkEventTypes,
   linkKindName,
+  scheduleReach,
+  scheduleTrigger,
   splitClaims,
   triggerLinkKinds,
+  triggerMatchesSchedule,
   type AgentFormValues,
   type ConditionDraft,
   type LinkEventDraft,
   type LinkKindDraft,
   type ScheduleDraft,
+  type ScheduleReach,
   type TriggerDraft,
 } from '@/lib/agents'
 import { AUTO_ARCHIVE_PRESETS } from '@/lib/duration'
@@ -204,17 +205,38 @@ export function AgentForm({
       ...prev,
       schedules: prev.schedules.map((s, i) => (i === index ? schedule : s)),
     }))
+  // Adding a schedule adds a trigger on every schedule.fired of the agent,
+  // unless a trigger already matches the new schedule: the first match wins,
+  // so a second one would never fire.
   const addSchedule = () => {
-    setValues((prev) => ({ ...prev, schedules: [...prev.schedules, emptySchedule()] }))
+    const schedule = emptySchedule()
+    const matched = values.triggers.some((t) => triggerMatchesSchedule(t, schedule))
+    setValues({
+      ...values,
+      schedules: [...values.schedules, schedule],
+      triggers: matched ? values.triggers : [...values.triggers, scheduleTrigger],
+    })
     setScheduleKeys((prev) => [...prev, newKey()])
+    if (!matched) setTriggerKeys((prev) => [...prev, newKey()])
   }
   const moveSchedule = (index: number, by: number) => {
     setValues((prev) => ({ ...prev, schedules: moveItem(prev.schedules, index, by) }))
     setScheduleKeys((prev) => moveItem(prev, index, by))
   }
+  // Removing a schedule removes the schedule.fired triggers that matched it
+  // and match none of the schedules left.
   const removeSchedule = (index: number) => {
-    setValues((prev) => ({ ...prev, schedules: prev.schedules.filter((_, i) => i !== index) }))
+    const removed = values.schedules[index]
+    const schedules = values.schedules.filter((_, i) => i !== index)
+    const keep = values.triggers.map(
+      (t) =>
+        !isScheduleTrigger(t) ||
+        !triggerMatchesSchedule(t, removed) ||
+        schedules.some((s) => triggerMatchesSchedule(t, s)),
+    )
+    setValues({ ...values, schedules, triggers: values.triggers.filter((_, i) => keep[i]) })
     setScheduleKeys((prev) => prev.filter((_, i) => i !== index))
+    setTriggerKeys((prev) => prev.filter((_, i) => keep[i]))
   }
 
   const setLink = (index: number, link: LinkKindDraft) =>
@@ -394,7 +416,7 @@ export function AgentForm({
               <div className="space-y-2">
                 <FieldLabel
                   htmlFor="agent-prompt"
-                  hint="The first instruction of every task its triggers and schedules create. Tasks created by hand start with their own instructions."
+                  hint="The first instruction of every task its triggers create. Tasks created by hand start with their own instructions."
                 >
                   Prompt
                 </FieldLabel>
@@ -435,67 +457,22 @@ export function AgentForm({
               </div>
             </section>
 
-            <section id="agent-starts" className="scroll-mt-8 space-y-5">
+            <section id="agent-schedules" className="scroll-mt-8 space-y-5">
               <SectionHeading
-                title="Starts on"
-                description="What creates this agent's tasks: triggers on events, and schedules."
+                title="Schedules"
+                description="Clocks that emit a schedule.fired event whenever their cron expression matches. Triggers on it create tasks; link kinds deliver it to linked tasks."
+                hint="Renaming or reordering a schedule keeps its next run. Changing its cron expression, timezone or enabled switch counts the next run from the save."
                 action={
-                  <div className="flex shrink-0 gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={addTrigger}>
-                      <Plus className="h-4 w-4" />
-                      Add trigger
-                    </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={addSchedule}>
-                      <Plus className="h-4 w-4" />
-                      Add schedule
-                    </Button>
-                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={addSchedule}>
+                    <Plus className="h-4 w-4" />
+                    Add schedule
+                  </Button>
                 }
               />
-              {values.triggers.length === 0 && values.schedules.length === 0 && (
-                <EmptyState icon={Zap}>
-                  Manual only. Tasks of this agent are only created by hand.
-                </EmptyState>
-              )}
-              {values.triggers.length > 0 && (
+              {values.schedules.length === 0 ? (
+                <EmptyState icon={CalendarClock}>None.</EmptyState>
+              ) : (
                 <div className="space-y-3">
-                  <GroupLabel
-                    hint="A trigger never wakes an existing task. Other agents' triggers are evaluated independently."
-                    note="Each creates a task when a matching event arrives. Checked top to bottom; the first match wins."
-                  >
-                    Triggers
-                  </GroupLabel>
-                  <ol className="relative ml-3 space-y-3 border-l pl-7">
-                    {values.triggers.map((trigger, index) => (
-                      <li key={triggerKeys[index]} className="relative">
-                        <span className="absolute -left-10 top-3.5 flex size-6 items-center justify-center rounded-full border bg-background text-xs font-semibold tabular-nums text-muted-foreground">
-                          {index + 1}
-                        </span>
-                        <TriggerEditor
-                          index={index}
-                          count={values.triggers.length}
-                          trigger={trigger}
-                          eventTypes={eventTypes}
-                          links={values.links}
-                          knownClaims={knownClaims}
-                          onCreateLink={(type) => createTriggerLink(index, type)}
-                          onChange={(t) => setTrigger(index, t)}
-                          onMove={(by) => moveTrigger(index, by)}
-                          onRemove={() => removeTrigger(index)}
-                        />
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              )}
-              {values.schedules.length > 0 && (
-                <div className="space-y-3">
-                  <GroupLabel
-                    hint="Renaming or reordering a schedule keeps its next run. Changing its cron expression, timezone or enabled switch counts the next run from the save."
-                    note="Each creates a task, starting with the prompt, whenever its cron expression matches."
-                  >
-                    Schedules
-                  </GroupLabel>
                   {values.schedules.map((schedule, index) => (
                     <ScheduleEditor
                       key={scheduleKeys[index]}
@@ -503,6 +480,8 @@ export function AgentForm({
                       count={values.schedules.length}
                       schedule={schedule}
                       saved={savedSchedules?.find((s) => String(s.id) === schedule.id)}
+                      reach={scheduleReach(values, schedule)}
+                      triggers={values.triggers}
                       timezones={timezones}
                       onChange={(s) => setSchedule(index, s)}
                       onMove={(by) => moveSchedule(index, by)}
@@ -510,6 +489,47 @@ export function AgentForm({
                     />
                   ))}
                 </div>
+              )}
+            </section>
+
+            <section id="agent-starts" className="scroll-mt-8 space-y-5">
+              <SectionHeading
+                title="Starts on"
+                description="Triggers that create a task when a matching event arrives. Checked top to bottom; the first match wins."
+                hint="A trigger never wakes an existing task. Other agents' triggers are evaluated independently."
+                action={
+                  <Button type="button" variant="outline" size="sm" onClick={addTrigger}>
+                    <Plus className="h-4 w-4" />
+                    Add trigger
+                  </Button>
+                }
+              />
+              {values.triggers.length === 0 ? (
+                <EmptyState icon={Zap}>
+                  Manual only. Tasks of this agent are only created by hand.
+                </EmptyState>
+              ) : (
+                <ol className="relative ml-3 space-y-3 border-l pl-7">
+                  {values.triggers.map((trigger, index) => (
+                    <li key={triggerKeys[index]} className="relative">
+                      <span className="absolute -left-10 top-3.5 flex size-6 items-center justify-center rounded-full border bg-background text-xs font-semibold tabular-nums text-muted-foreground">
+                        {index + 1}
+                      </span>
+                      <TriggerEditor
+                        index={index}
+                        count={values.triggers.length}
+                        trigger={trigger}
+                        eventTypes={eventTypes}
+                        links={values.links}
+                        knownClaims={knownClaims}
+                        onCreateLink={(type) => createTriggerLink(index, type)}
+                        onChange={(t) => setTrigger(index, t)}
+                        onMove={(by) => moveTrigger(index, by)}
+                        onRemove={() => removeTrigger(index)}
+                      />
+                    </li>
+                  ))}
+                </ol>
               )}
             </section>
 
@@ -674,25 +694,6 @@ function AgentMenu({ agentId, name }: { agentId: bigint; name: string }) {
         onDeleted={() => navigate({ to: '/agents', search: { org: orgId } })}
       />
     </>
-  )
-}
-
-// GroupLabel heads the triggers and the schedules inside "Starts on".
-function GroupLabel({
-  hint,
-  note,
-  children,
-}: {
-  hint: string
-  note: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <SectionLabel>{children}</SectionLabel>
-      <Hint>{hint}</Hint>
-      <span className="text-xs text-muted-foreground">{note}</span>
-    </div>
   )
 }
 
@@ -1073,13 +1074,16 @@ function TriggerEditor({
         />
       </div>
 
-      <PublicSwitch
-        id={`${id}-public`}
-        checked={trigger.public}
-        required={eventType?.public ?? false}
-        onChange={(checked) => onChange({ ...trigger, public: checked })}
-        description="Also match events from people who aren't members of the org."
-      />
+      {/* gritz's own events are internal: they match as a member's. */}
+      {eventType?.source !== GRITZ_SOURCE && (
+        <PublicSwitch
+          id={`${id}-public`}
+          checked={trigger.public}
+          required={eventType?.public ?? false}
+          onChange={(checked) => onChange({ ...trigger, public: checked })}
+          description="Also match events from people who aren't members of the org."
+        />
+      )}
     </RuleCard>
   )
 }
@@ -1089,6 +1093,8 @@ function ScheduleEditor({
   count,
   schedule,
   saved,
+  reach,
+  triggers,
   timezones,
   onChange,
   onMove,
@@ -1099,6 +1105,9 @@ function ScheduleEditor({
   schedule: ScheduleDraft
   // The schedule as last loaded, for its run state; unset for a new one.
   saved: AgentSchedule | undefined
+  // What an occurrence reaches under the draft, and the draft's triggers.
+  reach: ScheduleReach
+  triggers: TriggerDraft[]
   timezones: string[]
   onChange: (schedule: ScheduleDraft) => void
   onMove: (by: number) => void
@@ -1183,16 +1192,24 @@ function ScheduleEditor({
           </Button>
         </>
       }
-      footer={saved && <ScheduleRunState schedule={saved} />}
+      footer={
+        <div className="space-y-1">
+          <ScheduleReachLine reach={reach} triggers={triggers} />
+          {saved && <ScheduleRunState schedule={saved} />}
+        </div>
+      }
     >
       <div className="space-y-2">
-        <FieldLabel htmlFor={`${id}-name`} hint="The name of every task it creates.">
+        <FieldLabel
+          htmlFor={`${id}-name`}
+          hint="Optional. Its events carry it as the schedule attribute, which a trigger's conditions can match to give this schedule its own prompt."
+        >
           Name
         </FieldLabel>
         <Input
           id={`${id}-name`}
           className="max-w-sm"
-          placeholder="Nightly dependency bump"
+          placeholder="nightly"
           value={schedule.name}
           onChange={(e) => onChange({ ...schedule, name: e.target.value })}
         />
@@ -1239,12 +1256,66 @@ function ScheduleEditor({
   )
 }
 
-// ScheduleRunState is a saved schedule's next run and last run, with a link
-// to the last task.
-function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
-  const orgId = useOrgId()
+// ScheduleReachLine says what an occurrence of a schedule reaches: the
+// trigger that creates a task and the claims it yields to, and the link kinds
+// that deliver the event to the tasks linked to the schedule.
+function ScheduleReachLine({
+  reach,
+  triggers,
+}: {
+  reach: ScheduleReach
+  triggers: TriggerDraft[]
+}) {
+  const yieldTo = reach.trigger >= 0 ? splitClaims(triggers[reach.trigger].yieldTo) : []
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <span>
+        Creates:{' '}
+        <span className="text-foreground">
+          {reach.trigger >= 0 ? `a task, by trigger ${reach.trigger + 1}` : 'no task'}
+        </span>
+        {yieldTo.length > 0 && (
+          <>
+            , yielding to <code className="font-mono text-foreground">{yieldTo.join(', ')}</code>
+          </>
+        )}
+      </span>
+      <span>
+        Delivers to links:{' '}
+        {reach.links.length === 0 ? (
+          <span className="text-foreground">none</span>
+        ) : (
+          reach.links.map((l, i) => (
+            <span key={l.kind}>
+              {i > 0 && ', '}
+              <code className="font-mono text-foreground">{l.kind}</code>
+              {l.wake && ' (wakes)'}
+            </span>
+          ))
+        )}
+      </span>
+    </div>
+  )
+}
+
+// ScheduleRunState is a saved schedule's next run and last run, with a link
+// to the last task, and its Fire now button.
+function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
+  const orgId = useOrgId()
+  const fire = useMutation(fireSchedule)
+  const taskLink = (id: bigint) => (
+    <Link
+      key={String(id)}
+      to="/tasks/$id"
+      params={{ id: String(id) }}
+      search={{ org: orgId }}
+      className="text-primary hover:underline"
+    >
+      task #{String(id)}
+    </Link>
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
       <span>
         Next run:{' '}
         <span className="text-foreground">
@@ -1253,22 +1324,37 @@ function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
       </span>
       <span>
         Last run:{' '}
-        {schedule.lastRunAt && schedule.lastTaskId > 0n ? (
+        {schedule.lastRunAt ? (
           <span className="text-foreground">
             <RelativeTime date={timestampDate(schedule.lastRunAt)} />,{' '}
-            <Link
-              to="/tasks/$id"
-              params={{ id: String(schedule.lastTaskId) }}
-              search={{ org: orgId }}
-              className="text-primary hover:underline"
-            >
-              task #{String(schedule.lastTaskId)}
-            </Link>
+            {schedule.lastTaskId > 0n ? taskLink(schedule.lastTaskId) : 'no task created'}
           </span>
         ) : (
           <span className="text-foreground">never</span>
         )}
       </span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="h-7"
+        disabled={fire.isPending}
+        onClick={() => fire.mutate({ scheduleId: schedule.id })}
+      >
+        <Play />
+        Fire now
+      </Button>
+      {fire.error && <span className="text-destructive">{fire.error.message}</span>}
+      {fire.data && (
+        <span>
+          Fired:{' '}
+          <span className="text-foreground">
+            {fire.data.taskIds.length === 0
+              ? 'reached no task'
+              : fire.data.taskIds.map((id, i) => [i > 0 && ', ', taskLink(id)])}
+          </span>
+        </span>
+      )}
     </div>
   )
 }
@@ -1440,13 +1526,15 @@ function LinkKindEditor({
                         attrs={t.attrs}
                         onChange={(conditions) => setEvent(t.type, { conditions })}
                       />
-                      <PublicSwitch
-                        id={`${cid}-public`}
-                        checked={event.public}
-                        required={t.public}
-                        onChange={(checked) => setEvent(t.type, { public: checked })}
-                        description="Also deliver events of this type from people who aren't members of the org."
-                      />
+                      {t.source !== GRITZ_SOURCE && (
+                        <PublicSwitch
+                          id={`${cid}-public`}
+                          checked={event.public}
+                          required={t.public}
+                          onChange={(checked) => setEvent(t.type, { public: checked })}
+                          description="Also deliver events of this type from people who aren't members of the org."
+                        />
+                      )}
                       <FlagSwitch
                         id={`${cid}-wake`}
                         label="Wake"

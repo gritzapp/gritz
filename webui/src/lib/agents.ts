@@ -314,6 +314,131 @@ export function triggerLinkKinds(
     .map(linkKindName)
 }
 
+// The gritz source's schedule link type and the event a schedule emits on
+// each occurrence.
+export const GRITZ_SOURCE = 'gritz'
+export const SCHEDULE_LINK_TYPE = 'gritz.schedule'
+export const SCHEDULE_FIRED = 'schedule.fired'
+
+// scheduleTrigger is the trigger adding a schedule adds: every schedule.fired
+// of the agent, with no condition.
+export const scheduleTrigger: TriggerDraft = {
+  ...emptyTrigger,
+  source: GRITZ_SOURCE,
+  type: SCHEDULE_FIRED,
+}
+
+// scheduleAttr returns the values a schedule.fired of schedule carries for
+// attr. A schedule the save hasn't added yet has no URL.
+function scheduleAttr(schedule: ScheduleDraft, attr: string): string[] {
+  switch (attr) {
+    case 'schedule':
+      return [schedule.name.trim()]
+    case 'url':
+      return [schedule.id ? `gritz://schedule/${schedule.id}` : '']
+    default:
+      return []
+  }
+}
+
+// conditionsHold reports whether a schedule.fired of schedule satisfies every
+// condition, as the server matches them.
+function conditionsHold(conditions: ConditionDraft[], schedule: ScheduleDraft): boolean {
+  return conditions.every((c) => {
+    const matched = scheduleAttr(schedule, c.attr).some((v) => {
+      switch (c.op) {
+        case 'equals':
+          return v === c.value
+        case 'prefix':
+          return v.startsWith(c.value)
+        case 'contains':
+          return v.includes(c.value)
+        case 'glob':
+          return globRegExp(c.value)?.test(v) ?? false
+      }
+      return false
+    })
+    return matched !== c.negate
+  })
+}
+
+// globRegExp compiles a glob the way the server matches it: * and ? don't
+// cross /, ** spans path segments, and [a-z] and {a,b} work as in a shell. It
+// returns undefined for a pattern it can't compile.
+function globRegExp(pattern: string): RegExp | undefined {
+  const escape = (ch: string) => ch.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+  let re = ''
+  let braces = 0
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]
+    if (pattern.startsWith('**', i)) {
+      re += '.*'
+      i++
+    } else if (ch === '*') re += '[^/]*'
+    else if (ch === '?') re += '[^/]'
+    else if (ch === '{') {
+      re += '(?:'
+      braces++
+    } else if (ch === '}' && braces > 0) {
+      re += ')'
+      braces--
+    } else if (ch === ',' && braces > 0) re += '|'
+    else if (ch === '[') {
+      const end = pattern.indexOf(']', i + 2)
+      if (end === -1) return undefined
+      re += `[${pattern.slice(i + 1, end).replace(/^!/, '^')}]`
+      i = end
+    } else if (ch === '\\' && i + 1 < pattern.length) re += escape(pattern[++i])
+    else re += escape(ch)
+  }
+  try {
+    return new RegExp(`^${re}$`)
+  } catch {
+    return undefined
+  }
+}
+
+// triggerMatchesSchedule reports whether trigger matches a schedule.fired of
+// schedule. An empty source or type is a wildcard, as on the server.
+export function triggerMatchesSchedule(trigger: TriggerDraft, schedule: ScheduleDraft): boolean {
+  if (trigger.source && trigger.source !== GRITZ_SOURCE) return false
+  if (trigger.type && trigger.type !== SCHEDULE_FIRED) return false
+  return conditionsHold(trigger.conditions, schedule)
+}
+
+// isScheduleTrigger reports whether trigger is on schedule.fired by name,
+// rather than a wildcard that also matches it.
+export function isScheduleTrigger(trigger: TriggerDraft): boolean {
+  return trigger.source === GRITZ_SOURCE && trigger.type === SCHEDULE_FIRED
+}
+
+// ScheduleReach is what an occurrence of a schedule reaches: the index of the
+// trigger that creates a task, -1 for none, and the link kinds that deliver
+// the event to the tasks linked to the schedule.
+export interface ScheduleReach {
+  trigger: number
+  links: { kind: string; wake: boolean }[]
+}
+
+// scheduleReach returns what an occurrence of schedule reaches under the
+// draft: the first trigger that matches it, since the first match wins, and
+// every link kind of the schedule's link type whose schedule.fired entry it
+// satisfies.
+export function scheduleReach(values: AgentFormValues, schedule: ScheduleDraft): ScheduleReach {
+  const links: ScheduleReach['links'] = []
+  for (const link of values.links) {
+    if (link.type !== SCHEDULE_LINK_TYPE) continue
+    const entry = link.events.find((e) => e.type === SCHEDULE_FIRED)
+    if (entry && conditionsHold(entry.conditions, schedule)) {
+      links.push({ kind: linkKindName(link), wake: entry.wake })
+    }
+  }
+  return {
+    trigger: values.triggers.findIndex((t) => triggerMatchesSchedule(t, schedule)),
+    links,
+  }
+}
+
 // agentFormError returns why the draft can't be saved, or null. The server
 // validates the agent fully; this only catches incomplete rows and duplicate
 // kinds before sending.
