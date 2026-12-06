@@ -133,11 +133,9 @@ triggers:
   own agent. `InputEvent` gets an `AgentID`: when set, `Plan` considers only
   that agent's triggers. `ScheduleEvent` sets it to the schedule's agent.
   Deliveries are unaffected: a link names a schedule explicitly.
-- **Schedules are named.** The `schedule` condition is how a trigger tells an
-  agent's schedules apart, so `apiserver.validateAgent`, which already runs
-  `Schedule.Validate` on each, requires every schedule to have a non-empty
-  name, unique within its agent. A trigger with no `schedule` condition fires on every schedule of its agent; a condition on
-  `schedule` is how one schedule gets its own prompt.
+- **The `schedule` condition.** A trigger with no `schedule` condition fires
+  on every schedule of its agent; a condition on `schedule` is how one
+  schedule gets its own prompt.
 - **Task name.** A task created on `schedule.fired` is named like every other
   triggered task: the schedule's name is no longer its task name. The created
   event's actor becomes `RouterActor`, like every other triggered task;
@@ -155,10 +153,7 @@ A schedule no longer creates anything, so it moves out of **Starts on**. The
 agent page's sections become Template, **Schedules**, **Starts on** (triggers
 only), and Follows.
 
-- **The schedule form** loses its prompt. Its name is required, and the
-  editor rejects an empty or duplicate one before saving, as
-  `validateAgent` does. A new schedule gets a free name (`schedule`,
-  `schedule-2`, ...).
+- **The schedule form** loses its prompt.
 - **Adding a schedule adds a trigger** on `schedule.fired` with **no
   condition**, so it fires on every schedule of the agent, and its prompt is
   where the instruction goes. A schedule added when a trigger already matches
@@ -166,8 +161,6 @@ only), and Follows.
   never fire.
 - **Removing a schedule** removes the `schedule.fired` triggers that match
   none of the schedules left.
-- **Renaming a schedule** renames the value in `schedule` conditions, on
-  triggers and on link kind entries, that equal the old name.
 - **The `schedule` attribute** offers the agent's schedule names as a
   dropdown in conditions.
 - **What an occurrence reaches.** Each schedule shows, from the draft, the
@@ -346,8 +339,6 @@ which is what the removed `RunSchedule` promised. The agent editor shows a
 
 A data migration rewrites every agent with schedules:
 
-- A schedule with an empty name is named `schedule <id>`, and a duplicate
-  name within its agent gets ` <id>` appended.
 - Each schedule gets a trigger `{source: gritz, type: schedule.fired,
   conditions: [schedule equals <name>], prompt: <its prompt>}`, **prepended**
   to the agent's triggers. A trigger is matched first-wins, and an existing
@@ -454,7 +445,7 @@ opened with `taskservice.Service.InTx`. `Router.Route` opens one around
 the schedule in the caller's org and calls `Route`. `TestEvent`'s fire mode
 opens one around `Apply`. `Tick` opens one per batch, and in it `fire` calls
 `Router.Plan` and `Router.Apply` with `ScheduleEvent`, then
-`AdvanceSchedule`. `apiserver.validateAgent` checks schedule names.
+`AdvanceSchedule`.
 
 Proto changes:
 
@@ -475,8 +466,6 @@ message FireScheduleResponse {
 }
 
 message AgentSchedule {
-  // Required, and unique within the agent. // changed
-  string name = 2;
   reserved 9;  // prompt: moved to the trigger on schedule.fired
 }
 ```
@@ -500,27 +489,22 @@ message AgentSchedule {
    Depends on: nothing. Verifiable by: registry tests, and router tests that
    an internal event reaches non-public triggers and only the named agent's
    triggers.
-3. **Named schedules** — Delivers: `apiserver.validateAgent` requiring non-empty
-   schedule names unique within the agent, and the migration naming existing
-   ones. Depends on: nothing. Verifiable by: saving an agent with a duplicate
-   or empty schedule name fails.
-4. **Schedules emit** — Delivers: `fire` routing `schedule.fired` with
+3. **Schedules emit** — Delivers: `fire` routing `schedule.fired` with
    `Router.Apply` in the tick's transaction, the scheduler's `Router` option,
    the migration moving each schedule's prompt into a prepended
    trigger and dropping `schedules.prompt`, the proto field reserved, and
-   `ScheduleActor` removed. Depends on: (1), (2), (3). Verifiable by: the
+   `ScheduleActor` removed. Depends on: (1), (2). Verifiable by: the
    scheduler and e2e schedule tests rewritten against triggers, producing the
    same tasks; a schedule whose trigger yields to a held claim creates none.
-5. **Fire now** — Delivers: `FireSchedule` through `Router.Route` (which
+4. **Fire now** — Delivers: `FireSchedule` through `Router.Route` (which
    opens the transaction), and the `fire_schedule` MCP tool in `gritz mcp`.
-   Depends on: (4). Verifiable by: an e2e test that fires a schedule, gets a
+   Depends on: (3). Verifiable by: an e2e test that fires a schedule, gets a
    task, and finds its `next_run_at` unchanged; a task linked to the schedule
    with a waking kind is woken.
-6. **Web UI** — Delivers: the **Schedules** section without a prompt and
-   with required names, the unconditioned trigger added with a schedule and
-   removed with the last one it matches, renames followed in conditions, the
+5. **Web UI** — Delivers: the **Schedules** section without a prompt, the unconditioned trigger added with a schedule and
+   removed with the last one it matches, the
    `schedule` dropdown, what each occurrence reaches, "no task created", no
-   **Public** switch on gritz events, and **Fire now**. Depends on: (4), (5).
+   **Public** switch on gritz events, and **Fire now**. Depends on: (3), (4).
    Verifiable by: building the examples above in the editor.
 
 ## Trade-offs
@@ -541,7 +525,7 @@ message AgentSchedule {
   server itself emits.
 - **Any agent's trigger may fire on any schedule.** Everything is written by
   the same org's admins, so it would be safe, but schedule names are only
-  unique within an agent, the editor adds a schedule's trigger to the same
+  chosen within an agent, the editor adds a schedule's trigger to the same
   agent, and the agent-schedules design made a schedule part of its
   agent. Restricting triggers with `AgentID` keeps that. Links aren't
   restricted, so another agent's task can still listen.
