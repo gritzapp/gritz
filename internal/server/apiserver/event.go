@@ -3,7 +3,6 @@ package apiserver
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/pagination"
 	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *Server) ListExternalEvents(ctx context.Context, req *gritzv1.ListExternalEventsRequest) (*gritzv1.ListExternalEventsResponse, error) {
@@ -47,7 +47,7 @@ func (s *Server) GetEvent(ctx context.Context, req *gritzv1.GetEventRequest) (*g
 	}
 	event, err := s.store.GetEvent(ctx, nil, req.Id, caller.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("event %d not found", req.Id))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -88,7 +88,7 @@ func (s *Server) ListEventsByTask(ctx context.Context, req *gritzv1.ListEventsBy
 	if !caller.Scopes.Allow(authscope.OpTaskRead) {
 		task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
 		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
+			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
 			}
 			return nil, connect.NewError(connect.CodeInternal, err)

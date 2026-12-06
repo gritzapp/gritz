@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"context"
-	"database/sql"
 	"sync"
 	"testing"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -99,11 +99,11 @@ func TestClaimDueSchedules_Concurrent(t *testing.T) {
 	}
 	agent := teststore.CreateAgent(t, s, org, &model.Agent{Schedules: scheds})
 	t.Cleanup(func() {
-		assert.NilError(t, s.WithTx(context.Background(), nil, func(tx *sql.Tx) error {
+		assert.NilError(t, s.WithTx(context.Background(), nil, func(tx pgx.Tx) error {
 			if err := s.DeleteAgent(context.Background(), tx, org.OrgID, agent.ID); err != nil {
 				return err
 			}
-			return tx.Commit()
+			return tx.Commit(context.Background())
 		}))
 	})
 	want := map[int64]bool{}
@@ -123,7 +123,7 @@ func TestClaimDueSchedules_Concurrent(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		err1 = s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+		err1 = s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 			var e error
 			claim1, e = s.ClaimDueSchedules(ctx, tx, n/2)
 			close(claimed1)
@@ -134,7 +134,7 @@ func TestClaimDueSchedules_Concurrent(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		<-claimed1 // claim only once caller 1 holds its locks
-		err2 = s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+		err2 = s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 			var e error
 			claim2, e = s.ClaimDueSchedules(ctx, tx, n/2)
 			close(claimed2)

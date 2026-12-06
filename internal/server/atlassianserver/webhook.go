@@ -1,7 +1,6 @@
 package atlassianserver
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
+	"github.com/jackc/pgx/v5"
 )
 
 // WebhookHandler handles incoming Atlassian (Jira) webhook events.
@@ -35,7 +35,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Look up the org's webhook secret. A missing or archived org has none.
 	secret, err := h.Store.GetOrgAtlassianWebhookSecret(r.Context(), nil, orgID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		slog.Error("failed to get Atlassian webhook secret", "org_id", orgID, "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -81,7 +81,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		userID = user.ID
-	case errors.Is(err, sql.ErrNoRows):
+	case errors.Is(err, pgx.ErrNoRows):
 		slog.Info("no linked Atlassian account; routing via org", "atlassian_account_id", meta.AuthorAccountID, "org_id", orgID)
 	default:
 		slog.Error("failed to look up Atlassian account", "err", err)

@@ -191,7 +191,7 @@ var ServerCommand = &cli.Command{
 			}
 		}()
 
-		db, err := store.Open(dbPath, true)
+		db, err := store.Open(ctx, dbPath, true)
 		if err != nil {
 			return fmt.Errorf("failed to open database: %w", err)
 		}

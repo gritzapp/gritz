@@ -5,8 +5,8 @@ package atlassianserver
 
 import (
 	"context"
-	"database/sql"
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/jackc/pgx/v5"
 	"sync"
 )
 
@@ -20,10 +20,10 @@ var _ Store = &StoreMock{}
 //
 //		// make and configure a mocked Store
 //		mockedStore := &StoreMock{
-//			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+//			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 //				panic("mock out the GetOrgAtlassianWebhookSecret method")
 //			},
-//			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*model.User, error) {
+//			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, atlassianAccountID string) (*model.User, error) {
 //				panic("mock out the GetUserByAtlassianAccountID method")
 //			},
 //		}
@@ -34,10 +34,10 @@ var _ Store = &StoreMock{}
 //	}
 type StoreMock struct {
 	// GetOrgAtlassianWebhookSecretFunc mocks the GetOrgAtlassianWebhookSecret method.
-	GetOrgAtlassianWebhookSecretFunc func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error)
+	GetOrgAtlassianWebhookSecretFunc func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error)
 
 	// GetUserByAtlassianAccountIDFunc mocks the GetUserByAtlassianAccountID method.
-	GetUserByAtlassianAccountIDFunc func(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*model.User, error)
+	GetUserByAtlassianAccountIDFunc func(ctx context.Context, tx pgx.Tx, atlassianAccountID string) (*model.User, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -46,7 +46,7 @@ type StoreMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
-			Tx *sql.Tx
+			Tx pgx.Tx
 			// OrgID is the orgID argument value.
 			OrgID int64
 		}
@@ -55,7 +55,7 @@ type StoreMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
-			Tx *sql.Tx
+			Tx pgx.Tx
 			// AtlassianAccountID is the atlassianAccountID argument value.
 			AtlassianAccountID string
 		}
@@ -65,13 +65,13 @@ type StoreMock struct {
 }
 
 // GetOrgAtlassianWebhookSecret calls GetOrgAtlassianWebhookSecretFunc.
-func (mock *StoreMock) GetOrgAtlassianWebhookSecret(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+func (mock *StoreMock) GetOrgAtlassianWebhookSecret(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 	if mock.GetOrgAtlassianWebhookSecretFunc == nil {
 		panic("StoreMock.GetOrgAtlassianWebhookSecretFunc: method is nil but Store.GetOrgAtlassianWebhookSecret was just called")
 	}
 	callInfo := struct {
 		Ctx   context.Context
-		Tx    *sql.Tx
+		Tx    pgx.Tx
 		OrgID int64
 	}{
 		Ctx:   ctx,
@@ -90,12 +90,12 @@ func (mock *StoreMock) GetOrgAtlassianWebhookSecret(ctx context.Context, tx *sql
 //	len(mockedStore.GetOrgAtlassianWebhookSecretCalls())
 func (mock *StoreMock) GetOrgAtlassianWebhookSecretCalls() []struct {
 	Ctx   context.Context
-	Tx    *sql.Tx
+	Tx    pgx.Tx
 	OrgID int64
 } {
 	var calls []struct {
 		Ctx   context.Context
-		Tx    *sql.Tx
+		Tx    pgx.Tx
 		OrgID int64
 	}
 	mock.lockGetOrgAtlassianWebhookSecret.RLock()
@@ -105,13 +105,13 @@ func (mock *StoreMock) GetOrgAtlassianWebhookSecretCalls() []struct {
 }
 
 // GetUserByAtlassianAccountID calls GetUserByAtlassianAccountIDFunc.
-func (mock *StoreMock) GetUserByAtlassianAccountID(ctx context.Context, tx *sql.Tx, atlassianAccountID string) (*model.User, error) {
+func (mock *StoreMock) GetUserByAtlassianAccountID(ctx context.Context, tx pgx.Tx, atlassianAccountID string) (*model.User, error) {
 	if mock.GetUserByAtlassianAccountIDFunc == nil {
 		panic("StoreMock.GetUserByAtlassianAccountIDFunc: method is nil but Store.GetUserByAtlassianAccountID was just called")
 	}
 	callInfo := struct {
 		Ctx                context.Context
-		Tx                 *sql.Tx
+		Tx                 pgx.Tx
 		AtlassianAccountID string
 	}{
 		Ctx:                ctx,
@@ -130,12 +130,12 @@ func (mock *StoreMock) GetUserByAtlassianAccountID(ctx context.Context, tx *sql.
 //	len(mockedStore.GetUserByAtlassianAccountIDCalls())
 func (mock *StoreMock) GetUserByAtlassianAccountIDCalls() []struct {
 	Ctx                context.Context
-	Tx                 *sql.Tx
+	Tx                 pgx.Tx
 	AtlassianAccountID string
 } {
 	var calls []struct {
 		Ctx                context.Context
-		Tx                 *sql.Tx
+		Tx                 pgx.Tx
 		AtlassianAccountID string
 	}
 	mock.lockGetUserByAtlassianAccountID.RLock()

@@ -15,7 +15,7 @@ SELECT count(*) FROM pagerduty_webhooks WHERE org_id = $1
 `
 
 func (q *Queries) CountPagerDutyWebhooks(ctx context.Context, orgID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPagerDutyWebhooks, orgID)
+	row := q.db.QueryRow(ctx, countPagerDutyWebhooks, orgID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -41,7 +41,7 @@ type CreatePagerDutyWebhookRow struct {
 }
 
 func (q *Queries) CreatePagerDutyWebhook(ctx context.Context, arg CreatePagerDutyWebhookParams) (CreatePagerDutyWebhookRow, error) {
-	row := q.db.QueryRowContext(ctx, createPagerDutyWebhook, arg.OrgID, arg.Label, arg.Secret)
+	row := q.db.QueryRow(ctx, createPagerDutyWebhook, arg.OrgID, arg.Label, arg.Secret)
 	var i CreatePagerDutyWebhookRow
 	err := row.Scan(
 		&i.ID,
@@ -62,7 +62,7 @@ type DeletePagerDutyWebhookParams struct {
 }
 
 func (q *Queries) DeletePagerDutyWebhook(ctx context.Context, arg DeletePagerDutyWebhookParams) error {
-	_, err := q.db.ExecContext(ctx, deletePagerDutyWebhook, arg.ID, arg.OrgID)
+	_, err := q.db.Exec(ctx, deletePagerDutyWebhook, arg.ID, arg.OrgID)
 	return err
 }
 
@@ -74,7 +74,7 @@ WHERE w.org_id = $1 AND o.archived = FALSE
 `
 
 func (q *Queries) ListPagerDutyWebhookSecrets(ctx context.Context, orgID int64) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listPagerDutyWebhookSecrets, orgID)
+	rows, err := q.db.Query(ctx, listPagerDutyWebhookSecrets, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -86,9 +86,6 @@ func (q *Queries) ListPagerDutyWebhookSecrets(ctx context.Context, orgID int64) 
 			return nil, err
 		}
 		items = append(items, secret)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -111,7 +108,7 @@ type ListPagerDutyWebhooksRow struct {
 }
 
 func (q *Queries) ListPagerDutyWebhooks(ctx context.Context, orgID int64) ([]ListPagerDutyWebhooksRow, error) {
-	rows, err := q.db.QueryContext(ctx, listPagerDutyWebhooks, orgID)
+	rows, err := q.db.Query(ctx, listPagerDutyWebhooks, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -128,9 +125,6 @@ func (q *Queries) ListPagerDutyWebhooks(ctx context.Context, orgID int64) ([]Lis
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

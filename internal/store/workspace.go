@@ -2,15 +2,15 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json/v2"
 	"fmt"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
+	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) DeleteWorkspacesByRunner(ctx context.Context, tx *sql.Tx, runnerID string, orgID int64) error {
+func (s *Store) DeleteWorkspacesByRunner(ctx context.Context, tx pgx.Tx, runnerID string, orgID int64) error {
 	return s.q(tx).DeleteWorkspacesByRunner(ctx, sqlc.DeleteWorkspacesByRunnerParams{
 		RunnerID: runnerID,
 		OrgID:    orgID,
@@ -19,7 +19,7 @@ func (s *Store) DeleteWorkspacesByRunner(ctx context.Context, tx *sql.Tx, runner
 
 // CreateWorkspace registers a runner's workspace with the task variables and
 // features it declares. ID and UpdatedAt are ignored.
-func (s *Store) CreateWorkspace(ctx context.Context, tx *sql.Tx, ws *model.Workspace) error {
+func (s *Store) CreateWorkspace(ctx context.Context, tx pgx.Tx, ws *model.Workspace) error {
 	// json/v2 encodes a nil slice as []: workspaces.variables and
 	// workspaces.features hold an array even when the workspace declares none.
 	variables, err := json.Marshal(ws.Variables)
@@ -40,7 +40,7 @@ func (s *Store) CreateWorkspace(ctx context.Context, tx *sql.Tx, ws *model.Works
 	})
 }
 
-func (s *Store) ListWorkspaces(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.Workspace, error) {
+func (s *Store) ListWorkspaces(ctx context.Context, tx pgx.Tx, orgID int64) ([]*model.Workspace, error) {
 	rows, err := s.q(tx).ListWorkspacesByOrgID(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -55,8 +55,8 @@ func (s *Store) ListWorkspaces(ctx context.Context, tx *sql.Tx, orgID int64) ([]
 }
 
 // GetWorkspace returns a runner's registered workspace with its variables and
-// features, or sql.ErrNoRows when it isn't registered.
-func (s *Store) GetWorkspace(ctx context.Context, tx *sql.Tx, runnerID, name string, orgID int64) (*model.Workspace, error) {
+// features, or pgx.ErrNoRows when it isn't registered.
+func (s *Store) GetWorkspace(ctx context.Context, tx pgx.Tx, runnerID, name string, orgID int64) (*model.Workspace, error) {
 	row, err := s.q(tx).GetWorkspace(ctx, sqlc.GetWorkspaceParams{
 		RunnerID: runnerID,
 		Name:     name,
@@ -92,6 +92,6 @@ func workspaceFromRow(row sqlc.GetWorkspaceRow) (*model.Workspace, error) {
 	return ws, nil
 }
 
-func (s *Store) ClearWorkspaces(ctx context.Context, tx *sql.Tx, orgID int64) error {
+func (s *Store) ClearWorkspaces(ctx context.Context, tx pgx.Tx, orgID int64) error {
 	return s.q(tx).ClearWorkspacesByOrgID(ctx, orgID)
 }

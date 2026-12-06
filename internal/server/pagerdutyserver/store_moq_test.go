@@ -5,7 +5,7 @@ package pagerdutyserver
 
 import (
 	"context"
-	"database/sql"
+	"github.com/jackc/pgx/v5"
 	"sync"
 )
 
@@ -19,7 +19,7 @@ var _ Store = &StoreMock{}
 //
 //		// make and configure a mocked Store
 //		mockedStore := &StoreMock{
-//			ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]string, error) {
+//			ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]string, error) {
 //				panic("mock out the ListPagerDutyWebhookSecrets method")
 //			},
 //		}
@@ -30,7 +30,7 @@ var _ Store = &StoreMock{}
 //	}
 type StoreMock struct {
 	// ListPagerDutyWebhookSecretsFunc mocks the ListPagerDutyWebhookSecrets method.
-	ListPagerDutyWebhookSecretsFunc func(ctx context.Context, tx *sql.Tx, orgID int64) ([]string, error)
+	ListPagerDutyWebhookSecretsFunc func(ctx context.Context, tx pgx.Tx, orgID int64) ([]string, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -39,7 +39,7 @@ type StoreMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
-			Tx *sql.Tx
+			Tx pgx.Tx
 			// OrgID is the orgID argument value.
 			OrgID int64
 		}
@@ -48,13 +48,13 @@ type StoreMock struct {
 }
 
 // ListPagerDutyWebhookSecrets calls ListPagerDutyWebhookSecretsFunc.
-func (mock *StoreMock) ListPagerDutyWebhookSecrets(ctx context.Context, tx *sql.Tx, orgID int64) ([]string, error) {
+func (mock *StoreMock) ListPagerDutyWebhookSecrets(ctx context.Context, tx pgx.Tx, orgID int64) ([]string, error) {
 	if mock.ListPagerDutyWebhookSecretsFunc == nil {
 		panic("StoreMock.ListPagerDutyWebhookSecretsFunc: method is nil but Store.ListPagerDutyWebhookSecrets was just called")
 	}
 	callInfo := struct {
 		Ctx   context.Context
-		Tx    *sql.Tx
+		Tx    pgx.Tx
 		OrgID int64
 	}{
 		Ctx:   ctx,
@@ -73,12 +73,12 @@ func (mock *StoreMock) ListPagerDutyWebhookSecrets(ctx context.Context, tx *sql.
 //	len(mockedStore.ListPagerDutyWebhookSecretsCalls())
 func (mock *StoreMock) ListPagerDutyWebhookSecretsCalls() []struct {
 	Ctx   context.Context
-	Tx    *sql.Tx
+	Tx    pgx.Tx
 	OrgID int64
 } {
 	var calls []struct {
 		Ctx   context.Context
-		Tx    *sql.Tx
+		Tx    pgx.Tx
 		OrgID int64
 	}
 	mock.lockListPagerDutyWebhookSecrets.RLock()

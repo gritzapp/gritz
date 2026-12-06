@@ -4,11 +4,12 @@ package teststore
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/model"
@@ -18,15 +19,15 @@ import (
 
 // openDB opens the test database once per test binary. The pool is never
 // closed: it goes away with the process.
-var openDB = sync.OnceValues(func() (*sql.DB, error) {
-	db, err := store.Open(os.Getenv("TEST_DATABASE_URL"), false)
+var openDB = sync.OnceValues(func() (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
 		return nil, err
 	}
 	// go test runs several packages at once against one Postgres, whose
 	// default max_connections is 100.
-	db.SetMaxOpenConns(10)
-	return db, nil
+	cfg.MaxConns = 10
+	return pgxpool.NewWithConfig(context.Background(), cfg)
 })
 
 // New returns a *store.Store on the test database, sharing the package's

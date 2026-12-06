@@ -2,7 +2,6 @@ package githubserver
 
 import (
 	"cmp"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +15,7 @@ import (
 	"github.com/google/go-github/v88/github"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/githubx"
+	"github.com/jackc/pgx/v5"
 )
 
 // WebhookHandler handles incoming GitHub App webhook events.
@@ -76,7 +76,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				slog.Warn("failed to update GitHub username", "err", err)
 			}
 		}
-	case errors.Is(err, sql.ErrNoRows):
+	case errors.Is(err, pgx.ErrNoRows):
 		slog.Info("no linked GitHub account; routing via installation orgs", "github_user_id", meta.AuthorID)
 	default:
 		slog.Error("failed to look up GitHub account", "err", err)

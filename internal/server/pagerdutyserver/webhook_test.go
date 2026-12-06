@@ -2,7 +2,6 @@ package pagerdutyserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/pagerduty"
 	"github.com/gritzapp/gritz/internal/x/testx"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 )
 
@@ -223,7 +223,7 @@ func TestWebhookHandler(t *testing.T) {
 			}}
 			h := &WebhookHandler{
 				Router: router,
-				Store: &StoreMock{ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]string, error) {
+				Store: &StoreMock{ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]string, error) {
 					return tt.secrets, nil
 				}},
 			}
@@ -244,7 +244,7 @@ func TestWebhookHandler_Routes(t *testing.T) {
 	router := &RouterMock{RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
 		return 1, nil
 	}}
-	store := &StoreMock{ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]string, error) {
+	store := &StoreMock{ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]string, error) {
 		return []string{"s3cret"}, nil
 	}}
 	h := &WebhookHandler{Router: router, Store: store}

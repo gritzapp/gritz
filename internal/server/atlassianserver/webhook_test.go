@@ -3,7 +3,6 @@ package atlassianserver
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -558,14 +558,14 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 	h := &WebhookHandler{
 		Router: router,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
 				if id == accountID {
 					return &model.User{ID: "user-1"}, nil
 				}
-				return nil, sql.ErrNoRows
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -614,14 +614,14 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 	h := &WebhookHandler{
 		Router: router,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
 				if id == accountID {
 					return &model.User{ID: "user-1"}, nil
 				}
-				return nil, sql.ErrNoRows
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -672,14 +672,14 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	h := &WebhookHandler{
 		Router: router,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
 				if id == accountID {
 					return &model.User{ID: "user-1"}, nil
 				}
-				return nil, sql.ErrNoRows
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -734,7 +734,7 @@ func TestHandleAtlassianWebhookIgnoredEventType(t *testing.T) {
 	secret := "test-webhook-secret"
 	h := &WebhookHandler{
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
 		},
@@ -763,11 +763,11 @@ func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 	h := &WebhookHandler{
 		Router: router,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
-				return nil, sql.ErrNoRows
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -811,11 +811,11 @@ func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 	h := &WebhookHandler{
 		Router: router,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
-				return nil, sql.ErrNoRows
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -848,7 +848,7 @@ func TestHandleAtlassianWebhookInvalidSignature(t *testing.T) {
 	secret := "test-webhook-secret"
 	h := &WebhookHandler{
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
 		},

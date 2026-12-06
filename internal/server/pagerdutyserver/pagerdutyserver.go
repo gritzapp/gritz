@@ -3,7 +3,6 @@ package pagerdutyserver
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // MaxWebhooks is the most webhook secrets an org can have. A delivery is
@@ -65,7 +65,7 @@ func (s *Server) WebhookURL(orgID int64) string {
 // MaxWebhooks with ErrTooManyWebhooks.
 func (s *Server) AddWebhook(ctx context.Context, orgID int64, label, secret string) (*model.PagerDutyWebhook, error) {
 	var webhook *model.PagerDutyWebhook
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		// Locked so that concurrent adds can't overshoot the cap.
 		if err := s.store.LockOrg(ctx, tx, orgID); err != nil {
 			return err
@@ -81,7 +81,7 @@ func (s *Server) AddWebhook(ctx context.Context, orgID int64, label, secret stri
 		if err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		return nil, err

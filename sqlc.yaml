@@ -9,11 +9,54 @@ sql:
         out: "internal/store/sqlc"
         emit_json_tags: true
         emit_empty_slices: true
+        sql_package: "pgx/v5"
         overrides:
           - db_type: "uuid"
             go_type: "string"
           - db_type: "xid8"
             go_type: "uint64"
+          - db_type: "jsonb"
+            go_type:
+              import: "encoding/json"
+              type: "RawMessage"
+          - db_type: "pg_catalog.timestamptz"
+            go_type:
+              import: "time"
+              type: "Time"
+          - db_type: "pg_catalog.timestamptz"
+            nullable: true
+            go_type:
+              import: "database/sql"
+              type: "NullTime"
+          - db_type: "pg_catalog.timestamp"
+            go_type:
+              import: "time"
+              type: "Time"
+          - db_type: "pg_catalog.timestamp"
+            nullable: true
+            go_type:
+              import: "database/sql"
+              type: "NullTime"
+          - db_type: "text"
+            nullable: true
+            go_type:
+              import: "database/sql"
+              type: "NullString"
+          - db_type: "pg_catalog.int8"
+            nullable: true
+            go_type:
+              import: "database/sql"
+              type: "NullInt64"
+          - db_type: "pg_catalog.int4"
+            nullable: true
+            go_type:
+              import: "database/sql"
+              type: "NullInt32"
+          - db_type: "pg_catalog.bool"
+            nullable: true
+            go_type:
+              import: "database/sql"
+              type: "NullBool"
   - engine: "sqlite"
     queries: "internal/runner/runnerstore/sql/queries/"
     schema: "internal/runner/runnerstore/sql/migrations/"

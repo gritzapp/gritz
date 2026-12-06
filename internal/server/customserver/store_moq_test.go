@@ -5,8 +5,8 @@ package customserver
 
 import (
 	"context"
-	"database/sql"
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/jackc/pgx/v5"
 	"sync"
 )
 
@@ -20,7 +20,7 @@ var _ Store = &StoreMock{}
 //
 //		// make and configure a mocked Store
 //		mockedStore := &StoreMock{
-//			GetOrgCustomEventTypesFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
+//			GetOrgCustomEventTypesFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]model.EventTypeDef, error) {
 //				panic("mock out the GetOrgCustomEventTypes method")
 //			},
 //		}
@@ -31,7 +31,7 @@ var _ Store = &StoreMock{}
 //	}
 type StoreMock struct {
 	// GetOrgCustomEventTypesFunc mocks the GetOrgCustomEventTypes method.
-	GetOrgCustomEventTypesFunc func(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error)
+	GetOrgCustomEventTypesFunc func(ctx context.Context, tx pgx.Tx, orgID int64) ([]model.EventTypeDef, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -40,7 +40,7 @@ type StoreMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 			// Tx is the tx argument value.
-			Tx *sql.Tx
+			Tx pgx.Tx
 			// OrgID is the orgID argument value.
 			OrgID int64
 		}
@@ -49,13 +49,13 @@ type StoreMock struct {
 }
 
 // GetOrgCustomEventTypes calls GetOrgCustomEventTypesFunc.
-func (mock *StoreMock) GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, orgID int64) ([]model.EventTypeDef, error) {
+func (mock *StoreMock) GetOrgCustomEventTypes(ctx context.Context, tx pgx.Tx, orgID int64) ([]model.EventTypeDef, error) {
 	if mock.GetOrgCustomEventTypesFunc == nil {
 		panic("StoreMock.GetOrgCustomEventTypesFunc: method is nil but Store.GetOrgCustomEventTypes was just called")
 	}
 	callInfo := struct {
 		Ctx   context.Context
-		Tx    *sql.Tx
+		Tx    pgx.Tx
 		OrgID int64
 	}{
 		Ctx:   ctx,
@@ -74,12 +74,12 @@ func (mock *StoreMock) GetOrgCustomEventTypes(ctx context.Context, tx *sql.Tx, o
 //	len(mockedStore.GetOrgCustomEventTypesCalls())
 func (mock *StoreMock) GetOrgCustomEventTypesCalls() []struct {
 	Ctx   context.Context
-	Tx    *sql.Tx
+	Tx    pgx.Tx
 	OrgID int64
 } {
 	var calls []struct {
 		Ctx   context.Context
-		Tx    *sql.Tx
+		Tx    pgx.Tx
 		OrgID int64
 	}
 	mock.lockGetOrgCustomEventTypes.RLock()

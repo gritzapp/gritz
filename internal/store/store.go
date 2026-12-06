@@ -2,13 +2,12 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 
-	"github.com/XSAM/otelsql"
+	"github.com/exaring/otelpgx"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
-	_ "github.com/jackc/pgx/v5/stdlib"
-	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //go:embed sql/migrations/*.sql
@@ -16,15 +15,15 @@ var migrations embed.FS
 
 // Store provides access to all database operations.
 type Store struct {
-	db *sql.DB
+	db *pgxpool.Pool
 }
 
-// New creates a new Store with the given database connection.
-func New(db *sql.DB) *Store {
+// New creates a new Store with the given connection pool.
+func New(db *pgxpool.Pool) *Store {
 	return &Store{db: db}
 }
 
-func (s *Store) q(tx *sql.Tx) *sqlc.Queries {
+func (s *Store) q(tx pgx.Tx) *sqlc.Queries {
 	if tx != nil {
 		return sqlc.New(tx)
 	}
@@ -33,36 +32,34 @@ func (s *Store) q(tx *sql.Tx) *sqlc.Queries {
 
 // Ping checks that the database is reachable.
 func (s *Store) Ping(ctx context.Context) error {
-	return s.db.PingContext(ctx)
+	return s.db.Ping(ctx)
 }
 
 // WithTx runs f within a transaction.
-func (s *Store) WithTx(ctx context.Context, tx *sql.Tx, f func(tx *sql.Tx) error) error {
+func (s *Store) WithTx(ctx context.Context, tx pgx.Tx, f func(tx pgx.Tx) error) error {
 	if tx != nil {
 		return f(tx)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer tx.Rollback(context.WithoutCancel(ctx))
 	return f(tx)
 }
 
-func Open(dsn string, migrate bool) (*sql.DB, error) {
+// Open runs the migrations when migrate is set and returns a connection
+// pool for dsn, traced with OpenTelemetry. The pool connects lazily.
+func Open(ctx context.Context, dsn string, migrate bool) (*pgxpool.Pool, error) {
 	if migrate {
 		if err := Migrate(dsn); err != nil {
 			return nil, err
 		}
 	}
-	db, err := otelsql.Open("pgx", dsn,
-		otelsql.WithAttributes(semconv.DBSystemPostgreSQL),
-		otelsql.WithSpanOptions(otelsql.SpanOptions{
-			DisableErrSkip: true,
-		}),
-	)
+	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, err
 	}
-	return db, nil
+	cfg.ConnConfig.Tracer = otelpgx.NewTracer()
+	return pgxpool.NewWithConfig(ctx, cfg)
 }

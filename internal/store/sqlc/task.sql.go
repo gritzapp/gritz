@@ -9,8 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"time"
-
-	"github.com/lib/pq"
 )
 
 const clearShellSession = `-- name: ClearShellSession :exec
@@ -25,7 +23,7 @@ type ClearShellSessionParams struct {
 }
 
 func (q *Queries) ClearShellSession(ctx context.Context, arg ClearShellSessionParams) error {
-	_, err := q.db.ExecContext(ctx, clearShellSession, arg.ShellSession, arg.OrgID)
+	_, err := q.db.Exec(ctx, clearShellSession, arg.ShellSession, arg.OrgID)
 	return err
 }
 
@@ -54,7 +52,7 @@ type CreateTaskParams struct {
 }
 
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, createTask,
+	row := q.db.QueryRow(ctx, createTask,
 		arg.Name,
 		arg.Runner,
 		arg.Workspace,
@@ -86,7 +84,7 @@ type DeleteTaskParams struct {
 }
 
 func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) error {
-	_, err := q.db.ExecContext(ctx, deleteTask, arg.ID, arg.OrgID)
+	_, err := q.db.Exec(ctx, deleteTask, arg.ID, arg.OrgID)
 	return err
 }
 
@@ -102,7 +100,7 @@ type GetTaskParams struct {
 }
 
 func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) {
-	row := q.db.QueryRowContext(ctx, getTask, arg.ID, arg.OrgID)
+	row := q.db.QueryRow(ctx, getTask, arg.ID, arg.OrgID)
 	var i Task
 	err := row.Scan(
 		&i.ID,
@@ -138,7 +136,7 @@ type GetTaskForUpdateParams struct {
 }
 
 func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdateParams) (Task, error) {
-	row := q.db.QueryRowContext(ctx, getTaskForUpdate, arg.ID, arg.OrgID)
+	row := q.db.QueryRow(ctx, getTaskForUpdate, arg.ID, arg.OrgID)
 	var i Task
 	err := row.Scan(
 		&i.ID,
@@ -166,7 +164,7 @@ SELECT EXISTS (SELECT 1 FROM tasks WHERE org_id = $1 AND archived = FALSE)
 `
 
 func (q *Queries) HasUnarchivedTasks(ctx context.Context, orgID int64) (bool, error) {
-	row := q.db.QueryRowContext(ctx, hasUnarchivedTasks, orgID)
+	row := q.db.QueryRow(ctx, hasUnarchivedTasks, orgID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -180,7 +178,7 @@ ORDER BY created_at DESC
 `
 
 func (q *Queries) ListTasks(ctx context.Context, orgID int64) ([]Task, error) {
-	rows, err := q.db.QueryContext(ctx, listTasks, orgID)
+	rows, err := q.db.Query(ctx, listTasks, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -210,9 +208,6 @@ func (q *Queries) ListTasks(ctx context.Context, orgID int64) ([]Task, error) {
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -239,7 +234,7 @@ type ListTasksDueForArchiveRow struct {
 }
 
 func (q *Queries) ListTasksDueForArchive(ctx context.Context, limit int32) ([]ListTasksDueForArchiveRow, error) {
-	rows, err := q.db.QueryContext(ctx, listTasksDueForArchive, limit)
+	rows, err := q.db.Query(ctx, listTasksDueForArchive, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -251,9 +246,6 @@ func (q *Queries) ListTasksDueForArchive(ctx context.Context, limit int32) ([]Li
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -286,10 +278,10 @@ type ListTasksPageParams struct {
 }
 
 func (q *Queries) ListTasksPage(ctx context.Context, arg ListTasksPageParams) ([]Task, error) {
-	rows, err := q.db.QueryContext(ctx, listTasksPage,
+	rows, err := q.db.Query(ctx, listTasksPage,
 		arg.OrgID,
 		arg.Archived,
-		pq.Array(arg.AgentIds),
+		arg.AgentIds,
 		arg.UseCursor,
 		arg.CursorCreatedAt,
 		arg.CursorID,
@@ -324,9 +316,6 @@ func (q *Queries) ListTasksPage(ctx context.Context, arg ListTasksPageParams) ([
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -355,7 +344,7 @@ type UpdateTaskParams struct {
 }
 
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
-	_, err := q.db.ExecContext(ctx, updateTask,
+	_, err := q.db.Exec(ctx, updateTask,
 		arg.Name,
 		arg.Runner,
 		arg.Workspace,

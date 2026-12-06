@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strconv"
@@ -17,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest) (*gritzv1.CreateLinkResponse, error) {
@@ -30,7 +30,7 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 	// task's id/parent/archived attributes.
 	task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -50,7 +50,7 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 	// task_links is the subscription/list projection; the link event is the
 	// timeline source of truth. Upsert the projection and append the event in one
 	// transaction so they can't drift. link_id points back at the task_links row.
-	err = s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err = s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.store.CreateLink(ctx, tx, link); err != nil {
 			return err
 		}
@@ -61,7 +61,7 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 		}); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -127,7 +127,7 @@ func (s *Server) ListLinks(ctx context.Context, req *gritzv1.ListLinksRequest) (
 	// task.id/parent/archived, and the response carries its agent's link kinds.
 	task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)

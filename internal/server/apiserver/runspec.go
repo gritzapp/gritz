@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/jackc/pgx/v5"
 )
 
 // GetRunSpecInputs returns the task token and the task's variables for a run's
@@ -29,7 +29,7 @@ func (s *Server) GetRunSpecInputs(ctx context.Context, req *gritzv1.GetRunSpecIn
 	}
 	task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)

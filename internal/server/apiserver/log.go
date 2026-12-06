@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/pagination"
 	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 // reportLogType is the legacy logs.type value the agent's report tool uploads.
@@ -32,7 +32,7 @@ func (s *Server) UploadLogs(ctx context.Context, req *gritzv1.UploadLogsRequest)
 	}
 	task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -95,7 +95,7 @@ func (s *Server) AppendLogChunk(ctx context.Context, req *gritzv1.AppendLogChunk
 	}
 	task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -128,7 +128,7 @@ func (s *Server) ListLogChunksByTask(ctx context.Context, req *gritzv1.ListLogCh
 	if !caller.Scopes.Allow(authscope.OpTaskRead) {
 		task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
 		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
+			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", req.TaskId))
 			}
 			return nil, connect.NewError(connect.CodeInternal, err)

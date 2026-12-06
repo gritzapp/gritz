@@ -2,13 +2,13 @@ package store
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
+	"github.com/jackc/pgx/v5"
 )
 
-func (s *Store) CreateLink(ctx context.Context, tx *sql.Tx, link *model.Link) error {
+func (s *Store) CreateLink(ctx context.Context, tx pgx.Tx, link *model.Link) error {
 	id, err := s.q(tx).CreateLink(ctx, sqlc.CreateLinkParams{
 		TaskID:    link.TaskID,
 		Relevance: link.Relevance,
@@ -25,7 +25,7 @@ func (s *Store) CreateLink(ctx context.Context, tx *sql.Tx, link *model.Link) er
 	return nil
 }
 
-func (s *Store) ListLinksByTask(ctx context.Context, tx *sql.Tx, taskID int64, orgID int64) ([]*model.Link, error) {
+func (s *Store) ListLinksByTask(ctx context.Context, tx pgx.Tx, taskID int64, orgID int64) ([]*model.Link, error) {
 	rows, err := s.q(tx).ListLinksByTask(ctx, sqlc.ListLinksByTaskParams{
 		TaskID: taskID,
 		OrgID:  orgID,
@@ -40,7 +40,7 @@ func (s *Store) ListLinksByTask(ctx context.Context, tx *sql.Tx, taskID int64, o
 	return links, nil
 }
 
-func (s *Store) DeleteLink(ctx context.Context, tx *sql.Tx, id int64) error {
+func (s *Store) DeleteLink(ctx context.Context, tx pgx.Tx, id int64) error {
 	return s.q(tx).DeleteLink(ctx, id)
 }
 
@@ -53,7 +53,7 @@ type SubscribedLink struct {
 
 // FindSubscribedLinks returns the links with a kind on url of the unarchived
 // tasks in orgIDs, ordered by org, task and link.
-func (s *Store) FindSubscribedLinks(ctx context.Context, tx *sql.Tx, url string, orgIDs []int64) ([]SubscribedLink, error) {
+func (s *Store) FindSubscribedLinks(ctx context.Context, tx pgx.Tx, url string, orgIDs []int64) ([]SubscribedLink, error) {
 	rows, err := s.q(tx).FindSubscribedLinks(ctx, sqlc.FindSubscribedLinksParams{
 		Url:    url,
 		OrgIds: orgIDs,
