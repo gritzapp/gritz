@@ -5,8 +5,10 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -150,6 +152,9 @@ type Auth struct {
 	resolver UserResolver
 	// handler handles /auth/* routes (login, callback, logout)
 	handler http.Handler
+	// origin is the scheme and host of the OIDC redirect URI. Logins only
+	// start there; nil when SSO is bypassed for the dev user.
+	origin *url.URL
 	// appKey is the Ed25519 private key for signing/verifying app JWTs
 	appKey ed25519.PrivateKey
 }
@@ -174,6 +179,13 @@ func New(ctx context.Context, cfg Config) (*Auth, error) {
 			handler:   http.NotFoundHandler(),
 			appKey:    appKey,
 		}, nil
+	}
+	origin, err := url.Parse(cfg.RedirectURI)
+	if err != nil {
+		return nil, fmt.Errorf("invalid redirect URI: %w", err)
+	}
+	if origin.Scheme == "" || origin.Host == "" {
+		return nil, fmt.Errorf("redirect URI %q must be absolute", cfg.RedirectURI)
 	}
 	if len(cfg.Scopes) == 0 {
 		// offline_access makes ZITADEL issue a refresh token, which WithRefresh
@@ -235,8 +247,9 @@ func New(ctx context.Context, cfg Config) (*Auth, error) {
 		cookie:    authentication.Middleware(authN),
 		validator: cfg.KeyValidator,
 		resolver:  cfg.UserResolver,
-		handler:   authN,
+		handler:   canonicalHost(origin, authN),
 		appKey:    appKey,
+		origin:    origin,
 	}, nil
 }
 
@@ -300,7 +313,7 @@ func (a *Auth) RequireAuth() func(http.Handler) http.Handler {
 				return
 			}
 			if !a.useDevUser(w, r, next) {
-				a.cookie.RequireAuthentication()(a.attachUserInfo(next)).ServeHTTP(w, r)
+				canonicalHost(a.origin, a.cookie.RequireAuthentication()(a.attachUserInfo(next))).ServeHTTP(w, r)
 			}
 		})
 	}
@@ -468,6 +481,28 @@ func (a *Auth) HandleToken() http.HandlerFunc {
 			"expires_at": claims.ExpiresAt.Unix(),
 		})
 	}
+}
+
+// canonicalHost redirects a request that arrived on a host other than
+// origin's to the same request URI on origin. A login started elsewhere
+// would set its state cookie on that host, while the IdP always redirects to
+// the callback on origin, so the callback could never read it.
+func canonicalHost(origin *url.URL, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.EqualFold(r.Host, origin.Host) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		// RequestURI, not URL: handlers mounted under http.StripPrefix (/ui/)
+		// see a URL without the prefix.
+		u, err := url.ParseRequestURI(r.RequestURI)
+		if err != nil {
+			http.Error(w, "invalid request URI", http.StatusBadRequest)
+			return
+		}
+		u.Scheme, u.Host, u.User = origin.Scheme, origin.Host, nil
+		http.Redirect(w, r, u.String(), http.StatusFound)
+	})
 }
 
 // Handler returns the HTTP handler for auth routes (login, callback, logout).
