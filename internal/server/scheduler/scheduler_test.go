@@ -67,17 +67,6 @@ func newScheduler(st *store.Store, agent *model.Agent, advanceErr error) (*Sched
 	return sc, pub
 }
 
-// firedTrigger returns a trigger on the schedule.fired events of the schedule
-// named name, with prompt.
-func firedTrigger(name, prompt string) model.AgentTrigger {
-	return model.AgentTrigger{
-		Source:     gritzevents.Source,
-		Type:       gritzevents.EventTypeScheduleFired,
-		Conditions: []model.Condition{{Attr: "schedule", Op: "equals", Value: name}},
-		Prompt:     prompt,
-	}
-}
-
 // TestScheduler_Tick_FiresDueSchedule is the happy path: a due schedule claimed
 // in the tick routes its schedule.fired event, and its agent's trigger creates
 // one task (the event, a created event attributed to RouterActor, then the
@@ -121,7 +110,12 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 				AutoArchive: time.Hour,
 				Variables:   map[string]string{"JIRA_ISSUE": "APP-142"},
 				Features:    []string{"jira", "codex"},
-				Triggers:    []model.AgentTrigger{firedTrigger("nightly", tt.triggerPrompt)},
+				Triggers: []model.AgentTrigger{{
+					Source:     gritzevents.Source,
+					Type:       gritzevents.EventTypeScheduleFired,
+					Conditions: []model.Condition{{Attr: "schedule", Op: "equals", Value: "nightly"}},
+					Prompt:     tt.triggerPrompt,
+				}},
 				Schedules: []*model.Schedule{{
 					Name:      "nightly",
 					CronExpr:  "0 9 * * *",
@@ -242,7 +236,7 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 
 	past := time.Now().Add(-time.Hour)
 	agent := teststore.CreateAgent(t, st, org, &model.Agent{
-		Triggers: []model.AgentTrigger{firedTrigger("nightly", "")},
+		Triggers: []model.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
 		Schedules: []*model.Schedule{{
 			Name:      "nightly",
 			CronExpr:  "0 9 * * *",
@@ -288,7 +282,7 @@ func TestScheduler_Tick_ErrorPropagatesWithoutPublishing(t *testing.T) {
 
 	past := time.Now().Add(-time.Hour)
 	agent := teststore.CreateAgent(t, st, org, &model.Agent{
-		Triggers: []model.AgentTrigger{firedTrigger("", "")},
+		Triggers: []model.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
 		Schedules: []*model.Schedule{{
 			CronExpr:  "* * * * *",
 			Timezone:  "UTC",
