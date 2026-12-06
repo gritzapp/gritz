@@ -1,7 +1,9 @@
 package eventrouter
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -22,7 +24,7 @@ type Delivery struct {
 	// the event is only added to the task.
 	Wake bool
 	// EventID is the external event Apply added to the task; zero in a Plan,
-	// and when Apply failed to add it.
+	// and when the task was deleted since the plan.
 	EventID int64
 }
 
@@ -36,7 +38,7 @@ type TriggerMatch struct {
 	// on the event's resource. The trigger creates no task when any do.
 	YieldedTo []int64
 	// TaskID is the task Apply created; zero in a Plan, for a trigger that
-	// yielded, and when Apply failed to create it.
+	// yielded, and when the agent was deleted since the plan.
 	TaskID int64
 }
 
@@ -80,17 +82,17 @@ type Router struct {
 	Log *slog.Logger
 	// Store serves Plan's reads.
 	Store *store.Store
-	// Tasks writes Apply's deliveries and creations.
+	// Tasks opens the transaction Route applies its plan in.
 	Tasks *taskservice.Service
 	// Registry holds the built-in event and link types; an org's custom event
 	// types are read from the store.
 	Registry *SchemaRegistry
 
 	// OnRouteOutcome, if set, is called synchronously once per org with a
-	// delivery or a trigger match, after Apply handles it, with the request
-	// context. The Router imposes no concurrency or lifetime policy — the
-	// callback owns that (e.g. spawning its own goroutine). Optional — nil
-	// disables it (e.g. the Atlassian router leaves it unset).
+	// delivery or a trigger match, after Route's transaction commits, with
+	// the request context. The Router imposes no concurrency or lifetime
+	// policy — the callback owns that (e.g. spawning its own goroutine).
+	// Optional — nil disables it (e.g. the Atlassian router leaves it unset).
 	OnRouteOutcome func(ctx context.Context, outcome RouteOutcome)
 }
 
@@ -107,6 +109,9 @@ type Router struct {
 //     the actor (a public trigger, for a non-member). A trigger with YieldTo
 //     yields while an unarchived task holds one of those claims on the
 //     resource.
+//
+// Deliveries are sorted by org and task ID, the order Apply locks their tasks
+// in, so two plans that reach the same tasks can't deadlock on them.
 //
 // Scoping the result to a single org (e.g. the test path's caller.OrgID) is
 // the caller's job, done by filtering the returned plan.
@@ -215,6 +220,11 @@ func (r *Router) Plan(ctx context.Context, input model.InputEvent) (*Plan, error
 			YieldedTo:    agent.Triggers[i].YieldedTo(linksByOrg[agent.OrgID]),
 		})
 	}
+	// Orgs that canonicalize the URL differently group deliveries by URL
+	// first, which isn't one total order across plans.
+	slices.SortFunc(plan.Deliveries, func(a, b Delivery) int {
+		return cmp.Or(cmp.Compare(a.OrgID, b.OrgID), cmp.Compare(a.TaskID, b.TaskID))
+	})
 	return plan, nil
 }
 
@@ -243,16 +253,21 @@ func (r *Router) eventTypes(ctx context.Context, input model.InputEvent, orgIDs 
 	return defs, nil
 }
 
-// Apply is the write half of routing: it adds the event to every planned
-// delivery's task, waking it when the delivery wakes, and creates a task for
-// every trigger match that didn't yield. A task it fails to deliver to or
-// create is logged and left without IDs, so one bad task doesn't stop the
-// rest. It returns one RouteOutcome per
-// org of the plan, in the plan's order. It never invokes OnRouteOutcome; Route
-// layers that on top of the returned outcomes, and TestEvent's fire mode calls
-// Apply directly to route a synthetic event as an ordinary event without any
-// outbound side effects.
-func (r *Router) Apply(ctx context.Context, input model.InputEvent, plan *Plan) []RouteOutcome {
+// Apply is the write half of routing: in the caller's tx, it adds the event to
+// every planned delivery's task, waking it when the delivery wakes, and creates
+// a task for every trigger match that didn't yield. It never commits or rolls
+// back tx, and the notifications it queues on tx publish when the caller
+// commits; the IDs it sets are real only then.
+//
+// Plan reads without locks, so a delivery to a task or a creation for an agent
+// deleted since the plan is logged and left without IDs; neither aborts tx.
+// Any other error is returned at once, and the caller must roll tx back.
+//
+// It returns one RouteOutcome per org of the plan, in the plan's order. It
+// never invokes OnRouteOutcome; Route layers that on top of the returned
+// outcomes, and TestEvent's fire mode calls Apply directly to route a
+// synthetic event as an ordinary event without any outbound side effects.
+func (r *Router) Apply(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, plan *Plan) ([]RouteOutcome, error) {
 	var outcomes []RouteOutcome
 	index := map[int64]int{}
 	outcome := func(orgID int64) *RouteOutcome {
@@ -264,13 +279,16 @@ func (r *Router) Apply(ctx context.Context, input model.InputEvent, plan *Plan) 
 		}
 		return &outcomes[i]
 	}
+	// Deliveries take task locks before creations take agent locks, in every
+	// plan.
 	for _, d := range plan.Deliveries {
-		event, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Event, error) {
-			return tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, input.ExternalPayload(), d.Wake)
-		})
-		if err != nil {
-			r.Log.Error("failed to deliver event to task", "task_id", d.TaskID, "err", err)
-		} else {
+		event, err := tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, input.ExternalPayload(), d.Wake)
+		switch {
+		case errors.Is(err, taskservice.ErrNotFound):
+			r.Log.WarnContext(ctx, "task deleted before delivery", "org_id", d.OrgID, "task_id", d.TaskID)
+		case err != nil:
+			return nil, fmt.Errorf("deliver event to task %d: %w", d.TaskID, err)
+		default:
 			d.EventID = event.ID
 		}
 		o := outcome(d.OrgID)
@@ -278,24 +296,26 @@ func (r *Router) Apply(ctx context.Context, input model.InputEvent, plan *Plan) 
 	}
 	for _, m := range plan.Triggers {
 		if len(m.YieldedTo) == 0 {
-			task, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Task, error) {
-				return r.create(ctx, tx, input, m)
-			})
-			if err != nil {
-				r.Log.Error("failed to create task from trigger", "org_id", m.OrgID, "agent_id", m.Agent.ID, "err", err)
-			} else {
+			task, err := r.create(ctx, tx, input, m)
+			switch {
+			case errors.Is(err, taskservice.ErrAgentDeleted):
+				r.Log.WarnContext(ctx, "agent deleted before its trigger created a task", "org_id", m.OrgID, "agent_id", m.Agent.ID)
+			case err != nil:
+				return nil, fmt.Errorf("create task of agent %d: %w", m.Agent.ID, err)
+			default:
 				m.TaskID = task.ID
 			}
 		}
 		o := outcome(m.OrgID)
 		o.Triggers = append(o.Triggers, m)
 	}
-	return outcomes
+	return outcomes, nil
 }
 
-// Route plans the event and applies the plan (see Plan and Apply), then hands
-// each org's outcome to OnRouteOutcome. Returns the number of tasks the event
-// was added to or created.
+// Route plans the event and applies the plan in a transaction of its own (see
+// Plan and Apply), then, once it commits, hands each org's outcome to
+// OnRouteOutcome. An error from Apply rolls the whole plan back. Returns the
+// number of tasks the event was added to or created.
 func (r *Router) Route(ctx context.Context, input model.InputEvent) (int, error) {
 	// The URL names the event's resource, which subscribed links and claims
 	// are keyed on.
@@ -306,8 +326,14 @@ func (r *Router) Route(ctx context.Context, input model.InputEvent) (int, error)
 	if err != nil {
 		return 0, err
 	}
+	outcomes, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) ([]RouteOutcome, error) {
+		return r.Apply(ctx, tx, input, plan)
+	})
+	if err != nil {
+		return 0, err
+	}
 	var n int
-	for _, outcome := range r.Apply(ctx, input, plan) {
+	for _, outcome := range outcomes {
 		for _, d := range outcome.Deliveries {
 			if d.EventID != 0 {
 				n++
