@@ -813,8 +813,8 @@ func TestRouteInternalEvent(t *testing.T) {
 	// Act - an internal event has no actor.
 	n, err := r.Route(t.Context(), gritzevents.ScheduleEvent(sched))
 
-	// Assert - the schedule's agent alone creates a task, named after the
-	// schedule, though its trigger isn't public; the linked task of the other
+	// Assert - the schedule's agent alone creates a task, though its trigger
+	// isn't public; the linked task of the other
 	// agent is still delivered to.
 	assert.NilError(t, err)
 	assert.Equal(t, n, 2)
@@ -828,7 +828,6 @@ func TestRouteInternalEvent(t *testing.T) {
 	}
 	assert.Assert(t, cmp.Len(created, 1))
 	assert.Equal(t, created[0].AgentID, owner.ID)
-	assert.Equal(t, created[0].Name, "nightly")
 	got, err := s.GetTask(t.Context(), nil, linked.ID, org.OrgID)
 	assert.NilError(t, err)
 	assert.Equal(t, got.Status, model.TaskStatusPending)

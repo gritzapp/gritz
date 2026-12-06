@@ -359,9 +359,9 @@ func (r *Router) Route(ctx context.Context, input model.InputEvent) (int, error)
 	return n, nil
 }
 
-// create creates a task of the matched trigger's agent in tx, named
-// input.TaskName: the event as its first event, the trigger's link, and the
-// agent's and the trigger's prompts as its instructions. The task gets the trigger's link only when the link kind's
+// create creates a task of the matched trigger's agent in tx: the event as its
+// first event, the trigger's link, and the agent's and the trigger's prompts as
+// its instructions. The task gets the trigger's link only when the link kind's
 // type accepts the event's URL.
 func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, match TriggerMatch) (*model.Task, error) {
 	agent := match.Agent
@@ -395,7 +395,6 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.Inp
 	// plan creates nothing.
 	return tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 		Agent:        agent,
-		Name:         input.TaskName,
 		Trigger:      input.ExternalPayload(),
 		Link:         link,
 		Instructions: instructions,

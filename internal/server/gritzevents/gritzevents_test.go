@@ -58,6 +58,5 @@ func TestScheduleEvent(t *testing.T) {
 		Attrs:       model.Attrs{"schedule": {"nightly"}},
 		Internal:    true,
 		AgentID:     5,
-		TaskName:    "nightly",
 	})
 }

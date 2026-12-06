@@ -29,8 +29,6 @@ type InputEvent struct {
 	// AgentID, when set, limits triggers to that agent's. Deliveries are not
 	// limited.
 	AgentID int64
-	// TaskName names a task a trigger creates from the event.
-	TaskName string
 	// Attrs carries the event's matchable dimensions keyed by dimension name
 	// (e.g. "mention", "assignee", "label"), which the attribute matcher reads.
 	Attrs Attrs

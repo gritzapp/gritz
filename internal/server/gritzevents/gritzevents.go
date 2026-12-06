@@ -79,8 +79,7 @@ func RegisterSchemas(r *eventrouter.SchemaRegistry) {
 }
 
 // ScheduleEvent builds the schedule.fired event of sched: an internal event
-// of its org, on its URL, whose triggers are its agent's alone and whose
-// created task is named after it.
+// of its org, on its URL, whose triggers are its agent's alone.
 func ScheduleEvent(sched *model.Schedule) model.InputEvent {
 	return model.InputEvent{
 		Source:      Source,
@@ -91,6 +90,5 @@ func ScheduleEvent(sched *model.Schedule) model.InputEvent {
 		Attrs:       model.Attrs{"schedule": {sched.Name}},
 		Internal:    true,
 		AgentID:     sched.AgentID,
-		TaskName:    sched.Name,
 	}
 }
