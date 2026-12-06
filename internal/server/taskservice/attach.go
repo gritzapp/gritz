@@ -9,6 +9,7 @@ import (
 )
 
 // Attach appends an external event to a task and, when wake is set, starts it.
+// It loads the task for update either way, so a deleted task is ErrNotFound.
 // An event that doesn't wake leaves the task as it is: the task sees it the
 // next time something else wakes it. A wake writes no lifecycle event, since
 // the external event already records why the task woke; restarted lifecycle
@@ -46,8 +47,13 @@ func (tx *Tx) Attach(ctx context.Context, ref Ref, ev *model.ExternalPayload, wa
 		if from.IsDone() {
 			n.ChannelMessage = fmt.Sprintf("Task %d woken by event %d: %s (%s)", task.ID, event.ID, ev.Description, ev.URL)
 		}
-	} else if err := tx.s.store.CreateEvent(ctx, tx.sql, event); err != nil {
-		return nil, err
+	} else {
+		if _, err := tx.load(ctx, RouterActor, ref); err != nil {
+			return nil, err
+		}
+		if err := tx.s.store.CreateEvent(ctx, tx.sql, event); err != nil {
+			return nil, err
+		}
 	}
 	n.Resources = []model.NotificationResource{
 		{Action: "updated", Type: "task", ID: ref.ID},

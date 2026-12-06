@@ -35,7 +35,7 @@ func TestTestEventFireSkipsOutboundSideEffects(t *testing.T) {
 			reacted = true
 		},
 	}
-	srv := New(Options{Store: st, Router: router})
+	srv := New(Options{Store: st, Router: router, Tasks: router.Tasks})
 	org := teststore.CreateOrg(t, srv.store, nil)
 	ctx := apiauth.WithUser(t.Context(), &apiauth.UserInfo{
 		ID:     org.UserID,

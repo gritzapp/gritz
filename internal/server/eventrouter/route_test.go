@@ -649,7 +649,10 @@ func TestRouteTriggerYields(t *testing.T) {
 			// Act
 			plan, err := r.Plan(t.Context(), input)
 			assert.NilError(t, err)
-			outcomes := r.Apply(t.Context(), input, plan)
+			outcomes, err := r.Tasks.InTxValue(t.Context(), func(tx *taskservice.Tx) ([]eventrouter.RouteOutcome, error) {
+				return r.Apply(t.Context(), tx, input, plan)
+			})
+			assert.NilError(t, err)
 
 			// Assert - a yield creates nothing, and doesn't forward the event
 			// to the holder, whose kind doesn't list it.
@@ -695,7 +698,10 @@ func TestRouteTriggerAndDeliveryAreIndependent(t *testing.T) {
 	// Act
 	plan, err := r.Plan(t.Context(), input)
 	assert.NilError(t, err)
-	outcomes := r.Apply(t.Context(), input, plan)
+	outcomes, err := r.Tasks.InTxValue(t.Context(), func(tx *taskservice.Tx) ([]eventrouter.RouteOutcome, error) {
+		return r.Apply(t.Context(), tx, input, plan)
+	})
+	assert.NilError(t, err)
 
 	// Assert
 	assert.Assert(t, cmp.Len(outcomes, 1))
