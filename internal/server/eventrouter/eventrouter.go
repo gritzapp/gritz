@@ -245,14 +245,33 @@ func (r *Router) eventTypes(ctx context.Context, input model.InputEvent, orgIDs 
 
 // Apply is the write half of routing: it adds the event to every planned
 // delivery's task, waking it when the delivery wakes, and creates a task for
-// every trigger match that didn't yield. A task it fails to deliver to or
-// create is logged and left without IDs, so one bad task doesn't stop the
-// rest. It returns one RouteOutcome per
-// org of the plan, in the plan's order. It never invokes OnRouteOutcome; Route
-// layers that on top of the returned outcomes, and TestEvent's fire mode calls
-// Apply directly to route a synthetic event as an ordinary event without any
-// outbound side effects.
+// every trigger match that didn't yield, each in a transaction of its own
+// whose notifications it publishes after commit. A task it fails to deliver
+// to or create is logged and left without IDs, so one bad task doesn't stop
+// the rest. It returns one RouteOutcome per org of the plan, in the plan's
+// order. It never invokes OnRouteOutcome; Route layers that on top of the
+// returned outcomes, and TestEvent's fire mode calls Apply directly to route a
+// synthetic event as an ordinary event without any outbound side effects.
 func (r *Router) Apply(ctx context.Context, input model.InputEvent, plan *Plan) []RouteOutcome {
+	return r.apply(ctx, input, plan, func(f func(tx *taskservice.Tx) error) error {
+		return r.Tasks.InTx(ctx, f)
+	})
+}
+
+// ApplyTx is Apply inside the caller's tx: it writes the plan without
+// committing, and its notifications are queued on tx, published when the
+// caller's transaction commits. Each delivery and creation runs under a
+// savepoint (see taskservice.Tx.Savepoint), so one that fails is logged and
+// rolled back alone, and leaves tx usable.
+func (r *Router) ApplyTx(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, plan *Plan) []RouteOutcome {
+	return r.apply(ctx, input, plan, func(f func(tx *taskservice.Tx) error) error {
+		return tx.Savepoint(ctx, func() error { return f(tx) })
+	})
+}
+
+// apply writes the plan, running each delivery and creation through run: its
+// own transaction for Apply, a savepoint of the caller's for ApplyTx.
+func (r *Router) apply(ctx context.Context, input model.InputEvent, plan *Plan, run func(f func(tx *taskservice.Tx) error) error) []RouteOutcome {
 	var outcomes []RouteOutcome
 	index := map[int64]int{}
 	outcome := func(orgID int64) *RouteOutcome {
@@ -265,8 +284,11 @@ func (r *Router) Apply(ctx context.Context, input model.InputEvent, plan *Plan) 
 		return &outcomes[i]
 	}
 	for _, d := range plan.Deliveries {
-		event, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Event, error) {
-			return tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, input.ExternalPayload(), d.Wake)
+		var event *model.Event
+		err := run(func(tx *taskservice.Tx) error {
+			var err error
+			event, err = tx.Attach(ctx, taskservice.Ref{ID: d.TaskID, OrgID: d.OrgID}, input.ExternalPayload(), d.Wake)
+			return err
 		})
 		if err != nil {
 			r.Log.Error("failed to deliver event to task", "task_id", d.TaskID, "err", err)
@@ -278,8 +300,11 @@ func (r *Router) Apply(ctx context.Context, input model.InputEvent, plan *Plan) 
 	}
 	for _, m := range plan.Triggers {
 		if len(m.YieldedTo) == 0 {
-			task, err := r.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Task, error) {
-				return r.create(ctx, tx, input, m)
+			var task *model.Task
+			err := run(func(tx *taskservice.Tx) error {
+				var err error
+				task, err = r.create(ctx, tx, input, m)
+				return err
 			})
 			if err != nil {
 				r.Log.Error("failed to create task from trigger", "org_id", m.OrgID, "agent_id", m.Agent.ID, "err", err)

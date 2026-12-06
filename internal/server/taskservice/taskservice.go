@@ -118,6 +118,30 @@ func (tx *Tx) Notify(n model.Notification) {
 	tx.notifications = append(tx.notifications, n)
 }
 
+// Savepoint runs f under a savepoint of tx and releases it when f succeeds.
+// When f fails, it rolls tx back to the savepoint, dropping f's writes and the
+// notifications f queued, and returns f's error: tx stays usable, so one
+// failed change doesn't abort the caller's other changes in it. Savepoints
+// nest.
+func (tx *Tx) Savepoint(ctx context.Context, f func() error) error {
+	// One name serves every savepoint: each is released or rolled back to
+	// before its enclosing one, and a nested savepoint of the same name
+	// shadows the outer until then.
+	if _, err := tx.sql.ExecContext(ctx, "SAVEPOINT taskservice"); err != nil {
+		return err
+	}
+	queued := len(tx.notifications)
+	if err := f(); err != nil {
+		tx.notifications = tx.notifications[:queued]
+		if _, rbErr := tx.sql.ExecContext(ctx, "ROLLBACK TO SAVEPOINT taskservice"); rbErr != nil {
+			return errors.Join(err, rbErr)
+		}
+		return err
+	}
+	_, err := tx.sql.ExecContext(ctx, "RELEASE SAVEPOINT taskservice")
+	return err
+}
+
 // Actor is who makes a change.
 type Actor struct {
 	// Actor is recorded on the lifecycle events the change writes.

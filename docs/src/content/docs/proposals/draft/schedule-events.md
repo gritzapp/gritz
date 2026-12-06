@@ -230,14 +230,16 @@ still creates a task beside the woken one.
 The scheduler routes the event inside its claim transaction, so an
 occurrence's task and the `next_run_at` advance commit together, as today.
 
-`Router` gets `ApplyTx`, which is `Apply` inside a caller's transaction:
-`attach` and `create` take a `tx`, join it instead of opening their own, and
-return their notifications instead of publishing them. `Apply` becomes
-`ApplyTx` in a transaction of its own, per delivery and creation as today, so
-its behaviour doesn't change.
+`Router` gets `ApplyTx`, which is `Apply` inside a caller's
+`taskservice.Tx`: each delivery and creation joins it instead of opening a
+transaction of its own, and queues its notifications on it, to be published
+when the caller's transaction commits. `Apply` runs the same code with a
+transaction of its own per delivery and creation, as today, so its behaviour
+doesn't change.
 
 `ApplyTx` keeps `Apply`'s best-effort contract: each delivery and creation runs
-under a savepoint (`SAVEPOINT` / `ROLLBACK TO SAVEPOINT`), so one that fails is
+under a savepoint (`taskservice.Tx.Savepoint`: `SAVEPOINT` / `ROLLBACK TO
+SAVEPOINT`, dropping the notifications queued since), so one that fails is
 logged and rolled back alone, and doesn't abort the scheduler's transaction.
 `Plan` stays outside the transaction; it only reads.
 
@@ -248,8 +250,8 @@ logged and rolled back alone, and doesn't abort the scheduler's transaction.
 2. `AdvanceSchedule` with `LastRunAt` now and `LastTaskID` set to the task the
    schedule's agent's trigger created, or nil when none did (it yielded, or no
    trigger matched).
-3. Collect the notifications, which `Tick` publishes after commit as it does
-   today.
+3. The notifications are queued on the tick's `taskservice.Tx`, which
+   publishes them after commit as it does today.
 
 `fire` no longer locks or reads the agent: `Router.create` already does
 `LockLiveAgent` in the transaction it is given.
@@ -319,8 +321,8 @@ type InputEvent struct {
 }
 
 // ApplyTx is Apply inside the caller's tx: it writes the plan without
-// committing and returns the notifications to publish after commit. // new
-func (r *Router) ApplyTx(ctx context.Context, tx *sql.Tx, input InputEvent, plan *Plan) ([]RouteOutcome, []model.Notification)
+// committing, and queues its notifications on tx. // new
+func (r *Router) ApplyTx(ctx context.Context, tx *taskservice.Tx, input InputEvent, plan *Plan) []RouteOutcome
 ```
 
 ```go
