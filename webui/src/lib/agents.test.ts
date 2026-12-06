@@ -38,7 +38,6 @@ const agent = create(AgentSchema, {
       cronExpr: '0 3 * * *',
       timezone: 'UTC',
       enabled: true,
-      prompt: 'Triage.',
       lastTaskId: 99n,
     },
   ],
