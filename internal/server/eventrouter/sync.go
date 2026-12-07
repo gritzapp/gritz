@@ -8,8 +8,8 @@ import (
 )
 
 // Sync routes events synchronously, in the request that produced them: in
-// each org they reach, it locks their resource and routes them in a
-// transaction of its own, then hands the outcomes to OnRouteOutcome.
+// each org they reach, it routes them in a transaction of its own, then hands
+// the outcomes to OnRouteOutcome.
 //
 // It is temporary. The webhook handlers move to the event queue, and
 // TestEvent fire and FireSchedule to the queue's shared routing with its
@@ -62,28 +62,12 @@ func (s *Sync) Route(ctx context.Context, input model.InputEvent) (int, error) {
 	return n, nil
 }
 
-// RouteOrg routes events in orgID in a transaction of its own: it takes the
-// lock of their resource and routes them in order (see Router.Route). Once
-// the transaction commits it hands each outcome with a delivery or a trigger
-// match to OnRouteOutcome, and returns one outcome per event. An error rolls
-// every event back.
-//
-// The events are one producer call's, about one resource: they share their
-// URL.
+// RouteOrg routes events in orgID in a transaction of its own (see
+// Router.Route). Once the transaction commits it hands each outcome with a
+// delivery or a trigger match to OnRouteOutcome, and returns one outcome per
+// event. An error rolls every event back.
 func (s *Sync) RouteOrg(ctx context.Context, orgID int64, events []model.InputEvent) ([]RouteOutcome, error) {
-	for _, input := range events[1:] {
-		if input.URL != events[0].URL {
-			panic("eventrouter: RouteOrg of events on different resources")
-		}
-	}
 	outcomes, err := s.Tasks.InTxValue(ctx, func(tx *taskservice.Tx) ([]RouteOutcome, error) {
-		resource, err := s.Router.Resource(ctx, tx.SQL(), orgID, events[0])
-		if err != nil {
-			return nil, err
-		}
-		if err := s.Router.Store.LockResource(ctx, tx.SQL(), orgID, resource); err != nil {
-			return nil, err
-		}
 		return s.Router.Route(ctx, tx, orgID, events)
 	})
 	if err != nil {

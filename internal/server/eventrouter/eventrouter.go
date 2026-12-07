@@ -88,22 +88,17 @@ type Router struct {
 	Registry *SchemaRegistry
 }
 
-// Resource returns the event's resource in orgID, the key routing locks with
-// store.LockResource: the canonical URL its event type's link types give it,
+// resource returns the event's resource, the key Route locks with
+// store.LockResource: the canonical URL its event type def (when ok) gives it,
 // which subscribed links and claims are keyed on, or its URL as sent when the
-// org has no such event type or no link type accepts the URL. It reads in tx
-// (nil for none).
-func (r *Router) Resource(ctx context.Context, tx pgx.Tx, orgID int64, input model.InputEvent) (string, error) {
-	def, ok, err := r.eventType(ctx, tx, orgID, input)
-	if err != nil {
-		return "", err
-	}
+// org has no such event type or no link type accepts the URL.
+func (r *Router) resource(def model.EventTypeDef, ok bool, input model.InputEvent) string {
 	if ok {
 		if url, ok := r.Registry.CanonicalURL(def, input.URL); ok {
-			return url, nil
+			return url
 		}
 	}
-	return input.URL, nil
+	return input.URL
 }
 
 // Plan routes the event in orgID without side effects, reading in tx (nil for
@@ -127,6 +122,15 @@ func (r *Router) Resource(ctx context.Context, tx pgx.Tx, orgID int64, input mod
 // Deliveries are sorted by task ID, the order Route locks their tasks in, so
 // two routes that reach the same tasks can't deadlock on them.
 func (r *Router) Plan(ctx context.Context, tx pgx.Tx, orgID int64, input model.InputEvent) (*Plan, error) {
+	def, ok, err := r.eventType(ctx, tx, orgID, input)
+	if err != nil {
+		return nil, err
+	}
+	return r.plan(ctx, tx, orgID, input, def, ok)
+}
+
+// plan is Plan with the event's type in orgID already looked up: def, when ok.
+func (r *Router) plan(ctx context.Context, tx pgx.Tx, orgID int64, input model.InputEvent, def model.EventTypeDef, ok bool) (*Plan, error) {
 	plan := &Plan{}
 	agents, err := r.Store.ListAgents(ctx, tx, orgID)
 	if err != nil {
@@ -147,10 +151,6 @@ func (r *Router) Plan(ctx context.Context, tx pgx.Tx, orgID int64, input model.I
 	agentByID := map[int64]*model.Agent{}
 	for _, agent := range agents {
 		agentByID[agent.ID] = agent
-	}
-	def, ok, err := r.eventType(ctx, tx, orgID, input)
-	if err != nil {
-		return nil, err
 	}
 
 	// Every subscribed link on the resource. They hold the claims triggers
@@ -251,22 +251,41 @@ func (r *Router) eventType(ctx context.Context, tx pgx.Tx, orgID int64, input mo
 // back tx, and the notifications it queues on tx publish when the caller
 // commits; the IDs it sets are real only then.
 //
-// The caller holds the events' resource lock (see Resource and
-// store.LockResource), so no other routing on the resource interleaves with
-// the plan and its writes. Every event has a URL: one without names no
-// resource, and routes nowhere.
+// Route first takes the lock of the events' resource in orgID (see
+// store.LockResource), held until tx ends, so no other routing on the
+// resource interleaves with the plans and their writes. The events are one
+// producer call's, about one resource: they share their URL. Every event has
+// a URL: one without names no resource, and routes nowhere.
 //
 // A task or an agent deleted since the plan is a deterministic skip: the
 // delivery or the trigger match is logged and left without IDs, and tx is
 // still usable. Any other error is returned at once, and the caller must roll
 // tx back.
 func (r *Router) Route(ctx context.Context, tx *taskservice.Tx, orgID int64, events []model.InputEvent) ([]RouteOutcome, error) {
-	var outcomes []RouteOutcome
+	if events[0].URL == "" {
+		panic("eventrouter: Route of an event with no URL")
+	}
+	type eventType struct {
+		def model.EventTypeDef
+		ok  bool
+	}
+	var types []eventType
 	for _, input := range events {
-		if input.URL == "" {
-			panic("eventrouter: Route of an event with no URL")
+		if input.URL != events[0].URL {
+			panic("eventrouter: Route of events on different resources")
 		}
-		plan, err := r.Plan(ctx, tx.SQL(), orgID, input)
+		def, ok, err := r.eventType(ctx, tx.SQL(), orgID, input)
+		if err != nil {
+			return nil, err
+		}
+		types = append(types, eventType{def, ok})
+	}
+	if err := r.Store.LockResource(ctx, tx.SQL(), orgID, r.resource(types[0].def, types[0].ok, events[0])); err != nil {
+		return nil, fmt.Errorf("lock resource: %w", err)
+	}
+	var outcomes []RouteOutcome
+	for i, input := range events {
+		plan, err := r.plan(ctx, tx.SQL(), orgID, input, types[i].def, types[i].ok)
 		if err != nil {
 			return nil, fmt.Errorf("plan: %w", err)
 		}

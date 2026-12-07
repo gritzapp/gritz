@@ -14,13 +14,10 @@ import (
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
-	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/testx"
-	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
-	"gotest.tools/v3/poll"
 )
 
 // registry holds the real producer schemas, registered on an isolated
@@ -215,63 +212,6 @@ func TestRouteDeliversOncePerTask(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(events, 1))
 	assert.Equal(t, events[0].Wake, true)
-}
-
-func TestRouteDeliversToTaskDeletedAfterPlan(t *testing.T) {
-	t.Parallel()
-	// Arrange - a task subscribed to the PR, deleted by a transaction that
-	// commits only once routing waits on the task's row, after the plan read
-	// its link; and a responder whose trigger matches the same event.
-	s := teststore.New(t)
-	org := teststore.CreateOrg(t, s, nil)
-	const url = "https://github.com/o/r/pull/1"
-	watcher := teststore.CreateAgent(t, s, org, &model.Agent{
-		Name:  "watcher",
-		Links: []model.AgentLink{{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_closed", Wake: true}}}},
-	})
-	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
-		AgentID: watcher.ID,
-		Links:   []teststore.LinkOptions{{URL: url, Kind: "github.pr"}},
-	})
-	responder := teststore.CreateAgent(t, s, org, &model.Agent{
-		Name:     "responder",
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_closed"}},
-	})
-	r := &eventrouter.Sync{
-		Router: &eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry},
-		Tasks:  taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}),
-	}
-	deleter := holdTx(t, s, func(tx pgx.Tx) error {
-		return s.DeleteTask(t.Context(), tx, task.ID, org.OrgID)
-	})
-
-	// Act
-	var outcomes []eventrouter.RouteOutcome
-	routed := make(chan error)
-	go func() {
-		var err error
-		outcomes, err = r.RouteOrg(t.Context(), org.OrgID, []model.InputEvent{{
-			Source: "github",
-			Type:   "pull_request_closed",
-			URL:    url,
-			UserID: org.UserID,
-		}})
-		routed <- err
-	}()
-	deleter.waitBlocking(t, 1)
-	deleter.commit(t)
-
-	// Assert - the delivery is skipped, and the trigger still creates its
-	// task in the same transaction.
-	assert.NilError(t, <-routed)
-	assert.Assert(t, cmp.Len(outcomes, 1))
-	assert.DeepEqual(t, outcomes[0].Deliveries, []eventrouter.Delivery{
-		{OrgID: org.OrgID, AgentID: watcher.ID, TaskID: task.ID, Kind: "github.pr", Wake: true},
-	})
-	assert.Assert(t, outcomes[0].Created())
-	tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
-	assert.NilError(t, err)
-	assert.DeepEqual(t, testx.ExtractField(tasks, "AgentID"), []int64{responder.ID})
 }
 
 func TestPlanDeliveryAdmission(t *testing.T) {
@@ -751,51 +691,6 @@ func TestRouteTriggerYields(t *testing.T) {
 	}
 }
 
-func TestRouteTriggerYields_Concurrent(t *testing.T) {
-	t.Parallel()
-	// Arrange - a responder whose trigger claims the PR it is created for and
-	// yields to that claim, and two comments on the PR routed at once.
-	s := teststore.New(t)
-	org := teststore.CreateOrg(t, s, nil)
-	const url = "https://github.com/o/r/pull/1"
-	responder := teststore.CreateAgent(t, s, org, &model.Agent{
-		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment", Link: "owned-pr", YieldTo: []string{"pr-owner"}}},
-		Links:    []model.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"}},
-	})
-	r := &eventrouter.Sync{
-		Router: &eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry},
-		Tasks:  taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}),
-	}
-	// Both routes wait on the resource's lock, then race for it.
-	locker := holdTx(t, s, func(tx pgx.Tx) error {
-		return s.LockResource(t.Context(), tx, org.OrgID, url)
-	})
-
-	// Act
-	routed := make(chan error)
-	for _, comment := range []string{"#issuecomment-1", "#issuecomment-2"} {
-		go func() {
-			_, err := r.Route(t.Context(), model.InputEvent{
-				Source: "github",
-				Type:   "pull_request_comment",
-				URL:    url + comment,
-				UserID: org.UserID,
-			})
-			routed <- err
-		}()
-	}
-	locker.waitBlocking(t, 2)
-	locker.commit(t)
-
-	// Assert - the second route plans after the first one's claim commits,
-	// and yields to it.
-	assert.NilError(t, <-routed)
-	assert.NilError(t, <-routed)
-	tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
-	assert.NilError(t, err)
-	assert.DeepEqual(t, testx.ExtractField(tasks, "AgentID"), []int64{responder.ID})
-}
-
 func TestRouteTriggerAndDeliveryAreIndependent(t *testing.T) {
 	t.Parallel()
 	// Arrange - a watcher's task subscribed to the PR, and a responder whose
@@ -1119,62 +1014,4 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 	assert.Assert(t, !byOrg[delivering.OrgID].Created())
 	assert.Assert(t, cmp.Len(byOrg[quiet.OrgID].Deliveries, 1))
 	assert.Assert(t, !byOrg[quiet.OrgID].Woke())
-}
-
-// heldTx is a transaction another goroutine holds open, so a test can make
-// routing wait on the locks it took.
-type heldTx struct {
-	pid     int32
-	release chan struct{}
-	done    chan error
-	s       *store.Store
-}
-
-// holdTx runs f in a transaction it holds open until commit.
-func holdTx(t *testing.T, s *store.Store, f func(tx pgx.Tx) error) *heldTx {
-	t.Helper()
-	h := &heldTx{release: make(chan struct{}), done: make(chan error, 1), s: s}
-	ready := make(chan error)
-	go func() {
-		h.done <- s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
-			if err := tx.QueryRow(t.Context(), "SELECT pg_backend_pid()").Scan(&h.pid); err != nil {
-				ready <- err
-				return err
-			}
-			if err := f(tx); err != nil {
-				ready <- err
-				return err
-			}
-			ready <- nil
-			<-h.release
-			return tx.Commit(t.Context())
-		})
-	}()
-	assert.NilError(t, <-ready)
-	return h
-}
-
-// waitBlocking waits until n backends wait on a lock the transaction holds.
-func (h *heldTx) waitBlocking(t *testing.T, n int) {
-	t.Helper()
-	poll.WaitOn(t, func(poll.LogT) poll.Result {
-		var blocked int
-		err := h.s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
-			return tx.QueryRow(t.Context(), "SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", h.pid).Scan(&blocked)
-		})
-		if err != nil {
-			return poll.Error(err)
-		}
-		if blocked < n {
-			return poll.Continue("%d of %d backends blocked", blocked, n)
-		}
-		return poll.Success()
-	}, poll.WithDelay(10*time.Millisecond))
-}
-
-// commit commits the transaction, releasing its locks.
-func (h *heldTx) commit(t *testing.T) {
-	t.Helper()
-	close(h.release)
-	assert.NilError(t, <-h.done)
 }

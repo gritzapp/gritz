@@ -108,9 +108,8 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 //     tasks the event would be delivered to — without writing any events or
 //     tasks rows.
 //   - Fire (fire=true, OpOrgWrite): routes the event for real through the
-//     shared write path (Router.Route, under the resource lock), waking/creating
-//     real tasks and persisting real events — no different from a webhook-born
-//     event (§3). GitHub reactions and other outbound side effects are
+//     shared write path (Router.Route), waking/creating real tasks and
+//     persisting real events — no different from a webhook-born event (§3). GitHub reactions and other outbound side effects are
 //     deliberately not fired: its routing carries no OnRouteOutcome (§5).
 //
 // Every event is validated against its type's schema, as the custom webhook
