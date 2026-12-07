@@ -399,32 +399,30 @@ var ServerCommand = &cli.Command{
 			return fmt.Errorf("failed to start jobs client: %w", err)
 		}
 
-		shutdownDone := make(chan struct{})
-		go func() {
-			defer close(shutdownDone)
+		var wg sync.WaitGroup
+		wg.Go(func() {
 			<-ctx.Done()
 			slog.Info("shutdown signal received")
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			var wg sync.WaitGroup
-			wg.Go(func() {
-				if err := httpServer.Shutdown(shutdownCtx); err != nil {
-					slog.Error("shutdown error", "err", err)
-				}
-			})
-			wg.Go(func() {
-				if err := jobsClient.Stop(shutdownCtx); err != nil {
-					slog.Error("jobs client stop error", "err", err)
-				}
-			})
-			wg.Wait()
-		}()
+			if err := httpServer.Shutdown(shutdownCtx); err != nil {
+				slog.Error("shutdown error", "err", err)
+			}
+		})
+		wg.Go(func() {
+			<-ctx.Done()
+			stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := jobsClient.Stop(stopCtx); err != nil {
+				slog.Error("jobs client stop error", "err", err)
+			}
+		})
 
 		slog.Info("starting server", "addr", addr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("server error: %w", err)
 		}
-		<-shutdownDone
+		wg.Wait()
 
 		slog.Info("server stopped")
 		return nil
