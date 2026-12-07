@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
@@ -108,11 +107,10 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 //     trigger that matched, whether it would create a task or yield, and the
 //     tasks the event would be delivered to — without writing any events or
 //     tasks rows.
-//   - Fire (fire=true, OpOrgWrite): applies the plan for real via the shared
-//     write path (Router.Apply), waking/creating real tasks and persisting real
-//     events — no different from a webhook-born event (§3). GitHub reactions and
-//     other outbound side effects are deliberately not fired: the injected router
-//     carries no OnRouteOutcome (§5).
+//   - Fire (fire=true, OpOrgWrite): routes the event for real through the
+//     shared write path (Router.Route), waking/creating real tasks and
+//     persisting real events — no different from a webhook-born event (§3). GitHub reactions and other outbound side effects are
+//     deliberately not fired: its routing carries no OnRouteOutcome (§5).
 //
 // Every event is validated against its type's schema, as the custom webhook
 // validates a custom event, and rejected with InvalidArgument for an unknown
@@ -174,42 +172,29 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 		input.UserID = ""
 	}
 
-	// Plan is the shared read-only planner — running it (not a parallel
-	// simulator) is what guarantees the dry-run report agrees with what firing
-	// would do.
-	plan, err := s.router.Plan(ctx, input)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	// Scope to the caller's org (§4): Plan evaluates every org the caller is a
-	// member of, but a test event is explicitly about the one org the operator is
-	// looking at, and firing must only touch that org's tasks.
-	plan.Deliveries = slices.DeleteFunc(plan.Deliveries, func(d eventrouter.Delivery) bool {
-		return d.OrgID != caller.OrgID
-	})
-	plan.Triggers = slices.DeleteFunc(plan.Triggers, func(m eventrouter.TriggerMatch) bool {
-		return m.OrgID != caller.OrgID
-	})
-
-	// Fire: apply the scoped plan for real through the shared write path. The
-	// injected router carries no OnRouteOutcome, so this wakes/creates tasks and
-	// persists events (with the composed Details on each ExternalPayload) but
-	// fires no GitHub reaction or other outbound side effect (§5). A fired event
-	// is an ordinary event — nothing marks it as synthetic (§3). The plan is
-	// applied in one transaction, all or nothing; the outcome carries the plan
-	// with the written rows' IDs set.
+	// Fire: route the event for real in the caller's org (§4) through the
+	// shared write path. Its routing carries no OnRouteOutcome, so this
+	// wakes/creates tasks and persists events (with the composed Details on
+	// each ExternalPayload) but fires no GitHub reaction or other outbound side
+	// effect (§5). A fired event is an ordinary event — nothing marks it as
+	// synthetic (§3). It is routed in one transaction, all or nothing; the
+	// outcome carries the plan with the written rows' IDs set.
+	//
+	// Dry run: Plan is the shared read-only planner — running it (not a
+	// parallel simulator) is what guarantees the dry-run report agrees with
+	// what firing would do.
+	var plan *eventrouter.Plan
 	if req.Fire {
-		outcomes, err := s.router.Apply(ctx, input, plan)
+		outcomes, err := s.routing.RouteOrg(ctx, caller.OrgID, []model.InputEvent{input})
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
-		applied := &eventrouter.Plan{}
-		for _, outcome := range outcomes {
-			applied.Deliveries = append(applied.Deliveries, outcome.Deliveries...)
-			applied.Triggers = append(applied.Triggers, outcome.Triggers...)
+		plan = &eventrouter.Plan{Deliveries: outcomes[0].Deliveries, Triggers: outcomes[0].Triggers}
+	} else {
+		plan, err = s.router.Plan(ctx, nil, caller.OrgID, input)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
 		}
-		plan = applied
 	}
 
 	agents, err := s.store.ListAgents(ctx, nil, caller.OrgID)

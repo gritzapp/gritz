@@ -8,7 +8,6 @@ package sqlc
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -169,92 +168,46 @@ func (q *Queries) ListAgents(ctx context.Context, orgID int64) ([]Agent, error) 
 	return items, nil
 }
 
-const listAgentsForEvent = `-- name: ListAgentsForEvent :many
-WITH event_orgs AS (
-    SELECT o.id, TRUE::boolean AS is_member
-    FROM orgs o
-    JOIN org_members m ON m.org_id = o.id
-    WHERE m.user_id = $1 AND o.archived = FALSE
-    UNION
-    SELECT o.id, FALSE::boolean AS is_member
-    FROM orgs o
-    WHERE o.id = ANY($2::BIGINT[])
-      AND o.archived = FALSE
-      AND NOT EXISTS (
+const listEventOrgs = `-- name: ListEventOrgs :many
+SELECT o.id
+FROM orgs o
+WHERE o.archived = FALSE
+  AND (
+      o.id = ANY($1::BIGINT[])
+      OR EXISTS (
           SELECT 1 FROM org_members m
-          WHERE m.org_id = o.id AND m.user_id = $1
+          WHERE m.org_id = o.id AND m.user_id = $2
       )
-)
-SELECT a.id, a.org_id, a.name, a.workspace, a.runner, a.prompt, a.auto_archive, a.variables, a.triggers, a.links, a.created_at, a.updated_at, a.deleted_at, a.features, a.monogram_hue, a.monogram_text, e.is_member
-FROM agents a
-JOIN event_orgs e ON e.id = a.org_id
-WHERE a.deleted_at IS NULL
-ORDER BY a.org_id, a.name, a.id
+  )
+  AND EXISTS (
+      SELECT 1 FROM agents a
+      WHERE a.org_id = o.id AND a.deleted_at IS NULL
+  )
+ORDER BY o.id
 `
 
-type ListAgentsForEventParams struct {
-	UserID string  `json:"user_id"`
+type ListEventOrgsParams struct {
 	OrgIds []int64 `json:"org_ids"`
+	UserID string  `json:"user_id"`
 }
 
-type ListAgentsForEventRow struct {
-	ID           int64              `json:"id"`
-	OrgID        int64              `json:"org_id"`
-	Name         string             `json:"name"`
-	Workspace    string             `json:"workspace"`
-	Runner       string             `json:"runner"`
-	Prompt       string             `json:"prompt"`
-	AutoArchive  int64              `json:"auto_archive"`
-	Variables    json.RawMessage    `json:"variables"`
-	Triggers     json.RawMessage    `json:"triggers"`
-	Links        json.RawMessage    `json:"links"`
-	CreatedAt    time.Time          `json:"created_at"`
-	UpdatedAt    time.Time          `json:"updated_at"`
-	DeletedAt    pgtype.Timestamptz `json:"deleted_at"`
-	Features     json.RawMessage    `json:"features"`
-	MonogramHue  pgtype.Int4        `json:"monogram_hue"`
-	MonogramText string             `json:"monogram_text"`
-	IsMember     bool               `json:"is_member"`
-}
-
-// The live agents of every org an event routes in, with whether the actor is
-// a member of the org. Member orgs (joined via org_members) have is_member =
-// TRUE. The orgs in org_ids (the event's orgs) that the actor is NOT a member
-// of have is_member = FALSE; the caller admits only public triggers and public
-// events of link kinds in them. Membership wins on overlap (the NOT EXISTS drops a passed org
-// the actor already belongs to). An empty org_ids reduces this to the member
-// orgs; an empty user_id yields just the non-member branch.
-func (q *Queries) ListAgentsForEvent(ctx context.Context, arg ListAgentsForEventParams) ([]ListAgentsForEventRow, error) {
-	rows, err := q.db.Query(ctx, listAgentsForEvent, arg.UserID, arg.OrgIds)
+// The orgs an event of the actor routes in: every unarchived org the actor
+// is a member of, and the unarchived orgs in org_ids (the event's orgs), each
+// only when it has a live agent. An empty org_ids reduces this to the member
+// orgs; an empty user_id to the passed-in ones.
+func (q *Queries) ListEventOrgs(ctx context.Context, arg ListEventOrgsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listEventOrgs, arg.OrgIds, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListAgentsForEventRow{}
+	items := []int64{}
 	for rows.Next() {
-		var i ListAgentsForEventRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrgID,
-			&i.Name,
-			&i.Workspace,
-			&i.Runner,
-			&i.Prompt,
-			&i.AutoArchive,
-			&i.Variables,
-			&i.Triggers,
-			&i.Links,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
-			&i.Features,
-			&i.MonogramHue,
-			&i.MonogramText,
-			&i.IsMember,
-		); err != nil {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

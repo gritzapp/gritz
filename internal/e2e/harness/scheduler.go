@@ -24,7 +24,6 @@ func (o *Org) FireSchedule(agentID, id int64) {
 		Router: &eventrouter.Router{
 			Log:      slog.Default(),
 			Store:    o.server.Store,
-			Tasks:    o.server.tasks,
 			Registry: eventrouter.DefaultSchemaRegistry,
 		},
 	})

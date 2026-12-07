@@ -150,23 +150,23 @@ func (RouteArgs) Kind() string { return "route_events" }
 
 `Worker.Work` does, in one `taskservice.InTx`:
 
-1. **Lock the resource.** `store.LockResource(tx, orgID, url)` takes
-   `pg_advisory_xact_lock` on a hash of the org and the events' canonical URL
-   (see [Ordering](#ordering-and-yield_to)).
-2. **Route each event, in order.** `Router.Route` plans it (`Plan` now reads
-   in the transaction, after the lock) and applies the plan: `Attach` for
-   each delivery, `create` for each trigger match that doesn't yield.
-3. **Run the outcome hooks** for the event's source (see
+1. **Route the events, in order.** `Router.Route` first locks the resource:
+   `store.LockResource(tx, orgID, url)` takes `pg_advisory_xact_lock` on a
+   hash of the org and the events' canonical URL (see
+   [Ordering](#ordering-and-yield_to)). It then plans each event (`Plan` now
+   reads in the transaction, after the lock) and applies the plan: `Attach`
+   for each delivery, `create` for each trigger match that doesn't yield.
+2. **Run the outcome hooks** for the event's source (see
    [Outcome hooks](#outcome-hooks)), which insert follow-up jobs in the same
    transaction.
-4. **Complete the job** with `jobs.Client.CompleteTx` (River's
+3. **Complete the job** with `jobs.Client.CompleteTx` (River's
    `JobCompleteTx`) on the same transaction.
 
 The transaction commits, and `InTx` publishes the queued notifications.
 
-Steps 1 to 3 are one function, `Routing.RouteTx`, shared with the callers
+Steps 1 and 2 are one function, `Routing.RouteTx`, shared with the callers
 that route inline (`TestEvent` fire and `FireSchedule`, see
-[Inline routing](#inline-routing)). The worker adds only step 4.
+[Inline routing](#inline-routing)). The worker adds only step 3.
 
 **What a retry does.** Any error rolls the whole transaction back: no event
 row, no task, no claim, no follow-up job, and the job is still `running`.
@@ -291,8 +291,8 @@ couldn't act on them anyway; they are River's retries.
 `TestEvent` fire and `FireSchedule` answer with what the
 router did: the task created, the event delivered. They don't enqueue. Each
 calls `Routing.Route` for the caller's org, which runs `RouteTx` in a
-`taskservice.InTx` of its own: `store.LockResource` on (org, URL),
-`Router.Route`, and the same outcome hooks as the worker. The response is
+`taskservice.InTx` of its own: `Router.Route`, which takes the lock on
+(org, URL), and the same outcome hooks as the worker. The response is
 built from the returned outcomes, as today, with `created_task_id` and
 `event_id` set.
 
@@ -337,9 +337,9 @@ event.
 
 ### Ordering and `yield_to`
 
-**Events on one resource in one org are routed one at a time.** The job's
-first statement is the advisory lock on (org, canonical URL), held until
-commit. The router runs at `READ COMMITTED`, so the plan's reads, made after
+**Events on one resource in one org are routed one at a time.** Before it
+plans anything, `Router.Route` takes the advisory lock on (org, canonical
+URL), held until commit. The router runs at `READ COMMITTED`, so the plan's reads, made after
 the lock is granted, see everything the previous job on that resource
 committed: the task it created, the link and claim it stamped, the event it
 woke a task with.
@@ -492,8 +492,8 @@ type Routing struct{ ... }
 // running hooks by event source.
 func NewRouting(r *eventrouter.Router, tasks *taskservice.Service, hooks map[string]OutcomeHook) *Routing
 
-// RouteTx locks the events' resource in orgID, routes them in order and runs
-// the outcome hooks, in tx.
+// RouteTx routes the events in orgID in order (Router.Route takes the
+// resource lock) and runs the outcome hooks, in tx.
 func (r *Routing) RouteTx(ctx context.Context, tx *taskservice.Tx, orgID int64, events []model.InputEvent) ([]eventrouter.RouteOutcome, error)
 
 // Route runs RouteTx in a transaction of its own, for callers that need the
@@ -531,8 +531,8 @@ type Router struct {
 // Plan routes the event in orgID without side effects, reading in tx (nil for none). // changed: one org, a tx
 func (r *Router) Plan(ctx context.Context, tx pgx.Tx, orgID int64, input model.InputEvent) (*Plan, error)
 
-// Route plans and applies each event in orgID inside tx, in order, and returns
-// one outcome per event; the caller holds the resource lock. // changed
+// Route takes the lock of the events' resource in orgID, then plans and
+// applies each event inside tx, in order, and returns one outcome per event. // changed
 func (r *Router) Route(ctx context.Context, tx *taskservice.Tx, orgID int64, events []model.InputEvent) ([]RouteOutcome, error)
 
 // func (r *Router) Apply(...)   // removed: Route applies in the caller's tx
@@ -610,12 +610,10 @@ No proto changes.
    `store.ListEventOrgs`. The handlers, `TestEvent` fire and `FireSchedule`
    call it through a temporary synchronous wrapper (one `InTx` per org, the
    old `OnRouteOutcome` after commit), which slice 6 deletes; the scheduler
-   calls `LockResource` and `Router.Route` for the schedule's org in its tick.
+   calls `Router.Route` for the schedule's org in its tick. `Router.Route`
+   takes the resource lock itself.
    `Router.Apply` and `Router.ApplyTx` go.
-   Depends on: nothing. Verifiable by: the existing router tests; a test that
-   two concurrent routes of events on one resource with a `yield_to` trigger
-   create one task; a delivery to a task deleted after the plan is a skip,
-   not an aborted transaction.
+   Depends on: nothing. Verifiable by: the existing router tests.
 4. **Route worker** — Delivers: `eventqueue` (`RouteArgs`, `Enqueuer`,
    `Routing`, `Worker`, outcome hooks), `InputEvent` as JSON with `Meta` as
    `json.RawMessage`, registered on the client. No producer uses it yet.

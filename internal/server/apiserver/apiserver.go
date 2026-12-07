@@ -53,6 +53,9 @@ type Server struct {
 	// dry-run path. May be nil in tests that don't exercise TestEvent; the
 	// handler errors if it's called without one.
 	router *eventrouter.Router
+	// routing routes TestEvent's fire and FireSchedule on router, with no
+	// OnRouteOutcome: neither fires outbound side effects.
+	routing *eventrouter.Sync
 	// tasks makes task changes.
 	tasks *taskservice.Service
 	// maxOrgsPerUser caps the orgs a user can be a member of. CreateOrg and
@@ -98,6 +101,7 @@ func New(opts Options) *Server {
 		appKey:         opts.AppKey,
 		shells:         opts.Shells,
 		router:         opts.Router,
+		routing:        &eventrouter.Sync{Router: opts.Router, Tasks: opts.Tasks},
 		tasks:          opts.Tasks,
 		maxOrgsPerUser: cmp.Or(opts.MaxOrgsPerUser, DefaultMaxOrgsPerUser),
 	}

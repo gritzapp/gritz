@@ -149,3 +149,18 @@ func (q *Queries) ListLinksByTask(ctx context.Context, arg ListLinksByTaskParams
 	}
 	return items, nil
 }
+
+const lockResource = `-- name: LockResource :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::BIGINT::TEXT || ' ' || $2::TEXT, 0))
+`
+
+type LockResourceParams struct {
+	OrgID int64  `json:"org_id"`
+	Url   string `json:"url"`
+}
+
+// Takes the transaction-scoped advisory lock of a resource in an org.
+func (q *Queries) LockResource(ctx context.Context, arg LockResourceParams) error {
+	_, err := q.db.Exec(ctx, lockResource, arg.OrgID, arg.Url)
+	return err
+}

@@ -142,13 +142,9 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.Schedule) error {
 	now := time.Now()
 	input := gritzevents.ScheduleEvent(sched)
-	plan, err := s.router.Plan(ctx, input)
+	outcomes, err := s.router.Route(ctx, tx, sched.OrgID, []model.InputEvent{input})
 	if err != nil {
-		return fmt.Errorf("plan: %w", err)
-	}
-	outcomes, err := s.router.ApplyTx(ctx, tx, input, plan)
-	if err != nil {
-		return fmt.Errorf("apply: %w", err)
+		return fmt.Errorf("route: %w", err)
 	}
 
 	// The event's triggers are its agent's alone, so a created task is the

@@ -160,11 +160,9 @@ func (s *Server) OAuthLink() *oauthlink.Handler {
 // WebhookHandler returns the HTTP handler for GitHub App webhook events.
 func (s *Server) WebhookHandler() http.Handler {
 	return &WebhookHandler{
-		Router: &eventrouter.Router{
-			Log:      s.log,
-			Store:    s.store,
-			Tasks:    s.tasks,
-			Registry: eventrouter.DefaultSchemaRegistry,
+		Router: &eventrouter.Sync{
+			Router: &eventrouter.Router{Log: s.log, Store: s.store, Registry: eventrouter.DefaultSchemaRegistry},
+			Tasks:  s.tasks,
 			OnRouteOutcome: func(ctx context.Context, o eventrouter.RouteOutcome) {
 				// react is synchronous; the goroutine + detached context +
 				// timeout keep a slow GitHub round-trip off the webhook path.
