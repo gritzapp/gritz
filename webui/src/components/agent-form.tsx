@@ -35,6 +35,8 @@ import { EventTypePicker, SOURCE_LABELS } from '@/components/event-type-picker'
 import { FieldLabel, SaveBar, SectionHeading } from '@/components/form-layout'
 import { LinkKindItem, LinkTypeIcon, linkTypeName, TriggerItem } from '@/components/agent-overview'
 import { DeleteAgentDialog } from '@/components/delete-agent-dialog'
+import { openTaskSwitcher } from '@/components/task-switcher'
+import { toast } from 'sonner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1236,7 +1238,23 @@ function ScheduleEditor({
 // to the last task, and its Fire now button.
 function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
   const orgId = useOrgId()
-  const fire = useMutation(fireSchedule)
+  const navigate = useNavigate()
+  // One task opens; several open in the task switcher to pick from.
+  const fire = useMutation(fireSchedule, {
+    onSuccess: ({ taskIds }) => {
+      if (taskIds.length === 0) {
+        toast('The fire reached no task.')
+      } else if (taskIds.length === 1) {
+        void navigate({
+          to: '/tasks/$id',
+          params: { id: String(taskIds[0]) },
+          search: { org: orgId },
+        })
+      } else {
+        openTaskSwitcher(taskIds)
+      }
+    },
+  })
   const taskLink = (id: bigint) => (
     <Link
       key={String(id)}
@@ -1279,16 +1297,6 @@ function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
         Fire now
       </Button>
       {fire.error && <span className="text-destructive">{fire.error.message}</span>}
-      {fire.data && (
-        <span>
-          Fired:{' '}
-          <span className="text-foreground">
-            {fire.data.taskIds.length === 0
-              ? 'reached no task'
-              : fire.data.taskIds.map((id, i) => [i > 0 && ', ', taskLink(id)])}
-          </span>
-        </span>
-      )}
     </div>
   )
 }

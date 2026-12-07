@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@connectrpc/connect-query'
+import { useQueries } from '@tanstack/react-query'
+import { createQueryOptions, useQuery, useTransport } from '@connectrpc/connect-query'
 import { timestampDate } from '@bufbuild/protobuf/wkt'
 import { formatDistanceToNow } from 'date-fns'
-import { listTasks } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
+import { getTask, listTasks } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
 import type { Task } from '@/gen/gritz/v1/gritz_pb'
 import {
   CommandDialog,
@@ -21,10 +22,21 @@ import { useOrgId } from '@/hooks/use-org-id'
 // covers the recent work a quick-switch is for.
 const PAGE_SIZE = 100
 
+const OPEN_EVENT = 'gritz:open-task-switcher'
+
+// openTaskSwitcher opens the switcher listing just the given tasks, in place
+// of the recent ones, so the user picks one of them.
+export function openTaskSwitcher(taskIds: bigint[]) {
+  document.dispatchEvent(new CustomEvent<bigint[]>(OPEN_EVENT, { detail: taskIds }))
+}
+
 // TaskSwitcher is the ctrl/cmd-K quick-switch palette. It is mounted once by the
 // root route so the shortcut works from any page.
 export function TaskSwitcher() {
   const [open, setOpen] = useState(false)
+  // The tasks openTaskSwitcher asked for; null for the recent tasks.
+  const [taskIds, setTaskIds] = useState<bigint[] | null>(null)
+  const transport = useTransport()
   const navigate = useNavigate()
   const orgId = useOrgId()
 
@@ -35,10 +47,19 @@ export function TaskSwitcher() {
       }
       // Ctrl/Cmd-K is the browser's "focus the search bar" binding; claim it.
       event.preventDefault()
+      setTaskIds(null)
       setOpen((prev) => !prev)
     }
+    const onOpen = (event: Event) => {
+      setTaskIds((event as CustomEvent<bigint[]>).detail)
+      setOpen(true)
+    }
     document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
+    document.addEventListener(OPEN_EVENT, onOpen)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener(OPEN_EVENT, onOpen)
+    }
   }, [])
 
   // Only fetch once the palette has been opened. React Query keeps the page
@@ -47,10 +68,20 @@ export function TaskSwitcher() {
   const { data, isLoading } = useQuery(
     listTasks,
     { pageSize: PAGE_SIZE, pageToken: '', archived: false },
-    { enabled: open },
+    { enabled: open && taskIds === null },
   )
+  const given = useQueries({
+    queries: (taskIds ?? []).map((id) => ({
+      ...createQueryOptions(getTask, { id }, { transport }),
+      enabled: open,
+    })),
+  })
 
-  const tasks = data?.tasks ?? []
+  const tasks =
+    taskIds === null
+      ? (data?.tasks ?? [])
+      : given.flatMap((q) => (q.data?.task ? [q.data.task] : []))
+  const loading = taskIds === null ? isLoading : given.some((q) => q.isLoading)
 
   const handleSelect = (task: Task) => {
     setOpen(false)
@@ -71,7 +102,7 @@ export function TaskSwitcher() {
     >
       <CommandInput placeholder="Go to recent task..." />
       <CommandList className="max-h-[60vh]">
-        <CommandEmpty>{isLoading ? 'Loading tasks...' : 'No tasks found.'}</CommandEmpty>
+        <CommandEmpty>{loading ? 'Loading tasks...' : 'No tasks found.'}</CommandEmpty>
         {tasks.map((task) => (
           <CommandItem
             key={String(task.id)}

@@ -18,6 +18,7 @@ import { useOrgId } from '@/hooks/use-org-id'
 import { useOrgSSE } from '@/hooks/use-org-sse'
 import { ConnectionIndicator } from '@/components/connection-indicator'
 import { TaskSwitcher } from '@/components/task-switcher'
+import { Toaster } from '@/components/ui/sonner'
 import { ThemeToggle, useApplyTheme } from '@/components/theme-toggle'
 import {
   Select,
@@ -211,6 +212,7 @@ function RootComponent() {
         </main>
       </div>
       <TaskSwitcher />
+      <Toaster />
       <Suspense>
         <ReactQueryDevtools buttonPosition="top-right" />
       </Suspense>
