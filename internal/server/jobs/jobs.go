@@ -4,7 +4,6 @@ package jobs
 import (
 	"context"
 	"log/slog"
-	"time"
 
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -24,11 +23,6 @@ const (
 
 // poolMaxConns caps the connections River's own queries take.
 const poolMaxConns = 10
-
-// rescueAfter is how long a job may stay running before River rescues it for
-// another attempt: well above any worker's timeout, so only a job whose
-// replica died or stalled is rescued.
-const rescueAfter = 5 * time.Minute
 
 // Options configures the server's River client.
 type Options struct {
@@ -70,9 +64,8 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 			QueueEvents:    {MaxWorkers: opts.Workers},
 			QueueReactions: {MaxWorkers: opts.Workers},
 		},
-		RescueStuckJobsAfter: rescueAfter,
-		Workers:              workers,
-		Logger:               opts.Log,
+		Workers: workers,
+		Logger:  opts.Log,
 	})
 	if err != nil {
 		pool.Close()

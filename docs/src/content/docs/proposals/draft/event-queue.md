@@ -108,8 +108,7 @@ it the DSN and the worker count, and doesn't import River:
   maintenance: the job cleaner, the stuck-job rescuer and scheduled-job
   promotion. No extra infrastructure.
 - **Rescue.** A hard-killed job stays `running` until `RescueStuckJobsAfter`,
-  which `jobs.New` lowers to 5 minutes for the whole client (River has no
-  per-queue setting), well above the job timeout. A run that stalls past it
+  River's default of one hour, far above the job timeout. A run that stalls past it
   and still commits routes its job's events twice, which is accepted (see
   [What a job is](#what-a-job-is)).
 - **Retention.** River's defaults: completed jobs for 24h, discarded jobs for
@@ -194,7 +193,7 @@ is applied once, except after a rescue:
   committing: on a job that is no longer running, it returns the row
   without an error (checked against River 0.51 on `riverpgxv5`). So both
   runs commit, and the job's events are routed twice. This is accepted: it
-  takes a run stalled for minutes on a job whose timeout is 30s.
+  takes a run stalled for an hour on a job whose timeout is 30s.
 - A redelivered webhook is deduplicated at insert: `RouteArgs` is unique by
   `(org_id, key)` when the producer has a delivery ID (see
   [Producers](#producers)). River's default unique states include
