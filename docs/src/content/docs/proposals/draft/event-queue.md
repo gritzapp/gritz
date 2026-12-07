@@ -90,11 +90,11 @@ it the DSN and the worker count, and doesn't import River:
 - **Schema.** The client's `Schema` is `store.RiverSchema` (`river`), where
   the migrator put the tables.
 - **Queues.** Events get an `events` queue, with `MaxWorkers` from a
-  `--jobs-workers` flag (0 makes a replica insert-only). GitHub reactions get
-  a `reactions` queue of their own, so a slow GitHub API never delays routing.
+  `--jobs-workers` flag (default 10, and above 0: every replica works the
+  queues; there is no insert-only mode). GitHub reactions get a `reactions`
+  queue of their own, so a slow GitHub API never delays routing.
 - **Lifecycle.** Workers are registered with `AddWorker` before `Start`.
-  `gritz server` calls `Start` next to the archiver and the scheduler; on an
-  insert-only client it does nothing. `Start` runs River on a context that
+  `gritz server` calls `Start` next to the archiver and the scheduler. `Start` runs River on a context that
   the signal doesn't cancel, because cancelling River's start context is its
   hard stop, which cancels running jobs. On `SIGTERM` the server calls `Stop`
   with the same 30s budget as the HTTP server's shutdown: running jobs
@@ -107,10 +107,10 @@ it the DSN and the worker count, and doesn't import River:
   time, and leader election (`river_leader`) picks one replica for
   maintenance: the job cleaner, the stuck-job rescuer and scheduled-job
   promotion. No extra infrastructure.
-- **Rescue.** A hard-killed job stays `running` until `RescueStuckJobsAfter`;
-  for the `events` queue that is lowered to a few minutes, well above the job
-  timeout (see [What a job is](#what-a-job-is) for why a rescued job can't
-  apply twice).
+- **Rescue.** A hard-killed job stays `running` until `RescueStuckJobsAfter`,
+  which `jobs.New` lowers to 5 minutes for the whole client (River has no
+  per-queue setting), well above the job timeout (see
+  [What a job is](#what-a-job-is) for why a rescued job can't apply twice).
 - **Retention.** River's defaults: completed jobs for 24h, discarded jobs for
   7d. The completed-job retention is also the dedupe window for redelivered
   webhooks.
@@ -123,7 +123,7 @@ it the DSN and the worker count, and doesn't import River:
 **Testing.** The test database gets River's tables from `store.Migrate`, the
 same function the server runs.
 
-- **Enqueue sites** use an insert-only client and assert with a `teststore`
+- **Enqueue sites** use a client that isn't started and assert with a `teststore`
   helper that reads `river.river_job` by kind and `args->>'org_id'` for the test's
   own org, because test packages share one database and
   `rivertest.RequireInsertedTx` matches by kind only.
@@ -176,9 +176,10 @@ if it had arrived then. A job that keeps failing is discarded after
 `MaxAttempts` and stays visible in River UI; it holds back nothing but its own
 events in its own org.
 
-- `MaxAttempts: 8` with River's default backoff (`attempt^4` seconds): the
-  last attempt is about 80 minutes after the first. An event delivered later
-  than that is worth less than a visible failure.
+- `MaxAttempts: 5` with River's default backoff (`attempt^4` seconds): the
+  last attempt is about 6 minutes after the first. An event delivered later
+  than that is worth less than a visible failure, which River UI can retry
+  by hand.
 - `Timeout`: 30s. A route job is a handful of queries.
 
 **Idempotency.** The writes and the job's completion commit together, so a job
@@ -187,11 +188,16 @@ is applied exactly once:
 - A crash or error before commit leaves no writes and a job to retry.
 - A commit leaves the writes and a completed job, which is never run again.
 - If River rescues a job that is still running (a replica that stalled past
-  `RescueStuckJobsAfter`), the two runs race to complete it.
-  `JobCompleteTx` only completes a job that is still `running`, so the second
-  run blocks on the first one's row lock and then fails to complete it, and
-  its transaction rolls back. This has to be confirmed against
-  `riverpgxv5` in slice 4.
+  `RescueStuckJobsAfter`), the two runs race to complete it. River's
+  `JobCompleteTx` alone doesn't settle the race: on `riverpgxv5` it only
+  updates a job that is still `running`, but it returns a job it didn't
+  update without an error, so the losing run would commit its writes too
+  (checked against River 0.51). `jobs.Client.CompleteTx` therefore first
+  locks the job's row (`SELECT ... FOR UPDATE`) and returns
+  `jobs.ErrNotRunning` unless the job is still `running` at the run's own
+  attempt (a rescued job is fetched again at the next attempt). The second
+  run blocks on the first one's row lock, finds the job completed, or the
+  stale run finds a newer attempt, and its transaction rolls back.
 - A redelivered webhook is deduplicated at insert: `RouteArgs` is unique by
   `(org_id, key)` when the producer has a delivery ID (see
   [Producers](#producers)). River's default unique states include
@@ -331,9 +337,10 @@ the routing committed, and has its own retries.
 
 `InputEvent.Meta`, which only `react` reads, becomes `json.RawMessage`: job
 args are JSON, and the hook of the source that set it decodes it.
-`GitHubMeta` keeps `NodeID` and `InstallationID`; `AtlassianMeta` and
-`PagerDutyMeta` are only read in their handlers and stop being set on the
-event.
+The GitHub handler sets it to `GitHubMeta`'s JSON, which carries `NodeID` and
+`InstallationID` (the author fields are only read in the handler).
+`AtlassianMeta` is only read in its handler and stops being set on the event;
+`PagerDutyMeta` had no reader and goes.
 
 ### Ordering and `yield_to`
 
@@ -426,9 +433,13 @@ const (
 // Options configures the server's River client.
 type Options struct {
 	DSN     string
-	Workers int // max jobs per queue; 0 is insert-only
+	Workers int // max jobs per queue; above 0
 	Log     *slog.Logger
 }
+
+// ErrNotRunning is CompleteTx's error for a job no longer running at the
+// worker's attempt.
+var ErrNotRunning = errors.New("jobs: job is no longer running at this attempt")
 
 // Client is the server's River client, shared by every job kind. It owns its
 // pool, its worker bundle and the queue config.
@@ -441,7 +452,7 @@ func New(ctx context.Context, opts Options) (*Client, error)
 // AddWorker registers w; call before Start.
 func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T])
 
-// Start works the queues; on an insert-only client it does nothing.
+// Start works the queues.
 func (c *Client) Start() error
 
 // Stop lets running jobs finish, then closes the pool.
@@ -450,7 +461,8 @@ func (c *Client) Stop(ctx context.Context) error
 // InsertTx inserts a job in tx.
 func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) error
 
-// CompleteTx completes job in tx; ctx is the worker's.
+// CompleteTx completes job in tx, or returns ErrNotRunning when the job is no
+// longer running at its attempt; ctx is the worker's.
 func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job *river.Job[T]) error
 ```
 
@@ -506,8 +518,8 @@ type Worker struct {
 	// ...
 }
 
-// NewWorker returns a Worker routing with r.
-func NewWorker(r *Routing) *Worker
+// NewWorker returns a Worker routing with r and completing its jobs with c.
+func NewWorker(r *Routing, c *jobs.Client) *Worker
 
 // Work runs RouteTx and completes the job, in one transaction.
 func (w *Worker) Work(ctx context.Context, job *river.Job[RouteArgs]) error
@@ -602,8 +614,9 @@ No proto changes.
 2. **River client wiring** — Delivers: `internal/server/jobs`, the untraced
    capped pool, start and stop in `gritz server`, `--jobs-workers`, the
    `events` and `reactions` queue config. No job kinds. River refuses to
-   start a client with no registered worker, so `--jobs-workers` defaults to
-   0 (insert-only) until (4) registers the route worker and raises it.
+   start a client with no registered worker, so `--jobs-workers` defaulted to
+   0 (insert-only) until (4) registered the route worker, defaulted it to 10
+   and removed the insert-only mode.
    Depends on: (1). Verifiable by: the server starts and stops cleanly.
 3. **Transactional routing** — Delivers: `Router.Plan` on one org with a tx,
    `Router.Route(tx, org, events)`, `store.LockResource`,
@@ -616,13 +629,18 @@ No proto changes.
    Depends on: nothing. Verifiable by: the existing router tests.
 4. **Route worker** — Delivers: `eventqueue` (`RouteArgs`, `Enqueuer`,
    `Routing`, `Worker`, outcome hooks), `InputEvent` as JSON with `Meta` as
-   `json.RawMessage`, registered on the client. No producer uses it yet.
-   Depends on: (2), (3). Verifiable by: `rivertest.Worker` tests on
-   `riverpgxv5`: a job writes its events and completes in one transaction; a
-   forced error leaves nothing written and the job retryable; a second run of
-   a completed job (simulated rescue) writes nothing; uniqueness drops a
-   second insert with the same key; an inserted job is picked up on `NOTIFY`
-   without waiting for the poll interval.
+   `json.RawMessage`, registered on the client; `jobs.Client.CompleteTx`
+   refusing a job that is no longer running at the worker's attempt;
+   `--jobs-workers` defaulting to 10 with no insert-only mode. No producer
+   uses it yet. Depends on: (2), (3). Verified by: the existing tests, and a
+   throwaway test (not committed) running a real client on the test database:
+   an enqueued job created its task and completed within milliseconds of the
+   insert's `NOTIFY`; a second `Enqueue` with the same key inserted nothing; a
+   failing outcome hook left nothing written and the job `retryable`; River's
+   `JobCompleteTx` on a job already completed returned no error; and a second
+   run of a completed job (simulated rescue) returned `ErrNotRunning` and
+   wrote nothing. No tests are added in this slice: the e2e tests cover the
+   worker once (5) moves the handlers onto the queue.
 5. **Webhook handlers enqueue, and GitHub reactions as jobs** — Delivers: the
    GitHub, Jira, PagerDuty and custom handlers calling `Enqueue` with their
    delivery keys and answering `202`; the `github` outcome hook and
@@ -693,8 +711,8 @@ The docs task follows slice 5 with the custom webhook's `202` response
    and the timeline?
 2. **Custom event idempotency.** Custom events have no delivery ID. Should
    the envelope accept an `Idempotency-Key` header as the job's key?
-3. **`MaxAttempts` for events.** Eight attempts give up after about 80
-   minutes. Is a wake that late still useful, or should events give up
-   sooner and rely on River UI to retry by hand?
+3. ~~**`MaxAttempts` for events.**~~ Resolved: 5 attempts, giving up about
+   6 minutes after the first; a later wake is rarely useful, and River UI
+   retries a discarded job by hand.
 4. **The `CreateLink` half of #2558.** Take `LockResource` in `CreateLink`
    now that routing takes it, or leave it on hold with #2558?

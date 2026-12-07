@@ -599,7 +599,6 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 		Attrs:       model.Attrs{"mention": nil, "user": {"atlassian-abc123"}},
 		UserID:      "user-1",
 		Orgs:        []int64{1},
-		Meta:        AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: "Test User"},
 	}})
 }
 
@@ -655,7 +654,6 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 		URL:         "https://mycompany.atlassian.net/browse/PROJ-10",
 		UserID:      "user-1",
 		Orgs:        []int64{1},
-		Meta:        AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: "Test User"},
 	}})
 }
 
@@ -715,7 +713,6 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 			URL:         "https://mycompany.atlassian.net/browse/PROJ-13",
 			UserID:      "user-1",
 			Orgs:        []int64{1},
-			Meta:        AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: "Test User"},
 		},
 		{
 			Source:      "atlassian",
@@ -725,7 +722,6 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 			URL:         "https://mycompany.atlassian.net/browse/PROJ-13",
 			UserID:      "user-1",
 			Orgs:        []int64{1},
-			Meta:        AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: "Test User"},
 		},
 	})
 }

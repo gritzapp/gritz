@@ -76,7 +76,6 @@ func TestToInputEvent(t *testing.T) {
 					"assignees":    "User 123, User 456",
 					"incident_key": "d3640fbd41094207a1c11e58e46b1662",
 				},
-				Meta: PagerDutyMeta{EventID: "01DEN3VNJ6TQMW7E0DQAKSV6GI", WebhookID: "webhook-1"},
 			},
 		},
 		{
@@ -124,7 +123,6 @@ func TestToInputEvent(t *testing.T) {
 					"service": "API Service",
 					"urgency": "low",
 				},
-				Meta: PagerDutyMeta{EventID: "01DEN3VNJ6TQMW7E0DQAKSV6GJ", WebhookID: "webhook-1"},
 			},
 		},
 		{
@@ -149,13 +147,12 @@ func TestToInputEvent(t *testing.T) {
 				URL:         "https://acme.pagerduty.com/incidents/PGR0VU2",
 				Attrs:       model.Attrs{"user": {"PLH1HKV"}},
 				Details:     map[string]string{"title": "A little bump in the road"},
-				Meta:        PagerDutyMeta{EventID: "01DEN3VNKP2B6N4Q3S5D7Z8XYA", WebhookID: "webhook-1"},
 			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok, err := toInputEvent([]byte(tt.body), "webhook-1")
+			got, ok, err := toInputEvent([]byte(tt.body))
 
 			assert.NilError(t, err)
 			assert.Assert(t, ok)
@@ -183,7 +180,7 @@ func TestToInputEvent_EveryIncidentType(t *testing.T) {
 		t.Run(tt.eventType, func(t *testing.T) {
 			body := strings.Replace(triggered, "incident.triggered", tt.eventType, 1)
 
-			got, ok, err := toInputEvent([]byte(body), "")
+			got, ok, err := toInputEvent([]byte(body))
 
 			assert.NilError(t, err)
 			assert.Assert(t, ok)
@@ -286,6 +283,5 @@ func TestWebhookHandler_Routes(t *testing.T) {
 			"assignees":    "User 123, User 456",
 			"incident_key": "d3640fbd41094207a1c11e58e46b1662",
 		},
-		Meta: PagerDutyMeta{EventID: "01DEN3VNJ6TQMW7E0DQAKSV6GI", WebhookID: "f2a6b4c0-webhook"},
 	}})
 }
