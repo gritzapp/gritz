@@ -2,6 +2,7 @@ package githubserver
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/shurcooL/githubv4"
 
@@ -15,12 +16,17 @@ import (
 // target in GitHubMeta.NodeID — the comment for comment events, the review
 // summary for review submissions, the issue/PR for assignments — and the
 // reaction goes out over the GraphQL addReaction mutation, which accepts any of
-// them uniformly. Returns nil (not an error) when there's nothing to do: a
-// non-GitHub Meta, an event with no reactable target, or an org with no
-// installation.
+// them uniformly. Returns nil (not an error) when there's nothing to do: an
+// event with no Meta or no reactable target, or an org with no installation.
 func (s *Server) react(ctx context.Context, outcome eventrouter.RouteOutcome) error {
-	meta, ok := outcome.Input.Meta.(GitHubMeta)
-	if !ok || meta.NodeID == "" {
+	if len(outcome.Input.Meta) == 0 {
+		return nil
+	}
+	var meta GitHubMeta
+	if err := json.Unmarshal(outcome.Input.Meta, &meta); err != nil {
+		return err
+	}
+	if meta.NodeID == "" {
 		return nil
 	}
 

@@ -1408,7 +1408,7 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 			AuthorID:       ghUserID,
 			AuthorLogin:    "testuser",
 			InstallationID: installationID,
-		},
+		}.JSON(),
 	}})
 
 	// The installation is resolved with the event's installation id.
@@ -1514,7 +1514,7 @@ func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 		assert.Equal(t, rec.Body.String(), "processed")
 	}
 
-	meta := GitHubMeta{AuthorID: 999, AuthorLogin: "octocat", InstallationID: 99}
+	meta := GitHubMeta{AuthorID: 999, AuthorLogin: "octocat", InstallationID: 99}.JSON()
 	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{
 		{
 			Source:      "github",
@@ -1646,7 +1646,7 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 		}
 		return d
 	}
-	meta := GitHubMeta{AuthorID: 999, AuthorLogin: "octocat", InstallationID: 99}
+	meta := GitHubMeta{AuthorID: 999, AuthorLogin: "octocat", InstallationID: 99}.JSON()
 	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{
 		{
 			Source:      "github",

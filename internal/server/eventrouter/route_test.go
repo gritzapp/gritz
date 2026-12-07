@@ -2,6 +2,7 @@ package eventrouter_test
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"testing"
 	"time"
@@ -996,7 +997,7 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 		Type:   "pull_request_comment",
 		URL:    url,
 		Orgs:   []int64{creating.OrgID, delivering.OrgID, quiet.OrgID, idle.OrgID},
-		Meta:   "meta",
+		Meta:   json.RawMessage(`"meta"`),
 	})
 
 	// Assert - one outcome per org the event did something in, with its Meta.
@@ -1005,7 +1006,7 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 	assert.Assert(t, cmp.Len(got, 3))
 	byOrg := map[int64]eventrouter.RouteOutcome{}
 	for _, o := range got {
-		assert.Equal(t, o.Input.Meta, "meta")
+		assert.Equal(t, string(o.Input.Meta), `"meta"`)
 		byOrg[o.OrgID] = o
 	}
 	assert.Assert(t, byOrg[creating.OrgID].Created())

@@ -2,6 +2,7 @@ package githubserver
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -87,7 +88,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, input := range inputs {
 		input.Orgs = orgs
 		input.UserID = userID
-		input.Meta = meta
+		input.Meta = meta.JSON()
 
 		// Route event to subscribed tasks.
 		routed, err := h.Router.Route(r.Context(), input)
@@ -126,17 +127,19 @@ func (h *WebhookHandler) handleInstallationEvent(w http.ResponseWriter, r *http.
 	fmt.Fprintf(w, "cleared")
 }
 
-// GitHubMeta is attached to an model.InputEvent's Meta field, carrying
-// GitHub-native identity that the router does not interpret.
+// GitHubMeta is a delivery's GitHub-native identity, which the router does not
+// interpret. The handler resolves the author and the installation's orgs from
+// it; the event's Meta carries its JSON, the installation and the node, for
+// the reaction.
 type GitHubMeta struct {
-	AuthorID    int64
-	AuthorLogin string
+	AuthorID    int64  `json:"-"`
+	AuthorLogin string `json:"-"`
 
 	// InstallationID is the GitHub App installation the event was delivered
 	// through. The handler resolves it to the orgs the event belongs to
 	// (model.InputEvent.Orgs) so non-member actors can route via Public
 	// rules on those orgs.
-	InstallationID int64
+	InstallationID int64 `json:"installation_id,omitempty"`
 
 	// NodeID is the GraphQL global node ID of this event's reactable target: the
 	// comment for issue_comment, pull_request_comment and
@@ -148,7 +151,16 @@ type GitHubMeta struct {
 	// accepts any reactable node uniformly, so this single ID is all react needs
 	// regardless of event type.
 	// It is empty when the event has no reactable target.
-	NodeID string
+	NodeID string `json:"node_id,omitempty"`
+}
+
+// JSON encodes m for model.InputEvent.Meta.
+func (m GitHubMeta) JSON() json.RawMessage {
+	b, err := json.Marshal(m)
+	if err != nil {
+		panic(fmt.Sprintf("githubserver: encode GitHubMeta: %v", err))
+	}
+	return b
 }
 
 // Event-type strings set on model.InputEvent.Type by toInputEvents. They
@@ -178,7 +190,7 @@ const (
 
 // toInputEvents extracts the routable events from a webhook payload. Every
 // event of a delivery shares its sender and installation, which are returned
-// once as meta for the caller to set on each event's Meta. It returns no events
+// once as meta for the caller to resolve and set on each event's Meta. It returns no events
 // for payloads that should be ignored.
 func toInputEvents(webhookEvent any) ([]model.InputEvent, GitHubMeta) {
 	switch event := webhookEvent.(type) {

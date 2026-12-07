@@ -66,7 +66,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	input, ok, err := toInputEvent(body, r.Header.Get(pagerduty.WebhookIDHeader))
+	input, ok, err := toInputEvent(body)
 	if err != nil {
 		slog.Error("failed to parse PagerDuty webhook payload", "err", err)
 		http.Error(w, "invalid payload", http.StatusBadRequest)
@@ -93,14 +93,6 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "processed")
 }
 
-// PagerDutyMeta is attached to an InputEvent's Meta, for logs.
-type PagerDutyMeta struct {
-	// EventID is the event's ID, event.id in the payload.
-	EventID string
-	// WebhookID is the delivery's ID, the same across retries.
-	WebhookID string
-}
-
 // incidentEvents maps the PagerDuty event types whose data is an incident to
 // their gritz type and the words describing them, with and without a user.
 var incidentEvents = map[string]struct {
@@ -119,9 +111,8 @@ var incidentEvents = map[string]struct {
 }
 
 // toInputEvent extracts the routable event from a v3 webhook payload. It
-// returns false for an event type gritz doesn't handle. webhookID is the
-// delivery's WebhookIDHeader, carried in Meta.
-func toInputEvent(body []byte, webhookID string) (model.InputEvent, bool, error) {
+// returns false for an event type gritz doesn't handle.
+func toInputEvent(body []byte) (model.InputEvent, bool, error) {
 	payload, err := pagerduty.ParseWebhook(body)
 	if err != nil {
 		return model.InputEvent{}, false, err
@@ -134,7 +125,6 @@ func toInputEvent(body []byte, webhookID string) (model.InputEvent, bool, error)
 	if event.Agent != nil && event.Agent.Type == "user_reference" {
 		user = event.Agent
 	}
-	meta := PagerDutyMeta{EventID: event.ID, WebhookID: webhookID}
 
 	if event.EventType == "incident.annotated" {
 		note, err := event.Note()
@@ -155,7 +145,6 @@ func toInputEvent(body []byte, webhookID string) (model.InputEvent, bool, error)
 			URL:         note.Incident.HTMLURL,
 			Attrs:       attrs,
 			Details:     map[string]string{"title": note.Incident.Summary},
-			Meta:        meta,
 		}, true, nil
 	}
 
@@ -210,6 +199,5 @@ func toInputEvent(body []byte, webhookID string) (model.InputEvent, bool, error)
 		URL:         inc.HTMLURL,
 		Attrs:       attrs,
 		Details:     details,
-		Meta:        meta,
 	}, true, nil
 }

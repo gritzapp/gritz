@@ -95,7 +95,6 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// this org can fire even when the actor is unlinked.
 		input.Orgs = []int64{orgID}
 		input.UserID = userID
-		input.Meta = meta
 
 		// Route the event to subscribed tasks
 		routed, err := h.Router.Route(r.Context(), input)
@@ -110,8 +109,8 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "processed")
 }
 
-// AtlassianMeta is attached to an model.InputEvent's Meta field, carrying
-// Atlassian-native identity that the router does not interpret.
+// AtlassianMeta is the Atlassian-native identity of a payload's actor, which
+// the handler resolves to a gritz user.
 type AtlassianMeta struct {
 	AuthorAccountID   string
 	AuthorDisplayName string
@@ -131,7 +130,7 @@ const (
 // toInputEvents extracts the routable events from a Jira webhook payload: one
 // per change it reports, as a single jira:issue_updated can both add labels and
 // assign the issue. Every event of a payload shares its actor, which is
-// returned once as meta for the caller to set on each event's Meta. It returns
+// returned once as meta for the caller to resolve. It returns
 // no events for payloads that should be ignored.
 func toInputEvents(body []byte) ([]model.InputEvent, AtlassianMeta, error) {
 	payload, err := atlassian.ParseWebhook(body)

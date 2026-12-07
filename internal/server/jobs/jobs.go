@@ -27,21 +27,17 @@ const poolMaxConns = 10
 // Options configures the server's River client.
 type Options struct {
 	DSN     string
-	Workers int // max jobs worked at once per queue; 0 is insert-only
+	Workers int // max jobs worked at once per queue; above 0
 	Log     *slog.Logger
 }
 
 // Client is the server's River client. It owns its pool, its worker bundle
 // and the queue config.
 type Client struct {
-	log     *slog.Logger
 	pool    *pgxpool.Pool
 	workers *river.Workers
 	river   *river.Client[pgx.Tx]
-	// insertOnly is set when no queue is worked: Start and Stop leave the
-	// River client alone.
-	insertOnly bool
-	started    bool
+	started bool
 }
 
 // New returns a client on dsn, in store.RiverSchema. Its pool is its own,
@@ -49,6 +45,9 @@ type Client struct {
 // queries don't each make a span, and capped. Jobs are still inserted and
 // completed in the caller's transactions. The pool connects lazily.
 func New(ctx context.Context, opts Options) (*Client, error) {
+	if opts.Workers <= 0 {
+		panic("jobs: New with no workers: every client works its queues")
+	}
 	cfg, err := pgxpool.ParseConfig(opts.DSN)
 	if err != nil {
 		return nil, err
@@ -58,17 +57,13 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	var queues map[string]river.QueueConfig
-	if opts.Workers > 0 {
-		queues = map[string]river.QueueConfig{
-			QueueEvents:    {MaxWorkers: opts.Workers},
-			QueueReactions: {MaxWorkers: opts.Workers},
-		}
-	}
 	workers := river.NewWorkers()
 	rc, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Schema:  store.RiverSchema,
-		Queues:  queues,
+		Schema: store.RiverSchema,
+		Queues: map[string]river.QueueConfig{
+			QueueEvents:    {MaxWorkers: opts.Workers},
+			QueueReactions: {MaxWorkers: opts.Workers},
+		},
 		Workers: workers,
 		Logger:  opts.Log,
 	})
@@ -77,11 +72,9 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 		return nil, err
 	}
 	return &Client{
-		log:        opts.Log,
-		pool:       pool,
-		workers:    workers,
-		river:      rc,
-		insertOnly: queues == nil,
+		pool:    pool,
+		workers: workers,
+		river:   rc,
 	}, nil
 }
 
@@ -93,13 +86,9 @@ func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T]) {
 	river.AddWorker(c.workers, w)
 }
 
-// Start works the queues; on an insert-only client it does nothing.
+// Start works the queues. River refuses to start with no worker registered.
 func (c *Client) Start() error {
 	c.started = true
-	if c.insertOnly {
-		c.log.Info("jobs client is insert-only (0 workers)")
-		return nil
-	}
 	// Not the caller's context: cancelling Start's context is River's hard
 	// stop, which cancels running jobs. Stop stops softly instead.
 	return c.river.Start(context.Background())
@@ -107,10 +96,8 @@ func (c *Client) Start() error {
 
 // Stop lets running jobs finish, then closes the pool.
 func (c *Client) Stop(ctx context.Context) error {
-	if !c.insertOnly {
-		if err := c.river.Stop(ctx); err != nil {
-			return err
-		}
+	if err := c.river.Stop(ctx); err != nil {
+		return err
 	}
 	c.pool.Close()
 	return nil
@@ -122,8 +109,13 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 	return err
 }
 
-// CompleteTx completes job in tx. ctx must be the context River passed to
-// the job's worker.
+// CompleteTx completes job in tx, so that the job completes when the
+// worker's writes in tx commit. ctx must be the context River passed to the
+// job's worker.
+//
+// On a job that is no longer running (River rescued a stalled run and another
+// run completed it), River's JobCompleteTx returns the row without an error,
+// so a stalled run still commits: such a job's writes apply twice.
 func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job *river.Job[T]) error {
 	_, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
 	return err

@@ -22,6 +22,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/archiver"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
+	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	"github.com/gritzapp/gritz/internal/server/jobs"
@@ -166,7 +167,8 @@ var ServerCommand = &cli.Command{
 		},
 		&cli.IntFlag{
 			Name:    "jobs-workers",
-			Usage:   "Maximum number of jobs this replica works at once in each job queue. 0 makes the replica insert-only.",
+			Usage:   "Maximum number of jobs this replica works at once in each job queue",
+			Value:   10,
 			Sources: cli.EnvVars("GRITZ_JOBS_WORKERS"),
 		},
 		&cli.IntFlag{
@@ -394,6 +396,12 @@ var ServerCommand = &cli.Command{
 			slog.Info("scheduler disabled (--schedule-poll=0)")
 		}
 
+		routing := eventqueue.NewRouting(&eventrouter.Router{
+			Log:      slog.With("component", "eventqueue"),
+			Store:    st,
+			Registry: eventrouter.DefaultSchemaRegistry,
+		}, tasks, nil)
+		jobsClient.AddWorker(eventqueue.NewWorker(routing, jobsClient))
 		if err := jobsClient.Start(); err != nil {
 			return fmt.Errorf("failed to start jobs client: %w", err)
 		}
