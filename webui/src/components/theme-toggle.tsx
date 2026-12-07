@@ -12,7 +12,7 @@ import {
 // The stored preference is light, dark, or system (follow the OS). index.html
 // reads the same key before first paint so a dark page never flashes light;
 // keep the two in sync. usehooks-ts stores the value JSON-encoded.
-export const THEME_OPTIONS = { localStorageKey: 'gritz-theme' }
+const THEME_OPTIONS = { localStorageKey: 'gritz-theme' }
 
 const OPTIONS = [
   { value: 'light', label: 'Light', icon: Sun },

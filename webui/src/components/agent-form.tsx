@@ -36,7 +36,6 @@ import { FieldLabel, SaveBar, SectionHeading } from '@/components/form-layout'
 import { LinkKindItem, LinkTypeIcon, linkTypeName, TriggerItem } from '@/components/agent-overview'
 import { DeleteAgentDialog } from '@/components/delete-agent-dialog'
 import { openTaskSwitcher } from '@/components/task-switcher'
-import { toast } from 'sonner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1239,12 +1238,11 @@ function ScheduleEditor({
 function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
   const orgId = useOrgId()
   const navigate = useNavigate()
-  // One task opens; several open in the task switcher to pick from.
+  // One task opens; otherwise the task switcher lists the tasks to pick from,
+  // or shows its empty state when the fire reached none.
   const fire = useMutation(fireSchedule, {
     onSuccess: ({ taskIds }) => {
-      if (taskIds.length === 0) {
-        toast('The fire reached no task.')
-      } else if (taskIds.length === 1) {
+      if (taskIds.length === 1) {
         void navigate({
           to: '/tasks/$id',
           params: { id: String(taskIds[0]) },
