@@ -54,6 +54,8 @@ export function TaskSwitcher() {
       onOpenChange={setOpen}
       tasks={data?.tasks ?? []}
       loading={isLoading}
+      placeholder="Go to recent task..."
+      empty="No tasks found."
     />
   )
 }
@@ -65,11 +67,15 @@ export function TaskSwitcherDialog({
   onOpenChange,
   tasks,
   loading,
+  placeholder,
+  empty,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   tasks: Task[]
   loading: boolean
+  placeholder: string
+  empty: string
 }) {
   const navigate = useNavigate()
   const orgId = useOrgId()
@@ -91,9 +97,9 @@ export function TaskSwitcherDialog({
       description="Search your recent tasks by name, id, or workspace."
       className="sm:max-w-2xl"
     >
-      <CommandInput placeholder="Go to recent task..." />
+      <CommandInput placeholder={placeholder} />
       <CommandList className="max-h-[60vh]">
-        <CommandEmpty>{loading ? 'Loading tasks...' : 'No tasks found.'}</CommandEmpty>
+        <CommandEmpty>{loading ? 'Loading tasks...' : empty}</CommandEmpty>
         {tasks.map((task) => (
           <CommandItem
             key={String(task.id)}

@@ -1310,6 +1310,8 @@ function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
         onOpenChange={setSwitcherOpen}
         tasks={fired.flatMap((q) => (q.data?.task ? [q.data.task] : []))}
         loading={fired.some((q) => q.isLoading)}
+        placeholder="Tasks this fire reached..."
+        empty="The fire reached no task."
       />
     </div>
   )
