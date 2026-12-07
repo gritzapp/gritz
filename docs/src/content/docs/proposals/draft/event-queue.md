@@ -568,8 +568,7 @@ No proto changes.
    `dump:schema` task that leaves the `river` schema out of `schema.sql`.
    Depends on: nothing. Verifiable by: a fresh test database has River's
    tables after startup, `river_migration` has a row per version, a second
-   start is a no-op, two concurrent starts both succeed, and `schema.sql` is
-   unchanged.
+   start is a no-op, and `schema.sql` is unchanged.
 2. **River client wiring** — Delivers: `internal/server/jobs`, the untraced
    capped pool, start and stop in `gritz server`, `--jobs-workers`, the
    `events` and `reactions` queue config. No job kinds. Depends on: (1).
