@@ -62,7 +62,7 @@ func newScheduler(st *store.Store, agent *model.Agent, advanceErr error) (*Sched
 	sc := New(Options{
 		Store:  claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},
 		Tasks:  tasks,
-		Router: &eventrouter.Router{Log: slog.Default(), Store: st, Tasks: tasks, Registry: eventrouter.DefaultSchemaRegistry},
+		Router: &eventrouter.Router{Log: slog.Default(), Store: st, Registry: eventrouter.DefaultSchemaRegistry},
 	})
 	return sc, pub
 }

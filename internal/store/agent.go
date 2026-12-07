@@ -114,54 +114,16 @@ func (s *Store) LockAgentSchedules(ctx context.Context, tx pgx.Tx, orgID, agentI
 	return scheds, nil
 }
 
-// EventAgent is a live agent of an org an event routes in, and whether the
-// routing actor is a member of that org. A non-member org admits only public
-// triggers and public events of link kinds.
-type EventAgent struct {
-	Agent    *model.Agent
-	IsMember bool
-}
-
-// ListAgentsForEvent returns the live agents of every org an event of the
-// actor userID routes in, ordered by org, name and ID. Those orgs are every
-// org the user is a member of (IsMember true), and the passed-in orgs the user
-// is NOT a member of (IsMember false). Membership wins on overlap. An empty
-// orgs slice reduces this to the member orgs, and an empty userID to the
-// passed-in ones. An org with no live agent has no rows.
-func (s *Store) ListAgentsForEvent(ctx context.Context, tx pgx.Tx, userID string, orgs []int64) ([]EventAgent, error) {
-	rows, err := s.q(tx).ListAgentsForEvent(ctx, sqlc.ListAgentsForEventParams{
+// ListEventOrgs returns the orgs an event of userID in orgs reaches, ordered
+// by ID: those among orgs and userID's member orgs that are unarchived and
+// have a live agent. An org with no live agent has no unarchived task either,
+// so nothing routes there. An empty orgs reduces this to the member orgs, and
+// an empty userID to orgs.
+func (s *Store) ListEventOrgs(ctx context.Context, tx pgx.Tx, userID string, orgs []int64) ([]int64, error) {
+	return s.q(tx).ListEventOrgs(ctx, sqlc.ListEventOrgsParams{
 		UserID: userID,
 		OrgIds: orgs,
 	})
-	if err != nil {
-		return nil, err
-	}
-	var agents []EventAgent
-	for _, row := range rows {
-		a, err := toModelAgent(sqlc.Agent{
-			ID:           row.ID,
-			OrgID:        row.OrgID,
-			Name:         row.Name,
-			Workspace:    row.Workspace,
-			Runner:       row.Runner,
-			Prompt:       row.Prompt,
-			AutoArchive:  row.AutoArchive,
-			Variables:    row.Variables,
-			Triggers:     row.Triggers,
-			Links:        row.Links,
-			CreatedAt:    row.CreatedAt,
-			UpdatedAt:    row.UpdatedAt,
-			DeletedAt:    row.DeletedAt,
-			Features:     row.Features,
-			MonogramHue:  row.MonogramHue,
-			MonogramText: row.MonogramText,
-		})
-		if err != nil {
-			return nil, err
-		}
-		agents = append(agents, EventAgent{Agent: a, IsMember: row.IsMember})
-	}
-	return agents, nil
 }
 
 // UpdateAgent replaces the stored agent with a, matched by a.ID and a.OrgID.

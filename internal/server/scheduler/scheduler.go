@@ -35,6 +35,7 @@ import (
 type Store interface {
 	ClaimDueSchedules(ctx context.Context, tx pgx.Tx, limit int) ([]*model.Schedule, error)
 	AdvanceSchedule(ctx context.Context, tx pgx.Tx, id int64, orgID int64, adv store.ScheduleAdvance) error
+	LockResource(ctx context.Context, tx pgx.Tx, orgID int64, url string) error
 }
 
 // DefaultInterval is how often the scheduler tick fires when no override is set.
@@ -133,7 +134,8 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	return nil
 }
 
-// fire routes one occurrence of sched inside tx: its schedule.fired event is
+// fire routes one occurrence of sched inside tx, holding the lock of the
+// schedule's resource in its org until tx ends: its schedule.fired event is
 // delivered to the tasks linked to the schedule, and its agent's matching
 // trigger creates a task, then the schedule advances to its next occurrence.
 // The next fire is computed as the first occurrence strictly after now, never
@@ -142,13 +144,16 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.Schedule) error {
 	now := time.Now()
 	input := gritzevents.ScheduleEvent(sched)
-	plan, err := s.router.Plan(ctx, input)
+	resource, err := s.router.Resource(ctx, tx.SQL(), sched.OrgID, input)
 	if err != nil {
-		return fmt.Errorf("plan: %w", err)
+		return fmt.Errorf("resource: %w", err)
 	}
-	outcomes, err := s.router.ApplyTx(ctx, tx, input, plan)
+	if err := s.store.LockResource(ctx, tx.SQL(), sched.OrgID, resource); err != nil {
+		return fmt.Errorf("lock resource: %w", err)
+	}
+	outcomes, err := s.router.Route(ctx, tx, sched.OrgID, []model.InputEvent{input})
 	if err != nil {
-		return fmt.Errorf("apply: %w", err)
+		return fmt.Errorf("route: %w", err)
 	}
 
 	// The event's triggers are its agent's alone, so a created task is the

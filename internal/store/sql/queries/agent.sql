@@ -22,34 +22,26 @@ FROM agents
 WHERE org_id = $1 AND deleted_at IS NULL
 ORDER BY name, id;
 
--- name: ListAgentsForEvent :many
--- The live agents of every org an event routes in, with whether the actor is
--- a member of the org. Member orgs (joined via org_members) have is_member =
--- TRUE. The orgs in org_ids (the event's orgs) that the actor is NOT a member
--- of have is_member = FALSE; the caller admits only public triggers and public
--- events of link kinds in them. Membership wins on overlap (the NOT EXISTS drops a passed org
--- the actor already belongs to). An empty org_ids reduces this to the member
--- orgs; an empty user_id yields just the non-member branch.
-WITH event_orgs AS (
-    SELECT o.id, TRUE::boolean AS is_member
-    FROM orgs o
-    JOIN org_members m ON m.org_id = o.id
-    WHERE m.user_id = sqlc.arg(user_id) AND o.archived = FALSE
-    UNION
-    SELECT o.id, FALSE::boolean AS is_member
-    FROM orgs o
-    WHERE o.id = ANY(sqlc.arg(org_ids)::BIGINT[])
-      AND o.archived = FALSE
-      AND NOT EXISTS (
+-- name: ListEventOrgs :many
+-- The orgs an event of the actor routes in: every unarchived org the actor
+-- is a member of, and the unarchived orgs in org_ids (the event's orgs), each
+-- only when it has a live agent. An empty org_ids reduces this to the member
+-- orgs; an empty user_id to the passed-in ones.
+SELECT o.id
+FROM orgs o
+WHERE o.archived = FALSE
+  AND (
+      o.id = ANY(sqlc.arg(org_ids)::BIGINT[])
+      OR EXISTS (
           SELECT 1 FROM org_members m
           WHERE m.org_id = o.id AND m.user_id = sqlc.arg(user_id)
       )
-)
-SELECT a.id, a.org_id, a.name, a.workspace, a.runner, a.prompt, a.auto_archive, a.variables, a.triggers, a.links, a.created_at, a.updated_at, a.deleted_at, a.features, a.monogram_hue, a.monogram_text, e.is_member
-FROM agents a
-JOIN event_orgs e ON e.id = a.org_id
-WHERE a.deleted_at IS NULL
-ORDER BY a.org_id, a.name, a.id;
+  )
+  AND EXISTS (
+      SELECT 1 FROM agents a
+      WHERE a.org_id = o.id AND a.deleted_at IS NULL
+  )
+ORDER BY o.id;
 
 -- name: UpdateAgent :execrows
 UPDATE agents

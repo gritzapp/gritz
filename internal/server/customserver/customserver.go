@@ -40,7 +40,10 @@ func New(opts Options) *Server {
 // response's routed count is the sender's feedback.
 func (s *Server) WebhookHandler() http.Handler {
 	return &WebhookHandler{
-		Router: &eventrouter.Router{Log: s.log, Store: s.store, Tasks: s.tasks, Registry: eventrouter.DefaultSchemaRegistry},
-		Store:  s.store,
+		Router: &eventrouter.Sync{
+			Router: &eventrouter.Router{Log: s.log, Store: s.store, Registry: eventrouter.DefaultSchemaRegistry},
+			Tasks:  s.tasks,
+		},
+		Store: s.store,
 	}
 }

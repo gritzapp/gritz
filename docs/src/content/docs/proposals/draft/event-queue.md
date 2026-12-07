@@ -151,8 +151,8 @@ func (RouteArgs) Kind() string { return "route_events" }
 `Worker.Work` does, in one `taskservice.InTx`:
 
 1. **Lock the resource.** `store.LockResource(tx, orgID, url)` takes
-   `pg_advisory_xact_lock` on a hash of the org and the events' canonical URL
-   (see [Ordering](#ordering-and-yield_to)).
+   `pg_advisory_xact_lock` on a hash of the org and the events' canonical URL,
+   which `Router.Resource` resolves (see [Ordering](#ordering-and-yield_to)).
 2. **Route each event, in order.** `Router.Route` plans it (`Plan` now reads
    in the transaction, after the lock) and applies the plan: `Attach` for
    each delivery, `create` for each trigger match that doesn't yield.
@@ -527,6 +527,11 @@ type Router struct {
 	// Tasks *taskservice.Service              // removed: Route writes in the caller's tx
 	// OnRouteOutcome func(...)                // removed: see eventqueue.OutcomeHook
 }
+
+// Resource returns the event's resource in orgID, the key callers lock with
+// store.LockResource: the canonical URL its event type's link types give it,
+// or its URL as sent when none accepts it. // new
+func (r *Router) Resource(ctx context.Context, tx pgx.Tx, orgID int64, input model.InputEvent) (string, error)
 
 // Plan routes the event in orgID without side effects, reading in tx (nil for none). // changed: one org, a tx
 func (r *Router) Plan(ctx context.Context, tx pgx.Tx, orgID int64, input model.InputEvent) (*Plan, error)

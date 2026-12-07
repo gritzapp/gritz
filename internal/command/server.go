@@ -379,7 +379,6 @@ var ServerCommand = &cli.Command{
 				Router: &eventrouter.Router{
 					Log:      slog.With("component", "scheduler"),
 					Store:    st,
-					Tasks:    tasks,
 					Registry: eventrouter.DefaultSchemaRegistry,
 				},
 				Interval:  interval,

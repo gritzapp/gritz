@@ -81,6 +81,16 @@ func (s *Store) FindSubscribedLinks(ctx context.Context, tx pgx.Tx, url string, 
 	return links, nil
 }
 
+// LockResource takes the transaction-scoped advisory lock of url in orgID,
+// held until tx ends. Routing takes it before planning an event on url, so
+// events on one resource in one org are routed one at a time.
+func (s *Store) LockResource(ctx context.Context, tx pgx.Tx, orgID int64, url string) error {
+	if tx == nil {
+		panic("store: LockResource outside a transaction")
+	}
+	return s.q(tx).LockResource(ctx, sqlc.LockResourceParams{OrgID: orgID, Url: url})
+}
+
 func toModelLink(row sqlc.TaskLink) *model.Link {
 	return &model.Link{
 		ID:        row.ID,

@@ -107,12 +107,11 @@ func New(opts Options) *Server {
 		AppKey:         opts.AppKey,
 		Shells:         shell,
 		MaxOrgsPerUser: opts.MaxOrgsPerUser,
-		// Router powers TestEvent. It fires no outbound side effects, so
-		// OnRouteOutcome is intentionally left unset.
+		// Router powers TestEvent and FireSchedule. They fire no outbound
+		// side effects.
 		Router: &eventrouter.Router{
 			Log:      log,
 			Store:    opts.Store,
-			Tasks:    opts.Tasks,
 			Registry: eventrouter.DefaultSchemaRegistry,
 		},
 	}

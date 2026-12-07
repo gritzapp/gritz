@@ -256,43 +256,41 @@ func TestDeleteAgent_InUse(t *testing.T) {
 	}
 }
 
-func TestListAgentsForEvent(t *testing.T) {
+func TestListEventOrgs(t *testing.T) {
 	t.Parallel()
-	// Arrange: an agent in a member org (the actor belongs to it) and one in a
-	// distinct org the actor is NOT a member of.
+	// Arrange: an agent in a member org (the actor belongs to it), one in a
+	// distinct org the actor is NOT a member of, and a passed org with no agent.
 	s := teststore.New(t)
 	memberOrg := teststore.CreateOrg(t, s, nil)
 	nonMemberOrg := teststore.CreateOrg(t, s, nil)
-	memberAgent := teststore.CreateAgent(t, s, memberOrg, nil)
-	nonMemberAgent := teststore.CreateAgent(t, s, nonMemberOrg, nil)
+	agentless := teststore.CreateOrg(t, s, nil)
+	teststore.CreateAgent(t, s, memberOrg, nil)
+	teststore.CreateAgent(t, s, nonMemberOrg, nil)
 
 	// Act
-	result, err := s.ListAgentsForEvent(t.Context(), nil, memberOrg.UserID, []int64{nonMemberOrg.OrgID})
+	result, err := s.ListEventOrgs(t.Context(), nil, memberOrg.UserID, []int64{nonMemberOrg.OrgID, agentless.OrgID})
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, result, []store.EventAgent{
-		{Agent: memberAgent, IsMember: true},
-		{Agent: nonMemberAgent, IsMember: false},
-	})
+	assert.DeepEqual(t, result, []int64{memberOrg.OrgID, nonMemberOrg.OrgID})
 }
 
-func TestListAgentsForEvent_MembershipWins(t *testing.T) {
+func TestListEventOrgs_MemberAndPassed(t *testing.T) {
 	t.Parallel()
 	// Arrange: an org the actor is a member of, also named in the passed orgs.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	agent := teststore.CreateAgent(t, s, org, nil)
+	teststore.CreateAgent(t, s, org, nil)
 
 	// Act
-	result, err := s.ListAgentsForEvent(t.Context(), nil, org.UserID, []int64{org.OrgID})
+	result, err := s.ListEventOrgs(t.Context(), nil, org.UserID, []int64{org.OrgID})
 
-	// Assert: the org's agent is returned once, from the member branch.
+	// Assert: the org is returned once.
 	assert.NilError(t, err)
-	assert.DeepEqual(t, result, []store.EventAgent{{Agent: agent, IsMember: true}})
+	assert.DeepEqual(t, result, []int64{org.OrgID})
 }
 
-func TestListAgentsForEvent_ExcludesArchivedOrgs(t *testing.T) {
+func TestListEventOrgs_ExcludesArchivedOrgs(t *testing.T) {
 	t.Parallel()
 	// Arrange: an archived member org and an archived non-member org, each
 	// with an agent.
@@ -305,35 +303,34 @@ func TestListAgentsForEvent_ExcludesArchivedOrgs(t *testing.T) {
 	assert.NilError(t, s.ArchiveOrg(t.Context(), nil, nonMemberOrg.OrgID))
 
 	// Act
-	result, err := s.ListAgentsForEvent(t.Context(), nil, memberOrg.UserID, []int64{nonMemberOrg.OrgID})
+	result, err := s.ListEventOrgs(t.Context(), nil, memberOrg.UserID, []int64{nonMemberOrg.OrgID})
 
 	// Assert
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(result, 0))
 }
 
-func TestListAgentsForEvent_EmptyUser(t *testing.T) {
+func TestListEventOrgs_EmptyUser(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	agent := teststore.CreateAgent(t, s, org, nil)
+	teststore.CreateAgent(t, s, org, nil)
 
-	// Act: an empty user id yields just the non-member branch.
-	result, err := s.ListAgentsForEvent(t.Context(), nil, "", []int64{org.OrgID})
+	// Act: an empty user id yields just the passed-in orgs.
+	result, err := s.ListEventOrgs(t.Context(), nil, "", []int64{org.OrgID})
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, result, []store.EventAgent{{Agent: agent, IsMember: false}})
+	assert.DeepEqual(t, result, []int64{org.OrgID})
 }
 
-func TestListAgentsForEvent_ExcludesDeletedAgents(t *testing.T) {
+func TestListEventOrgs_ExcludesDeletedAgents(t *testing.T) {
 	t.Parallel()
-	// Arrange: a live agent and a deleted one in the actor's org.
+	// Arrange: the actor's org, whose only agent is deleted.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
-	live := teststore.CreateAgent(t, s, org, &model.Agent{Name: "live"})
-	deleted := teststore.CreateAgent(t, s, org, &model.Agent{Name: "deleted"})
+	deleted := teststore.CreateAgent(t, s, org, nil)
 	assert.NilError(t, s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
 		if err := s.DeleteAgent(t.Context(), tx, org.OrgID, deleted.ID); err != nil {
 			return err
@@ -342,11 +339,11 @@ func TestListAgentsForEvent_ExcludesDeletedAgents(t *testing.T) {
 	}))
 
 	// Act
-	result, err := s.ListAgentsForEvent(t.Context(), nil, org.UserID, nil)
+	result, err := s.ListEventOrgs(t.Context(), nil, org.UserID, nil)
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, result, []store.EventAgent{{Agent: live, IsMember: true}})
+	assert.Assert(t, cmp.Len(result, 0))
 }
 
 func TestAgentSchedules_CreateGetList(t *testing.T) {
