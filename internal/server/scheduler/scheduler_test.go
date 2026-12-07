@@ -113,7 +113,7 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 				Triggers: []model.AgentTrigger{{
 					Source:     gritzevents.Source,
 					Type:       gritzevents.EventTypeScheduleFired,
-					Conditions: []model.Condition{{Attr: "schedule", Op: "equals", Value: "nightly"}},
+					Conditions: []model.Condition{{Attr: "name", Op: "equals", Value: "nightly"}},
 					Prompt:     tt.triggerPrompt,
 				}},
 				Schedules: []*model.Schedule{{

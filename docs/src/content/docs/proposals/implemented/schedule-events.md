@@ -85,7 +85,7 @@ A new package, `internal/server/gritzevents`, registers source `gritz` into
 
 | Event type | Link types | Attrs |
 | --- | --- | --- |
-| `schedule.fired` | `gritz.schedule` | `schedule` (the schedule's name), `url` |
+| `schedule.fired` | `gritz.schedule` | `name` (the schedule's name), `url` |
 
 The event's `Description` is `Schedule "<name>" fired` and its `Data` is
 empty: what the occurrence asks for is the trigger's prompt. Schedule IDs are
@@ -120,7 +120,7 @@ triggers:
   - source: gritz
     type: schedule.fired
     conditions:
-      - attr: schedule
+      - attr: name
         op: equals
         value: nightly
     prompt: Check for outdated dependencies and open one PR.   # was the schedule's prompt
@@ -133,8 +133,8 @@ triggers:
   own agent. `InputEvent` gets an `AgentID`: when set, `Plan` considers only
   that agent's triggers. `ScheduleEvent` sets it to the schedule's agent.
   Deliveries are unaffected: a link names a schedule explicitly.
-- **The `schedule` condition.** A trigger with no `schedule` condition fires
-  on every schedule of its agent; a condition on `schedule` is how one
+- **The `name` condition.** A trigger with no `name` condition fires
+  on every schedule of its agent; a condition on `name` is how one
   schedule gets its own prompt.
 - **Task name.** A task created on `schedule.fired` is named like every other
   triggered task: the schedule's name is no longer its task name. The created
@@ -182,7 +182,7 @@ triggers:
   - source: gritz
     type: schedule.fired
     conditions:
-      - { attr: schedule, op: equals, value: nightly }
+      - { attr: name, op: equals, value: nightly }
     prompt: Check for outdated dependencies and open one PR.
     link: schedule
     yield_to: [owner]

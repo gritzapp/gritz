@@ -1054,7 +1054,7 @@ message AgentSchedule {
   // Set by the server. UpdateAgent keeps the schedule with this id, and its
   // last run; 0 adds a schedule. CreateAgent ignores it.
   int64 id = 1;
-  string name = 2;  // Its schedule.fired events' schedule attr.
+  string name = 2;  // Its schedule.fired events' name attr.
   string cron_expr = 3;
   string timezone = 4;  // IANA name; empty is "UTC".
   bool enabled = 5;

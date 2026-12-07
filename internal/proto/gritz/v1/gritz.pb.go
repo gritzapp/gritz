@@ -7691,7 +7691,7 @@ type AgentSchedule struct {
 	// Set by the server. UpdateAgent keeps the schedule with this id, and its
 	// last run; 0 adds a schedule. CreateAgent ignores it.
 	Id       int64  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name     string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"` // Its schedule.fired events' schedule attr.
+	Name     string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"` // Its schedule.fired events' name attr.
 	CronExpr string `protobuf:"bytes,3,opt,name=cron_expr,json=cronExpr,proto3" json:"cron_expr,omitempty"`
 	Timezone string `protobuf:"bytes,4,opt,name=timezone,proto3" json:"timezone,omitempty"` // IANA name; empty is "UTC".
 	Enabled  bool   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`

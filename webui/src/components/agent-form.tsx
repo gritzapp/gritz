@@ -1178,7 +1178,7 @@ function ScheduleEditor({
       <div className="space-y-2">
         <FieldLabel
           htmlFor={`${id}-name`}
-          hint="Optional. Its events carry it as the schedule attribute, which a trigger's conditions can match to give this schedule its own prompt."
+          hint="Optional. Its events carry it as the name attribute, which a trigger's conditions can match to give this schedule its own prompt."
         >
           Name
         </FieldLabel>
