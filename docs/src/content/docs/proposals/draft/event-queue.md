@@ -89,9 +89,11 @@ applied by the next start.
 - **Queues.** Events get an `events` queue, with `MaxWorkers` from a
   `--jobs-workers` flag (0 makes a replica insert-only). GitHub reactions get
   a `reactions` queue of their own, so a slow GitHub API never delays routing.
-- **Lifecycle.** `gritz server` starts the client on its signal context, next
-  to the archiver and the scheduler. On `SIGTERM` it calls `client.Stop` with
-  the same 30s budget as the HTTP server's shutdown, so in-flight jobs finish.
+- **Lifecycle.** `gritz server` starts the client next to the archiver and
+  the scheduler, on a context that the signal doesn't cancel: cancelling
+  `Start`'s context is River's hard stop, which cancels running jobs. On
+  `SIGTERM` it calls `client.Stop` with the same 30s budget as the HTTP
+  server's shutdown, so in-flight jobs finish.
 
 **Operations.**
 
@@ -571,9 +573,13 @@ No proto changes.
    start is a no-op, and `schema.sql` is unchanged.
 2. **River client wiring** — Delivers: `internal/server/jobs`, the untraced
    capped pool, start and stop in `gritz server`, `--jobs-workers`, the
-   `events` and `reactions` queue config. No job kinds. Depends on: (1).
-   Verifiable by: the server starts and stops cleanly; a `river_client` row
-   appears.
+   `events` and `reactions` queue config. No job kinds. River refuses to
+   start a client with no registered worker, so `--jobs-workers` defaults to
+   0 (insert-only) until (4) registers the route worker and raises it.
+   Depends on: (1). Verifiable by: the server starts and stops cleanly; a
+   client started with a worker works a job from the `river` schema, and its
+   queue gets a `river_queue` row (open-source River writes no `river_client`
+   rows).
 3. **Transactional routing** — Delivers: `Router.Plan` on one org with a tx,
    `Router.Route(tx, org, events)`, `store.LockResource`,
    `store.ListEventOrgs`. The handlers, `TestEvent` fire and `FireSchedule`

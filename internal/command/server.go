@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
+	"github.com/gritzapp/gritz/internal/server/jobs"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -31,6 +33,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/logctx"
 	"github.com/gritzapp/gritz/internal/x/otelx"
+	"github.com/riverqueue/river"
 	"github.com/urfave/cli/v3"
 )
 
@@ -163,6 +166,11 @@ var ServerCommand = &cli.Command{
 			Sources: cli.EnvVars("GRITZ_SCHEDULE_BATCH"),
 		},
 		&cli.IntFlag{
+			Name:    "jobs-workers",
+			Usage:   "Maximum number of jobs this replica works at once in each job queue. 0 makes the replica insert-only.",
+			Sources: cli.EnvVars("GRITZ_JOBS_WORKERS"),
+		},
+		&cli.IntFlag{
 			Name:    "max-orgs-per-user",
 			Usage:   "Maximum number of orgs a single user can be a member of",
 			Value:   apiserver.DefaultMaxOrgsPerUser,
@@ -199,6 +207,22 @@ var ServerCommand = &cli.Command{
 		defer db.Close()
 
 		st := store.New(db)
+
+		jobsPool, err := jobs.OpenPool(ctx, dbPath)
+		if err != nil {
+			return fmt.Errorf("failed to open jobs database pool: %w", err)
+		}
+		defer jobsPool.Close()
+		jobsWorkers := cmd.Int("jobs-workers")
+		jobsClient, err := jobs.New(jobs.Options{
+			Pool:    jobsPool,
+			Workers: river.NewWorkers(),
+			Queues:  jobs.Queues(jobsWorkers),
+			Log:     slog.With("component", "jobs"),
+		})
+		if err != nil {
+			return fmt.Errorf("failed to initialize jobs client: %w", err)
+		}
 
 		domain := cmd.String("auth-domain")
 		baseURL := cmd.String("base-url")
@@ -379,20 +403,44 @@ var ServerCommand = &cli.Command{
 			slog.Info("scheduler disabled (--schedule-poll=0)")
 		}
 
+		if jobsWorkers > 0 {
+			// Cancelling Start's context is a hard stop that cancels running
+			// jobs; shutdown stops the client softly below instead.
+			if err := jobsClient.Start(context.WithoutCancel(ctx)); err != nil {
+				return fmt.Errorf("failed to start jobs client: %w", err)
+			}
+		} else {
+			slog.Info("jobs client is insert-only (--jobs-workers=0)")
+		}
+
+		shutdownDone := make(chan struct{})
 		go func() {
+			defer close(shutdownDone)
 			<-ctx.Done()
 			slog.Info("shutdown signal received")
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			if err := httpServer.Shutdown(shutdownCtx); err != nil {
-				slog.Error("shutdown error", "err", err)
-			}
+			var wg sync.WaitGroup
+			wg.Go(func() {
+				if err := httpServer.Shutdown(shutdownCtx); err != nil {
+					slog.Error("shutdown error", "err", err)
+				}
+			})
+			// Lets running jobs finish. Stop is a no-op on a client that
+			// was never started.
+			wg.Go(func() {
+				if err := jobsClient.Stop(shutdownCtx); err != nil {
+					slog.Error("jobs client stop error", "err", err)
+				}
+			})
+			wg.Wait()
 		}()
 
 		slog.Info("starting server", "addr", addr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("server error: %w", err)
 		}
+		<-shutdownDone
 
 		slog.Info("server stopped")
 		return nil
