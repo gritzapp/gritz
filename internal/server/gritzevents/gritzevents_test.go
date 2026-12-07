@@ -21,7 +21,7 @@ func TestSchemaRegistration(t *testing.T) {
 	for _, attr := range def.Attrs {
 		keys = append(keys, attr.Key)
 	}
-	assert.DeepEqual(t, keys, []string{"schedule", "url"})
+	assert.DeepEqual(t, keys, []string{"name", "url"})
 }
 
 func TestScheduleCanonical(t *testing.T) {
@@ -55,7 +55,7 @@ func TestScheduleEvent(t *testing.T) {
 		Description: `Schedule "nightly" fired`,
 		URL:         "gritz://schedule/7",
 		Orgs:        []int64{3},
-		Attrs:       model.Attrs{"schedule": {"nightly"}},
+		Attrs:       model.Attrs{"name": {"nightly"}},
 		Internal:    true,
 		AgentID:     5,
 	})

@@ -164,7 +164,7 @@ func TestAgentSchedule_FireAgentTemplate(t *testing.T) {
 		Triggers: []*gritzv1.AgentTrigger{{
 			Source:     gritzevents.Source,
 			Type:       gritzevents.EventTypeScheduleFired,
-			Conditions: []*gritzv1.RuleCondition{{Attr: "schedule", Op: "equals", Value: "nightly"}},
+			Conditions: []*gritzv1.RuleCondition{{Attr: "name", Op: "equals", Value: "nightly"}},
 			Prompt:     "Start with the oldest epic.",
 		}},
 		Schedules: []*gritzv1.AgentSchedule{{Name: "nightly", CronExpr: "@daily", Enabled: true}},

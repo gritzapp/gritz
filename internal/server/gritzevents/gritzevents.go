@@ -63,8 +63,8 @@ func RegisterSchemas(r *eventrouter.SchemaRegistry) {
 		LinkTypes: []string{LinkTypeSchedule},
 		Attrs: []model.AttrDef{
 			{
-				Key:         "schedule",
-				Label:       "Schedule",
+				Key:         "name",
+				Label:       "Name",
 				Placeholder: "nightly",
 				Help:        "Name of the schedule that fired, one of the agent's own.",
 			},
@@ -91,7 +91,7 @@ func ScheduleEvent(sched *model.Schedule) model.InputEvent {
 		Description: description,
 		URL:         ScheduleURL(sched.ID),
 		Orgs:        []int64{sched.OrgID},
-		Attrs:       model.Attrs{"schedule": {sched.Name}},
+		Attrs:       model.Attrs{"name": {sched.Name}},
 		Internal:    true,
 		AgentID:     sched.AgentID,
 	}
