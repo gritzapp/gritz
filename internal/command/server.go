@@ -33,7 +33,6 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/logctx"
 	"github.com/gritzapp/gritz/internal/x/otelx"
-	"github.com/riverqueue/river"
 	"github.com/urfave/cli/v3"
 )
 
@@ -208,16 +207,9 @@ var ServerCommand = &cli.Command{
 
 		st := store.New(db)
 
-		jobsPool, err := jobs.OpenPool(ctx, dbPath)
-		if err != nil {
-			return fmt.Errorf("failed to open jobs database pool: %w", err)
-		}
-		defer jobsPool.Close()
-		jobsWorkers := cmd.Int("jobs-workers")
-		jobsClient, err := jobs.New(jobs.Options{
-			Pool:    jobsPool,
-			Workers: river.NewWorkers(),
-			Queues:  jobs.Queues(jobsWorkers),
+		jobsClient, err := jobs.New(ctx, jobs.Options{
+			DSN:     dbPath,
+			Workers: cmd.Int("jobs-workers"),
 			Log:     slog.With("component", "jobs"),
 		})
 		if err != nil {
@@ -403,14 +395,8 @@ var ServerCommand = &cli.Command{
 			slog.Info("scheduler disabled (--schedule-poll=0)")
 		}
 
-		if jobsWorkers > 0 {
-			// Cancelling Start's context is a hard stop that cancels running
-			// jobs; shutdown stops the client softly below instead.
-			if err := jobsClient.Start(context.WithoutCancel(ctx)); err != nil {
-				return fmt.Errorf("failed to start jobs client: %w", err)
-			}
-		} else {
-			slog.Info("jobs client is insert-only (--jobs-workers=0)")
+		if err := jobsClient.Start(); err != nil {
+			return fmt.Errorf("failed to start jobs client: %w", err)
 		}
 
 		shutdownDone := make(chan struct{})
@@ -426,8 +412,6 @@ var ServerCommand = &cli.Command{
 					slog.Error("shutdown error", "err", err)
 				}
 			})
-			// Lets running jobs finish. Stop is a no-op on a client that
-			// was never started.
 			wg.Go(func() {
 				if err := jobsClient.Stop(shutdownCtx); err != nil {
 					slog.Error("jobs client stop error", "err", err)

@@ -1,4 +1,4 @@
-// Package jobs builds the server's River client, shared by every job kind.
+// Package jobs runs the server's River client, shared by every job kind.
 package jobs
 
 import (
@@ -24,49 +24,107 @@ const (
 // poolMaxConns caps the connections River's own queries take.
 const poolMaxConns = 10
 
-// Client is the server's River client, shared by every job kind.
-type Client = river.Client[pgx.Tx]
-
 // Options configures the server's River client.
 type Options struct {
-	Pool    *pgxpool.Pool  // untraced, capped pool for River's own queries (OpenPool)
-	Workers *river.Workers // every registered worker
-	Queues  map[string]river.QueueConfig
+	DSN     string
+	Workers int // max jobs worked at once per queue; 0 is insert-only
 	Log     *slog.Logger
 }
 
-// OpenPool returns the pool for River's own queries on dsn: its fetch
-// fallback polling, LISTEN and maintenance. It isn't traced, so that those
-// queries don't each make a span, and it is capped. Jobs are still inserted
-// and completed in the store's transactions. The pool connects lazily.
-func OpenPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
-	cfg, err := pgxpool.ParseConfig(dsn)
+// Client is the server's River client. It owns its pool, its worker bundle
+// and the queue config.
+type Client struct {
+	log     *slog.Logger
+	pool    *pgxpool.Pool
+	workers *river.Workers
+	river   *river.Client[pgx.Tx]
+	// insertOnly is set when no queue is worked: Start and Stop leave the
+	// River client alone.
+	insertOnly bool
+	started    bool
+}
+
+// New returns a client on dsn, in store.RiverSchema. Its pool is its own,
+// for River's fetch polling, LISTEN and maintenance: untraced, so that those
+// queries don't each make a span, and capped. Jobs are still inserted and
+// completed in the caller's transactions. The pool connects lazily.
+func New(ctx context.Context, opts Options) (*Client, error) {
+	cfg, err := pgxpool.ParseConfig(opts.DSN)
 	if err != nil {
 		return nil, err
 	}
 	cfg.MaxConns = poolMaxConns
-	return pgxpool.NewWithConfig(ctx, cfg)
-}
-
-// Queues returns the server's queues, each working up to workers jobs at
-// once. With 0 workers it returns nil, which makes the client insert-only.
-func Queues(workers int) map[string]river.QueueConfig {
-	if workers == 0 {
-		return nil
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
 	}
-	return map[string]river.QueueConfig{
-		QueueEvents:    {MaxWorkers: workers},
-		QueueReactions: {MaxWorkers: workers},
+	var queues map[string]river.QueueConfig
+	if opts.Workers > 0 {
+		queues = map[string]river.QueueConfig{
+			QueueEvents:    {MaxWorkers: opts.Workers},
+			QueueReactions: {MaxWorkers: opts.Workers},
+		}
 	}
-}
-
-// New returns a River client on the riverpgxv5 driver, in store.RiverSchema.
-// With no Queues it is insert-only and must not be started.
-func New(opts Options) (*Client, error) {
-	return river.NewClient(riverpgxv5.New(opts.Pool), &river.Config{
+	workers := river.NewWorkers()
+	rc, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Schema:  store.RiverSchema,
-		Queues:  opts.Queues,
-		Workers: opts.Workers,
+		Queues:  queues,
+		Workers: workers,
 		Logger:  opts.Log,
 	})
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return &Client{
+		log:        opts.Log,
+		pool:       pool,
+		workers:    workers,
+		river:      rc,
+		insertOnly: queues == nil,
+	}, nil
+}
+
+// AddWorker registers w; call before Start.
+func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T]) {
+	if c.started {
+		panic("jobs: AddWorker after Start")
+	}
+	river.AddWorker(c.workers, w)
+}
+
+// Start works the queues; on an insert-only client it does nothing.
+func (c *Client) Start() error {
+	c.started = true
+	if c.insertOnly {
+		c.log.Info("jobs client is insert-only (0 workers)")
+		return nil
+	}
+	// Not the caller's context: cancelling Start's context is River's hard
+	// stop, which cancels running jobs. Stop stops softly instead.
+	return c.river.Start(context.Background())
+}
+
+// Stop lets running jobs finish, then closes the pool.
+func (c *Client) Stop(ctx context.Context) error {
+	if !c.insertOnly {
+		if err := c.river.Stop(ctx); err != nil {
+			return err
+		}
+	}
+	c.pool.Close()
+	return nil
+}
+
+// InsertTx inserts a job in tx.
+func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) error {
+	_, err := c.river.InsertTx(ctx, tx, args, opts)
+	return err
+}
+
+// CompleteTx completes job in tx. ctx must be the context River passed to
+// the job's worker.
+func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job *river.Job[T]) error {
+	_, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
+	return err
 }
