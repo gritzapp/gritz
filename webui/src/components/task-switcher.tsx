@@ -25,8 +25,6 @@ const PAGE_SIZE = 100
 // root route so the shortcut works from any page.
 export function TaskSwitcher() {
   const [open, setOpen] = useState(false)
-  const navigate = useNavigate()
-  const orgId = useOrgId()
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -50,10 +48,40 @@ export function TaskSwitcher() {
     { enabled: open },
   )
 
-  const tasks = data?.tasks ?? []
+  return (
+    <TaskSwitcherDialog
+      open={open}
+      onOpenChange={setOpen}
+      tasks={data?.tasks ?? []}
+      loading={isLoading}
+      placeholder="Go to recent task..."
+      empty="No tasks found."
+    />
+  )
+}
+
+// TaskSwitcherDialog is the switcher palette over the given tasks: it fuzzy
+// matches them and navigates to the one selected.
+export function TaskSwitcherDialog({
+  open,
+  onOpenChange,
+  tasks,
+  loading,
+  placeholder,
+  empty,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  tasks: Task[]
+  loading: boolean
+  placeholder: string
+  empty: string
+}) {
+  const navigate = useNavigate()
+  const orgId = useOrgId()
 
   const handleSelect = (task: Task) => {
-    setOpen(false)
+    onOpenChange(false)
     void navigate({
       to: '/tasks/$id',
       params: { id: String(task.id) },
@@ -64,14 +92,14 @@ export function TaskSwitcher() {
   return (
     <CommandDialog
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       title="Go to recent task"
       description="Search your recent tasks by name, id, or workspace."
       className="sm:max-w-2xl"
     >
-      <CommandInput placeholder="Go to recent task..." />
+      <CommandInput placeholder={placeholder} />
       <CommandList className="max-h-[60vh]">
-        <CommandEmpty>{isLoading ? 'Loading tasks...' : 'No tasks found.'}</CommandEmpty>
+        <CommandEmpty>{loading ? 'Loading tasks...' : empty}</CommandEmpty>
         {tasks.map((task) => (
           <CommandItem
             key={String(task.id)}

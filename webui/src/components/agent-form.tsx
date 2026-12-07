@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { AgentMonogramPicker } from '@/components/agent-monogram-picker'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useMutation, useQuery } from '@connectrpc/connect-query'
+import { createQueryOptions, useMutation, useQuery, useTransport } from '@connectrpc/connect-query'
+import { useQueries } from '@tanstack/react-query'
 import {
   fireSchedule,
+  getTask,
   getEventTypes,
   listAgents,
   listWorkspaces,
@@ -35,6 +37,7 @@ import { EventTypePicker, SOURCE_LABELS } from '@/components/event-type-picker'
 import { FieldLabel, SaveBar, SectionHeading } from '@/components/form-layout'
 import { LinkKindItem, LinkTypeIcon, linkTypeName, TriggerItem } from '@/components/agent-overview'
 import { DeleteAgentDialog } from '@/components/delete-agent-dialog'
+import { TaskSwitcherDialog } from '@/components/task-switcher'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1236,7 +1239,30 @@ function ScheduleEditor({
 // to the last task, and its Fire now button.
 function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
   const orgId = useOrgId()
-  const fire = useMutation(fireSchedule)
+  const navigate = useNavigate()
+  const transport = useTransport()
+  // The tasks of the last fire that didn't reach exactly one, for the switcher.
+  const [firedIds, setFiredIds] = useState<bigint[]>([])
+  const [switcherOpen, setSwitcherOpen] = useState(false)
+  const fired = useQueries({
+    queries: firedIds.map((id) => createQueryOptions(getTask, { id }, { transport })),
+  })
+  // One task opens; otherwise the task switcher lists the tasks to pick from,
+  // or shows its empty state when the fire reached none.
+  const fire = useMutation(fireSchedule, {
+    onSuccess: ({ taskIds }) => {
+      if (taskIds.length === 1) {
+        void navigate({
+          to: '/tasks/$id',
+          params: { id: String(taskIds[0]) },
+          search: { org: orgId },
+        })
+      } else {
+        setFiredIds(taskIds)
+        setSwitcherOpen(true)
+      }
+    },
+  })
   const taskLink = (id: bigint) => (
     <Link
       key={String(id)}
@@ -1279,16 +1305,14 @@ function ScheduleRunState({ schedule }: { schedule: AgentSchedule }) {
         Fire now
       </Button>
       {fire.error && <span className="text-destructive">{fire.error.message}</span>}
-      {fire.data && (
-        <span>
-          Fired:{' '}
-          <span className="text-foreground">
-            {fire.data.taskIds.length === 0
-              ? 'reached no task'
-              : fire.data.taskIds.map((id, i) => [i > 0 && ', ', taskLink(id)])}
-          </span>
-        </span>
-      )}
+      <TaskSwitcherDialog
+        open={switcherOpen}
+        onOpenChange={setSwitcherOpen}
+        tasks={fired.flatMap((q) => (q.data?.task ? [q.data.task] : []))}
+        loading={fired.some((q) => q.isLoading)}
+        placeholder="Tasks this fire reached..."
+        empty="The fire reached no task."
+      />
     </div>
   )
 }
