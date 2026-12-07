@@ -20,7 +20,7 @@ var cronParser = cron.NewParser(
 // Schedule names an agent and a cron spec. A server-side scheduler worker
 // routes a schedule.fired event on each occurrence; the agent's triggers on it
 // create the tasks (see
-// docs/src/content/docs/proposals/draft/schedule-events.md).
+// docs/src/content/docs/proposals/implemented/schedule-events.md).
 type Schedule struct {
 	ID    int64  `json:"id"`
 	OrgID int64  `json:"org_id"`
