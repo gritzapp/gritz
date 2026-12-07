@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
+	"github.com/gritzapp/gritz/internal/server/jobs"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -163,6 +165,11 @@ var ServerCommand = &cli.Command{
 			Sources: cli.EnvVars("GRITZ_SCHEDULE_BATCH"),
 		},
 		&cli.IntFlag{
+			Name:    "jobs-workers",
+			Usage:   "Maximum number of jobs this replica works at once in each job queue. 0 makes the replica insert-only.",
+			Sources: cli.EnvVars("GRITZ_JOBS_WORKERS"),
+		},
+		&cli.IntFlag{
 			Name:    "max-orgs-per-user",
 			Usage:   "Maximum number of orgs a single user can be a member of",
 			Value:   apiserver.DefaultMaxOrgsPerUser,
@@ -199,6 +206,15 @@ var ServerCommand = &cli.Command{
 		defer db.Close()
 
 		st := store.New(db)
+
+		jobsClient, err := jobs.New(ctx, jobs.Options{
+			DSN:     dbPath,
+			Workers: cmd.Int("jobs-workers"),
+			Log:     slog.With("component", "jobs"),
+		})
+		if err != nil {
+			return fmt.Errorf("failed to initialize jobs client: %w", err)
+		}
 
 		domain := cmd.String("auth-domain")
 		baseURL := cmd.String("base-url")
@@ -379,7 +395,12 @@ var ServerCommand = &cli.Command{
 			slog.Info("scheduler disabled (--schedule-poll=0)")
 		}
 
-		go func() {
+		if err := jobsClient.Start(); err != nil {
+			return fmt.Errorf("failed to start jobs client: %w", err)
+		}
+
+		var wg sync.WaitGroup
+		wg.Go(func() {
 			<-ctx.Done()
 			slog.Info("shutdown signal received")
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -387,12 +408,21 @@ var ServerCommand = &cli.Command{
 			if err := httpServer.Shutdown(shutdownCtx); err != nil {
 				slog.Error("shutdown error", "err", err)
 			}
-		}()
+		})
+		wg.Go(func() {
+			<-ctx.Done()
+			stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := jobsClient.Stop(stopCtx); err != nil {
+				slog.Error("jobs client stop error", "err", err)
+			}
+		})
 
 		slog.Info("starting server", "addr", addr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("server error: %w", err)
 		}
+		wg.Wait()
 
 		slog.Info("server stopped")
 		return nil

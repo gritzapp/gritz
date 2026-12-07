@@ -53,8 +53,9 @@ transactions.
 ### River
 
 **Edition and driver.** Open-source River on `riverpgxv5`. The store is a
-`pgxpool.Pool`, so `InsertTx` and `JobCompleteTx` take the store's own
-`pgx.Tx` (`taskservice.Tx.SQL()`) and a job commits with the writes around it.
+`pgxpool.Pool`, so `jobs.Client`'s `InsertTx` and `CompleteTx` take the
+store's own `pgx.Tx` (`taskservice.Tx.SQL()`) and a job commits with the
+writes around it.
 Nothing here needs River Pro.
 
 **Fetching.** With `riverpgxv5`, River uses `LISTEN`/`NOTIFY`: an insert
@@ -77,21 +78,27 @@ lock throughout: replicas starting at once migrate one after the other, and
 the later ones find nothing to apply. A River upgrade that adds a migration is
 applied by the next start.
 
-**Client.** A new `internal/server/jobs` package builds the server's one
-`river.Client`:
+**Client.** A new `internal/server/jobs` package wraps the server's one
+`river.Client` in a `jobs.Client`, which owns its pool, its worker bundle and
+its queue config, and doesn't expose the River client. `gritz server` passes
+it the DSN and the worker count, and doesn't import River:
 
 - **Its own pool.** River polls as a fallback and runs maintenance queries; on
-  the store's pool, traced with `otelpgx`, each would be a span. The client
-  gets a second `pgxpool.Pool` with no tracer, capped (`MaxConns` 10).
-  `InsertTx` and `JobCompleteTx` still run on the store's traced transaction.
+  the store's pool, traced with `otelpgx`, each would be a span. `jobs.New`
+  opens a second `pgxpool.Pool` with no tracer, capped (`MaxConns` 10).
+  `InsertTx` and `CompleteTx` still run on the store's traced transaction.
 - **Schema.** The client's `Schema` is `store.RiverSchema` (`river`), where
   the migrator put the tables.
 - **Queues.** Events get an `events` queue, with `MaxWorkers` from a
   `--jobs-workers` flag (0 makes a replica insert-only). GitHub reactions get
   a `reactions` queue of their own, so a slow GitHub API never delays routing.
-- **Lifecycle.** `gritz server` starts the client on its signal context, next
-  to the archiver and the scheduler. On `SIGTERM` it calls `client.Stop` with
-  the same 30s budget as the HTTP server's shutdown, so in-flight jobs finish.
+- **Lifecycle.** Workers are registered with `AddWorker` before `Start`.
+  `gritz server` calls `Start` next to the archiver and the scheduler; on an
+  insert-only client it does nothing. `Start` runs River on a context that
+  the signal doesn't cancel, because cancelling River's start context is its
+  hard stop, which cancels running jobs. On `SIGTERM` the server calls `Stop`
+  with the same 30s budget as the HTTP server's shutdown: running jobs
+  finish, then the pool closes.
 
 **Operations.**
 
@@ -152,7 +159,8 @@ func (RouteArgs) Kind() string { return "route_events" }
 3. **Run the outcome hooks** for the event's source (see
    [Outcome hooks](#outcome-hooks)), which insert follow-up jobs in the same
    transaction.
-4. **Complete the job** with `river.JobCompleteTx` on the same transaction.
+4. **Complete the job** with `jobs.Client.CompleteTx` (River's
+   `JobCompleteTx`) on the same transaction.
 
 The transaction commits, and `InTx` publishes the queued notifications.
 
@@ -306,7 +314,7 @@ type OutcomeHook func(ctx context.Context, tx *taskservice.Tx, o eventrouter.Rou
 ```
 
 A hook does no I/O beyond the transaction. Anything slow or external is a
-follow-up job it inserts with `InsertTx`, so the follow-up exists exactly when
+follow-up job it inserts with `jobs.Client.InsertTx`, so the follow-up exists exactly when
 the routing committed, and has its own retries.
 
 - **GitHub reactions.** `githubserver` registers a hook for source `github`
@@ -409,19 +417,41 @@ schedule: the task is created later, by the routing job. So:
 ```go
 package jobs // github.com/gritzapp/gritz/internal/server/jobs (new)
 
-// Client is the server's River client, shared by every job kind.
-type Client = river.Client[pgx.Tx]
+// Queue names, for InsertOpts.
+const (
+	QueueEvents    = "events"
+	QueueReactions = "reactions"
+)
 
 // Options configures the server's River client.
 type Options struct {
-	Pool    *pgxpool.Pool  // untraced, capped pool for River's own queries
-	Workers *river.Workers // every registered worker
-	Queues  map[string]river.QueueConfig
+	DSN     string
+	Workers int // max jobs per queue; 0 is insert-only
 	Log     *slog.Logger
 }
 
-// New returns a River client on the riverpgxv5 driver.
-func New(opts Options) (*Client, error)
+// Client is the server's River client, shared by every job kind. It owns its
+// pool, its worker bundle and the queue config.
+type Client struct{ ... }
+
+// New returns a client on riverpgxv5 in store.RiverSchema, with an untraced,
+// capped pool of its own.
+func New(ctx context.Context, opts Options) (*Client, error)
+
+// AddWorker registers w; call before Start.
+func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T])
+
+// Start works the queues; on an insert-only client it does nothing.
+func (c *Client) Start() error
+
+// Stop lets running jobs finish, then closes the pool.
+func (c *Client) Stop(ctx context.Context) error
+
+// InsertTx inserts a job in tx.
+func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) error
+
+// CompleteTx completes job in tx; ctx is the worker's.
+func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job *river.Job[T]) error
 ```
 
 ```go
@@ -549,11 +579,11 @@ func (s *Server) OutcomeHook(ctx context.Context, tx *taskservice.Tx, o eventrou
 The Jira, PagerDuty and custom `WebhookHandler`s change the same way:
 `Router` becomes `Events *eventqueue.Enqueuer`.
 
-**How it fits:** `gritz server` opens the untraced pool and builds the
-`jobs.Client`, one
+**How it fits:** `gritz server` builds the `jobs.Client`, one
 `eventrouter.Router`, one `eventqueue.Routing` (with the `github` and `gritz`
 hooks), one `eventqueue.Enqueuer`, and registers `eventqueue.Worker` (on that
-`Routing`) and `githubserver.ReactionWorker` on the client. The webhook
+`Routing`) and `githubserver.ReactionWorker` on the client with `AddWorker`,
+then calls `Start`. The webhook
 handlers call `Enqueue`, the scheduler `EnqueueTx` in its tick, `TestEvent`
 fire and `FireSchedule` call `Routing.Route`, and the `TestEvent` dry run
 calls `Router.Plan` directly.
@@ -571,9 +601,10 @@ No proto changes.
    start is a no-op, and `schema.sql` is unchanged.
 2. **River client wiring** — Delivers: `internal/server/jobs`, the untraced
    capped pool, start and stop in `gritz server`, `--jobs-workers`, the
-   `events` and `reactions` queue config. No job kinds. Depends on: (1).
-   Verifiable by: the server starts and stops cleanly; a `river_client` row
-   appears.
+   `events` and `reactions` queue config. No job kinds. River refuses to
+   start a client with no registered worker, so `--jobs-workers` defaults to
+   0 (insert-only) until (4) registers the route worker and raises it.
+   Depends on: (1). Verifiable by: the server starts and stops cleanly.
 3. **Transactional routing** — Delivers: `Router.Plan` on one org with a tx,
    `Router.Route(tx, org, events)`, `store.LockResource`,
    `store.ListEventOrgs`. The handlers, `TestEvent` fire and `FireSchedule`
