@@ -165,8 +165,10 @@ func NewWorker(r *Routing, c *jobs.Client) *Worker {
 }
 
 // Work runs RouteTx and completes the job, in one transaction: the job's
-// writes and its completion commit together, so it applies exactly once. Any
-// error rolls everything back and leaves the job to River's retries.
+// writes and its completion commit together, so a failed attempt leaves
+// nothing written and a completed job is not run again. Any error rolls
+// everything back and leaves the job to River's retries. A run that stalls
+// past River's rescue still commits (see jobs.Client.CompleteTx).
 func (w *Worker) Work(ctx context.Context, job *river.Job[RouteArgs]) error {
 	return w.routing.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
 		if _, err := w.routing.RouteTx(ctx, tx, job.Args.OrgID, job.Args.Events); err != nil {

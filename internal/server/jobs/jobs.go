@@ -3,8 +3,6 @@ package jobs
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -13,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
-	"github.com/riverqueue/river/rivertype"
 )
 
 // Queue names.
@@ -32,11 +29,6 @@ const poolMaxConns = 10
 // another attempt: well above any worker's timeout, so only a job whose
 // replica died or stalled is rescued.
 const rescueAfter = 5 * time.Minute
-
-// ErrNotRunning is returned by CompleteTx when the job is no longer running at
-// the worker's attempt: River rescued it and another run completed it or took
-// it over. The worker's transaction must roll back.
-var ErrNotRunning = errors.New("jobs: job is no longer running at this attempt")
 
 // Options configures the server's River client.
 type Options struct {
@@ -124,29 +116,14 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 	return err
 }
 
-// CompleteTx completes job in tx, so that the job completes exactly when the
+// CompleteTx completes job in tx, so that the job completes when the
 // worker's writes in tx commit. ctx must be the context River passed to the
 // job's worker.
 //
-// It first locks the job's row and returns ErrNotRunning unless the job is
-// still running at this run's attempt. River's JobCompleteTx alone doesn't
-// make a job apply once: on a job that is no longer running it returns the
-// row without an error. Two runs of one job only overlap when River rescued
-// a stalled run and fetched the job again, at the next attempt; whichever
-// completes second, or the stale run, finds the row changed once the other's
-// transaction ends, and must roll its writes back.
+// On a job that is no longer running (River rescued a stalled run and another
+// run completed it), River's JobCompleteTx returns the row without an error,
+// so a stalled run still commits: such a job's writes apply twice.
 func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job *river.Job[T]) error {
-	var state rivertype.JobState
-	var attempt int
-	err := tx.QueryRow(ctx, fmt.Sprintf(
-		"SELECT state::text, attempt FROM %s.river_job WHERE id = $1 FOR UPDATE", pgx.Identifier{store.RiverSchema}.Sanitize(),
-	), job.ID).Scan(&state, &attempt)
-	if err != nil {
-		return fmt.Errorf("lock job %d: %w", job.ID, err)
-	}
-	if state != rivertype.JobStateRunning || attempt != job.Attempt {
-		return fmt.Errorf("%w: job %d is %s at attempt %d, this run is attempt %d", ErrNotRunning, job.ID, state, attempt, job.Attempt)
-	}
-	_, err = river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
+	_, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
 	return err
 }

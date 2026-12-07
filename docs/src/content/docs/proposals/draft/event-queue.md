@@ -109,8 +109,9 @@ it the DSN and the worker count, and doesn't import River:
   promotion. No extra infrastructure.
 - **Rescue.** A hard-killed job stays `running` until `RescueStuckJobsAfter`,
   which `jobs.New` lowers to 5 minutes for the whole client (River has no
-  per-queue setting), well above the job timeout (see
-  [What a job is](#what-a-job-is) for why a rescued job can't apply twice).
+  per-queue setting), well above the job timeout. A run that stalls past it
+  and still commits routes its job's events twice, which is accepted (see
+  [What a job is](#what-a-job-is)).
 - **Retention.** River's defaults: completed jobs for 24h, discarded jobs for
   7d. The completed-job retention is also the dedupe window for redelivered
   webhooks.
@@ -183,21 +184,17 @@ events in its own org.
 - `Timeout`: 30s. A route job is a handful of queries.
 
 **Idempotency.** The writes and the job's completion commit together, so a job
-is applied exactly once:
+is applied once, except after a rescue:
 
 - A crash or error before commit leaves no writes and a job to retry.
 - A commit leaves the writes and a completed job, which is never run again.
 - If River rescues a job that is still running (a replica that stalled past
-  `RescueStuckJobsAfter`), the two runs race to complete it. River's
-  `JobCompleteTx` alone doesn't settle the race: on `riverpgxv5` it only
-  updates a job that is still `running`, but it returns a job it didn't
-  update without an error, so the losing run would commit its writes too
-  (checked against River 0.51). `jobs.Client.CompleteTx` therefore first
-  locks the job's row (`SELECT ... FOR UPDATE`) and returns
-  `jobs.ErrNotRunning` unless the job is still `running` at the run's own
-  attempt (a rescued job is fetched again at the next attempt). The second
-  run blocks on the first one's row lock, finds the job completed, or the
-  stale run finds a newer attempt, and its transaction rolls back.
+  `RescueStuckJobsAfter`), River runs the job again while the stalled run
+  is still going. `JobCompleteTx` doesn't stop the stalled run from
+  committing: on a job that is no longer running, it returns the row
+  without an error (checked against River 0.51 on `riverpgxv5`). So both
+  runs commit, and the job's events are routed twice. This is accepted: it
+  takes a run stalled for minutes on a job whose timeout is 30s.
 - A redelivered webhook is deduplicated at insert: `RouteArgs` is unique by
   `(org_id, key)` when the producer has a delivery ID (see
   [Producers](#producers)). River's default unique states include
@@ -437,10 +434,6 @@ type Options struct {
 	Log     *slog.Logger
 }
 
-// ErrNotRunning is CompleteTx's error for a job no longer running at the
-// worker's attempt.
-var ErrNotRunning = errors.New("jobs: job is no longer running at this attempt")
-
 // Client is the server's River client, shared by every job kind. It owns its
 // pool, its worker bundle and the queue config.
 type Client struct{ ... }
@@ -461,8 +454,7 @@ func (c *Client) Stop(ctx context.Context) error
 // InsertTx inserts a job in tx.
 func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) error
 
-// CompleteTx completes job in tx, or returns ErrNotRunning when the job is no
-// longer running at its attempt; ctx is the worker's.
+// CompleteTx completes job in tx; ctx is the worker's.
 func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job *river.Job[T]) error
 ```
 
@@ -629,17 +621,15 @@ No proto changes.
    Depends on: nothing. Verifiable by: the existing router tests.
 4. **Route worker** — Delivers: `eventqueue` (`RouteArgs`, `Enqueuer`,
    `Routing`, `Worker`, outcome hooks), `InputEvent` as JSON with `Meta` as
-   `json.RawMessage`, registered on the client; `jobs.Client.CompleteTx`
-   refusing a job that is no longer running at the worker's attempt;
+   `json.RawMessage`, registered on the client;
    `--jobs-workers` defaulting to 10 with no insert-only mode. No producer
    uses it yet. Depends on: (2), (3). Verified by: the existing tests, and a
    throwaway test (not committed) running a real client on the test database:
    an enqueued job created its task and completed within milliseconds of the
    insert's `NOTIFY`; a second `Enqueue` with the same key inserted nothing; a
-   failing outcome hook left nothing written and the job `retryable`; River's
-   `JobCompleteTx` on a job already completed returned no error; and a second
-   run of a completed job (simulated rescue) returned `ErrNotRunning` and
-   wrote nothing. No tests are added in this slice: the e2e tests cover the
+   failing outcome hook left nothing written and the job `retryable`; and
+   River's `JobCompleteTx` on a job already completed returned no error. No
+   tests are added in this slice: the e2e tests cover the
    worker once (5) moves the handlers onto the queue.
 5. **Webhook handlers enqueue, and GitHub reactions as jobs** — Delivers: the
    GitHub, Jira, PagerDuty and custom handlers calling `Enqueue` with their
