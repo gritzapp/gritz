@@ -50,50 +50,71 @@ transactions.
 
 ## Design
 
-### What this needs from the River proposal
+### River
 
-[PR #2214](https://github.com/gritzapp/gritz/pull/2214) evaluates River for
-outbound webhooks and has the database-fit and operations findings. This
-proposal relies on them and doesn't repeat them:
+**Edition and driver.** Open-source River on `riverpgxv5`. The store is a
+`pgxpool.Pool`, so `InsertTx` and `JobCompleteTx` take the store's own
+`pgx.Tx` (`taskservice.Tx.SQL()`) and a job commits with the writes around it.
+Nothing here needs River Pro.
 
-- **Edition and driver.** Open-source River on `riverpgxv5`, so `InsertTx`
-  and `JobCompleteTx` take the store's own `pgx.Tx` (`taskservice.Tx.SQL()`,
-  since the store moved to pgx in
-  [#2604](https://github.com/gritzapp/gritz/pull/2604)).
-- **Fetching.** With `riverpgxv5`, River uses `LISTEN`/`NOTIFY`: an insert
-  notifies the queue (with `InsertTx`, when the transaction commits) and an
-  idle client fetches at once, so pickup takes milliseconds. Polling remains
-  only as a fallback. `LISTEN` needs a session-level connection, which the
-  client's pool provides: production connects to Postgres directly, with no
-  transaction pooler in between.
-- **Migrations.** River's tables exported with `river migrate-get` into one
-  dbmate migration.
-- **Client setup.** The `internal/server/jobs` package (`jobs.Client`,
-  `jobs.New`), its own untraced and capped pool, started and stopped by
-  `gritz server` next to the archiver and the scheduler, and the
-  `--jobs-workers` flag.
-- **Operations.** Multiple replicas, leader election, shutdown, rescue,
-  retention and River UI, as described there.
+**Fetching.** With `riverpgxv5`, River uses `LISTEN`/`NOTIFY`: an insert
+notifies the queue (with `InsertTx`, when the transaction commits) and an idle
+client fetches at once, so pickup takes milliseconds. Polling remains only as
+a fallback. `LISTEN` needs a session-level connection, which the client's pool
+provides: production connects to Postgres directly, with no transaction pooler
+in between.
 
-Those three pieces (migration, client wiring, operations) are the overlap.
-They are slices 1 and 2 of the [Implementation Plan](#implementation-plan)
-below and slices 2 and 3 of #2214's, and they are the same PRs: whichever
-proposal is implemented first lands them, and the other starts from its
-first slice of its own. Nothing in the outbound webhook design
-(`webhook_endpoints`, `DeliveryWorker`, signing, the circuit breaker) is
-needed here.
+**Migrations.** River's tables (`river_job`, `river_leader`, `river_queue`,
+`river_client`, `river_client_queue`, `river_migration` and their types and
+functions) are exported with `river migrate-get --line main --all --up` (and
+`--down`) into one dbmate migration, so dbmate stays the only migrator and
+`rivermigrate` never runs at startup. `dbmate dump` puts them in `schema.sql`;
+sqlc never queries them. Every River upgrade that adds a migration needs a new
+dbmate file exported the same way.
 
-Two overlaps beyond the foundation:
+**Client.** A new `internal/server/jobs` package builds the server's one
+`river.Client`:
 
-- **GitHub reactions.** #2214 moves them onto a `GitHubReactionArgs` job,
-  "inserted in the routing transaction". Today there is no single routing
-  transaction; this proposal creates it. If #2214's reaction slice lands first,
-  it inserts the job from `OnRouteOutcome` in a transaction of its own, and
-  this proposal moves that insert into the routing job's transaction (see
-  [Outcome hooks](#outcome-hooks)). If this one lands first, the reaction job
-  is part of it and #2214 drops that slice.
-- **Queues.** Events get their own `events` queue with its own `MaxWorkers`,
-  beside #2214's `webhooks` queue, so a backlog of one never delays the other.
+- **Its own pool.** River polls as a fallback and runs maintenance queries; on
+  the store's pool, traced with `otelpgx`, each would be a span. The client
+  gets a second `pgxpool.Pool` with no tracer, capped (`MaxConns` 10).
+  `InsertTx` and `JobCompleteTx` still run on the store's traced transaction.
+- **Queues.** Events get an `events` queue, with `MaxWorkers` from a
+  `--jobs-workers` flag (0 makes a replica insert-only). GitHub reactions get
+  a `reactions` queue of their own, so a slow GitHub API never delays routing.
+- **Lifecycle.** `gritz server` starts the client on its signal context, next
+  to the archiver and the scheduler. On `SIGTERM` it calls `client.Stop` with
+  the same 30s budget as the HTTP server's shutdown, so in-flight jobs finish.
+
+**Operations.**
+
+- **Replicas.** Every replica runs a client on the same queues. Jobs are
+  fetched with `FOR UPDATE SKIP LOCKED`, so a job runs on one replica at a
+  time, and leader election (`river_leader`) picks one replica for
+  maintenance: the job cleaner, the stuck-job rescuer and scheduled-job
+  promotion. No extra infrastructure.
+- **Rescue.** A hard-killed job stays `running` until `RescueStuckJobsAfter`;
+  for the `events` queue that is lowered to a few minutes, well above the job
+  timeout (see [What a job is](#what-a-job-is) for why a rescued job can't
+  apply twice).
+- **Retention.** River's defaults: completed jobs for 24h, discarded jobs for
+  7d. The completed-job retention is also the dedupe window for redelivered
+  webhooks.
+- **River UI.** `riverui` shows jobs across every org, and gritz has no
+  operator role, so it runs as a separate internal-only service, not behind
+  org auth. It is how an operator sees and retries a discarded job.
+- **Maturity.** River is pre-1.0, so upgrades can change its API. Renovate
+  handles bumps, and migrations stay explicit.
+
+**Testing.** The test database gets River's tables from the dbmate migration.
+
+- **Enqueue sites** use an insert-only client and assert with a `teststore`
+  helper that reads `river_job` by kind and `args->>'org_id'` for the test's
+  own org, because test packages share one database and
+  `rivertest.RequireInsertedTx` matches by kind only.
+- **Workers** run under `rivertest.Worker` inside a test transaction.
+- **End to end**, `internal/e2e` runs a real client and drains the queue
+  before asserting.
 
 ### What a job is
 
@@ -282,10 +303,10 @@ the routing committed, and has its own retries.
 
 - **GitHub reactions.** `githubserver` registers a hook for source `github`
   that picks the reaction as `react` does today (🚀 when `Created()`, 👀 when
-  `Woke()`) and inserts `GitHubReactionArgs{OrgID, NodeID, Content}`, unique
-  by those fields. `ReactionWorker` mints the installation token and calls
-  `addReaction`, with River's retries instead of a detached goroutine. This is
-  #2214's reaction job; only the insert site is this proposal's.
+  `Woke()`) and inserts `ReactionArgs{OrgID, InstallationID, NodeID,
+  Content}` on the `reactions` queue, unique by those fields.
+  `ReactionWorker` mints the installation token and calls `addReaction`, with
+  River's retries instead of today's goroutine on a detached 10s context.
 - **Schedule run state.** `gritzevents` registers a hook for source `gritz`
   that writes the occurrence's `last_task_id` (see
   [The scheduler](#the-scheduler)).
@@ -366,17 +387,34 @@ schedule: the task is created later, by the routing job. So:
 - Between the tick and the job's commit (the retry backoff while a job
   retries), the schedule shows a last run with no task. That's
   the same "no task created" state as an occurrence whose trigger yielded.
-  The schedule-events open question of what a skipped occurrence records gets
-  a natural home: the hook sees the whole outcome and can store more than the
-  task ID.
-- **Fire now** sets no `fired_at`, so the hook leaves the schedule alone,
-  which matches "without touching its run state".
+  If a skipped occurrence should one day record why it created nothing, the
+  hook sees the whole outcome and can store more than the task ID.
+- **Fire now** sets no `fired_at`, so the hook leaves the schedule's run
+  state alone, as `FireSchedule` does today.
 
 **Fire now.** `FireSchedule` routes inline with `Routing.Route`, like
 `TestEvent` fire (see [Inline routing](#inline-routing)), and answers with
 `task_ids` from the outcomes. `FireScheduleResponse` is unchanged.
 
 ### API
+
+```go
+package jobs // github.com/gritzapp/gritz/internal/server/jobs (new)
+
+// Client is the server's River client, shared by every job kind.
+type Client = river.Client[pgx.Tx]
+
+// Options configures the server's River client.
+type Options struct {
+	Pool    *pgxpool.Pool  // untraced, capped pool for River's own queries
+	Workers *river.Workers // every registered worker
+	Queues  map[string]river.QueueConfig
+	Log     *slog.Logger
+}
+
+// New returns a River client on the riverpgxv5 driver.
+func New(opts Options) (*Client, error)
+```
 
 ```go
 package eventqueue // github.com/gritzapp/gritz/internal/server/eventqueue (new)
@@ -488,7 +526,7 @@ func (s *Store) LockResource(ctx context.Context, tx pgx.Tx, orgID int64, url st
 ```go
 package githubserver
 
-// ReactionArgs adds one reaction to one GitHub node. // new (or #2214's GitHubReactionArgs)
+// ReactionArgs adds one reaction to one GitHub node. // new
 type ReactionArgs struct{ ... }
 
 // ReactionWorker adds reactions as the App's installation. // new
@@ -503,7 +541,8 @@ func (s *Server) OutcomeHook(ctx context.Context, tx *taskservice.Tx, o eventrou
 The Jira, PagerDuty and custom `WebhookHandler`s change the same way:
 `Router` becomes `Events *eventqueue.Enqueuer`.
 
-**How it fits:** `gritz server` builds the `jobs.Client` (#2214), one
+**How it fits:** `gritz server` opens the untraced pool and builds the
+`jobs.Client`, one
 `eventrouter.Router`, one `eventqueue.Routing` (with the `github` and `gritz`
 hooks), one `eventqueue.Enqueuer`, and registers `eventqueue.Worker` (on that
 `Routing`) and `githubserver.ReactionWorker` on the client. The webhook
@@ -515,16 +554,13 @@ No proto changes.
 
 ## Implementation Plan
 
-Slices 1 and 2 are shared with #2214 and land once, from whichever proposal
-goes first.
-
-1. **River schema migration** (shared with #2214) — Delivers: River's tables
+1. **River schema migration** — Delivers: River's tables
    in a dbmate migration exported with `river migrate-get`, and `schema.sql`.
    Depends on: nothing. Verifiable by: migrating up and down on the test
    database.
-2. **River client wiring** (shared with #2214) — Delivers: `internal/server/jobs`,
-   the untraced capped pool, start and stop in `gritz server`,
-   `--jobs-workers`, the `events` queue config. No job kinds. Depends on: (1).
+2. **River client wiring** — Delivers: `internal/server/jobs`, the untraced
+   capped pool, start and stop in `gritz server`, `--jobs-workers`, the
+   `events` and `reactions` queue config. No job kinds. Depends on: (1).
    Verifiable by: the server starts and stops cleanly; a `river_client` row
    appears.
 3. **Transactional routing** — Delivers: `Router.Plan` on one org with a tx,
@@ -550,7 +586,7 @@ goes first.
 5. **Webhook handlers enqueue, and GitHub reactions as jobs** — Delivers: the
    GitHub, Jira, PagerDuty and custom handlers calling `Enqueue` with their
    delivery keys and answering `202`; the `github` outcome hook and
-   `ReactionWorker` (or #2214's reaction job moved into the hook). Depends
+   `ReactionWorker`. Depends
    on: (4).
    Verifiable by: handler tests asserting the inserted job and `202`; e2e
    tests for each source with a draining client; a redelivered GitHub webhook
@@ -568,6 +604,10 @@ goes first.
    schedule tests, with the test draining the queue; a failing route job
    doesn't roll back the tick or the other schedules claimed with it.
 
+8. **River UI for operators** — Delivers: an internal-only `riverui`
+   deployment in the infra repo. Depends on: (1). Verifiable by: viewing the
+   `events` and `reactions` jobs.
+
 The docs task follows slice 5 with the custom webhook's `202` response
 (`integrations/custom-events`, `reference/custom-event-envelope`).
 
@@ -583,8 +623,7 @@ The docs task follows slice 5 with the custom webhook's `202` response
   the orgs is one indexed query in a request that already does several.
 - **One job per event rather than per producer call.** Simpler args, but two
   events of one Jira request would no longer be routed in order.
-- **Persist the raw delivery and parse it in the worker**, as #2214's
-  inventory sketches. Parsing and validation would then be retried too, but
+- **Persist the raw delivery and parse it in the worker.** Parsing and validation would then be retried too, but
   they are deterministic, and the sender is the one who has to hear about a
   malformed request or an unknown custom type: those stay synchronous `4xx`s.
   The parsed `InputEvent`s are what the router needs, and what `TestEvent`
