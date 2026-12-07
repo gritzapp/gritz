@@ -81,10 +81,14 @@ func RegisterSchemas(r *eventrouter.SchemaRegistry) {
 // ScheduleEvent builds the schedule.fired event of sched: an internal event
 // of its org, on its URL, whose triggers are its agent's alone.
 func ScheduleEvent(sched *model.Schedule) model.InputEvent {
+	description := "Schedule fired"
+	if sched.Name != "" {
+		description = fmt.Sprintf("Schedule %q fired", sched.Name)
+	}
 	return model.InputEvent{
 		Source:      Source,
 		Type:        EventTypeScheduleFired,
-		Description: fmt.Sprintf("Schedule %q fired", sched.Name),
+		Description: description,
 		URL:         ScheduleURL(sched.ID),
 		Orgs:        []int64{sched.OrgID},
 		Attrs:       model.Attrs{"schedule": {sched.Name}},
