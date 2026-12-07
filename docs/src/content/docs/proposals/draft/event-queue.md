@@ -64,13 +64,18 @@ a fallback. `LISTEN` needs a session-level connection, which the client's pool
 provides: production connects to Postgres directly, with no transaction pooler
 in between.
 
-**Migrations.** River's tables (`river_job`, `river_leader`, `river_queue`,
-`river_client`, `river_client_queue`, `river_migration` and their types and
-functions) are exported with `river migrate-get --line main --all --up` (and
-`--down`) into one dbmate migration, so dbmate stays the only migrator and
-`rivermigrate` never runs at startup. `dbmate dump` puts them in `schema.sql`;
-sqlc never queries them. Every River upgrade that adds a migration needs a new
-dbmate file exported the same way.
+**Migrations.** River migrates itself. `store.Migrate`, which `gritz server`
+runs at startup and the test database setup runs through `cmd/migrate`,
+applies gritz's dbmate migrations and then `rivermigrate` on line `main`, up
+to the latest version the linked River knows. A failure fails startup. River's
+tables (`river_job`, `river_leader`, `river_queue`, `river_client`,
+`river_client_queue`, `river_migration` and their types and functions) live in
+their own `river` schema, so they stay out of dbmate, `schema.sql` (dumped
+with `mise run dump:schema`, which excludes that schema) and sqlc. Neither
+dbmate nor `rivermigrate` locks, so `store.Migrate` holds a Postgres advisory
+lock throughout: replicas starting at once migrate one after the other, and
+the later ones find nothing to apply. A River upgrade that adds a migration is
+applied by the next start.
 
 **Client.** A new `internal/server/jobs` package builds the server's one
 `river.Client`:
@@ -79,6 +84,8 @@ dbmate file exported the same way.
   the store's pool, traced with `otelpgx`, each would be a span. The client
   gets a second `pgxpool.Pool` with no tracer, capped (`MaxConns` 10).
   `InsertTx` and `JobCompleteTx` still run on the store's traced transaction.
+- **Schema.** The client's `Schema` is `store.RiverSchema` (`river`), where
+  the migrator put the tables.
 - **Queues.** Events get an `events` queue, with `MaxWorkers` from a
   `--jobs-workers` flag (0 makes a replica insert-only). GitHub reactions get
   a `reactions` queue of their own, so a slow GitHub API never delays routing.
@@ -104,12 +111,13 @@ dbmate file exported the same way.
   operator role, so it runs as a separate internal-only service, not behind
   org auth. It is how an operator sees and retries a discarded job.
 - **Maturity.** River is pre-1.0, so upgrades can change its API. Renovate
-  handles bumps, and migrations stay explicit.
+  handles bumps, and a bump's new River migrations apply at the next start.
 
-**Testing.** The test database gets River's tables from the dbmate migration.
+**Testing.** The test database gets River's tables from `store.Migrate`, the
+same function the server runs.
 
 - **Enqueue sites** use an insert-only client and assert with a `teststore`
-  helper that reads `river_job` by kind and `args->>'org_id'` for the test's
+  helper that reads `river.river_job` by kind and `args->>'org_id'` for the test's
   own org, because test packages share one database and
   `rivertest.RequireInsertedTx` matches by kind only.
 - **Workers** run under `rivertest.Worker` inside a test transaction.
@@ -554,10 +562,14 @@ No proto changes.
 
 ## Implementation Plan
 
-1. **River schema migration** — Delivers: River's tables
-   in a dbmate migration exported with `river migrate-get`, and `schema.sql`.
-   Depends on: nothing. Verifiable by: migrating up and down on the test
-   database.
+1. **River schema migration** — Delivers: the River dependency, and
+   `store.Migrate` running `rivermigrate` (line `main`, into the `river`
+   schema) after the dbmate migrations, under an advisory lock; the
+   `dump:schema` task that leaves the `river` schema out of `schema.sql`.
+   Depends on: nothing. Verifiable by: a fresh test database has River's
+   tables after startup, `river_migration` has a row per version, a second
+   start is a no-op, two concurrent starts both succeed, and `schema.sql` is
+   unchanged.
 2. **River client wiring** — Delivers: `internal/server/jobs`, the untraced
    capped pool, start and stop in `gritz server`, `--jobs-workers`, the
    `events` and `reactions` queue config. No job kinds. Depends on: (1).
