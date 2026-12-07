@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@connectrpc/connect-query'
 import { timestampDate } from '@bufbuild/protobuf/wkt'
-import { formatDistanceToNow } from 'date-fns'
 import { listTasks } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
 import type { Task } from '@/gen/gritz/v1/gritz_pb'
 import {
@@ -12,8 +11,12 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command'
-import { StatusBadge } from '@/components/status-badge'
-import { taskLabel, taskSearchValue } from '@/lib/task'
+import { TaskBadges, TaskName } from '@/components/task-row'
+import { RelativeTime } from '@/components/relative-time'
+import { AgentMonogram } from '@/components/agent-overview'
+import { useAgent } from '@/components/agent-select'
+import { agentMonogram } from '@/lib/agents'
+import { taskSearchValue } from '@/lib/task'
 import { useOrgId } from '@/hooks/use-org-id'
 
 // The switcher fuzzy-matches client side over a single page of the newest
@@ -108,18 +111,37 @@ export function TaskSwitcherDialog({
             onSelect={() => handleSelect(task)}
             className="gap-3"
           >
-            <span className="truncate">{taskLabel(task)}</span>
-            <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-              {task.createdAt && (
-                <span className="hidden sm:inline">
-                  {formatDistanceToNow(timestampDate(task.createdAt), { addSuffix: true })}
-                </span>
-              )}
-              <StatusBadge task={task} />
-            </span>
+            <TaskSwitcherItem task={task} />
           </CommandItem>
         ))}
       </CommandList>
     </CommandDialog>
+  )
+}
+
+// TaskSwitcherItem is a task as TaskRow shows it, laid out for a palette item.
+// The item itself opens the task, so the agent is plain text, not TaskRow's
+// links to it.
+function TaskSwitcherItem({ task }: { task: Task }) {
+  const agent = useAgent(task.agentId)
+
+  return (
+    <>
+      <AgentMonogram {...(agent ? agentMonogram(agent) : { name: '' })} />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-h-5 min-w-0 items-baseline gap-2">
+          <TaskName task={task} />
+        </div>
+        <span className="text-muted-foreground block truncate text-xs">
+          {agent ? agent.name : `#${String(task.agentId)}`}
+        </span>
+      </div>
+      <TaskBadges task={task} className="shrink-0 justify-end" />
+      {task.createdAt && (
+        <span className="text-muted-foreground hidden w-28 shrink-0 text-right text-xs sm:inline">
+          <RelativeTime date={timestampDate(task.createdAt)} />
+        </span>
+      )}
+    </>
   )
 }

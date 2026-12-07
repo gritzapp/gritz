@@ -48,10 +48,7 @@ export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => voi
               params={{ id: String(task.id) }}
               className="flex min-h-5 min-w-0 items-baseline gap-2 after:absolute after:inset-0 hover:underline"
             >
-              {task.name && <span className="truncate font-medium">{task.name}</span>}
-              <span className="text-muted-foreground shrink-0 font-mono text-xs">
-                #{String(task.id)}
-              </span>
+              <TaskName task={task} />
             </Link>
             <AgentRef
               agentId={task.agentId}
@@ -61,11 +58,7 @@ export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => voi
         </div>
       </TableCell>
       <TableCell className="py-2.5">
-        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <StatusBadge task={task} />
-          <CommandBadge task={task} />
-          <ArchivedBadge task={task} />
-        </span>
+        <TaskBadges task={task} />
       </TableCell>
       <TableCell className="text-muted-foreground hidden py-2.5 md:table-cell">
         {task.createdAt ? (
@@ -78,6 +71,28 @@ export function TaskRow({ task, onArchive }: { task: Task; onArchive?: () => voi
       </TableCell>
       {onArchive && <ArchiveCell task={task} onArchive={onArchive} />}
     </TableRow>
+  )
+}
+
+// TaskName is a task's name, when it has one, followed by its #id. Put it in
+// a flex container with items-baseline.
+export function TaskName({ task }: { task: Task }) {
+  return (
+    <>
+      {task.name && <span className="truncate font-medium">{task.name}</span>}
+      <span className="text-muted-foreground shrink-0 font-mono text-xs">#{String(task.id)}</span>
+    </>
+  )
+}
+
+// TaskBadges are a task's status, command and archived badges.
+export function TaskBadges({ task, className }: { task: Task; className?: string }) {
+  return (
+    <span className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1', className)}>
+      <StatusBadge task={task} />
+      <CommandBadge task={task} />
+      <ArchivedBadge task={task} />
+    </span>
   )
 }
 
