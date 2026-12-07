@@ -31,6 +31,48 @@ var registry = func() *eventrouter.SchemaRegistry {
 	return reg
 }()
 
+// routeOutcomes routes input in every org it reaches, as the event queue
+// does: one RouteOrg per org store.ListEventOrgs returns. It returns every
+// org's outcome.
+func routeOutcomes(ctx context.Context, r *eventrouter.Sync, input model.InputEvent) ([]eventrouter.RouteOutcome, error) {
+	orgs, err := r.Router.Store.ListEventOrgs(ctx, nil, input.UserID, input.Orgs)
+	if err != nil {
+		return nil, err
+	}
+	var outcomes []eventrouter.RouteOutcome
+	for _, orgID := range orgs {
+		o, err := r.RouteOrg(ctx, orgID, []model.InputEvent{input})
+		if err != nil {
+			return nil, err
+		}
+		outcomes = append(outcomes, o...)
+	}
+	return outcomes, nil
+}
+
+// route is routeOutcomes, returning the number of tasks the event was added
+// to or created.
+func route(ctx context.Context, r *eventrouter.Sync, input model.InputEvent) (int, error) {
+	outcomes, err := routeOutcomes(ctx, r, input)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	for _, o := range outcomes {
+		for _, d := range o.Deliveries {
+			if d.EventID != 0 {
+				n++
+			}
+		}
+		for _, m := range o.Triggers {
+			if m.TaskID != 0 {
+				n++
+			}
+		}
+	}
+	return n, nil
+}
+
 func TestPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	// Arrange
@@ -145,7 +187,7 @@ func TestRouteDeliversByKind(t *testing.T) {
 			}
 
 			// Act - a comment's URL names the PR it is on.
-			n, err := r.Route(t.Context(), model.InputEvent{
+			n, err := route(t.Context(), r, model.InputEvent{
 				Source: "github",
 				Type:   "pull_request_comment",
 				Data:   "looks good",
@@ -199,7 +241,7 @@ func TestRouteDeliversOncePerTask(t *testing.T) {
 	}
 
 	// Act
-	n, err := r.Route(t.Context(), model.InputEvent{
+	n, err := route(t.Context(), r, model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_closed",
 		URL:    url,
@@ -310,7 +352,7 @@ func TestRouteDeliveryWakeMessage(t *testing.T) {
 			}
 
 			// Act
-			_, err := r.Route(t.Context(), model.InputEvent{
+			_, err := route(t.Context(), r, model.InputEvent{
 				Source:      "github",
 				Type:        "pull_request_comment",
 				Description: "PR comment from alice",
@@ -361,7 +403,7 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 	}
 
 	// Act
-	n, err := r.Route(t.Context(), model.InputEvent{
+	n, err := route(t.Context(), r, model.InputEvent{
 		Source:      "github",
 		Type:        "pull_request_comment",
 		Description: "alice commented on PR #1",
@@ -473,7 +515,7 @@ func TestRouteTriggerLink(t *testing.T) {
 			}
 
 			// Act
-			n, err := r.Route(t.Context(), model.InputEvent{
+			n, err := route(t.Context(), r, model.InputEvent{
 				Source: "github",
 				Type:   "pull_request_comment",
 				URL:    tt.url,
@@ -527,7 +569,7 @@ func TestRouteTriggerPrompt(t *testing.T) {
 			}
 
 			// Act
-			_, err := r.Route(t.Context(), model.InputEvent{
+			_, err := route(t.Context(), r, model.InputEvent{
 				Source: "github",
 				Type:   "issue_comment",
 				URL:    "https://github.com/o/r/issues/1",
@@ -608,7 +650,7 @@ func TestRouteTwoAgentsOnOneEvent(t *testing.T) {
 	}
 
 	// Act
-	n, err := r.Route(t.Context(), model.InputEvent{
+	n, err := route(t.Context(), r, model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_opened",
 		URL:    "https://github.com/o/r/pull/1",
@@ -751,7 +793,7 @@ func TestRouteTriggerThenDeliveryThroughItsLink(t *testing.T) {
 		Router: &eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry},
 		Tasks:  taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}),
 	}
-	_, err := r.Route(t.Context(), model.InputEvent{
+	_, err := route(t.Context(), r, model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_opened",
 		URL:    "https://github.com/o/r/pull/1",
@@ -838,7 +880,7 @@ func TestRouteInternalEvent(t *testing.T) {
 	}
 
 	// Act - an internal event has no actor.
-	n, err := r.Route(t.Context(), gritzevents.ScheduleEvent(sched))
+	n, err := route(t.Context(), r, gritzevents.ScheduleEvent(sched))
 
 	// Assert - the schedule's agent alone creates a task, though its trigger
 	// isn't public; the linked task of the other
@@ -881,7 +923,7 @@ func TestRouteEveryMemberOrg(t *testing.T) {
 	}
 
 	// Act
-	n, err := r.Route(t.Context(), model.InputEvent{
+	n, err := route(t.Context(), r, model.InputEvent{
 		Source: "github",
 		Type:   "issue_comment",
 		URL:    "https://github.com/o/r/issues/1",
@@ -951,7 +993,7 @@ func TestRouteCustomEventDelivery(t *testing.T) {
 	}
 }
 
-func TestRouteOnRouteOutcome(t *testing.T) {
+func TestRouteOutcomes(t *testing.T) {
 	t.Parallel()
 	// Arrange - in one org a trigger creates a task; in another the event is
 	// delivered, waking the task; in a third it is delivered without waking;
@@ -982,17 +1024,13 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 	teststore.CreateAgent(t, s, idle, &model.Agent{
 		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_closed", Public: true}},
 	})
-	var got []eventrouter.RouteOutcome
 	r := &eventrouter.Sync{
 		Router: &eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry},
 		Tasks:  taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}),
-		OnRouteOutcome: func(_ context.Context, o eventrouter.RouteOutcome) {
-			got = append(got, o)
-		},
 	}
 
 	// Act
-	n, err := r.Route(t.Context(), model.InputEvent{
+	got, err := routeOutcomes(t.Context(), r, model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_comment",
 		URL:    url,
@@ -1000,10 +1038,9 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 		Meta:   json.RawMessage(`"meta"`),
 	})
 
-	// Assert - one outcome per org the event did something in, with its Meta.
+	// Assert - one outcome per org, with its Meta.
 	assert.NilError(t, err)
-	assert.Equal(t, n, 3)
-	assert.Assert(t, cmp.Len(got, 3))
+	assert.Assert(t, cmp.Len(got, 4))
 	byOrg := map[int64]eventrouter.RouteOutcome{}
 	for _, o := range got {
 		assert.Equal(t, string(o.Input.Meta), `"meta"`)
@@ -1015,4 +1052,6 @@ func TestRouteOnRouteOutcome(t *testing.T) {
 	assert.Assert(t, !byOrg[delivering.OrgID].Created())
 	assert.Assert(t, cmp.Len(byOrg[quiet.OrgID].Deliveries, 1))
 	assert.Assert(t, !byOrg[quiet.OrgID].Woke())
+	assert.Assert(t, cmp.Len(byOrg[idle.OrgID].Deliveries, 0))
+	assert.Assert(t, cmp.Len(byOrg[idle.OrgID].Triggers, 0))
 }

@@ -18,9 +18,11 @@ import (
 // 256 KB.
 const maxBodySize = 1 << 20
 
-// WebhookHandler verifies, parses and routes one PagerDuty v3 webhook delivery.
+// WebhookHandler verifies and parses one PagerDuty v3 webhook delivery, and
+// enqueues its event for routing, keyed by the delivery's ID so that a
+// PagerDuty retry is routed once.
 type WebhookHandler struct {
-	Router Router
+	Events Events
 	Store  Store
 }
 
@@ -83,14 +85,13 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// without an actor, so only public triggers and link kind entries admit it.
 	input.Orgs = []int64{orgID}
 
-	routed, err := h.Router.Route(r.Context(), input)
-	if err != nil {
-		slog.Error("failed to route event", "err", err)
+	if err := h.Events.Enqueue(r.Context(), r.Header.Get(pagerduty.WebhookIDHeader), []model.InputEvent{input}); err != nil {
+		slog.Error("failed to enqueue event", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	slog.Info("PagerDuty webhook processed", "url", input.URL, "type", input.Type, "tasks_routed", routed)
-	fmt.Fprintf(w, "processed")
+	slog.Info("PagerDuty webhook enqueued", "url", input.URL, "type", input.Type)
+	w.WriteHeader(http.StatusAccepted)
 }
 
 // incidentEvents maps the PagerDuty event types whose data is an incident to

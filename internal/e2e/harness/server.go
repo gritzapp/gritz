@@ -3,6 +3,7 @@ package harness
 import (
 	"crypto/ed25519"
 	"reflect"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
+	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
@@ -37,6 +39,11 @@ type Server struct {
 	tasks   *taskservice.Service
 	timeout time.Duration
 	mock    atomic.Pointer[gritzclient.ClientMock]
+	// routes works the route jobs of the server's orgs.
+	routes *eventqueue.Worker
+
+	mu   sync.Mutex
+	orgs []int64 // every org the server created
 }
 
 // Client returns a client that calls the server with token.
@@ -79,6 +86,11 @@ func (s *Server) newOrg(id int64, ownerID, ownerEmail string, register bool) *Or
 		Client: owner.Client,
 		server: s,
 	}
+	s.mu.Lock()
+	s.orgs = append(s.orgs, id)
+	s.mu.Unlock()
+	routeWorkers.Store(id, s.routes)
+	s.t.Cleanup(func() { routeWorkers.Delete(id) })
 	_, o.runnerKey = s.createKey(o.ID, "e2e-runner", authscope.Admin())
 	o.runner = s.Client(o.runnerKey)
 	if register {

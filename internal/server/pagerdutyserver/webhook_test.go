@@ -194,14 +194,14 @@ func TestWebhookHandler(t *testing.T) {
 	const secret = "s3cret"
 	unhandled := `{"event": {"id": "01DEN3", "event_type": "service.updated", "resource_type": "service", "data": {"id": "PF9KMXH", "type": "service"}}}`
 	tests := []struct {
-		name     string
-		query    string
-		secrets  []string
-		body     string
-		sign     string // the secret the body is signed with
-		routeErr error
-		code     int
-		resp     string
+		name       string
+		query      string
+		secrets    []string
+		body       string
+		sign       string // the secret the body is signed with
+		enqueueErr error
+		code       int
+		resp       string
 	}{
 		{name: "missing org", query: "", secrets: []string{secret}, body: triggered, sign: secret, code: http.StatusBadRequest, resp: "missing org query parameter\n"},
 		{name: "non-numeric org", query: "org=acme", secrets: []string{secret}, body: triggered, sign: secret, code: http.StatusBadRequest, resp: "invalid org query parameter\n"},
@@ -210,16 +210,16 @@ func TestWebhookHandler(t *testing.T) {
 		{name: "no signature matches", query: "org=7", secrets: []string{secret}, body: triggered, sign: "other", code: http.StatusForbidden, resp: "invalid signature\n"},
 		{name: "unparseable", query: "org=7", secrets: []string{secret}, body: `{"event": `, sign: secret, code: http.StatusBadRequest, resp: "invalid payload\n"},
 		{name: "unhandled event type", query: "org=7", secrets: []string{secret}, body: unhandled, sign: secret, code: http.StatusOK, resp: "ignored"},
-		{name: "route fails", query: "org=7", secrets: []string{secret}, body: triggered, sign: secret, routeErr: errors.New("db down"), code: http.StatusInternalServerError, resp: "internal error\n"},
-		{name: "routed", query: "org=7", secrets: []string{"old", secret}, body: triggered, sign: secret, code: http.StatusOK, resp: "processed"},
+		{name: "enqueue fails", query: "org=7", secrets: []string{secret}, body: triggered, sign: secret, enqueueErr: errors.New("db down"), code: http.StatusInternalServerError, resp: "internal error\n"},
+		{name: "enqueued", query: "org=7", secrets: []string{"old", secret}, body: triggered, sign: secret, code: http.StatusAccepted, resp: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			router := &RouterMock{RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-				return 1, tt.routeErr
+			queue := &EventsMock{EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+				return tt.enqueueErr
 			}}
 			h := &WebhookHandler{
-				Router: router,
+				Events: queue,
 				Store: &StoreMock{ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]string, error) {
 					return tt.secrets, nil
 				}},
@@ -238,13 +238,13 @@ func TestWebhookHandler(t *testing.T) {
 
 func TestWebhookHandler_Routes(t *testing.T) {
 	// Arrange
-	router := &RouterMock{RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-		return 1, nil
+	queue := &EventsMock{EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		return nil
 	}}
 	store := &StoreMock{ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]string, error) {
 		return []string{"s3cret"}, nil
 	}}
-	h := &WebhookHandler{Router: router, Store: store}
+	h := &WebhookHandler{Events: queue, Store: store}
 	body := strings.Replace(triggered, "incident.triggered", "incident.resolved", 1)
 	req := httptest.NewRequest(http.MethodPost, "/webhook/pagerduty?org=7", strings.NewReader(body))
 	req.Header.Set(pagerduty.SignatureHeader, pagerduty.SignWebhook([]byte(body), "s3cret"))
@@ -254,10 +254,11 @@ func TestWebhookHandler_Routes(t *testing.T) {
 	// Act
 	h.ServeHTTP(rec, req)
 
-	// Assert
-	assert.Equal(t, rec.Code, http.StatusOK)
+	// Assert - the event is enqueued under the delivery's ID.
+	assert.Equal(t, rec.Code, http.StatusAccepted)
 	assert.DeepEqual(t, testx.ExtractField(store.ListPagerDutyWebhookSecretsCalls(), "OrgID"), []int64{7})
-	assert.DeepEqual(t, testx.ExtractField(router.RouteCalls(), "Input"), []model.InputEvent{{
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{"f2a6b4c0-webhook"})
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{{
 		Source:      "pagerduty",
 		Type:        EventTypeIncidentResolved,
 		Description: "Tenex Engineer resolved #2: A little bump in the road",

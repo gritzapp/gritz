@@ -92,7 +92,11 @@ it the DSN and the worker count, and doesn't import River:
 - **Queues.** Events get an `events` queue, with `MaxWorkers` from a
   `--jobs-workers` flag (default 10, and above 0: every replica works the
   queues; there is no insert-only mode). GitHub reactions get a `reactions`
-  queue of their own, so a slow GitHub API never delays routing.
+  queue of their own, so a slow GitHub API never delays routing. `InsertTx`
+  panics on a job that names neither: River would put it on its default
+  queue, which no client works. `Options.QueueSuffix` is appended to every
+  queue name, worked and inserted; production leaves it empty, and each e2e
+  test process sets its own (see Testing).
 - **Lifecycle.** Workers are registered with `AddWorker` before `Start`.
   `gritz server` calls `Start` next to the archiver and the scheduler. `Start` runs River on a context that
   the signal doesn't cancel, because cancelling River's start context is its
@@ -123,13 +127,18 @@ it the DSN and the worker count, and doesn't import River:
 **Testing.** The test database gets River's tables from `store.Migrate`, the
 same function the server runs.
 
-- **Enqueue sites** use a client that isn't started and assert with a `teststore`
-  helper that reads `river.river_job` by kind and `args->>'org_id'` for the test's
-  own org, because test packages share one database and
-  `rivertest.RequireInsertedTx` matches by kind only.
-- **Workers** run under `rivertest.Worker` inside a test transaction.
-- **End to end**, `internal/e2e` runs a real client and drains the queue
-  before asserting.
+- **Webhook handlers** depend on an `Events` interface (`Enqueue`), which
+  `*eventqueue.Enqueuer` satisfies, and their unit tests assert the mock's
+  calls: the key and the events, and the `202`.
+- **End to end**, `internal/e2e` runs a real client, one per test process,
+  started on the first harness. Test processes share the database, so the
+  client's queues carry a suffix of the process's own
+  (`jobs.Options.QueueSuffix`): it never works another process's jobs. A
+  route job is dispatched by its `OrgID` to the worker of the harness that
+  created the org, so the routing publishes to that harness's subscribers.
+  The harness's webhook `Send` methods drain before returning: they wait
+  until no route job of the harness's orgs on the process's queue is
+  unfinished.
 
 ### What a job is
 
@@ -247,18 +256,23 @@ reach and inserts one `RouteArgs` per org, in a transaction of its own;
   `input.Orgs` and the actor's member orgs that have a live agent, the same
   set `ListAgentsForEvent` covers today. An org with no live agent has no
   unarchived task, so nothing routes there, and it gets no job.
-- **One call, one resource.** Every event of one producer call has the same
-  URL, actor and orgs: GitHub, PagerDuty and custom send one event per
-  request, and Jira's several are about one issue. `Enqueue` panics
-  otherwise, so a job takes one lock.
+- **One call, one resource.** Every event of one `Enqueue` call has the same
+  URL, actor and orgs, and `Enqueue` panics otherwise, so a job takes one
+  lock. PagerDuty and custom send one event per request, and Jira's several
+  are about one issue, so each request is one call. A GitHub delivery is
+  one event, except a completed check run: the run, plus one
+  `pull_request_check_run_completed` per PR it ran for, each on its own
+  resource. So the GitHub handler calls `Enqueue` once per event, keyed
+  `<delivery>/<index>`: a redelivery is still dropped, and the delivery's
+  other events aren't taken for duplicates of its first.
 - **No URL, no job.** An event with an empty URL routes nowhere (the check in
   `Route` today), so `Enqueue` drops it.
 
 | Producer | Today | With the queue | Key | Responds |
 | --- | --- | --- | --- | --- |
-| GitHub webhook | `Router.Route` per event, `200 processed` | `Enqueue` | `X-GitHub-Delivery` | `202 Accepted` |
-| Jira webhook | `Router.Route` per event, `200 processed` | `Enqueue` | `X-Atlassian-Webhook-Identifier` | `202 Accepted` |
-| PagerDuty webhook | `Router.Route`, `200 processed` | `Enqueue` | `X-Webhook-Id` (`pagerduty.WebhookIDHeader`) | `202 Accepted` |
+| GitHub webhook | `Router.Route` per event, `200 processed` | `Enqueue` per event | `X-GitHub-Delivery`, `/` and the event's index | `202 Accepted`, empty body |
+| Jira webhook | `Router.Route` per event, `200 processed` | `Enqueue` | `X-Atlassian-Webhook-Identifier` | `202 Accepted`, empty body |
+| PagerDuty webhook | `Router.Route`, `200 processed` | `Enqueue` | `X-Webhook-Id` (`pagerduty.WebhookIDHeader`) | `202 Accepted`, empty body |
 | Custom webhook | `Router.Route`, `200 {"routed": n}` | `Enqueue` | none | `202 Accepted`, empty body |
 | `TestEvent` fire | `Router.Plan` + `Router.Apply` | no queue: `Routing.Route` inline | n/a | the outcome |
 | Scheduler | `Router.Plan` + `Router.ApplyTx` in the claim transaction | `EnqueueTx` in the claim transaction | none | n/a |
@@ -320,11 +334,16 @@ follow-up job it inserts with `jobs.Client.InsertTx`, so the follow-up exists ex
 the routing committed, and has its own retries.
 
 - **GitHub reactions.** `githubserver` registers a hook for source `github`
-  that picks the reaction as `react` does today (🚀 when `Created()`, 👀 when
+  that picks the reaction as `react` did (🚀 when `Created()`, 👀 when
   `Woke()`) and inserts `ReactionArgs{OrgID, InstallationID, NodeID,
-  Content}` on the `reactions` queue, unique by those fields.
-  `ReactionWorker` mints the installation token and calls `addReaction`, with
-  River's retries instead of today's goroutine on a detached 10s context.
+  Content}` on the `reactions` queue, with `MaxAttempts: 5`. The
+  installation is the one the delivery came through (`GitHubMeta`), not the
+  org's: the hook reads nothing, and that installation is the one with access
+  to the node. The job is unique by installation, node and content, so the
+  orgs one delivery reaches through a shared installation react once; `OrgID`
+  only records which routing earned it. `ReactionWorker` gets its token from
+  the App's token cache and calls `addReaction`, with River's retries instead
+  of the goroutine on a detached 10s context.
 - **Schedule run state.** `gritzevents` registers a hook for source `gritz`
   that writes the occurrence's `last_task_id` (see
   [The scheduler](#the-scheduler)).
@@ -428,9 +447,10 @@ const (
 
 // Options configures the server's River client.
 type Options struct {
-	DSN     string
-	Workers int // max jobs per queue; above 0
-	Log     *slog.Logger
+	DSN         string
+	Workers     int // max jobs per queue; above 0
+	Log         *slog.Logger
+	QueueSuffix string // appended to every queue name; set by e2e test processes
 }
 
 // Client is the server's River client, shared by every job kind. It owns its
@@ -450,7 +470,7 @@ func (c *Client) Start() error
 // Stop lets running jobs finish, then closes the pool.
 func (c *Client) Stop(ctx context.Context) error
 
-// InsertTx inserts a job in tx.
+// InsertTx inserts a job in tx, on the events or reactions queue.
 func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) error
 
 // CompleteTx completes job in tx; ctx is the worker's.
@@ -576,11 +596,23 @@ type ReactionWorker struct{ ... }
 // OutcomeHook inserts the reaction a routed GitHub event earns. // new, replaces OnRouteOutcome
 func (s *Server) OutcomeHook(ctx context.Context, tx *taskservice.Tx, o eventrouter.RouteOutcome) error
 
-// WebhookHandler's Router field becomes Events *eventqueue.Enqueuer. // changed
+// ReactionWorker returns the worker for OutcomeHook's jobs. // new
+func (s *Server) ReactionWorker() *ReactionWorker
+
+// Events enqueues a delivery's events for routing; *eventqueue.Enqueuer
+// satisfies it. // new, replaces the Router interface
+type Events interface {
+	Enqueue(ctx context.Context, key string, events []model.InputEvent) error
+}
+
+// WebhookHandler's Router field becomes Events Events. // changed
+// Options' Tasks becomes Events *eventqueue.Enqueuer, and Jobs *jobs.Client
+// inserts the reaction jobs. // changed
 ```
 
-The Jira, PagerDuty and custom `WebhookHandler`s change the same way:
-`Router` becomes `Events *eventqueue.Enqueuer`.
+The Jira, PagerDuty and custom packages change the same way: their
+`Router` interface becomes `Events`, the `WebhookHandler`'s `Router` field
+`Events`, and `Options.Tasks` becomes `Events *eventqueue.Enqueuer`.
 
 **How it fits:** `gritz server` builds the `jobs.Client`, one
 `eventrouter.Router`, one `eventqueue.Routing` (with the `github` and `gritz`
@@ -633,11 +665,19 @@ No proto changes.
 5. **Webhook handlers enqueue, and GitHub reactions as jobs** — Delivers: the
    GitHub, Jira, PagerDuty and custom handlers calling `Enqueue` with their
    delivery keys and answering `202`; the `github` outcome hook and
-   `ReactionWorker`. Depends
-   on: (4).
-   Verifiable by: handler tests asserting the inserted job and `202`; e2e
-   tests for each source with a draining client; a redelivered GitHub webhook
-   routes once; a reaction is retried after a failing GraphQL call.
+   `ReactionWorker`, registered in `gritz server`; `OnRouteOutcome` and
+   `eventrouter.Sync.Route`, left without a caller, deleted (`Sync.RouteOrg`
+   stays for (6)); the e2e harness's per-process client and draining `Send`.
+   Depends on: (4).
+   Verified by: the handler tests asserting the `Enqueue` calls (key and
+   events) and the `202`; the e2e custom, PagerDuty and Jira webhook tests
+   through the harness's real client, with each `Send` draining (the harness
+   has no GitHub integration, so there is no GitHub e2e test); the router
+   tests, routing every org through `RouteOrg`; and a throwaway test (not
+   committed) running a real client on the test database with a fake GitHub:
+   one GitHub delivery sent twice under one `X-GitHub-Delivery` made one route
+   job and one task, and its reaction job failed on a `502` from GraphQL, was
+   retried by River and completed on attempt 2, with one token mint.
 6. **`TestEvent` fire and `FireSchedule` route through the shared
    transactional path** — Delivers: both calling `Routing.Route` (lock,
    route, hooks in one transaction); the synchronous wrapper and

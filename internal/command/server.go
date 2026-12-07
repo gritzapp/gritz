@@ -217,6 +217,7 @@ var ServerCommand = &cli.Command{
 		if err != nil {
 			return fmt.Errorf("failed to initialize jobs client: %w", err)
 		}
+		events := eventqueue.NewEnqueuer(st, jobsClient)
 
 		domain := cmd.String("auth-domain")
 		baseURL := cmd.String("base-url")
@@ -308,20 +309,21 @@ var ServerCommand = &cli.Command{
 			OrgResolver:    resolver,
 			MaxOrgsPerUser: cmd.Int("max-orgs-per-user"),
 			Custom: customserver.New(customserver.Options{
-				Store: st,
-				Tasks: tasks,
+				Store:  st,
+				Events: events,
 			}),
 			PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
 				Store:   st,
 				BaseURL: baseURL,
-				Tasks:   tasks,
+				Events:  events,
 			}),
 		}
 		if cmd.IsSet("github-client-id") {
 			gh, err := githubserver.New(githubserver.Options{
 				Store:   st,
 				BaseURL: baseURL,
-				Tasks:   tasks,
+				Events:  events,
+				Jobs:    jobsClient,
 				Config: &githubserver.Config{
 					AppID:         cmd.String("github-app-id"),
 					AppSlug:       cmd.String("github-app-slug"),
@@ -340,7 +342,7 @@ var ServerCommand = &cli.Command{
 			opts.Atlassian = atlassianserver.New(atlassianserver.Options{
 				Store:        st,
 				BaseURL:      baseURL,
-				Tasks:        tasks,
+				Events:       events,
 				ClientID:     cmd.String("atlassian-client-id"),
 				ClientSecret: cmd.String("atlassian-client-secret"),
 			})
@@ -396,11 +398,16 @@ var ServerCommand = &cli.Command{
 			slog.Info("scheduler disabled (--schedule-poll=0)")
 		}
 
+		hooks := map[string]eventqueue.OutcomeHook{}
+		if opts.GitHub != nil {
+			hooks[githubserver.Source] = opts.GitHub.OutcomeHook
+			jobsClient.AddWorker(opts.GitHub.ReactionWorker())
+		}
 		routing := eventqueue.NewRouting(&eventrouter.Router{
 			Log:      slog.With("component", "eventqueue"),
 			Store:    st,
 			Registry: eventrouter.DefaultSchemaRegistry,
-		}, tasks, nil)
+		}, tasks, hooks)
 		jobsClient.AddWorker(eventqueue.NewWorker(routing, jobsClient))
 		if err := jobsClient.Start(); err != nil {
 			return fmt.Errorf("failed to start jobs client: %w", err)

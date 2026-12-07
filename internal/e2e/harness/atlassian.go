@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/google/uuid"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
 )
 
@@ -38,7 +40,8 @@ type WebhookResponse struct {
 }
 
 // Send delivers payload to the webhook, as Jira does: marshaled to JSON,
-// posted to its URL and signed with its secret.
+// posted to its URL, signed with its secret and with a delivery ID of its own.
+// It returns once the events the delivery enqueued are routed.
 func (w *AtlassianWebhook) Send(payload *atlassian.WebhookPayload) *WebhookResponse {
 	t := w.org.server.t
 	t.Helper()
@@ -51,6 +54,7 @@ func (w *AtlassianWebhook) Send(payload *atlassian.WebhookPayload) *WebhookRespo
 		t.Fatalf("Send: %v", err)
 	}
 	req.Header.Set("X-Hub-Signature", atlassian.SignWebhook(data, w.Resp.Secret))
+	req.Header.Set(atlassianserver.WebhookIDHeader, uuid.NewString())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("Send: %v", err)
@@ -60,5 +64,6 @@ func (w *AtlassianWebhook) Send(payload *atlassian.WebhookPayload) *WebhookRespo
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
+	w.org.server.drainEvents()
 	return &WebhookResponse{StatusCode: resp.StatusCode, Body: string(body)}
 }

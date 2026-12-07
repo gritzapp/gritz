@@ -47,13 +47,14 @@ func NewWebhookRequest(ctx context.Context, url, token string, env Envelope) (*h
 // WebhookHandler accepts custom events from Bearer-authenticated callers. It
 // must be mounted behind apiauth's RequireBearerAuth.
 type WebhookHandler struct {
-	Router Router
+	Events Events
 	Store  Store
 }
 
-// ServeHTTP authorizes, validates and routes one custom event. The event
-// has no actor: it belongs to the caller's org and routes with an empty
-// UserID, so only the org's public rules can fire.
+// ServeHTTP authorizes and validates one custom event, enqueues it for
+// routing, and answers 202 Accepted. The event has no actor: it belongs to
+// the caller's org and routes with an empty UserID, so only the org's public
+// rules can fire. It has no delivery ID, so it is enqueued with no key.
 func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	caller := apiauth.MustCaller(r.Context())
 	if !caller.Scopes.Allow(authscope.OpEventCreate) {
@@ -100,16 +101,11 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Details:     env.Details,
 	}
 
-	routed, err := h.Router.Route(r.Context(), input)
-	if err != nil {
-		slog.Error("failed to route event", "err", err)
+	if err := h.Events.Enqueue(r.Context(), "", []model.InputEvent{input}); err != nil {
+		slog.Error("failed to enqueue event", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	slog.Info("custom event processed", "org_id", caller.OrgID, "url", input.URL, "type", input.Type, "tasks_routed", routed)
-
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(map[string]int{"routed": routed}); err != nil {
-		slog.Error("failed to write response", "err", err)
-	}
+	slog.Info("custom event enqueued", "org_id", caller.OrgID, "url", input.URL, "type", input.Type)
+	w.WriteHeader(http.StatusAccepted)
 }

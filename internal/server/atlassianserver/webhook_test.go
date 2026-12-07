@@ -11,6 +11,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
+	"github.com/gritzapp/gritz/internal/x/testx"
 	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -544,19 +545,20 @@ func makeAtlassianWebhookRequest(t *testing.T, orgID int64, payload any, secret 
 	req := httptest.NewRequest(http.MethodPost, "/webhook/atlassian?org="+strconv.FormatInt(orgID, 10), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Hub-Signature", atlassian.SignWebhook(body, secret))
+	req.Header.Set(WebhookIDHeader, "delivery-1")
 	return req
 }
 
 func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
@@ -587,10 +589,10 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{{
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{{
 		Source:      "atlassian",
 		Type:        "comment_created",
 		Description: "Test User commented on PROJ-10",
@@ -605,13 +607,13 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
@@ -643,10 +645,10 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{{
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{{
 		Source:      "atlassian",
 		Type:        "label_added",
 		Description: `Test User added label(s) "gritz", "urgent" to PROJ-10`,
@@ -662,13 +664,13 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
@@ -701,10 +703,13 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{
+	// The changes are about one issue: one Enqueue, under the delivery's ID,
+	// routes them in order.
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{"delivery-1"})
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{
 		{
 			Source:      "atlassian",
 			Type:        "label_added",
@@ -751,13 +756,13 @@ func TestHandleAtlassianWebhookIgnoredEventType(t *testing.T) {
 // routes via the org named in the ?org= param, where a Public rule can match.
 func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 	secret := "test-webhook-secret"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
@@ -783,12 +788,12 @@ func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
 	// The event routes with an empty UserID and the ?org= org, so a Public rule
 	// on that org can fire.
-	inputs := router.RoutedInputs()
+	inputs := queue.EnqueuedInputs()
 	assert.Assert(t, cmp.Len(inputs, 1))
 	assert.Equal(t, inputs[0].UserID, "")
 	assert.DeepEqual(t, inputs[0].Orgs, []int64{1})
@@ -799,13 +804,13 @@ func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 	// Arrange
 	secret := "test-webhook-secret"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
 			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
@@ -831,9 +836,9 @@ func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 	h.ServeHTTP(rec, req)
 
 	// Assert
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
-	inputs := router.RoutedInputs()
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
+	inputs := queue.EnqueuedInputs()
 	assert.Assert(t, cmp.Len(inputs, 1))
 	assert.Equal(t, inputs[0].Type, EventTypeIssueCreated)
 	assert.Equal(t, inputs[0].UserID, "")

@@ -14,9 +14,15 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// WebhookHandler handles incoming Atlassian (Jira) webhook events.
+// WebhookIDHeader is the header carrying a Jira delivery's ID, the same
+// across retries.
+const WebhookIDHeader = "X-Atlassian-Webhook-Identifier"
+
+// WebhookHandler handles incoming Atlassian (Jira) webhook events: it
+// enqueues a delivery's events for routing, keyed by the delivery's ID so
+// that a Jira retry is routed once.
 type WebhookHandler struct {
-	Router Router
+	Events Events
 	Store  Store
 }
 
@@ -89,24 +95,21 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for _, input := range inputs {
+	for i := range inputs {
 		// The event belongs to the org addressed by the ?org= param, independent
 		// of the actor's membership. It gates non-member routing: a Public rule on
 		// this org can fire even when the actor is unlinked.
-		input.Orgs = []int64{orgID}
-		input.UserID = userID
-
-		// Route the event to subscribed tasks
-		routed, err := h.Router.Route(r.Context(), input)
-		if err != nil {
-			slog.Error("failed to route event", "err", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		}
-		slog.Info("Atlassian webhook processed", "url", input.URL, "type", input.Type, "tasks_routed", routed)
+		inputs[i].Orgs = []int64{orgID}
+		inputs[i].UserID = userID
 	}
-
-	fmt.Fprintf(w, "processed")
+	// The events are about one issue, so they are routed together, in order.
+	if err := h.Events.Enqueue(r.Context(), r.Header.Get(WebhookIDHeader), inputs); err != nil {
+		slog.Error("failed to enqueue events", "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	slog.Info("Atlassian webhook enqueued", "url", inputs[0].URL, "events", len(inputs))
+	w.WriteHeader(http.StatusAccepted)
 }
 
 // AtlassianMeta is the Atlassian-native identity of a payload's actor, which

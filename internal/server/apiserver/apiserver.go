@@ -54,7 +54,7 @@ type Server struct {
 	// handler errors if it's called without one.
 	router *eventrouter.Router
 	// routing routes TestEvent's fire and FireSchedule on router, with no
-	// OnRouteOutcome: neither fires outbound side effects.
+	// outcome hooks: neither fires outbound side effects.
 	routing *eventrouter.Sync
 	// tasks makes task changes.
 	tasks *taskservice.Service

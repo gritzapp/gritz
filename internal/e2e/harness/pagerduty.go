@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/pagerduty"
 )
@@ -40,7 +41,8 @@ func (o *Org) CreatePagerDutyWebhook(req *gritzv1.AddPagerDutyWebhookRequest) *P
 }
 
 // Send delivers the v3 payload body to the webhook, as PagerDuty does: posted
-// to its URL and signed with its secret.
+// to its URL, signed with its secret and with a delivery ID of its own. It
+// returns once the events the delivery enqueued are routed.
 func (w *PagerDutyWebhook) Send(body string) *WebhookResponse {
 	t := w.org.server.t
 	t.Helper()
@@ -49,6 +51,7 @@ func (w *PagerDutyWebhook) Send(body string) *WebhookResponse {
 		t.Fatalf("Send: %v", err)
 	}
 	req.Header.Set(pagerduty.SignatureHeader, pagerduty.SignWebhook([]byte(body), w.Secret))
+	req.Header.Set(pagerduty.WebhookIDHeader, uuid.NewString())
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("Send: %v", err)
@@ -58,5 +61,6 @@ func (w *PagerDutyWebhook) Send(body string) *WebhookResponse {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
+	w.org.server.drainEvents()
 	return &WebhookResponse{StatusCode: resp.StatusCode, Body: string(data)}
 }

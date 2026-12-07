@@ -19,9 +19,17 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// WebhookHandler handles incoming GitHub App webhook events.
+// Source is the source of the events the GitHub webhook produces.
+const Source = "github"
+
+// DeliveryHeader is the header carrying a GitHub delivery's ID, which a
+// redelivery keeps.
+const DeliveryHeader = "X-GitHub-Delivery"
+
+// WebhookHandler handles incoming GitHub App webhook events: it enqueues a
+// delivery's events for routing and answers 202 Accepted.
 type WebhookHandler struct {
-	Router        Router
+	Events        Events
 	Store         Store
 	WebhookSecret string
 }
@@ -85,22 +93,27 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for _, input := range inputs {
+	// A delivery's events can be about different resources (a check run and
+	// the PRs it ran for), so each is enqueued on its own, keyed by the
+	// delivery and its index: a redelivery is routed once, and its other
+	// events aren't taken for duplicates of the first.
+	delivery := r.Header.Get(DeliveryHeader)
+	for i, input := range inputs {
 		input.Orgs = orgs
 		input.UserID = userID
 		input.Meta = meta.JSON()
-
-		// Route event to subscribed tasks.
-		routed, err := h.Router.Route(r.Context(), input)
-		if err != nil {
-			slog.Error("failed to route event", "err", err)
+		var key string
+		if delivery != "" {
+			key = fmt.Sprintf("%s/%d", delivery, i)
+		}
+		if err := h.Events.Enqueue(r.Context(), key, []model.InputEvent{input}); err != nil {
+			slog.Error("failed to enqueue event", "err", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		slog.Info("GitHub webhook processed", "url", input.URL, "type", input.Type, "tasks_routed", routed)
+		slog.Info("GitHub webhook enqueued", "url", input.URL, "type", input.Type)
 	}
-
-	fmt.Fprintf(w, "processed")
+	w.WriteHeader(http.StatusAccepted)
 }
 
 // handleInstallationEvent reacts only to App uninstalls. Linking is now
