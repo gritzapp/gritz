@@ -79,10 +79,27 @@ description = "Run database migrations"
 env = { DATABASE_URL = "postgres://gritz:gritz@localhost:5433/gritz?sslmode=disable" }
 run = "go run ./cmd/migrate"
 
+# River's tables live in the river schema, which the migrate task creates and
+# schema.sql leaves out: dbmate never dumps on its own, and dump:schema dumps
+# without that schema.
 [tasks.dbmate]
 description = "Run dbmate CLI against the local database (for experiments)"
-env = { DATABASE_URL = "postgres://gritz:gritz@localhost:5433/gritz?sslmode=disable", DBMATE_MIGRATIONS_DIR = "internal/store/sql/migrations", DBMATE_SCHEMA_FILE = "internal/store/sql/schema.sql" }
 run = "dbmate"
+
+[tasks.dbmate.env]
+DATABASE_URL = "postgres://gritz:gritz@localhost:5433/gritz?sslmode=disable"
+DBMATE_MIGRATIONS_DIR = "internal/store/sql/migrations"
+DBMATE_SCHEMA_FILE = "internal/store/sql/schema.sql"
+DBMATE_NO_DUMP_SCHEMA = "true"
+
+[tasks."dump:schema"]
+description = "Write internal/store/sql/schema.sql from the local database"
+run = "dbmate dump -- --exclude-schema=river"
+
+[tasks."dump:schema".env]
+DATABASE_URL = "postgres://gritz:gritz@localhost:5433/gritz?sslmode=disable"
+DBMATE_MIGRATIONS_DIR = "internal/store/sql/migrations"
+DBMATE_SCHEMA_FILE = "internal/store/sql/schema.sql"
 
 [tasks.test]
 description = "Run tests"

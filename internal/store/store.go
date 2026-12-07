@@ -53,7 +53,7 @@ func (s *Store) WithTx(ctx context.Context, tx pgx.Tx, f func(tx pgx.Tx) error) 
 // pool for dsn, traced with OpenTelemetry. The pool connects lazily.
 func Open(ctx context.Context, dsn string, migrate bool) (*pgxpool.Pool, error) {
 	if migrate {
-		if err := Migrate(dsn); err != nil {
+		if err := Migrate(ctx, dsn); err != nil {
 			return nil, err
 		}
 	}
