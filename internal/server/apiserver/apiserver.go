@@ -14,6 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
+	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -53,9 +54,9 @@ type Server struct {
 	// dry-run path. May be nil in tests that don't exercise TestEvent; the
 	// handler errors if it's called without one.
 	router *eventrouter.Router
-	// routing routes TestEvent's fire and FireSchedule on router, with no
-	// outcome hooks: neither fires outbound side effects.
-	routing *eventrouter.Sync
+	// routing routes TestEvent's fire and FireSchedule in a transaction of
+	// their own, running the same outcome hooks as the event queue.
+	routing *eventqueue.Routing
 	// tasks makes task changes.
 	tasks *taskservice.Service
 	// maxOrgsPerUser caps the orgs a user can be a member of. CreateOrg and
@@ -81,6 +82,7 @@ type Options struct {
 	AppKey    ed25519.PrivateKey
 	Shells    ShellRegistry
 	Router    *eventrouter.Router
+	Routing   *eventqueue.Routing
 	Tasks     *taskservice.Service
 	// MaxOrgsPerUser defaults to DefaultMaxOrgsPerUser when zero.
 	MaxOrgsPerUser int
@@ -101,7 +103,7 @@ func New(opts Options) *Server {
 		appKey:         opts.AppKey,
 		shells:         opts.Shells,
 		router:         opts.Router,
-		routing:        &eventrouter.Sync{Router: opts.Router, Tasks: opts.Tasks},
+		routing:        opts.Routing,
 		tasks:          opts.Tasks,
 		maxOrgsPerUser: cmp.Or(opts.MaxOrgsPerUser, DefaultMaxOrgsPerUser),
 	}

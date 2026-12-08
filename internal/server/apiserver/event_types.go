@@ -108,9 +108,10 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 //     tasks the event would be delivered to — without writing any events or
 //     tasks rows.
 //   - Fire (fire=true, OpOrgWrite): routes the event for real through the
-//     shared write path (Router.Route), waking/creating real tasks and
-//     persisting real events — no different from a webhook-born event (§3). GitHub reactions and other outbound side effects are
-//     deliberately not fired: its routing runs no outcome hooks (§5).
+//     shared routing (eventqueue.Routing.Route), waking/creating real tasks
+//     and persisting real events, and running the same outcome hooks as the
+//     event queue — no different from a webhook-born event (§3). A fired event
+//     carries no source Meta, so the GitHub hook earns it no reaction.
 //
 // Every event is validated against its type's schema, as the custom webhook
 // validates a custom event, and rejected with InvalidArgument for an unknown
@@ -173,19 +174,19 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 	}
 
 	// Fire: route the event for real in the caller's org (§4) through the
-	// shared write path. Its routing runs no outcome hooks, so this
-	// wakes/creates tasks and persists events (with the composed Details on
-	// each ExternalPayload) but fires no GitHub reaction or other outbound side
-	// effect (§5). A fired event is an ordinary event — nothing marks it as
-	// synthetic (§3). It is routed in one transaction, all or nothing; the
-	// outcome carries the plan with the written rows' IDs set.
+	// shared routing, outcome hooks included: this wakes/creates tasks and
+	// persists events (with the composed Details on each ExternalPayload). A
+	// fired event is an ordinary event — nothing marks it as synthetic (§3) —
+	// but it has no Meta, so it earns no GitHub reaction. It is routed in one
+	// transaction, all or nothing; the outcome carries the plan with the
+	// written rows' IDs set.
 	//
 	// Dry run: Plan is the shared read-only planner — running it (not a
 	// parallel simulator) is what guarantees the dry-run report agrees with
 	// what firing would do.
 	var plan *eventrouter.Plan
 	if req.Fire {
-		outcomes, err := s.routing.RouteOrg(ctx, caller.OrgID, []model.InputEvent{input})
+		outcomes, err := s.routing.Route(ctx, caller.OrgID, []model.InputEvent{input})
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}

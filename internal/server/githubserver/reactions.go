@@ -56,8 +56,12 @@ func (ReactionArgs) InsertOpts() river.InsertOpts {
 // summary for review submissions, the issue or PR for assignments. A created
 // task earns 🚀 and a woken task 👀. Anything else stays silent: a trigger that
 // yielded is passive by design, so reacting to it would just be noise. An
-// event with no reactable target earns nothing.
+// event with no reactable target earns nothing, and neither does one with no
+// Meta: a test event fired from TestEvent carries none.
 func (s *Server) OutcomeHook(ctx context.Context, tx *taskservice.Tx, o eventrouter.RouteOutcome) error {
+	if len(o.Input.Meta) == 0 {
+		return nil
+	}
 	var meta GitHubMeta
 	if err := json.Unmarshal(o.Input.Meta, &meta); err != nil {
 		return err

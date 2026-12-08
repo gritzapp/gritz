@@ -16,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/apiserver"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
+	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	// Registers the gritz source's link and event types.
@@ -63,8 +64,13 @@ type Options struct {
 	CORS          bool
 	Publisher     pubsub.Publisher
 	Tasks         *taskservice.Service
-	Notify        *notifyserver.Server
-	AppKey        ed25519.PrivateKey
+	// Router plans TestEvent's dry run.
+	Router *eventrouter.Router
+	// Routing routes TestEvent's fire and FireSchedule, with the outcome
+	// hooks.
+	Routing *eventqueue.Routing
+	Notify  *notifyserver.Server
+	AppKey  ed25519.PrivateKey
 	// OrgResolver authorizes cookie-authenticated (browser) operators on the
 	// shell attach leg, the same way it does for the SSE stream.
 	OrgResolver shellserver.OrgResolver
@@ -107,13 +113,8 @@ func New(opts Options) *Server {
 		AppKey:         opts.AppKey,
 		Shells:         shell,
 		MaxOrgsPerUser: opts.MaxOrgsPerUser,
-		// Router powers TestEvent and FireSchedule. They fire no outbound
-		// side effects.
-		Router: &eventrouter.Router{
-			Log:      log,
-			Store:    opts.Store,
-			Registry: eventrouter.DefaultSchemaRegistry,
-		},
+		Router:         opts.Router,
+		Routing:        opts.Routing,
 	}
 	// Only populate GitHub when configured: assigning a typed-nil
 	// *githubserver.Server into the interface field would make

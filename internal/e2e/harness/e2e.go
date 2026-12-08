@@ -88,14 +88,16 @@ func New(t *testing.T, opts *Options) *Harness {
 		t.Fatal(err)
 	}
 	// The webhooks enqueue their events, and the process's client routes them
-	// with this harness's routing (see routeWorkers). The harness has no
-	// GitHub integration, so no outcome hooks.
+	// with this harness's routing (see routeWorkers); TestEvent fire and
+	// FireSchedule route with it inline. The harness has no GitHub
+	// integration, so no outcome hooks.
 	events := eventqueue.NewEnqueuer(st, jobsClient)
-	routing := eventqueue.NewRouting(&eventrouter.Router{
+	router := &eventrouter.Router{
 		Log:      slog.Default(),
 		Store:    st,
 		Registry: eventrouter.DefaultSchemaRegistry,
-	}, tasks, nil)
+	}
+	routing := eventqueue.NewRouting(router, tasks, nil)
 	s := &Server{
 		t:       t,
 		Store:   st,
@@ -114,6 +116,8 @@ func New(t *testing.T, opts *Options) *Harness {
 		Auth:      auth,
 		Publisher: ps,
 		Tasks:     tasks,
+		Router:    router,
+		Routing:   routing,
 		Atlassian: atlassianserver.New(atlassianserver.Options{
 			Store:   st,
 			BaseURL: baseURL,
