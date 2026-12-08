@@ -149,15 +149,24 @@ two RPCs alike means an archived task's links never change. A task token never
 gets that far: its scope requires `task.archived:"false"`, so it is denied with
 `permission_denied` first, exactly as with `CreateLink`.
 
-**Handler** (`internal/server/apiserver/link.go`):
+**Handler** (`internal/server/apiserver/link.go`). The change goes through
+`taskservice`, which makes every change to a task and writes the events that
+record it; `CreateLink` moves its writes there too.
 
-1. Load the task, check scopes and `Archived` as `CreateLink` does.
-2. In one transaction, `store.DisableLink(taskID, linkID)` — a single
-   `UPDATE` of the task's link that is still enabled — and append a link event
-   with `Disabled: true` (`Link.DisableEventPayload`). No row: `not_found`.
-3. Commit, then publish a `change` notification with
+1. The handler checks `OpTaskWrite` coarsely and calls
+   `taskservice.Tx.DisableLink` with `taskservice.User(caller)` in
+   `Service.InTxValue`.
+2. `Tx.DisableLink` loads the task for update and checks its scopes
+   (`tx.load`), fails with `ErrInvalidTransition` on an archived task, then
+   runs `store.DisableLink(taskID, linkID)` — a single `UPDATE` of the task's
+   link that is still enabled — and appends a link event with
+   `Disabled: true` (`Link.DisableEventPayload`).
+3. It queues a `change` notification with
    `{Action: "updated", Type: "task_links", ID: taskID}` and
-   `{Action: "updated", Type: "link", ID: linkID}`.
+   `{Action: "updated", Type: "link", ID: linkID}`, published after commit.
+4. The handler maps errors: `pgx.ErrNoRows` (no enabled link with that id) and
+   `ErrNotFound` to `not_found`, `ErrPermissionDenied` to
+   `permission_denied`, `ErrInvalidTransition` to `failed_precondition`.
 
 It takes no resource lock. A route that already read the link before the
 update commits may still deliver one event; see
@@ -213,6 +222,18 @@ package apiserver // github.com/gritzapp/gritz/internal/server/apiserver
 func (s *Server) DisableLink(ctx context.Context, req *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error)
 ```
 
+```go
+package taskservice // github.com/gritzapp/gritz/internal/server/taskservice
+
+// CreateLink links the task to a resource; newLink builds the link from the
+// loaded task. // new: CreateLink's writes move here
+func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, newLink func(task *model.Task) (*model.Link, error)) (*model.Link, error)
+
+// DisableLink disables the task's enabled link linkID and writes the link
+// event recording it. // new
+func (tx *Tx) DisableLink(ctx context.Context, a Actor, ref Ref, linkID int64) (*model.Link, error)
+```
+
 `gritzclient.Client` is the generated `gritzv1connect.GritzServiceClient`, so it
 gains `DisableLink` from the proto; `ClientMock` is regenerated.
 
@@ -228,7 +249,8 @@ the new fields.
 
 **How it fits:** the agent's `disable_link` calls `gritzclient.Client.DisableLink`
 with the task token; the server's `DisableLink` handler calls
-`store.DisableLink` and `store.CreateEvent` in one transaction. The router reads the result through `FindSubscribedLinks`.
+`taskservice.Tx.DisableLink`, which calls `store.DisableLink` and
+`store.CreateEvent` in one transaction. The router reads the result through `FindSubscribedLinks`.
 
 ### The `disable_link` tool
 
