@@ -41,6 +41,8 @@ type Server struct {
 	mock    atomic.Pointer[gritzclient.ClientMock]
 	// routes works the route jobs of the server's orgs.
 	routes *eventqueue.Worker
+	// events enqueues the scheduler's events.
+	events *eventqueue.Enqueuer
 
 	mu   sync.Mutex
 	orgs []int64 // every org the server created

@@ -25,6 +25,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/jobs"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
@@ -355,7 +356,7 @@ var ServerCommand = &cli.Command{
 			Store:    st,
 			Registry: eventrouter.DefaultSchemaRegistry,
 		}
-		hooks := map[string]eventqueue.OutcomeHook{}
+		hooks := map[string]eventqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)}
 		if opts.GitHub != nil {
 			hooks[githubserver.Source] = opts.GitHub.OutcomeHook
 			jobsClient.AddWorker(opts.GitHub.ReactionWorker())
@@ -395,13 +396,9 @@ var ServerCommand = &cli.Command{
 
 		if interval := cmd.Duration("schedule-poll"); interval > 0 {
 			sched := scheduler.New(scheduler.Options{
-				Store: st,
-				Tasks: tasks,
-				Router: &eventrouter.Router{
-					Log:      slog.With("component", "scheduler"),
-					Store:    st,
-					Registry: eventrouter.DefaultSchemaRegistry,
-				},
+				Store:     st,
+				Tasks:     tasks,
+				Events:    events,
 				Interval:  interval,
 				BatchSize: cmd.Int("schedule-batch"),
 				Log:       slog.With("component", "scheduler"),

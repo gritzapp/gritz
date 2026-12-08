@@ -38,28 +38,37 @@ func (s *Store) GetSchedule(ctx context.Context, tx pgx.Tx, orgID, id int64) (*m
 }
 
 // ScheduleAdvance carries the bookkeeping a fire writes back to a schedule: the
-// recomputed next occurrence, the instant it just fired, and the task that fire
-// created. Grouping the two *time.Time and the *int64 into named fields keeps
-// callers from transposing them.
+// recomputed next occurrence and the instant it just fired. Grouping the two
+// *time.Time in named fields keeps callers from transposing them.
 type ScheduleAdvance struct {
-	NextRunAt  *time.Time
-	LastRunAt  *time.Time
-	LastTaskID *int64
+	NextRunAt *time.Time
+	LastRunAt *time.Time
 }
 
-// AdvanceSchedule records a fire: it sets next_run_at to the next occurrence,
-// last_run_at/last_task_id to the run just created. A nil NextRunAt disables
-// the schedule. Called in
-// the same transaction as the fire so the advance and the task creation commit
-// together (exactly-once).
+// AdvanceSchedule records a fire: it sets next_run_at to the next occurrence
+// and last_run_at to the fire, and clears last_task_id until the fire's event
+// is routed (see SetScheduleLastTask). A nil NextRunAt disables the schedule.
+// Called in the transaction that enqueues the fire's event, so the advance and
+// the event commit together (exactly-once).
 func (s *Store) AdvanceSchedule(ctx context.Context, tx pgx.Tx, id int64, orgID int64, adv ScheduleAdvance) error {
 	return s.q(tx).AdvanceSchedule(ctx, sqlc.AdvanceScheduleParams{
-		Enabled:    adv.NextRunAt != nil,
-		NextRunAt:  nullTime(adv.NextRunAt),
-		LastRunAt:  nullTime(adv.LastRunAt),
-		LastTaskID: nullInt64(adv.LastTaskID),
+		Enabled:   adv.NextRunAt != nil,
+		NextRunAt: nullTime(adv.NextRunAt),
+		LastRunAt: nullTime(adv.LastRunAt),
+		ID:        id,
+		OrgID:     orgID,
+	})
+}
+
+// SetScheduleLastTask records taskID as the task of the schedule's fire at
+// firedAt. It writes nothing when the schedule has fired again since, so an
+// occurrence routed late doesn't overwrite a later one's.
+func (s *Store) SetScheduleLastTask(ctx context.Context, tx pgx.Tx, orgID, id int64, firedAt time.Time, taskID int64) error {
+	return s.q(tx).SetScheduleLastTask(ctx, sqlc.SetScheduleLastTaskParams{
+		LastTaskID: nullInt64(&taskID),
 		ID:         id,
 		OrgID:      orgID,
+		LastRunAt:  nullTime(&firedAt),
 	})
 }
 

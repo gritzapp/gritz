@@ -1,14 +1,14 @@
 // Package scheduler runs a periodic background loop that fires recurring
 // schedules: each tick it claims the schedules whose next_run_at has passed and,
-// for each, routes a schedule.fired event through the event router, whose
-// triggers create the tasks, then advances next_run_at to the following
+// for each, enqueues a schedule.fired event, which a route job delivers and
+// whose triggers create the tasks, then advances next_run_at to the following
 // occurrence.
 //
 // The worker is structurally the archiver (internal/server/archiver): a single
 // Run(ctx) goroutine ticking on a time.Ticker, each tick processing a bounded
 // batch. The one difference that matters is the claim: schedules are claimed with
-// FOR UPDATE SKIP LOCKED and both the fire and the advance commit in the same
-// transaction, so a schedule fires exactly once even with several schedulers
+// FOR UPDATE SKIP LOCKED and both the enqueued event and the advance commit in
+// the same transaction, so a schedule fires exactly once even with several schedulers
 // ticking at the same instant (a duplicated fire would be a duplicated real task
 // run, not an idempotent no-op). See
 // docs/src/content/docs/proposals/implemented/scheduled-tasks.md.
@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -35,6 +34,11 @@ import (
 type Store interface {
 	ClaimDueSchedules(ctx context.Context, tx pgx.Tx, limit int) ([]*model.Schedule, error)
 	AdvanceSchedule(ctx context.Context, tx pgx.Tx, id int64, orgID int64, adv store.ScheduleAdvance) error
+}
+
+// Events enqueues events for routing. *eventqueue.Enqueuer satisfies it.
+type Events interface {
+	EnqueueTx(ctx context.Context, tx pgx.Tx, key string, events []model.InputEvent) error
 }
 
 // DefaultInterval is how often the scheduler tick fires when no override is set.
@@ -50,7 +54,7 @@ const DefaultBatchSize = 100
 type Scheduler struct {
 	store     Store
 	tasks     *taskservice.Service
-	router    *eventrouter.Router
+	events    Events
 	interval  time.Duration
 	batchSize int
 	log       *slog.Logger
@@ -60,23 +64,23 @@ type Scheduler struct {
 type Options struct {
 	Store Store
 	Tasks *taskservice.Service
-	// Router routes each occurrence's schedule.fired event.
-	Router    *eventrouter.Router
+	// Events enqueues each occurrence's schedule.fired event.
+	Events    Events
 	Interval  time.Duration
 	BatchSize int
 	Log       *slog.Logger
 }
 
-// New returns a new Scheduler. Store, Tasks and Router are required. Interval and
+// New returns a new Scheduler. Store, Tasks and Events are required. Interval and
 // BatchSize fall back to DefaultInterval / DefaultBatchSize when unset.
 func New(opts Options) *Scheduler {
-	if opts.Store == nil || opts.Tasks == nil || opts.Router == nil {
-		panic("scheduler: New requires a Store, Tasks and a Router")
+	if opts.Store == nil || opts.Tasks == nil || opts.Events == nil {
+		panic("scheduler: New requires a Store, Tasks and Events")
 	}
 	return &Scheduler{
 		store:     opts.Store,
 		tasks:     opts.Tasks,
-		router:    opts.Router,
+		events:    opts.Events,
 		interval:  cmp.Or(opts.Interval, DefaultInterval),
 		batchSize: cmp.Or(opts.BatchSize, DefaultBatchSize),
 		log:       cmp.Or(opts.Log, slog.Default()),
@@ -105,9 +109,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 // row's next_run_at past now before commit, so on commit the locks release and
 // the rows are no longer due. A crash (or error) before commit rolls the whole
 // tick back and the rows stay due for the next tick — at-least-once claim, made
-// exactly-once by pairing the advance with the fire. The fires' notifications
-// are published only after commit, so a subscriber that reacts (the Web UI, the
-// runner wake channel) never observes a task the tick later rolled back.
+// exactly-once by pairing the advance with the enqueued event. Routing is the
+// route job's, so a failure to route is retried by the queue and never rolls
+// the tick back. The fires' notifications are published only after commit.
 // Exported so tests (and ad-hoc callers) can drive the loop deterministically.
 func (s *Scheduler) Tick(ctx context.Context) error {
 	var fired int
@@ -133,37 +137,29 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 	return nil
 }
 
-// fire routes one occurrence of sched inside tx: its schedule.fired event is
-// delivered to the tasks linked to the schedule, and its agent's matching
-// trigger creates a task, then the schedule advances to its next occurrence.
-// The next fire is computed as the first occurrence strictly after now, never
-// after the stored next_run_at, so any occurrences missed while the scheduler
-// was down collapse into this single fire (skip-only, never backfill).
+// fire enqueues one occurrence of sched inside tx: its schedule.fired event,
+// which a route job delivers to the tasks linked to the schedule and whose
+// agent's matching trigger creates a task, then the schedule advances to its
+// next occurrence, with no last task until the job records it (see
+// gritzevents.OutcomeHook). The next fire is computed as the first occurrence
+// strictly after now, never after the stored next_run_at, so any occurrences
+// missed while the scheduler was down collapse into this single fire
+// (skip-only, never backfill).
 func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.Schedule) error {
-	now := time.Now()
-	input := gritzevents.ScheduleEvent(sched)
-	outcomes, err := s.router.Route(ctx, tx, sched.OrgID, []model.InputEvent{input})
-	if err != nil {
-		return fmt.Errorf("route: %w", err)
+	now := time.Now().UTC()
+	input := gritzevents.ScheduleEvent(sched, now)
+	if err := s.events.EnqueueTx(ctx, tx.SQL(), "", []model.InputEvent{input}); err != nil {
+		return fmt.Errorf("enqueue: %w", err)
 	}
 
-	// The event's triggers are its agent's alone, so a created task is the
-	// schedule's.
-	adv := store.ScheduleAdvance{LastRunAt: new(now.UTC())}
-	for _, o := range outcomes {
-		for _, m := range o.Triggers {
-			if m.TaskID != 0 {
-				adv.LastTaskID = &m.TaskID
-			}
-		}
-	}
+	adv := store.ScheduleAdvance{LastRunAt: &now}
 	if next, err := sched.Next(now); err != nil {
 		// The spec was valid when written, so this only happens if the tz database
 		// dropped the schedule's timezone under us, or the expression's dates ran
 		// out. Rather than let the row wedge as
 		// permanently due, leave NextRunAt nil, which disables it, so the claim
-		// query skips it. The due occurrence still fired above — routing its event
-		// never needed Next(); only advancing did.
+		// query skips it. The due occurrence still fired above — enqueueing its
+		// event never needed Next(); only advancing did.
 		s.log.Error("scheduler disabling schedule with unresolvable next occurrence", "id", sched.ID, "err", err)
 	} else {
 		adv.NextRunAt = &next

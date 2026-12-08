@@ -6,11 +6,13 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -52,27 +54,62 @@ func (c claimAgent) AdvanceSchedule(ctx context.Context, tx pgx.Tx, id, orgID in
 	return c.Store.AdvanceSchedule(ctx, tx, id, orgID, adv)
 }
 
-// newScheduler returns a Scheduler on st, claiming agent's schedules, and the
-// publisher its task service publishes to.
-func newScheduler(st *store.Store, agent *model.Agent, advanceErr error) (*Scheduler, *pubsub.PublisherMock) {
+// queue is the scheduler's Events, holding what each tick enqueues until the
+// test drains it.
+type queue struct {
+	mu      sync.Mutex
+	pending [][]model.InputEvent
+	routing *eventqueue.Routing
+}
+
+func (q *queue) EnqueueTx(_ context.Context, _ pgx.Tx, key string, events []model.InputEvent) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.pending = append(q.pending, events)
+	return nil
+}
+
+// drain routes the enqueued events, each in a transaction of its own, as the
+// route jobs do.
+func (q *queue) drain(t *testing.T) {
+	t.Helper()
+	q.mu.Lock()
+	pending := q.pending
+	q.pending = nil
+	q.mu.Unlock()
+	for _, events := range pending {
+		_, err := q.routing.Route(t.Context(), events[0].Orgs[0], events)
+		assert.NilError(t, err)
+	}
+}
+
+// newScheduler returns a Scheduler on st, claiming agent's schedules, the
+// queue it enqueues to, and the publisher its task service publishes to.
+func newScheduler(st *store.Store, agent *model.Agent, advanceErr error) (*Scheduler, *queue, *pubsub.PublisherMock) {
 	pub := &pubsub.PublisherMock{
 		PublishFunc: func(context.Context, model.Notification) error { return nil },
 	}
 	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: pub})
+	q := &queue{routing: eventqueue.NewRouting(
+		&eventrouter.Router{Log: slog.Default(), Store: st, Registry: eventrouter.DefaultSchemaRegistry},
+		tasks,
+		map[string]eventqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)},
+	)}
 	sc := New(Options{
 		Store:  claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},
 		Tasks:  tasks,
-		Router: &eventrouter.Router{Log: slog.Default(), Store: st, Registry: eventrouter.DefaultSchemaRegistry},
+		Events: q,
 	})
-	return sc, pub
+	return sc, q, pub
 }
 
 // TestScheduler_Tick_FiresDueSchedule is the happy path: a due schedule claimed
-// in the tick routes its schedule.fired event, and its agent's trigger creates
-// one task (the event, a created event attributed to RouterActor, then the
-// agent's prompt and the trigger's as separate instructions, each only when
-// set), advances next_run_at to the first occurrence after now (skip-only), and
-// the change notifications are published after the transaction.
+// in the tick enqueues its schedule.fired event and advances next_run_at to the
+// first occurrence after now (skip-only); routing the event, its agent's
+// trigger creates one task (the event, a created event attributed to
+// RouterActor, then the agent's prompt and the trigger's as separate
+// instructions, each only when set) and records it as the schedule's last
+// task; the change notifications are published after each transaction.
 func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -126,12 +163,31 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 			})
 			sched := agent.Schedules[0]
 
-			sc, pub := newScheduler(st, agent, nil)
+			sc, q, pub := newScheduler(st, agent, nil)
 			assert.NilError(t, sc.Tick(ctx))
+
+			// The tick advanced the schedule (not disabled): next_run_at
+			// realigns to the future, and there is no task until the event is
+			// routed.
+			got, err := st.GetAgent(ctx, nil, org.OrgID, agent.ID)
+			assert.NilError(t, err)
+			assert.Assert(t, is.Len(got.Schedules, 1))
+			adv := got.Schedules[0]
+			assert.Equal(t, adv.ID, sched.ID)
+			assert.Assert(t, adv.Enabled)
+			assert.Assert(t, adv.NextRunAt != nil)
+			assert.Assert(t, adv.NextRunAt.After(before), "next_run_at must realign to the future (skip-only)")
+			assert.Assert(t, adv.LastRunAt != nil)
+			assert.Assert(t, adv.LastTaskID == nil)
+			tasks, err := st.ListTasks(ctx, nil, org.OrgID)
+			assert.NilError(t, err)
+			assert.Assert(t, is.Len(tasks, 0))
+
+			q.drain(t)
 
 			// Exactly one pending/start task of the agent, with its template, named
 			// like any other triggered task.
-			tasks, err := st.ListTasks(ctx, nil, org.OrgID)
+			tasks, err = st.ListTasks(ctx, nil, org.OrgID)
 			assert.NilError(t, err)
 			assert.Assert(t, is.Len(tasks, 1))
 			task := tasks[0]
@@ -194,30 +250,40 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 			assert.NilError(t, err)
 			assert.DeepEqual(t, events, want, cmpopts.IgnoreFields(model.Event{}, "ID", "CreatedAt", "XID"))
 
-			// The schedule is advanced (not disabled): next_run_at realigns to the future
-			// and last_task_id points at the new task.
-			got, err := st.GetAgent(ctx, nil, org.OrgID, agent.ID)
+			// The routing recorded the task as the schedule's last.
+			got, err = st.GetAgent(ctx, nil, org.OrgID, agent.ID)
 			assert.NilError(t, err)
 			assert.Assert(t, is.Len(got.Schedules, 1))
-			adv := got.Schedules[0]
-			assert.Equal(t, adv.ID, sched.ID)
-			assert.Assert(t, adv.Enabled)
-			assert.Assert(t, adv.NextRunAt != nil)
-			assert.Assert(t, adv.NextRunAt.After(before), "next_run_at must realign to the future (skip-only)")
-			assert.Assert(t, adv.LastTaskID != nil)
-			assert.Equal(t, *adv.LastTaskID, task.ID)
+			assert.DeepEqual(t, got.Schedules[0], &model.Schedule{
+				ID:         adv.ID,
+				OrgID:      adv.OrgID,
+				Name:       adv.Name,
+				AgentID:    adv.AgentID,
+				CronExpr:   adv.CronExpr,
+				Timezone:   adv.Timezone,
+				Enabled:    adv.Enabled,
+				NextRunAt:  adv.NextRunAt,
+				LastRunAt:  adv.LastRunAt,
+				LastTaskID: &task.ID,
+			})
 
-			// The change notifications are published after the transaction: the
-			// task's, then the agent's, whose schedule's run state moved.
+			// The change notifications are published after each transaction:
+			// the tick's agent, whose schedule's run state moved, then the
+			// routing's task, and its agent again, whose schedule's last task
+			// moved.
 			pubCalls := pub.PublishCalls()
-			assert.Assert(t, is.Len(pubCalls, 2))
-			assert.Equal(t, pubCalls[0].N.OrgID, org.OrgID)
+			assert.Assert(t, is.Len(pubCalls, 3))
+			for _, c := range pubCalls {
+				assert.Equal(t, c.N.OrgID, org.OrgID)
+			}
 			assert.DeepEqual(t, pubCalls[0].N.Resources, []model.NotificationResource{
+				{Action: "updated", Type: "agent", ID: agent.ID},
+			})
+			assert.DeepEqual(t, pubCalls[1].N.Resources, []model.NotificationResource{
 				{Action: "created", Type: "task", ID: task.ID},
 				{Action: "appended", Type: "task_events", ID: task.ID},
 			})
-			assert.Equal(t, pubCalls[1].N.OrgID, org.OrgID)
-			assert.DeepEqual(t, pubCalls[1].N.Resources, []model.NotificationResource{
+			assert.DeepEqual(t, pubCalls[2].N.Resources, []model.NotificationResource{
 				{Action: "updated", Type: "agent", ID: agent.ID},
 			})
 		})
@@ -246,8 +312,9 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 		}},
 	})
 
-	sc, _ := newScheduler(st, agent, nil)
+	sc, q, _ := newScheduler(st, agent, nil)
 	assert.NilError(t, sc.Tick(ctx))
+	q.drain(t)
 
 	// The due occurrence still fired, and no report event was emitted.
 	tasks, err := st.ListTasks(ctx, nil, org.OrgID)
@@ -272,8 +339,8 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 }
 
 // TestScheduler_Tick_ErrorPropagatesWithoutPublishing proves publish-after-commit:
-// a store error inside the transaction propagates out of Tick, the task the
-// fire created rolls back with it, and nothing is published.
+// a store error inside the transaction propagates out of Tick, and nothing is
+// published or created.
 func TestScheduler_Tick_ErrorPropagatesWithoutPublishing(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -292,7 +359,7 @@ func TestScheduler_Tick_ErrorPropagatesWithoutPublishing(t *testing.T) {
 	})
 	boom := errors.New("boom")
 
-	sc, pub := newScheduler(st, agent, boom)
+	sc, _, pub := newScheduler(st, agent, boom)
 	err := sc.Tick(ctx)
 	assert.ErrorIs(t, err, boom)
 	assert.Assert(t, is.Len(pub.PublishCalls(), 0), "a failed tick must not publish")
