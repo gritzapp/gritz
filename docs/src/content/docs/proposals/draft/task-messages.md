@@ -16,8 +16,8 @@ its own event type:
   `CreateTask` caller (`instructions`); by the event router, which turns the
   agent's and the trigger's `prompt` into the first instructions of a task it
   creates (`eventrouter.Router.create`), including the tasks a schedule's
-  `schedule.fired` event creates. Instructions enter the agent's brief
-  (`get_my_task`, `agent.Driver.promptEvents`, gritzrpc `run/start`) and can
+  `schedule.fired` event creates. Instructions enter the agent's prompt
+  (`agent.Driver.promptEvents`, which also feeds gritzrpc `run/start`) and can
   wake the task. Their actor was removed in #957, so nothing records who wrote
   one: a user's follow-up and a trigger's prompt are indistinguishable on the
   timeline and in the brief.
@@ -278,8 +278,7 @@ WHERE type = 'message';
 ```
 
 `wake` is untouched: converted instructions keep theirs, reports were never
-`true`. No index changes: the brief still filters by `type` through
-`idx_events_task_id_id`.
+`true`. No index changes: type filters still use `idx_events_task_id_id`.
 
 #### The runner's and the driver's copies
 
@@ -304,10 +303,11 @@ drops rather than upgrades:
 
 ### Behaviour
 
-- **Brief and wake.** Everything that builds the brief keeps fetching
-  `types = [message, external]` and drops outbound messages with
-  `model.ToAgent`: `agentmcp.getMyTask`, `agent.Driver.promptEvents` (which
-  also feeds gritzrpc's `run/start` `events`). `wake` stays per event and is
+- **Brief and wake.** The agent learns its messages only from its prompt:
+  `agent.Driver.promptEvents`, which also feeds gritzrpc's `run/start`
+  `events`, keeps the events `model.ToAgent` accepts (external events and
+  inbound messages) in place of `GetInstruction() != nil || GetExternal() != nil`.
+  Replies are already in the event file but never reach the prompt. `wake` stays per event and is
   set where it is today: on inbound messages by `taskservice.Create` (always)
   and `taskservice.Update` (`p.Start && task.CanStart()`); `taskservice.Reply`
   never sets it.
@@ -343,7 +343,7 @@ Every place the terms appear, and what each becomes:
 | `internal/model/event.go` | `EventTypeInstruction`, `EventTypeReport`, `InstructionPayload`, `ReportPayload`, actor kinds `user`/`runner`/`router` | `EventTypeMessage`, `MessagePayload` with `Inbound`, `ToAgent`, `ActorKindTask`, `TaskActor`, `Actor.Label` |
 | `internal/model/task.go`, `agent.go` | Comments: "instruction events", trigger `Prompt` "as an instruction" | "message events", "as a message" |
 | `internal/protoconv/event.go` | `instruction`/`report` arms both ways | `message` arm both ways |
-| `internal/store/event.go`, `sql/queries/event.sql` | `toEventPayload` instruction/report cases; brief comments "instruction + external" | `message` case; "message + external" |
+| `internal/store/event.go`, `sql/queries/event.sql` | `toEventPayload` instruction/report cases; comments naming the agent's brief as an instruction + external filter, stale since `get_my_task` was removed | `message` case; the comments name the timeline's `event_types` filter only |
 | `internal/store/sql/migrations` | — | The migration above |
 | `internal/runner/runnerstore/sql/migrations` | — | Empty the replica (see above) |
 | `internal/auth/apiauth` | Task tokens without identity | `AppClaims.TaskID`, `AuthTypeTask`, `UserInfo.TaskID` |
@@ -351,7 +351,7 @@ Every place the terms appear, and what each becomes:
 | `internal/server/apiserver/log.go` | `UploadLogs`, `reportLogType = "llm"` | Removed; `Reply` in `apiserver/message.go` |
 | `internal/server/taskservice` | `CreateParams.Instructions`, `UpdateParams.AddInstructions`, field `"instructions"`, log attr `instructions_added`, `User` | `CreateParams.Messages`, `UpdateParams.AddMessages`, `"messages"`, `messages_added`, `Caller`, `TaskActor`, `Tx.Reply` |
 | `internal/server/eventrouter/eventrouter.go` | `create` builds `[]model.InstructionPayload` from the prompts | `[]taskservice.Message` (actor `router` from `RouterActor`) |
-| `internal/runner/agentmcp/xmcp.go` | `report` tool ("Report a problem or log message…", `UploadLogs` with `llm`, "Report submitted"); `get_my_task` "Get the current task instructions, links, and events", types `instruction`+`external` | `reply` tool ("Reply to whoever wrote to the task: what you did, found or need. Shown on the task's timeline.", `text` and optional `url`, calls `Reply`, "Reply sent"); `get_my_task` "Get the current task's messages, events and links", types `message`+`external` filtered by `model.ToAgent` |
+| `internal/runner/agentmcp/xmcp.go` | `report` tool ("Report a problem or log message…", `UploadLogs` with `llm`, "Report submitted") | `reply` tool ("Reply to whoever wrote to the task: what you did, found or need. Shown on the task's timeline.", `text` and optional `url`, calls `Reply`, "Reply sent") |
 | `internal/runner/agent/driver.go` | `promptEvents` keeps `GetInstruction() != nil \|\| GetExternal() != nil`; comments | Keeps `model.ToAgent` events; comments |
 | `internal/runner/agent/agentprompt` | `renderEvent` "### Instruction", "### Report"; `PROMPT.md` "most recent instruction or event url", "Use gritz:report to log important observations" | "### Message from …", "### Reply"; "the most recent message or event url", "Use gritz:reply to tell the user what you did or found" |
 | `internal/runner/eventfile` | `Path = /gritz/events.jsonl` | `/gritz/task-events.jsonl` |
@@ -479,8 +479,8 @@ type Client interface {
 stamps `a.Actor` on each `model.MessagePayload` it appends, and `Update` panics
 if `a` is `TaskActor` with `AddMessages` set (the handler has already rejected
 it). The router passes `RouterActor`. `apiserver.Reply` checks the caller is the
-task and calls `Tx.Reply`. The agent's `reply` tool calls `Reply`. Readers of
-the brief (`agentmcp`, `agent.Driver`) filter with `model.ToAgent`; history views
+task and calls `Tx.Reply`. The agent's `reply` tool calls `Reply`. The prompt's
+reader (`agent.Driver`) filters with `model.ToAgent`; history views
 render every message by its actor.
 
 ## Implementation Plan
@@ -532,8 +532,8 @@ using the inventory above.
   `message_in` and `reply`) would avoid deriving direction, but it keeps two
   payloads and two code paths for one shape, and still leaves inbound text
   without an author. Deriving direction from the actor matches how the stream
-  already derives direction from type, and the one predicate (`ToAgent`) is
-  shared by every brief reader.
+  already derives direction from type, and one predicate (`ToAgent`) decides
+  what the prompt carries.
 - **Server-stamped actor vs. a client-supplied one.** A settable actor would let
   any caller with task write scope post as the task, or as another user. The
   cost of stamping is the task-token identity in layer 1, which the lifecycle
