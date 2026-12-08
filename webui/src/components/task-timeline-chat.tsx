@@ -1,3 +1,6 @@
+import { useQuery } from '@connectrpc/connect-query'
+import { getProfile } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
+import { AgentMonogram } from '@/components/agent-overview'
 import type { TimelineItem } from '@/lib/timeline'
 import { Scrollback } from '@/components/scrollback'
 import { TaskTimeline } from '@/components/task-timeline'
@@ -22,6 +25,8 @@ export function TaskTimelineChat({
   isLoadingOlder: boolean
   composer?: React.ReactNode
 }) {
+  const { data } = useQuery(getProfile, {})
+  const me = data?.profile?.name || data?.profile?.email || ''
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Scrollback
@@ -33,7 +38,16 @@ export function TaskTimelineChat({
       >
         <TaskTimeline items={items} agentId={agentId} />
       </Scrollback>
-      {composer && <div className="shrink-0 border-t p-4">{composer}</div>}
+      {composer && (
+        // The inset puts your avatar under the rail: what you send lands there.
+        <div className="flex shrink-0 items-end gap-3 border-t p-4 sm:pl-[37px]">
+          <AgentMonogram
+            name={me}
+            className="mb-2 hidden size-6 rounded-full text-[9px] sm:inline-flex"
+          />
+          <div className="min-w-0 flex-1">{composer}</div>
+        </div>
+      )}
     </div>
   )
 }

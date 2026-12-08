@@ -3,7 +3,6 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   Bot,
-  MessageSquarePlus,
   Play,
   RotateCcw,
   CheckCircle2,
@@ -20,33 +19,57 @@ import { Button } from '@/components/ui/button'
 import { RelativeTime } from '@/components/relative-time'
 import { externalSourceStyle } from '@/components/external-source'
 import { LinkKindMark } from '@/components/task-links'
-import { LinkTypeIcon } from '@/components/agent-overview'
+import { AgentMonogram, LinkTypeIcon, nameHue } from '@/components/agent-overview'
 import { ResourceLink } from '@/components/resource-link'
 import { useAgent } from '@/components/agent-select'
-import { linkTypeFromUrl, sourceFromUrl } from '@/lib/timeline'
+import { agentMonogram } from '@/lib/agents'
+import { linkTypeFromUrl, sameActor, sourceFromUrl } from '@/lib/timeline'
 import type { TimelineItem, LifecycleCategory } from '@/lib/timeline'
 
 // ----- top-level component ---------------------------------------------------
 
-// TaskTimeline is the task's activity in order: instructions, agent output,
+// TaskTimeline is the task's activity in order: messages as a conversation,
 // events and links as cards, and the task's lifecycle as slim lines on the
 // rail between them.
 export function TaskTimeline({ items, agentId }: { items: TimelineItem[]; agentId: bigint }) {
-  // The agent may be deleted, for an archived task.
-  const agentName = useAgent(agentId)?.name ?? 'Agent'
-
   if (items.length === 0) {
     return <div className="text-muted-foreground">No activity yet.</div>
   }
 
   return (
-    <ol className="relative space-y-3">
-      {/* the rail, through the centre of the card icons and lifecycle marks */}
+    <ol className="@container relative space-y-3">
+      {/* the rail, through the centre of the avatars, card icons and lifecycle marks */}
       <div className="absolute top-2 bottom-2 left-[24.5px] w-px bg-border" aria-hidden />
-      {items.map((item) => (
-        <TimelineRow key={item.id} item={item} agentName={agentName} />
-      ))}
+      {items.map((item, i) =>
+        item.kind === 'message' ? (
+          <MessageRow
+            key={item.id}
+            item={item}
+            agentId={agentId}
+            continues={continuesMessage(items[i - 1], item)}
+            continued={continuesMessage(item, items[i + 1])}
+          />
+        ) : (
+          <TimelineRow key={item.id} item={item} />
+        ),
+      )}
     </ol>
+  )
+}
+
+type MessageItem = Extract<TimelineItem, { kind: 'message' }>
+
+// Messages one sender adds in a row, minutes apart, read as one turn.
+const TURN_MS = 5 * 60_000
+
+// continuesMessage reports whether next carries on prev's turn: both are
+// messages from the same sender, with nothing between them.
+function continuesMessage(prev: TimelineItem | undefined, next: TimelineItem | undefined) {
+  return (
+    prev?.kind === 'message' &&
+    next?.kind === 'message' &&
+    sameActor(prev.actor, next.actor) &&
+    next.at.getTime() - prev.at.getTime() < TURN_MS
   )
 }
 
@@ -89,39 +112,197 @@ function Card({
   )
 }
 
-function TimelineRow({ item, agentName }: { item: TimelineItem; agentName: string }) {
+function TimelineRow({ item }: { item: Exclude<TimelineItem, MessageItem> }) {
   switch (item.kind) {
-    case 'instruction':
-      return <InstructionRow item={item} />
     case 'external':
       return <ExternalRow item={item} />
     case 'lifecycle':
       return <LifecycleRow item={item} />
     case 'link':
       return <LinkRow item={item} />
-    case 'report':
-      return <ReportRow item={item} agentName={agentName} />
+  }
+}
+
+// ----- messages --------------------------------------------------------------
+
+// Turn is the scaffolding of something an actor said: a bubble the width of
+// the timeline, over the rail as the cards are, that opens with the actor's avatar and name. The
+// avatar sits on the rail, where the cards have their icon.
+function Turn({
+  avatar,
+  name,
+  chip,
+  wakes,
+  at,
+  hue,
+  continues = false,
+  continued = false,
+  className,
+  children,
+}: {
+  avatar: React.ReactNode
+  name: string
+  chip?: React.ReactNode
+  wakes?: boolean
+  at: Date
+  // The actor's colour, for the classes that read --h.
+  hue?: number
+  // The turn carries on the one above it: no avatar, no name.
+  continues?: boolean
+  // The row below carries on this turn.
+  continued?: boolean
+  // The bubble's.
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <li
+      style={{ '--h': hue } as React.CSSProperties}
+      className={cn(
+        'group relative z-10 min-w-0 rounded-lg border px-4 py-2.5',
+        continued && 'mb-1',
+        className,
+      )}
+    >
+      {continues ? (
+        // A follow-up has no header: its time shows over the corner on hover.
+        <span className="absolute top-2.5 right-4 z-10 flex items-center gap-2 rounded bg-inherit pl-2 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
+          {wakes && <WakeMark />}
+          <RelativeTime date={at} />
+        </span>
+      ) : (
+        // The outdent centres the avatar on the rail.
+        <div className="mb-1.5 -ml-0.5 flex items-center gap-2 text-xs">
+          <span className="flex shrink-0">{avatar}</span>
+          <span className="min-w-0 truncate font-semibold text-foreground">{name}</span>
+          {chip}
+          {wakes && <WakeMark />}
+          <span className="ml-auto shrink-0 text-muted-foreground">
+            <RelativeTime date={at} />
+          </span>
+        </div>
+      )}
+      {children}
+    </li>
+  )
+}
+
+// What a trigger says is set apart from what people say: dashed, untinted.
+const TRIGGER_BUBBLE = 'border-dashed border-foreground/25 bg-secondary'
+
+// The classes of a chip in the actor's colour.
+const HUE_CHIP =
+  'bg-[oklch(0.94_0.05_var(--h))] text-[oklch(0.42_0.13_var(--h))] dark:bg-[oklch(0.38_0.07_var(--h))] dark:text-[oklch(0.9_0.08_var(--h))]'
+
+// A message is something said in the task: an instruction from a person or a
+// trigger, or the agent's report. A person's bubble is tinted their own colour,
+// so the asks stand out from what came back; the agent's is a plain card.
+function MessageRow({
+  item,
+  agentId,
+  continues,
+  continued,
+}: {
+  item: MessageItem
+  agentId: bigint
+  continues: boolean
+  continued: boolean
+}) {
+  // The agent may be deleted, for an archived task.
+  const agent = useAgent(agentId)
+  const { actor } = item
+  const name =
+    actor.kind === 'user'
+      ? actor.name
+      : actor.kind === 'agent'
+        ? (agent?.name ?? 'Agent')
+        : actor.kind === 'trigger'
+          ? 'Trigger'
+          : 'Unknown'
+  const hue =
+    actor.kind === 'user'
+      ? nameHue(actor.name)
+      : actor.kind === 'agent' && agent
+        ? (agent.monogramHue ?? nameHue(agent.name))
+        : undefined
+  return (
+    <Turn
+      avatar={<MessageAvatar actor={actor} agentId={agentId} />}
+      name={name}
+      chip={
+        actor.kind === 'agent' && (
+          <span
+            className={cn(
+              'inline-flex min-w-0 shrink-[999] items-center gap-1 overflow-hidden rounded-full px-1.5 py-px text-[10px] font-medium [&_svg]:shrink-0',
+              HUE_CHIP,
+            )}
+          >
+            <Bot className="size-3" />
+            agent
+          </span>
+        )
+      }
+      wakes={item.wakes}
+      at={item.at}
+      hue={hue}
+      continues={continues}
+      continued={continued}
+      className={cn(
+        actor.kind === 'agent' && 'bg-card shadow-sm',
+        actor.kind === 'user' &&
+          'border-[oklch(0.9_0.04_var(--h))] bg-[oklch(0.975_0.016_var(--h))] dark:border-[oklch(0.38_0.05_var(--h))] dark:bg-[oklch(0.27_0.03_var(--h))]',
+        (actor.kind === 'trigger' || actor.kind === 'unknown') && TRIGGER_BUBBLE,
+      )}
+    >
+      {actor.kind === 'agent' ? <CollapsibleProse text={item.text} /> : <Prose text={item.text} />}
+      {item.url && <SourceLink url={item.url} />}
+    </Turn>
+  )
+}
+
+// MessageAvatar is who sent a message: a person's monogram is round, the
+// agent's is its own square one, and a trigger's is a bolt.
+function MessageAvatar({ actor, agentId }: { actor: MessageItem['actor']; agentId: bigint }) {
+  const agent = useAgent(agentId)
+  const base = 'size-5 text-[8px]'
+  switch (actor.kind) {
+    case 'user':
+      return <AgentMonogram name={actor.name} className={cn('rounded-full', base)} />
+    case 'agent':
+      return (
+        <AgentMonogram
+          {...(agent ? agentMonogram(agent) : { name: '' })}
+          className={cn('rounded', base)}
+        />
+      )
+    case 'trigger':
+      return (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'flex items-center justify-center rounded-full border border-dashed border-foreground/25 bg-background text-orange-700 dark:text-orange-400',
+            base,
+          )}
+        >
+          <Zap className="size-3" />
+        </span>
+      )
+    case 'unknown':
+      return (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'flex items-center justify-center rounded-full bg-background font-semibold text-muted-foreground',
+            base,
+          )}
+        >
+          ?
+        </span>
+      )
   }
 }
 
 // ----- per-kind rows ---------------------------------------------------------
-
-// An instruction is what the task was told: tinted, so the asks stand out from
-// what came back.
-function InstructionRow({ item }: { item: Extract<TimelineItem, { kind: 'instruction' }> }) {
-  return (
-    <Card
-      icon={<MessageSquarePlus className="size-4" />}
-      label="Instruction"
-      meta={item.wakes && <WakeMark />}
-      at={item.at}
-      className="border-foreground/15 bg-secondary"
-    >
-      <Prose text={item.text} />
-      {item.url && <SourceLink url={item.url} />}
-    </Card>
-  )
-}
 
 // An external event is a notice from outside: an amber edge and a faint amber
 // tint.
@@ -131,6 +312,36 @@ function ExternalRow({ item }: { item: Extract<TimelineItem, { kind: 'external' 
   const src = externalSourceStyle(
     item.source === 'custom' && item.url ? sourceFromUrl(item.url) : item.source,
   )
+  const body = (
+    <>
+      <p className="text-sm font-medium text-foreground">{item.description}</p>
+      {item.data && (
+        <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap">{item.data}</p>
+      )}
+      {item.url && <SourceLink url={item.url} />}
+      {item.details && <EventDetails details={item.details} />}
+    </>
+  )
+  // MOCK: the event a trigger made the task from is the trigger speaking.
+  if (item.triggered) {
+    return (
+      <Turn
+        avatar={<MessageAvatar actor={{ kind: 'trigger' }} agentId={0n} />}
+        name="Trigger"
+        chip={
+          <span className="inline-flex min-w-0 shrink-[999] items-center gap-1 text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
+            {src.icon}
+            <span className="truncate">{src.label} event</span>
+          </span>
+        }
+        wakes={item.wakes}
+        at={item.at}
+        className={TRIGGER_BUBBLE}
+      >
+        {body}
+      </Turn>
+    )
+  }
   return (
     <Card
       icon={src.icon}
@@ -143,12 +354,7 @@ function ExternalRow({ item }: { item: Extract<TimelineItem, { kind: 'external' 
       // so the icon stays on the rail.
       className="border-l-amber-500 bg-linear-to-r from-amber-50/50 to-amber-50/50 shadow-[inset_1px_0_0_var(--color-amber-500)] dark:border-l-amber-400 dark:from-amber-950/15 dark:to-amber-950/15 dark:shadow-[inset_1px_0_0_var(--color-amber-400)]"
     >
-      <p className="text-sm font-medium text-foreground">{item.description}</p>
-      {item.data && (
-        <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap">{item.data}</p>
-      )}
-      {item.url && <SourceLink url={item.url} />}
-      {item.details && <EventDetails details={item.details} />}
+      {body}
     </Card>
   )
 }
@@ -236,36 +442,17 @@ function LinkRow({ item }: { item: Extract<TimelineItem, { kind: 'link' }> }) {
   )
 }
 
-// ----- report row ------------------------------------------------------------
-
-// Reports ARE the agent's output (written via the `report` tool). Each report
-// renders as its own entry, under the agent's name.
-function ReportRow({
-  item,
-  agentName,
-}: {
-  item: Extract<TimelineItem, { kind: 'report' }>
-  agentName: string
-}) {
-  return (
-    <Card
-      icon={<Bot className="size-4 text-violet-700 dark:text-violet-400" />}
-      label={agentName}
-      at={item.at}
-      className="shadow-sm"
-    >
-      <CollapsibleProse text={item.content} />
-    </Card>
-  )
-}
-
 // ----- small shared bits -----------------------------------------------------
 
 function WakeMark() {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-orange-700 dark:text-orange-400">
+    <span
+      title="Woke the task"
+      className="inline-flex shrink-0 items-center gap-1 text-orange-700 dark:text-orange-400"
+    >
       <Zap className="size-3" />
-      woke task
+      {/* Where the timeline is narrow the bolt says it alone. */}
+      <span className="hidden @2xl:inline">woke task</span>
     </span>
   )
 }
@@ -284,7 +471,20 @@ function SourceLink({ url }: { url: string }) {
 function Prose({ text }: { text: string }) {
   return (
     <div className="prose prose-sm dark:prose-invert max-w-none break-words text-foreground">
-      <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          // A table wider than the bubble scrolls inside it instead of
+          // widening the timeline.
+          table: ({ children }) => (
+            <div className="overflow-x-auto">
+              <table>{children}</table>
+            </div>
+          ),
+        }}
+      >
+        {text}
+      </Markdown>
     </div>
   )
 }

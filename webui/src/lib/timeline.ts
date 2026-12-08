@@ -5,9 +5,9 @@
 //
 // Every event is a typed union over the `payload` oneof — the set arm IS the
 // event type. The lane mapping is:
-//   instruction -> Instructions (to-agent)
+//   instruction -> Messages, from whoever added it
+//   report      -> Messages, from the task's agent
 //   external    -> Events
-//   report      -> Agent output (the report IS the agent's output)
 //   lifecycle   -> System
 //   link        -> Links
 import { LifecycleKind } from '@/gen/gritz/v1/gritz_pb'
@@ -27,13 +27,31 @@ export type LifecycleCategory =
   | 'reset'
   | 'updated'
 
+// MOCK: who sent a message. The event stream doesn't carry this yet, so
+// eventsToTimeline infers it (see there).
+export type MessageActor =
+  | { kind: 'user'; name: string }
+  // The task's own agent.
+  | { kind: 'agent' }
+  // A trigger's prompt, for a task an event created.
+  | { kind: 'trigger' }
+  | { kind: 'unknown' }
+
+// sameActor reports whether two messages come from the same sender.
+export function sameActor(a: MessageActor, b: MessageActor): boolean {
+  return a.kind === b.kind && (a.kind !== 'user' || a.name === (b as typeof a).name)
+}
+
 // A single entry in the unified task timeline. The discriminated `kind` decides
 // the visual treatment.
 export type TimelineItem =
   | {
-      kind: 'instruction'
+      // MOCK: an instruction or a report. Both are one event type in the new
+      // model, told apart only by who sent them.
+      kind: 'message'
       id: string
       at: Date
+      actor: MessageActor
       text: string
       url?: string
       wakes?: boolean
@@ -54,12 +72,8 @@ export type TimelineItem =
       // no knowledge of any particular key.
       details?: Record<string, string>
       wakes?: boolean
-    }
-  | {
-      kind: 'report'
-      id: string
-      at: Date
-      content: string
+      // MOCK: the event is the one a trigger created the task from.
+      triggered?: boolean
     }
   | {
       kind: 'lifecycle'
@@ -214,6 +228,14 @@ export function lifecycleSummary(p: LifecyclePayload): string {
   return s
 }
 
+// messageActor is the lifecycle event's actor as a message sender, or undefined
+// when it names none.
+function messageActor(p: LifecyclePayload): MessageActor | undefined {
+  if (p.actor?.kind === 'user' && p.actor.name) return { kind: 'user', name: p.actor.name }
+  if (p.actor?.kind === 'router') return { kind: 'trigger' }
+  return undefined
+}
+
 // Pick a coarse category for icon/tone selection.
 function lifecycleCategory(p: LifecyclePayload): LifecycleCategory {
   switch (p.kind) {
@@ -246,25 +268,36 @@ function lifecycleCategory(p: LifecyclePayload): LifecycleCategory {
 // arm set are skipped.
 export function eventsToTimeline(events: Event[]): TimelineItem[] {
   const items: TimelineItem[] = []
+  // MOCK: instructions whose sender isn't known yet. The server writes an
+  // instruction before the lifecycle event that names who added it ("Created
+  // by X", "Updated instructions by X"), so the next lifecycle event with an
+  // actor claims them.
+  let unclaimed: Extract<TimelineItem, { kind: 'message' }>[] = []
+  // MOCK: the event a trigger creates a task from comes right before the
+  // task's "Created by trigger".
+  let lastExternal: Extract<TimelineItem, { kind: 'external' }> | undefined
   for (const e of events) {
     const id = String(e.id)
     const at = e.createdAt ? timestampDate(e.createdAt) : new Date(0)
     switch (e.payload.case) {
       case 'instruction': {
         const v = e.payload.value
-        items.push({
-          kind: 'instruction',
+        const item: TimelineItem = {
+          kind: 'message',
           id,
           at,
+          actor: { kind: 'unknown' },
           text: v.text,
           url: v.url || undefined,
           wakes: e.wake,
-        })
+        }
+        unclaimed.push(item)
+        items.push(item)
         break
       }
       case 'external': {
         const v = e.payload.value
-        items.push({
+        lastExternal = {
           kind: 'external',
           id,
           at,
@@ -277,15 +310,40 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           url: v.url || undefined,
           details: Object.keys(v.details).length > 0 ? v.details : undefined,
           wakes: e.wake,
-        })
+        }
+        items.push(lastExternal)
         break
       }
       case 'report': {
-        items.push({ kind: 'report', id, at, content: e.payload.value.content })
+        items.push({
+          kind: 'message',
+          id,
+          at,
+          actor: { kind: 'agent' },
+          text: e.payload.value.content,
+        })
         break
       }
       case 'lifecycle': {
         const v = e.payload.value
+        const actor = messageActor(v)
+        if (v.kind === LifecycleKind.CREATED && actor?.kind === 'trigger' && lastExternal) {
+          lastExternal.triggered = true
+        }
+        if (actor) {
+          for (const m of unclaimed) m.actor = actor
+          const claimed = unclaimed.length > 0
+          unclaimed = []
+          // MOCK: an update that only added instructions (and so started the
+          // task) says nothing the message doesn't: no "Updated" line.
+          if (
+            claimed &&
+            v.kind === LifecycleKind.UPDATED &&
+            v.fields.every((f) => f === 'instructions' || f === 'status')
+          ) {
+            break
+          }
+        }
         items.push({
           kind: 'lifecycle',
           id,

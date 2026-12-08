@@ -4,6 +4,7 @@ import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { listEventsByTask } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
 import type { ListEventsByTaskResponse } from '@/gen/gritz/v1/gritz_pb'
 import { eventsToTimeline } from '@/lib/timeline'
+import { withMockMessages } from '@/lib/timeline-mock'
 import { useTimelineFollowers } from '@/lib/services'
 import { useVisibilityInterval } from './use-visibility-interval'
 
@@ -98,7 +99,7 @@ export function useTaskTimeline(taskId: bigint) {
   const events = data?.pages.flatMap((p) => p.events) ?? []
 
   return {
-    timeline: eventsToTimeline(events),
+    timeline: withMockMessages(eventsToTimeline(events)),
     follow,
     loadOlder: fetchPreviousPage,
     hasOlder: hasPreviousPage,
