@@ -113,6 +113,11 @@ export const createLink = GritzService.method.createLink;
 export const listLinks = GritzService.method.listLinks;
 
 /**
+ * @generated from rpc gritz.v1.GritzService.DisableLink
+ */
+export const disableLink = GritzService.method.disableLink;
+
+/**
  * @generated from rpc gritz.v1.GritzService.ListExternalEvents
  */
 export const listExternalEvents = GritzService.method.listExternalEvents;

@@ -197,6 +197,13 @@ func TestTaskScope_WrongInstanceDenied(t *testing.T) {
 			})
 			return err
 		}},
+		{"DisableLink", func(ctx context.Context, c gritzclient.Client, id int64) error {
+			_, err := c.DisableLink(ctx, &gritzv1.DisableLinkRequest{
+				TaskId: id,
+				Url:    "https://example.com/x",
+			})
+			return err
+		}},
 		{"ListLinks", func(ctx context.Context, c gritzclient.Client, id int64) error {
 			_, err := c.ListLinks(ctx, &gritzv1.ListLinksRequest{TaskId: id})
 			return err

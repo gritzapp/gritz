@@ -35,3 +35,10 @@ func (l *Link) EventPayload() *LinkPayload {
 		Claim:     l.Claim,
 	}
 }
+
+// DisableEventPayload builds the link event body that records disabling l.
+func (l *Link) DisableEventPayload() *LinkPayload {
+	p := l.EventPayload()
+	p.Disabled = true
+	return p
+}

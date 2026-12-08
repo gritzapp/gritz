@@ -73,6 +73,9 @@ var _ Client = &ClientMock{}
 //			DeletePagerDutyWebhookFunc: func(contextMoqParam context.Context, deletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error) {
 //				panic("mock out the DeletePagerDutyWebhook method")
 //			},
+//			DisableLinkFunc: func(contextMoqParam context.Context, disableLinkRequest *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error) {
+//				panic("mock out the DisableLink method")
+//			},
 //			FireScheduleFunc: func(contextMoqParam context.Context, fireScheduleRequest *gritzv1.FireScheduleRequest) (*gritzv1.FireScheduleResponse, error) {
 //				panic("mock out the FireSchedule method")
 //			},
@@ -247,6 +250,9 @@ type ClientMock struct {
 
 	// DeletePagerDutyWebhookFunc mocks the DeletePagerDutyWebhook method.
 	DeletePagerDutyWebhookFunc func(contextMoqParam context.Context, deletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error)
+
+	// DisableLinkFunc mocks the DisableLink method.
+	DisableLinkFunc func(contextMoqParam context.Context, disableLinkRequest *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error)
 
 	// FireScheduleFunc mocks the FireSchedule method.
 	FireScheduleFunc func(contextMoqParam context.Context, fireScheduleRequest *gritzv1.FireScheduleRequest) (*gritzv1.FireScheduleResponse, error)
@@ -489,6 +495,13 @@ type ClientMock struct {
 			ContextMoqParam context.Context
 			// DeletePagerDutyWebhookRequest is the deletePagerDutyWebhookRequest argument value.
 			DeletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest
+		}
+		// DisableLink holds details about calls to the DisableLink method.
+		DisableLink []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// DisableLinkRequest is the disableLinkRequest argument value.
+			DisableLinkRequest *gritzv1.DisableLinkRequest
 		}
 		// FireSchedule holds details about calls to the FireSchedule method.
 		FireSchedule []struct {
@@ -775,6 +788,7 @@ type ClientMock struct {
 	lockDeleteKey                      sync.RWMutex
 	lockDeleteOrg                      sync.RWMutex
 	lockDeletePagerDutyWebhook         sync.RWMutex
+	lockDisableLink                    sync.RWMutex
 	lockFireSchedule                   sync.RWMutex
 	lockGenerateAtlassianWebhookSecret sync.RWMutex
 	lockGetAgent                       sync.RWMutex
@@ -1460,6 +1474,42 @@ func (mock *ClientMock) DeletePagerDutyWebhookCalls() []struct {
 	mock.lockDeletePagerDutyWebhook.RLock()
 	calls = mock.calls.DeletePagerDutyWebhook
 	mock.lockDeletePagerDutyWebhook.RUnlock()
+	return calls
+}
+
+// DisableLink calls DisableLinkFunc.
+func (mock *ClientMock) DisableLink(contextMoqParam context.Context, disableLinkRequest *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error) {
+	if mock.DisableLinkFunc == nil {
+		panic("ClientMock.DisableLinkFunc: method is nil but Client.DisableLink was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam    context.Context
+		DisableLinkRequest *gritzv1.DisableLinkRequest
+	}{
+		ContextMoqParam:    contextMoqParam,
+		DisableLinkRequest: disableLinkRequest,
+	}
+	mock.lockDisableLink.Lock()
+	mock.calls.DisableLink = append(mock.calls.DisableLink, callInfo)
+	mock.lockDisableLink.Unlock()
+	return mock.DisableLinkFunc(contextMoqParam, disableLinkRequest)
+}
+
+// DisableLinkCalls gets all the calls that were made to DisableLink.
+// Check the length with:
+//
+//	len(mockedClient.DisableLinkCalls())
+func (mock *ClientMock) DisableLinkCalls() []struct {
+	ContextMoqParam    context.Context
+	DisableLinkRequest *gritzv1.DisableLinkRequest
+} {
+	var calls []struct {
+		ContextMoqParam    context.Context
+		DisableLinkRequest *gritzv1.DisableLinkRequest
+	}
+	mock.lockDisableLink.RLock()
+	calls = mock.calls.DisableLink
+	mock.lockDisableLink.RUnlock()
 	return calls
 }
 
