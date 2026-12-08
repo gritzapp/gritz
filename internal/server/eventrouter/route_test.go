@@ -850,7 +850,7 @@ func TestRouteInternalEvent(t *testing.T) {
 	r := eventqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), nil)
 
 	// Act - an internal event has no actor.
-	n, err := route(t.Context(), s, r, gritzevents.ScheduleEvent(sched))
+	n, err := route(t.Context(), s, r, gritzevents.ScheduleEvent(sched, time.Time{}))
 
 	// Assert - the schedule's agent alone creates a task, though its trigger
 	// isn't public; the linked task of the other

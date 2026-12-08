@@ -35,8 +35,9 @@ func TestAdvanceSchedule(t *testing.T) {
 			org := teststore.CreateOrg(t, s, nil)
 			ctx := t.Context()
 			next := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Microsecond)
+			prev := teststore.CreateTask(t, s, org, nil)
 			agent := teststore.CreateAgent(t, s, org, &model.Agent{Schedules: []*model.Schedule{
-				{CronExpr: "0 9 * * *", Timezone: "UTC", Enabled: true, NextRunAt: &next},
+				{CronExpr: "0 9 * * *", Timezone: "UTC", Enabled: true, NextRunAt: &next, LastTaskID: &prev.ID},
 			}})
 			sched := agent.Schedules[0]
 			task := teststore.CreateTask(t, s, org, nil)
@@ -44,27 +45,36 @@ func TestAdvanceSchedule(t *testing.T) {
 
 			// Act
 			err := s.AdvanceSchedule(ctx, nil, sched.ID, org.OrgID, store.ScheduleAdvance{
-				NextRunAt:  tt.next,
-				LastRunAt:  &firedAt,
-				LastTaskID: &task.ID,
+				NextRunAt: tt.next,
+				LastRunAt: &firedAt,
 			})
 
-			// Assert - the fire is recorded: next_run_at, last_run_at,
-			// last_task_id, and enabled only with a next occurrence.
+			// Assert - the fire is recorded: next_run_at, last_run_at, enabled
+			// only with a next occurrence, and the previous fire's task cleared.
 			assert.NilError(t, err)
+			want := &model.Schedule{
+				ID:        sched.ID,
+				OrgID:     org.OrgID,
+				AgentID:   agent.ID,
+				CronExpr:  "0 9 * * *",
+				Timezone:  "UTC",
+				Enabled:   tt.enabled,
+				NextRunAt: tt.next,
+				LastRunAt: &firedAt,
+			}
 			got, err := s.GetAgent(ctx, nil, org.OrgID, agent.ID)
 			assert.NilError(t, err)
-			assert.DeepEqual(t, got.Schedules, []*model.Schedule{{
-				ID:         sched.ID,
-				OrgID:      org.OrgID,
-				AgentID:    agent.ID,
-				CronExpr:   "0 9 * * *",
-				Timezone:   "UTC",
-				Enabled:    tt.enabled,
-				NextRunAt:  tt.next,
-				LastRunAt:  &firedAt,
-				LastTaskID: &task.ID,
-			}})
+			assert.DeepEqual(t, got.Schedules, []*model.Schedule{want})
+
+			// Act - the task of an earlier fire, then of this one.
+			assert.NilError(t, s.SetScheduleLastTask(ctx, nil, org.OrgID, sched.ID, firedAt.Add(-time.Hour), prev.ID))
+			assert.NilError(t, s.SetScheduleLastTask(ctx, nil, org.OrgID, sched.ID, firedAt, task.ID))
+
+			// Assert - only this fire's task is recorded.
+			want.LastTaskID = &task.ID
+			got, err = s.GetAgent(ctx, nil, org.OrgID, agent.ID)
+			assert.NilError(t, err)
+			assert.DeepEqual(t, got.Schedules, []*model.Schedule{want})
 		})
 	}
 }

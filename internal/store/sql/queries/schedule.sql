@@ -22,8 +22,13 @@ FOR UPDATE SKIP LOCKED;
 
 -- name: AdvanceSchedule :exec
 UPDATE schedules
-SET enabled = @enabled, next_run_at = @next_run_at, last_run_at = @last_run_at, last_task_id = @last_task_id
+SET enabled = @enabled, next_run_at = @next_run_at, last_run_at = @last_run_at, last_task_id = NULL
 WHERE id = @id AND org_id = @org_id;
+
+-- name: SetScheduleLastTask :exec
+UPDATE schedules
+SET last_task_id = @last_task_id
+WHERE id = @id AND org_id = @org_id AND last_run_at = @last_run_at;
 
 -- name: ListAgentSchedules :many
 SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position

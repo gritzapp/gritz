@@ -241,7 +241,7 @@ func (s *Server) FireSchedule(ctx context.Context, req *gritzv1.FireScheduleRequ
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	outcomes, err := s.routing.Route(ctx, caller.OrgID, []model.InputEvent{gritzevents.ScheduleEvent(sched)})
+	outcomes, err := s.routing.Route(ctx, caller.OrgID, []model.InputEvent{gritzevents.ScheduleEvent(sched, time.Time{})})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

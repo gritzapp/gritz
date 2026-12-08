@@ -13,17 +13,16 @@ import (
 
 const advanceSchedule = `-- name: AdvanceSchedule :exec
 UPDATE schedules
-SET enabled = $1, next_run_at = $2, last_run_at = $3, last_task_id = $4
-WHERE id = $5 AND org_id = $6
+SET enabled = $1, next_run_at = $2, last_run_at = $3, last_task_id = NULL
+WHERE id = $4 AND org_id = $5
 `
 
 type AdvanceScheduleParams struct {
-	Enabled    bool             `json:"enabled"`
-	NextRunAt  pgtype.Timestamp `json:"next_run_at"`
-	LastRunAt  pgtype.Timestamp `json:"last_run_at"`
-	LastTaskID pgtype.Int8      `json:"last_task_id"`
-	ID         int64            `json:"id"`
-	OrgID      int64            `json:"org_id"`
+	Enabled   bool             `json:"enabled"`
+	NextRunAt pgtype.Timestamp `json:"next_run_at"`
+	LastRunAt pgtype.Timestamp `json:"last_run_at"`
+	ID        int64            `json:"id"`
+	OrgID     int64            `json:"org_id"`
 }
 
 func (q *Queries) AdvanceSchedule(ctx context.Context, arg AdvanceScheduleParams) error {
@@ -31,7 +30,6 @@ func (q *Queries) AdvanceSchedule(ctx context.Context, arg AdvanceScheduleParams
 		arg.Enabled,
 		arg.NextRunAt,
 		arg.LastRunAt,
-		arg.LastTaskID,
 		arg.ID,
 		arg.OrgID,
 	)
@@ -309,6 +307,29 @@ func (q *Queries) LockAgentSchedules(ctx context.Context, arg LockAgentSchedules
 		return nil, err
 	}
 	return items, nil
+}
+
+const setScheduleLastTask = `-- name: SetScheduleLastTask :exec
+UPDATE schedules
+SET last_task_id = $1
+WHERE id = $2 AND org_id = $3 AND last_run_at = $4
+`
+
+type SetScheduleLastTaskParams struct {
+	LastTaskID pgtype.Int8      `json:"last_task_id"`
+	ID         int64            `json:"id"`
+	OrgID      int64            `json:"org_id"`
+	LastRunAt  pgtype.Timestamp `json:"last_run_at"`
+}
+
+func (q *Queries) SetScheduleLastTask(ctx context.Context, arg SetScheduleLastTaskParams) error {
+	_, err := q.db.Exec(ctx, setScheduleLastTask,
+		arg.LastTaskID,
+		arg.ID,
+		arg.OrgID,
+		arg.LastRunAt,
+	)
+	return err
 }
 
 const updateAgentSchedule = `-- name: UpdateAgentSchedule :execrows

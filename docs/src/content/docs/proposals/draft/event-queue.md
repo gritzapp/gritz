@@ -344,9 +344,9 @@ the routing committed, and has its own retries.
   only records which routing earned it. `ReactionWorker` gets its token from
   the App's token cache and calls `addReaction`, with River's retries instead
   of the goroutine on a detached 10s context.
-- **Schedule run state.** `gritzevents` registers a hook for source `gritz`
-  that writes the occurrence's `last_task_id` (see
-  [The scheduler](#the-scheduler)).
+- **Schedule run state.** `gritzevents.OutcomeHook` is the hook for source
+  `gritz`, registered by `gritz server` and the e2e harness, that writes the
+  occurrence's `last_task_id` (see [The scheduler](#the-scheduler)).
 - Jira, PagerDuty and custom register none, as their routers set no
   `OnRouteOutcome` today.
 
@@ -410,7 +410,9 @@ made the scheduler route inside its tick. With the queue it enqueues instead:
 > in the batch.
 
 `fire` no longer needs the router, and `Router.ApplyTx` goes. The scheduler's
-`Options.Router` becomes `Options.Events *eventqueue.Enqueuer`.
+`Options.Router` becomes `Options.Events`, an `Events` interface with
+`EnqueueTx` that `*eventqueue.Enqueuer` satisfies, so the scheduler's tests
+enqueue to a queue they drain themselves.
 
 **`last_task_id`.** Today `fire` takes it from `ApplyTx`'s outcomes in the
 tick. With the queue the scheduler can't know the task when it advances the
@@ -423,7 +425,8 @@ schedule: the task is created later, by the routing job. So:
   hook updates the schedule only `WHERE id = $1 AND last_run_at = $2`, with
   the task the schedule's agent's trigger created, so an occurrence that is
   routed after the next one has fired doesn't overwrite it. The hook writes
-  in the routing transaction, so `last_task_id` and the task commit together.
+  in the routing transaction, so `last_task_id` and the task commit together,
+  and notifies the agent, which shows its schedules' last task.
 - Between the tick and the job's commit (the retry backoff while a job
   retries), the schedule shows a last run with no task. That's
   the same "no task created" state as an occurrence whose trigger yielded.

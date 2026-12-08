@@ -1,7 +1,9 @@
 package gritzevents
 
 import (
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
@@ -47,7 +49,8 @@ func TestScheduleCanonical(t *testing.T) {
 }
 
 func TestScheduleEvent(t *testing.T) {
-	got := ScheduleEvent(&model.Schedule{ID: 7, OrgID: 3, AgentID: 5, Name: "nightly"})
+	firedAt := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	got := ScheduleEvent(&model.Schedule{ID: 7, OrgID: 3, AgentID: 5, Name: "nightly"}, firedAt)
 
 	assert.DeepEqual(t, got, model.InputEvent{
 		Source:      "gritz",
@@ -58,5 +61,10 @@ func TestScheduleEvent(t *testing.T) {
 		Attrs:       model.Attrs{"name": {"nightly"}},
 		Internal:    true,
 		AgentID:     5,
+		Meta:        json.RawMessage(`{"schedule_id":7,"fired_at":"2026-12-08T09:00:00Z"}`),
 	})
+
+	// A fire now has no occurrence.
+	got = ScheduleEvent(&model.Schedule{ID: 7, OrgID: 3, AgentID: 5}, time.Time{})
+	assert.Equal(t, string(got.Meta), `{"schedule_id":7}`)
 }

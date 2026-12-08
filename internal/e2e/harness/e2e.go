@@ -17,6 +17,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -90,14 +91,14 @@ func New(t *testing.T, opts *Options) *Harness {
 	// The webhooks enqueue their events, and the process's client routes them
 	// with this harness's routing (see routeWorkers); TestEvent fire and
 	// FireSchedule route with it inline. The harness has no GitHub
-	// integration, so no outcome hooks.
+	// integration, so only gritz's outcome hook.
 	events := eventqueue.NewEnqueuer(st, jobsClient)
 	router := &eventrouter.Router{
 		Log:      slog.Default(),
 		Store:    st,
 		Registry: eventrouter.DefaultSchemaRegistry,
 	}
-	routing := eventqueue.NewRouting(router, tasks, nil)
+	routing := eventqueue.NewRouting(router, tasks, map[string]eventqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)})
 	s := &Server{
 		t:       t,
 		Store:   st,
@@ -105,6 +106,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		tasks:   tasks,
 		timeout: cmp.Or(opts.Timeout, 30*time.Second),
 		routes:  eventqueue.NewWorker(routing, jobsClient),
+		events:  events,
 	}
 	// The server needs its own URL (the Atlassian webhook URL is built from
 	// it); an unstarted test server has already bound its listener.
