@@ -102,8 +102,7 @@ func (r *Router) resource(def model.EventTypeDef, ok bool, input model.InputEven
 }
 
 // Plan routes the event in orgID without side effects, reading in tx (nil for
-// none). The caller picks orgID among the event's Orgs; the actor is a member
-// there or not.
+// none). The actor is a member there or not.
 //
 //   - Delivery: the subscribed links on the event's resource — the canonical
 //     URL its event type's link types give it — whose kind, on the task's

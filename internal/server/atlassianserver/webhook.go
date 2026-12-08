@@ -80,8 +80,8 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Look up the gritz user by Atlassian account ID. A linked actor is a member
-	// in Orgs when they belong to it; an unlinked actor keeps an empty UserID and
-	// routes only via public triggers and link kinds.
+	// in the org when they belong to it; an unlinked actor keeps an empty UserID
+	// and routes only via public triggers and link kinds.
 	var userID string
 	user, err := h.Store.GetUserByAtlassianAccountID(r.Context(), nil, meta.AuthorAccountID)
 	switch {
@@ -95,13 +95,16 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	webhookID := r.Header.Get(WebhookIDHeader)
 	for i := range inputs {
-		// The event routes in the org addressed by the ?org= param, independent
-		// of the actor's membership.
-		inputs[i].Orgs = []int64{orgID}
+		if webhookID != "" {
+			inputs[i].Key = fmt.Sprintf("%s/%d", webhookID, i)
+		}
 		inputs[i].UserID = userID
 	}
-	if err := h.Events.Enqueue(r.Context(), r.Header.Get(WebhookIDHeader), inputs); err != nil {
+	// The events route in the org addressed by the ?org= param, independent
+	// of the actor's membership.
+	if err := h.Events.Enqueue(r.Context(), orgID, inputs); err != nil {
 		slog.Error("failed to enqueue events", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

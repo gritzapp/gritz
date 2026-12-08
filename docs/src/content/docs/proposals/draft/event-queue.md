@@ -129,7 +129,7 @@ same function the server runs.
 
 - **Webhook handlers** depend on an `Events` interface (`Enqueue`), which
   `*eventqueue.Enqueuer` satisfies, and their unit tests assert the mock's
-  calls: the key and the events, and the `202`.
+  calls: the org and the events with their keys, and the `202`.
 - **End to end**, `internal/e2e` runs a real client, one per test process,
   started on the first harness. Test processes share the database, so the
   client's queues carry a suffix of the process's own
@@ -149,7 +149,7 @@ transaction that also completes the job:
 // RouteArgs routes one event in one org.
 type RouteArgs struct {
 	OrgID int64            `json:"org_id" river:"unique"`
-	Key   string           `json:"key" river:"unique"` // from the sender's delivery ID, or ""
+	Key   string           `json:"key" river:"unique"` // the event's Key, or ""
 	Event model.InputEvent `json:"event"`
 }
 
@@ -203,11 +203,11 @@ is applied once, except after a rescue:
   runs commit, and the job's event is routed twice. This is accepted: it
   takes a run stalled for an hour on a job whose timeout is 30s.
 - A redelivered webhook is deduplicated at insert: `RouteArgs` is unique by
-  `(org_id, key)` when the producer has a delivery ID (see
+  `(org_id, key)` when the event has a `Key` (see
   [Producers](#producers)). River's default unique states include
   `completed`, so a redelivery within the completed-job retention (24h) is
-  dropped, and one after a discarded job is routed again. Producers without a
-  delivery ID insert with no uniqueness.
+  dropped, and one after a discarded job is routed again. An event without a
+  `Key` inserts with no uniqueness.
 
 **Deterministic skips don't fail the job.** Some writes fail for reasons a
 retry won't change: the task or the agent was deleted between the plan and
@@ -246,27 +246,32 @@ visible discarded job handles.
 
 ### Producers
 
-A producer calls `eventqueue.Enqueuer` once per delivery, with all its events.
-`Enqueue` inserts one `RouteArgs` per event and org in its `Orgs`, in a transaction of its own; `EnqueueTx` does the same in the
-caller's transaction:
+A producer calls `eventqueue.Enqueuer` once per org it routes a delivery in,
+with all the delivery's events. `Enqueue(ctx, orgID, events)` inserts one
+`RouteArgs` per event for that org, in a transaction of its own;
+`EnqueueTx(ctx, tx, orgID, events)` does the same in the caller's transaction:
 
-- **Orgs.** An event routes in the orgs in `input.Orgs`, as the handler gave
-  them, and nowhere else: the actor's member orgs are not added. `UserID`
-  only decides member or non-member within each org. An org with no live
-  agent still gets a job, which routes nothing.
-- **Keys.** A delivery of one event keys its jobs with the delivery ID. A
-  delivery of several (a Jira `issue_updated` with several changes, a GitHub
-  completed check run and one `pull_request_check_run_completed` per PR it
-  ran for) keys each event's jobs `<delivery>/<index>`: a redelivery is still
-  dropped, and the delivery's other events aren't taken for duplicates of its
-  first.
+- **Orgs.** An event routes in the orgs the producer enqueues it for, and
+  nowhere else: the actor's member orgs are not added. `UserID` only decides
+  member or non-member within each org. An org with no live agent still gets
+  a job, which routes nothing. GitHub enqueues once per org of the
+  installation, and each org's insert commits on its own: a failure leaves
+  the orgs before it enqueued.
+- **Keys.** `InputEvent.Key` is the producer's dedupe key for the event, ""
+  for none; the job copies it. GitHub and Jira key each event
+  `<delivery>/<index>`, so a delivery of several (a Jira `issue_updated` with
+  several changes, a GitHub completed check run and one
+  `pull_request_check_run_completed` per PR it ran for) is still dropped on
+  redelivery, and its other events aren't taken for duplicates of its first.
+  PagerDuty, which sends one event per delivery, keys it with the delivery
+  ID.
 - **No URL, no job.** An event with an empty URL routes nowhere (the check in
   `Route` today), so `Enqueue` drops it.
 
 | Producer | Today | With the queue | Key | Responds |
 | --- | --- | --- | --- | --- |
-| GitHub webhook | `Router.Route` per event, `200 processed` | `Enqueue` | `X-GitHub-Delivery` | `202 Accepted`, empty body |
-| Jira webhook | `Router.Route` per event, `200 processed` | `Enqueue` | `X-Atlassian-Webhook-Identifier` | `202 Accepted`, empty body |
+| GitHub webhook | `Router.Route` per event, `200 processed` | `Enqueue` per installation org | `X-GitHub-Delivery`/index | `202 Accepted`, empty body |
+| Jira webhook | `Router.Route` per event, `200 processed` | `Enqueue` | `X-Atlassian-Webhook-Identifier`/index | `202 Accepted`, empty body |
 | PagerDuty webhook | `Router.Route`, `200 processed` | `Enqueue` | `X-Webhook-Id` (`pagerduty.WebhookIDHeader`) | `202 Accepted`, empty body |
 | Custom webhook | `Router.Route`, `200 {"routed": n}` | `Enqueue` | none | `202 Accepted`, empty body |
 | `TestEvent` fire | `Router.Plan` + `Router.Apply` | no queue: `Routing.Route` inline | n/a | the outcome |
@@ -481,7 +486,7 @@ package eventqueue // github.com/gritzapp/gritz/internal/server/eventqueue (new)
 // RouteArgs is one event, to be routed in one org.
 type RouteArgs struct {
 	OrgID int64
-	Key   string // from the sender's delivery ID; "" for none
+	Key   string // the event's Key; "" for none
 	Event model.InputEvent
 }
 
@@ -497,11 +502,11 @@ type Enqueuer struct{ ... }
 // NewEnqueuer returns an Enqueuer using st to resolve orgs and c to insert jobs.
 func NewEnqueuer(st *store.Store, c *jobs.Client) *Enqueuer
 
-// Enqueue inserts one route job per event per org it reaches, in its own transaction.
-func (e *Enqueuer) Enqueue(ctx context.Context, key string, events []model.InputEvent) error
+// Enqueue inserts one route job per event for orgID, in its own transaction.
+func (e *Enqueuer) Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error
 
-// EnqueueTx inserts one route job per event per org it reaches, in tx.
-func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, key string, events []model.InputEvent) error
+// EnqueueTx inserts one route job per event for orgID, in tx.
+func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error
 
 // OutcomeHook runs in the routing transaction for each routed event of its source.
 type OutcomeHook func(ctx context.Context, tx *taskservice.Tx, o eventrouter.RouteOutcome) error
@@ -596,7 +601,7 @@ func (s *Server) ReactionWorker() *ReactionWorker
 // Events enqueues a delivery's events for routing; *eventqueue.Enqueuer
 // satisfies it. // new, replaces the Router interface
 type Events interface {
-	Enqueue(ctx context.Context, key string, events []model.InputEvent) error
+	Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error
 }
 
 // WebhookHandler's Router field becomes Events Events. // changed
@@ -697,6 +702,13 @@ No proto changes.
    carried one producer call's events, which had to share URL, actor and
    orgs. Depends on: (7). Verifiable by: the existing handler, router,
    scheduler and e2e tests.
+10. **Org argument, key on the event** — Delivers: `InputEvent.Orgs`
+    removed and `InputEvent.Key` added; `Enqueue`/`EnqueueTx` taking the
+    org instead of a key and inserting one job per event for it, unique only
+    when the event has a `Key`; the GitHub and Jira handlers keying each
+    event `<delivery>/<index>`, and GitHub calling `Enqueue` once per
+    installation org. Depends on: (9). Verifiable by: the existing handler,
+    router, scheduler and e2e tests.
 
 The docs task follows slice 5 with the custom webhook's `202` response
 (`integrations/custom-events`, `reference/custom-event-envelope`).

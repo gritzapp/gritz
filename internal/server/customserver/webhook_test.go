@@ -20,7 +20,7 @@ import (
 func TestWebhookHandler(t *testing.T) {
 	// Arrange
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -61,14 +61,13 @@ func TestWebhookHandler(t *testing.T) {
 	assert.Equal(t, store.GetOrgCustomEventTypesCalls()[0].OrgID, int64(7))
 	// The event has no actor: UserID and Meta stay empty, and it belongs to
 	// the key's org only. It has no delivery ID, so no key.
-	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{""})
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{7})
 	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{{
 		Source:      "custom",
 		Type:        "problem",
 		Description: "Dynatrace Problem",
 		Data:        "CPU saturation on host web-1",
 		URL:         "https://abc123.live.dynatrace.com/#problems/problemdetails;pid=-123_456V2",
-		Orgs:        []int64{7},
 		Attrs: model.Attrs{
 			"severity": {"RESOURCE_CONTENTION"},
 			"tag":      {"team:payments", "env:prod"},

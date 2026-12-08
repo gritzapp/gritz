@@ -1346,7 +1346,7 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 	var ghUserID int64 = 12345
 	var installationID int64 = 99
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -1403,7 +1403,7 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 		URL:         "https://github.com/owner/repo/pull/10#issuecomment-1000",
 		Attrs:       model.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"testuser"}},
 		UserID:      "user-1",
-		Orgs:        []int64{7},
+		Key:         "test-delivery-id/0",
 		Meta: GitHubMeta{
 			AuthorID:       ghUserID,
 			AuthorLogin:    "testuser",
@@ -1430,7 +1430,7 @@ func TestHandleGitHubWebhookIgnoredEventType(t *testing.T) {
 
 func TestHandleGitHubWebhookPushProcessed(t *testing.T) {
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -1463,13 +1463,13 @@ func TestHandleGitHubWebhookPushProcessed(t *testing.T) {
 	routed := queue.EnqueuedInputs()
 	assert.Equal(t, len(routed), 1)
 	assert.Equal(t, routed[0].Type, EventTypePush)
-	assert.DeepEqual(t, routed[0].Orgs, []int64{7})
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{7})
 	assert.DeepEqual(t, testx.ExtractField(store.GetUserByGitHubUserIDCalls(), "GithubUserID"), []int64{999})
 }
 
 func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -1540,7 +1540,7 @@ func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 				"details_url":   "https://github.com/owner/repo/actions/runs/11/job/22",
 				"check_run_url": "https://github.com/owner/repo/actions/runs/11/job/22",
 			},
-			Orgs: []int64{7},
+			Key:  "test-delivery-id/0",
 			Meta: meta,
 		},
 		{
@@ -1565,7 +1565,7 @@ func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 				"details_url":   "https://github.com/owner/repo/actions/runs/11/job/22",
 				"check_run_url": "https://github.com/owner/repo/actions/runs/11/job/22",
 			},
-			Orgs: []int64{7},
+			Key:  "test-delivery-id/0",
 			Meta: meta,
 		},
 	})
@@ -1573,7 +1573,7 @@ func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 
 func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -1655,7 +1655,7 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 			URL:         "https://github.com/owner/repo/actions/runs/11/job/22",
 			Attrs:       attrs,
 			Details:     details(""),
-			Orgs:        []int64{7},
+			Key:         "test-delivery-id/0",
 			Meta:        meta,
 		},
 		{
@@ -1665,7 +1665,7 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 			URL:         "https://github.com/owner/repo/pull/12",
 			Attrs:       attrs,
 			Details:     details("12"),
-			Orgs:        []int64{7},
+			Key:         "test-delivery-id/1",
 			Meta:        meta,
 		},
 		{
@@ -1675,11 +1675,11 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 			URL:         "https://github.com/owner/repo/pull/13",
 			Attrs:       attrs,
 			Details:     details("13"),
-			Orgs:        []int64{7},
+			Key:         "test-delivery-id/2",
 			Meta:        meta,
 		},
 	})
-	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{"test-delivery-id"})
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{7})
 	// The delivery's actor and orgs are resolved once for all three events.
 	assert.DeepEqual(t, testx.ExtractField(store.GetUserByGitHubUserIDCalls(), "GithubUserID"), []int64{999})
 	assert.Equal(t, len(store.ListOrgIDsByGitHubInstallationCalls()), 1)
@@ -1761,7 +1761,7 @@ func TestHandleGitHubWebhookInstallationOtherAction(t *testing.T) {
 func TestHandleGitHubWebhookUnlinkedActorRoutesViaInstallationOrgs(t *testing.T) {
 	var installationID int64 = 55
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -1770,7 +1770,7 @@ func TestHandleGitHubWebhookUnlinkedActorRoutesViaInstallationOrgs(t *testing.T)
 			return nil, pgx.ErrNoRows
 		},
 		ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx pgx.Tx, id int64) ([]int64, error) {
-			return []int64{3}, nil
+			return []int64{3, 4}, nil
 		},
 	}
 	h := &WebhookHandler{Events: queue, Store: store}
@@ -1799,10 +1799,10 @@ func TestHandleGitHubWebhookUnlinkedActorRoutesViaInstallationOrgs(t *testing.T)
 	assert.Equal(t, rec.Code, http.StatusAccepted)
 	assert.Equal(t, rec.Body.String(), "")
 
-	// The event routes with an empty UserID and the installation's orgs, so a
-	// Public rule on one of those orgs can fire.
+	// The event routes with an empty UserID in each of the installation's
+	// orgs, so a Public rule on one of those orgs can fire.
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{3, 4})
 	inputs := queue.EnqueuedInputs()
-	assert.Assert(t, cmp.Len(inputs, 1))
+	assert.Assert(t, cmp.Len(inputs, 2))
 	assert.Equal(t, inputs[0].UserID, "")
-	assert.DeepEqual(t, inputs[0].Orgs, []int64{3})
 }

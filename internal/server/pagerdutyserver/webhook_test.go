@@ -215,7 +215,7 @@ func TestWebhookHandler(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			queue := &EventsMock{EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			queue := &EventsMock{EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 				return tt.enqueueErr
 			}}
 			h := &WebhookHandler{
@@ -238,7 +238,7 @@ func TestWebhookHandler(t *testing.T) {
 
 func TestWebhookHandler_Routes(t *testing.T) {
 	// Arrange
-	queue := &EventsMock{EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+	queue := &EventsMock{EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 		return nil
 	}}
 	store := &StoreMock{ListPagerDutyWebhookSecretsFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) ([]string, error) {
@@ -254,17 +254,17 @@ func TestWebhookHandler_Routes(t *testing.T) {
 	// Act
 	h.ServeHTTP(rec, req)
 
-	// Assert - the event is enqueued under the delivery's ID.
+	// Assert - the event is enqueued in the ?org= org, keyed by the delivery's ID.
 	assert.Equal(t, rec.Code, http.StatusAccepted)
 	assert.DeepEqual(t, testx.ExtractField(store.ListPagerDutyWebhookSecretsCalls(), "OrgID"), []int64{7})
-	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{"f2a6b4c0-webhook"})
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{7})
 	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{{
 		Source:      "pagerduty",
 		Type:        EventTypeIncidentResolved,
 		Description: "Tenex Engineer resolved #2: A little bump in the road",
 		Data:        "A little bump in the road",
 		URL:         "https://acme.pagerduty.com/incidents/PGR0VU2",
-		Orgs:        []int64{7},
+		Key:         "f2a6b4c0-webhook",
 		Attrs: model.Attrs{
 			"service":           {"PF9KMXH"},
 			"team":              {"PFCVPS0"},

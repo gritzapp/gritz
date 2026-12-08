@@ -38,7 +38,7 @@ type Store interface {
 
 // Events enqueues events for routing. *eventqueue.Enqueuer satisfies it.
 type Events interface {
-	EnqueueTx(ctx context.Context, tx pgx.Tx, key string, events []model.InputEvent) error
+	EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error
 }
 
 // DefaultInterval is how often the scheduler tick fires when no override is set.
@@ -148,7 +148,7 @@ func (s *Scheduler) Tick(ctx context.Context) error {
 func (s *Scheduler) fire(ctx context.Context, tx *taskservice.Tx, sched *model.Schedule) error {
 	now := time.Now().UTC()
 	input := gritzevents.ScheduleEvent(sched, now)
-	if err := s.events.EnqueueTx(ctx, tx.SQL(), "", []model.InputEvent{input}); err != nil {
+	if err := s.events.EnqueueTx(ctx, tx.SQL(), sched.OrgID, []model.InputEvent{input}); err != nil {
 		return fmt.Errorf("enqueue: %w", err)
 	}
 

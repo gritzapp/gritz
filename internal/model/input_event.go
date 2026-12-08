@@ -19,14 +19,11 @@ type InputEvent struct {
 	Data        string `json:"data,omitempty"`
 	URL         string `json:"url"`
 	UserID      string `json:"user_id,omitempty"`
-	// Orgs names the orgs the event routes in, and only those, resolved by the
-	// webhook handler independent of the actor's membership (GitHub: the orgs
-	// sharing the App installation; Atlassian: the org in the webhook's ?org=
-	// param; custom: the org it was posted to). In each, UserID decides whether
-	// the actor is a member.
-	Orgs []int64 `json:"orgs,omitempty"`
-	// Internal marks an event the server produced: every org in Orgs routes
-	// it as a member's.
+	// Key is the producer's dedupe key for the event, "" for none: its route
+	// job is unique per org and key.
+	Key string `json:"key,omitempty"`
+	// Internal marks an event the server produced: the org it routes in
+	// treats it as a member's.
 	Internal bool `json:"internal,omitempty"`
 	// AgentID, when set, limits triggers to that agent's. Deliveries are not
 	// limited.
