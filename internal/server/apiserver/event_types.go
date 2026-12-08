@@ -110,7 +110,7 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 //   - Fire (fire=true, OpOrgWrite): routes the event for real through the
 //     shared write path (Router.Route), waking/creating real tasks and
 //     persisting real events — no different from a webhook-born event (§3). GitHub reactions and other outbound side effects are
-//     deliberately not fired: its routing carries no OnRouteOutcome (§5).
+//     deliberately not fired: its routing runs no outcome hooks (§5).
 //
 // Every event is validated against its type's schema, as the custom webhook
 // validates a custom event, and rejected with InvalidArgument for an unknown
@@ -153,8 +153,8 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 
 	// Compose the synthetic InputEvent. Details pass through verbatim — the
 	// router does not interpret them and they never affect matching. Orgs is
-	// scoped to the caller's org; Meta stays nil (only OnRouteOutcome reads it,
-	// which the test path never invokes).
+	// scoped to the caller's org; Meta stays nil (only the outcome hooks read it,
+	// which the test path never runs).
 	input := model.InputEvent{
 		Source:      req.Source,
 		Type:        req.Type,
@@ -173,7 +173,7 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 	}
 
 	// Fire: route the event for real in the caller's org (§4) through the
-	// shared write path. Its routing carries no OnRouteOutcome, so this
+	// shared write path. Its routing runs no outcome hooks, so this
 	// wakes/creates tasks and persists events (with the composed Details on
 	// each ExternalPayload) but fires no GitHub reaction or other outbound side
 	// effect (§5). A fired event is an ordinary event — nothing marks it as

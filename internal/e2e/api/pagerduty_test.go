@@ -58,7 +58,7 @@ func TestPagerDutyWebhook(t *testing.T) {
 	resp := webhook.Send(`{"event": {"id": "01TRIGGERED", "event_type": "incident.triggered", "resource_type": "incident", "agent": null, "data": ` + incident("triggered") + `}}`)
 
 	// Assert - it created one task of the agent.
-	assert.DeepEqual(t, resp, &harness.WebhookResponse{StatusCode: http.StatusOK, Body: "processed"})
+	assert.DeepEqual(t, resp, &harness.WebhookResponse{StatusCode: http.StatusAccepted})
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.DeepEqual(t,
 		tasks,
@@ -79,7 +79,7 @@ func TestPagerDutyWebhook(t *testing.T) {
 	resp = webhook.Send(`{"event": {"id": "01RESOLVED", "event_type": "incident.resolved", "resource_type": "incident", "agent": {"id": "PLH1HKV", "type": "user_reference", "summary": "Jane Doe"}, "data": ` + incident("resolved") + `}}`)
 
 	// Assert - the task got the event and woke for run 2.
-	assert.DeepEqual(t, resp, &harness.WebhookResponse{StatusCode: http.StatusOK, Body: "processed"})
+	assert.DeepEqual(t, resp, &harness.WebhookResponse{StatusCode: http.StatusAccepted})
 	assert.DeepEqual(t,
 		h.Org.GetTask(&gritzv1.GetTaskRequest{Id: taskID}),
 		&gritzv1.Task{Id: taskID, Status: gritzv1.TaskStatus_PENDING, Command: gritzv1.TaskCommand_START, Version: 2},

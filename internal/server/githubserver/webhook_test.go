@@ -1345,9 +1345,9 @@ func makeWebhookRequest(t *testing.T, eventType string, payload any) *http.Reque
 func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 	var ghUserID int64 = 12345
 	var installationID int64 = 99
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	store := &StoreMock{
@@ -1368,7 +1368,7 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 			return []int64{7}, nil
 		},
 	}
-	h := &WebhookHandler{Router: router, Store: store}
+	h := &WebhookHandler{Events: queue, Store: store}
 
 	payload := github.IssueCommentEvent{
 		Repo:         &github.Repository{FullName: github.Ptr("owner/repo")},
@@ -1392,10 +1392,10 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{{
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{{
 		Source:      "github",
 		Type:        "pull_request_comment",
 		Description: "testuser commented on PR #10",
@@ -1429,9 +1429,9 @@ func TestHandleGitHubWebhookIgnoredEventType(t *testing.T) {
 }
 
 func TestHandleGitHubWebhookPushProcessed(t *testing.T) {
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 0, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	store := &StoreMock{
@@ -1442,7 +1442,7 @@ func TestHandleGitHubWebhookPushProcessed(t *testing.T) {
 			return []int64{7}, nil
 		},
 	}
-	h := &WebhookHandler{Router: router, Store: store}
+	h := &WebhookHandler{Events: queue, Store: store}
 
 	payload := github.PushEvent{
 		Ref:  github.Ptr("refs/heads/master"),
@@ -1458,9 +1458,9 @@ func TestHandleGitHubWebhookPushProcessed(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
-	routed := router.RoutedInputs()
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
+	routed := queue.EnqueuedInputs()
 	assert.Equal(t, len(routed), 1)
 	assert.Equal(t, routed[0].Type, EventTypePush)
 	assert.DeepEqual(t, routed[0].Orgs, []int64{7})
@@ -1468,9 +1468,9 @@ func TestHandleGitHubWebhookPushProcessed(t *testing.T) {
 }
 
 func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 0, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	store := &StoreMock{
@@ -1481,7 +1481,7 @@ func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 			return []int64{7}, nil
 		},
 	}
-	h := &WebhookHandler{Router: router, Store: store}
+	h := &WebhookHandler{Events: queue, Store: store}
 	checkRun := func(headBranch *string) github.CheckRunEvent {
 		return github.CheckRunEvent{
 			Action: github.Ptr("completed"),
@@ -1510,12 +1510,12 @@ func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 	for _, payload := range []github.CheckRunEvent{checkRun(github.Ptr("master")), checkRun(nil)} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, makeWebhookRequest(t, "check_run", payload))
-		assert.Equal(t, rec.Code, http.StatusOK)
-		assert.Equal(t, rec.Body.String(), "processed")
+		assert.Equal(t, rec.Code, http.StatusAccepted)
+		assert.Equal(t, rec.Body.String(), "")
 	}
 
 	meta := GitHubMeta{AuthorID: 999, AuthorLogin: "octocat", InstallationID: 99}.JSON()
-	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{
 		{
 			Source:      "github",
 			Type:        EventTypeCheckRunCompleted,
@@ -1572,9 +1572,9 @@ func TestHandleGitHubWebhookCheckRunCompleted(t *testing.T) {
 }
 
 func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 0, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	store := &StoreMock{
@@ -1585,7 +1585,7 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 			return []int64{7}, nil
 		},
 	}
-	h := &WebhookHandler{Router: router, Store: store}
+	h := &WebhookHandler{Events: queue, Store: store}
 	pullRequest := func(number int, repoID int64) *github.PullRequest {
 		return &github.PullRequest{
 			Number: github.Ptr(number),
@@ -1619,8 +1619,8 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, makeWebhookRequest(t, "check_run", payload))
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
 	attrs := model.Attrs{
 		"repo":       {"owner/repo"},
@@ -1647,7 +1647,7 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 		return d
 	}
 	meta := GitHubMeta{AuthorID: 999, AuthorLogin: "octocat", InstallationID: 99}.JSON()
-	assert.DeepEqual(t, router.RoutedInputs(), []model.InputEvent{
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{
 		{
 			Source:      "github",
 			Type:        EventTypeCheckRunCompleted,
@@ -1678,6 +1678,11 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 			Orgs:        []int64{7},
 			Meta:        meta,
 		},
+	})
+	// Each event is about its own resource, so each is enqueued on its own,
+	// keyed by the delivery and its index.
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{
+		"test-delivery-id/0", "test-delivery-id/1", "test-delivery-id/2",
 	})
 	// The delivery's actor and orgs are resolved once for all three events.
 	assert.DeepEqual(t, testx.ExtractField(store.GetUserByGitHubUserIDCalls(), "GithubUserID"), []int64{999})
@@ -1759,9 +1764,9 @@ func TestHandleGitHubWebhookInstallationOtherAction(t *testing.T) {
 // routes via the installation's orgs, where a Public rule can match.
 func TestHandleGitHubWebhookUnlinkedActorRoutesViaInstallationOrgs(t *testing.T) {
 	var installationID int64 = 55
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input model.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	store := &StoreMock{
@@ -1772,7 +1777,7 @@ func TestHandleGitHubWebhookUnlinkedActorRoutesViaInstallationOrgs(t *testing.T)
 			return []int64{3}, nil
 		},
 	}
-	h := &WebhookHandler{Router: router, Store: store}
+	h := &WebhookHandler{Events: queue, Store: store}
 
 	payload := github.IssueCommentEvent{
 		Repo:         &github.Repository{FullName: github.Ptr("owner/repo")},
@@ -1795,12 +1800,12 @@ func TestHandleGitHubWebhookUnlinkedActorRoutesViaInstallationOrgs(t *testing.T)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
 	// The event routes with an empty UserID and the installation's orgs, so a
 	// Public rule on one of those orgs can fire.
-	inputs := router.RoutedInputs()
+	inputs := queue.EnqueuedInputs()
 	assert.Assert(t, cmp.Len(inputs, 1))
 	assert.Equal(t, inputs[0].UserID, "")
 	assert.DeepEqual(t, inputs[0].Orgs, []int64{3})

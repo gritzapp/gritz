@@ -62,7 +62,7 @@ func TestPostCustomEvent(t *testing.T) {
 	// Assert
 	assert.DeepEqual(t,
 		resp,
-		&harness.WebhookResponse{StatusCode: http.StatusOK, Body: "{\"routed\":1}\n"},
+		&harness.WebhookResponse{StatusCode: http.StatusAccepted},
 	)
 	assert.DeepEqual(t,
 		h.Org.ListTasks(&gritzv1.ListTasksRequest{}),
@@ -133,7 +133,7 @@ func TestPostCustomEventDescription(t *testing.T) {
 	// Assert
 	assert.DeepEqual(t,
 		resp,
-		&harness.WebhookResponse{StatusCode: http.StatusOK, Body: "{\"routed\":1}\n"},
+		&harness.WebhookResponse{StatusCode: http.StatusAccepted},
 	)
 	assert.DeepEqual(t,
 		h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}),

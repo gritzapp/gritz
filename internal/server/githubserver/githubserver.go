@@ -15,8 +15,8 @@ import (
 	"github.com/google/go-github/v88/github"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthlink"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/taskservice"
+	"github.com/gritzapp/gritz/internal/server/eventqueue"
+	"github.com/gritzapp/gritz/internal/server/jobs"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/githubx"
 	"golang.org/x/oauth2"
@@ -39,7 +39,8 @@ type Server struct {
 	config  *Config
 	store   *store.Store
 	baseURL string
-	tasks   *taskservice.Service
+	events  *eventqueue.Enqueuer
+	jobs    *jobs.Client
 	app     *ghinstallation.AppsTransport
 	tokens  *githubx.AppTokenCache
 }
@@ -50,7 +51,10 @@ type Options struct {
 	Config  *Config
 	Store   *store.Store
 	BaseURL string
-	Tasks   *taskservice.Service
+	// Events enqueues the webhook's events.
+	Events *eventqueue.Enqueuer
+	// Jobs inserts the reaction jobs OutcomeHook schedules.
+	Jobs *jobs.Client
 }
 
 // New returns a new Server. The GitHub App ID and private key are parsed
@@ -81,7 +85,8 @@ func New(opts Options) (*Server, error) {
 		config:  opts.Config,
 		store:   opts.Store,
 		baseURL: opts.BaseURL,
-		tasks:   opts.Tasks,
+		events:  opts.Events,
+		jobs:    opts.Jobs,
 		app:     ghinstallation.NewAppsTransportFromPrivateKey(http.DefaultTransport, appID, key),
 		tokens:  tokens,
 	}, nil
@@ -160,21 +165,7 @@ func (s *Server) OAuthLink() *oauthlink.Handler {
 // WebhookHandler returns the HTTP handler for GitHub App webhook events.
 func (s *Server) WebhookHandler() http.Handler {
 	return &WebhookHandler{
-		Router: &eventrouter.Sync{
-			Router: &eventrouter.Router{Log: s.log, Store: s.store, Registry: eventrouter.DefaultSchemaRegistry},
-			Tasks:  s.tasks,
-			OnRouteOutcome: func(ctx context.Context, o eventrouter.RouteOutcome) {
-				// react is synchronous; the goroutine + detached context +
-				// timeout keep a slow GitHub round-trip off the webhook path.
-				go func() {
-					ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-					defer cancel()
-					if err := s.react(ctx, o); err != nil {
-						s.log.Warn("github reaction failed", "org_id", o.OrgID, "url", o.Input.URL, "err", err)
-					}
-				}()
-			},
-		},
+		Events:        s.events,
 		Store:         s.store,
 		WebhookSecret: s.config.WebhookSecret,
 	}

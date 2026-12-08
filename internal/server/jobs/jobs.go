@@ -3,6 +3,7 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/gritzapp/gritz/internal/store"
@@ -29,6 +30,10 @@ type Options struct {
 	DSN     string
 	Workers int // max jobs worked at once per queue; above 0
 	Log     *slog.Logger
+	// QueueSuffix is appended to every queue name, for the queues the client
+	// works and the jobs it inserts. Test processes that share a database
+	// each set their own, so a client works only its own process's jobs.
+	QueueSuffix string
 }
 
 // Client is the server's River client. It owns its pool, its worker bundle
@@ -37,6 +42,7 @@ type Client struct {
 	pool    *pgxpool.Pool
 	workers *river.Workers
 	river   *river.Client[pgx.Tx]
+	suffix  string
 	started bool
 }
 
@@ -61,8 +67,8 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 	rc, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Schema: store.RiverSchema,
 		Queues: map[string]river.QueueConfig{
-			QueueEvents:    {MaxWorkers: opts.Workers},
-			QueueReactions: {MaxWorkers: opts.Workers},
+			QueueEvents + opts.QueueSuffix:    {MaxWorkers: opts.Workers},
+			QueueReactions + opts.QueueSuffix: {MaxWorkers: opts.Workers},
 		},
 		Workers: workers,
 		Logger:  opts.Log,
@@ -75,6 +81,7 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 		pool:    pool,
 		workers: workers,
 		river:   rc,
+		suffix:  opts.QueueSuffix,
 	}, nil
 }
 
@@ -103,9 +110,24 @@ func (c *Client) Stop(ctx context.Context) error {
 	return nil
 }
 
-// InsertTx inserts a job in tx.
+// InsertTx inserts a job in tx, on the queue opts or the args' InsertOpts
+// name. Every job names one of the client's queues: River would put it on its
+// default queue, which no client works.
 func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) error {
-	_, err := c.river.InsertTx(ctx, tx, args, opts)
+	var o river.InsertOpts
+	if opts != nil {
+		o = *opts
+	}
+	if o.Queue == "" {
+		if a, ok := args.(river.JobArgsWithInsertOpts); ok {
+			o.Queue = a.InsertOpts().Queue
+		}
+	}
+	if o.Queue != QueueEvents && o.Queue != QueueReactions {
+		panic(fmt.Sprintf("jobs: job kind %q inserted on queue %q, which no client works", args.Kind(), o.Queue))
+	}
+	o.Queue += c.suffix
+	_, err := c.river.InsertTx(ctx, tx, args, &o)
 	return err
 }
 

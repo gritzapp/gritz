@@ -8,8 +8,7 @@ import (
 	"net/http"
 
 	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/taskservice"
+	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -27,7 +26,7 @@ type Server struct {
 	log     *slog.Logger
 	store   *store.Store
 	baseURL string
-	tasks   *taskservice.Service
+	events  *eventqueue.Enqueuer
 }
 
 // Options configures a Server.
@@ -35,7 +34,7 @@ type Options struct {
 	Log     *slog.Logger
 	Store   *store.Store
 	BaseURL string
-	Tasks   *taskservice.Service
+	Events  *eventqueue.Enqueuer
 }
 
 // New returns a new Server.
@@ -44,19 +43,13 @@ func New(opts Options) *Server {
 		log:     cmp.Or(opts.Log, slog.Default()),
 		store:   opts.Store,
 		baseURL: opts.BaseURL,
-		tasks:   opts.Tasks,
+		events:  opts.Events,
 	}
 }
 
 // WebhookHandler returns the HTTP handler for PagerDuty v3 webhooks.
 func (s *Server) WebhookHandler() http.Handler {
-	return &WebhookHandler{
-		Router: &eventrouter.Sync{
-			Router: &eventrouter.Router{Log: s.log, Store: s.store, Registry: eventrouter.DefaultSchemaRegistry},
-			Tasks:  s.tasks,
-		},
-		Store: s.store,
-	}
+	return &WebhookHandler{Events: s.events, Store: s.store}
 }
 
 // WebhookURL returns the webhook URL for the given org.
