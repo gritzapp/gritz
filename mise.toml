@@ -9,6 +9,7 @@ dbmate = "2.33.0"
 "aqua:siderolabs/conform" = "0.1.0-alpha.31"
 "aqua:golangci/golangci-lint" = "2.15.0"
 "aqua:terrastruct/d2" = "0.9.0"
+"aqua:orhun/git-cliff" = "2.14.2"
 
 [tasks.build]
 description = "Build gritz binaries for all architectures"
@@ -138,14 +139,23 @@ run = [
 description = "Use localhost.run to expose the vite proxy to the web"
 run = "ssh -R 80:localhost:5173 nokey@localhost.run"
 
-# The workflow builds the branch as it is on GitHub, so push it first.
+# Tags HEAD as the next beta and runs the Release workflow on the tag. git-cliff
+# bumps the last stable tag on HEAD from the conventional commits since, as
+# release-please does; N counts the betas already cut for that version. Pushing
+# the tag also pushes its commit.
 [tasks."release:beta"]
-description = "Cut a beta release through the Release workflow"
-usage = '''
-flag "--deploy" help="Deploy the beta to production"
-arg "[ref]" help="Branch to release, as pushed to GitHub (default: the current branch)"
+description = "Tag HEAD as the next beta and run the Release workflow on it"
+usage = 'flag "--deploy" help="Deploy the beta to production"'
+env = { RUST_LOG = "error" }
+run = '''
+git fetch --tags origin
+base=$(git-cliff --bumped-version --use-branch-tags --tag-pattern '^v[0-9]+\.[0-9]+\.[0-9]+$')
+n=$(git tag -l "${base}-beta.*" | sed "s/^${base}-beta\.//" | sort -n | tail -n1)
+tag="${base}-beta.$(( ${n:-0} + 1 ))"
+git tag "$tag"
+git push origin "refs/tags/$tag"
+gh workflow run release.yml --ref "$tag" -f deploy="${usage_deploy:-false}"
 '''
-run = 'gh workflow run release.yml --ref "${usage_ref:-$(git branch --show-current)}" -f deploy="${usage_deploy:-false}"'
 
 [tasks."install:hooks"]
 description = "Install git hooks (commit-msg via conform)"

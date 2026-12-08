@@ -3,9 +3,9 @@ name: Release
 on:
   push:
     branches: [ master ]
-  # Cuts a beta from the chosen ref: vX.(Y+1).0-beta.N, after the latest stable
-  # tag. release-please reads its version from the manifest, so beta tags don't
-  # affect it.
+  # Builds a beta: `mise run release:beta` pushes a vX.Y.Z-beta.N tag and runs
+  # this workflow on it. release-please reads its version from the manifest, so
+  # beta tags don't affect it.
   workflow_dispatch:
     inputs:
       deploy:
@@ -33,22 +33,17 @@ jobs:
           manifest-file: .release-please-manifest.json
           target-branch: master
 
-      - if: github.event_name == 'workflow_dispatch'
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
       - id: beta
         if: github.event_name == 'workflow_dispatch'
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
         run: |
-          latest=$(git tag -l 'v*' --sort=-v:refname | grep -v -- - | head -n1)
-          IFS=. read -r major minor _ <<< "${latest#v}"
-          base="v${major}.$((minor + 1)).0"
-          n=$(git tag -l "${base}-beta.*" | sed "s/^${base}-beta\.//" | sort -n | tail -n1)
-          tag="${base}-beta.$(( ${n:-0} + 1 ))"
-          git tag "$tag"
-          git push origin "refs/tags/$tag"
-          echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
+          if [[ $REF_TYPE != tag ]]; then
+            echo "::error::run on a tag, not $REF_TYPE $TAG; use mise run release:beta"
+            exit 1
+          fi
+          echo "tag_name=$TAG" >> "$GITHUB_OUTPUT"
           echo "created=true" >> "$GITHUB_OUTPUT"
 
   release:
