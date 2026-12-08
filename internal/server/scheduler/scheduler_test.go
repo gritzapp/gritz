@@ -58,14 +58,14 @@ func (c claimAgent) AdvanceSchedule(ctx context.Context, tx pgx.Tx, id, orgID in
 // test drains it.
 type queue struct {
 	mu      sync.Mutex
-	pending [][]model.InputEvent
+	pending []model.InputEvent
 	routing *eventqueue.Routing
 }
 
 func (q *queue) EnqueueTx(_ context.Context, _ pgx.Tx, key string, events []model.InputEvent) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.pending = append(q.pending, events)
+	q.pending = append(q.pending, events...)
 	return nil
 }
 
@@ -77,8 +77,8 @@ func (q *queue) drain(t *testing.T) {
 	pending := q.pending
 	q.pending = nil
 	q.mu.Unlock()
-	for _, events := range pending {
-		_, err := q.routing.Route(t.Context(), events[0].Orgs[0], events)
+	for _, input := range pending {
+		_, err := q.routing.Route(t.Context(), input.Orgs[0], input)
 		assert.NilError(t, err)
 	}
 }

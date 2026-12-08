@@ -706,8 +706,7 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	assert.Equal(t, rec.Code, http.StatusAccepted)
 	assert.Equal(t, rec.Body.String(), "")
 
-	// The changes are about one issue: one Enqueue, under the delivery's ID,
-	// routes them in order.
+	// One Enqueue, under the delivery's ID.
 	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{"delivery-1"})
 	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{
 		{

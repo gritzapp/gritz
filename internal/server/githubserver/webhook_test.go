@@ -1679,11 +1679,7 @@ func TestHandleGitHubWebhookPullRequestCheckRunCompleted(t *testing.T) {
 			Meta:        meta,
 		},
 	})
-	// Each event is about its own resource, so each is enqueued on its own,
-	// keyed by the delivery and its index.
-	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{
-		"test-delivery-id/0", "test-delivery-id/1", "test-delivery-id/2",
-	})
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{"test-delivery-id"})
 	// The delivery's actor and orgs are resolved once for all three events.
 	assert.DeepEqual(t, testx.ExtractField(store.GetUserByGitHubUserIDCalls(), "GithubUserID"), []int64{999})
 	assert.Equal(t, len(store.ListOrgIDsByGitHubInstallationCalls()), 1)

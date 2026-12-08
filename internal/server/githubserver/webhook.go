@@ -93,24 +93,17 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A delivery's events can be about different resources (a check run and
-	// the PRs it ran for), so each is enqueued on its own, keyed by the
-	// delivery and its index: a redelivery is routed once, and its other
-	// events aren't taken for duplicates of the first.
-	delivery := r.Header.Get(DeliveryHeader)
-	for i, input := range inputs {
-		input.Orgs = orgs
-		input.UserID = userID
-		input.Meta = meta.JSON()
-		var key string
-		if delivery != "" {
-			key = fmt.Sprintf("%s/%d", delivery, i)
-		}
-		if err := h.Events.Enqueue(r.Context(), key, []model.InputEvent{input}); err != nil {
-			slog.Error("failed to enqueue event", "err", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		}
+	for i := range inputs {
+		inputs[i].Orgs = orgs
+		inputs[i].UserID = userID
+		inputs[i].Meta = meta.JSON()
+	}
+	if err := h.Events.Enqueue(r.Context(), r.Header.Get(DeliveryHeader), inputs); err != nil {
+		slog.Error("failed to enqueue events", "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	for _, input := range inputs {
 		slog.Info("GitHub webhook enqueued", "url", input.URL, "type", input.Type)
 	}
 	w.WriteHeader(http.StatusAccepted)

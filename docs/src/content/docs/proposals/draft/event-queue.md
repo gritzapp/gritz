@@ -142,16 +142,15 @@ same function the server runs.
 
 ### What a job is
 
-**One job is one producer call's events in one org.** A producer call is one
-webhook request or one scheduler occurrence. The job routes them in order,
-inside a single transaction that also completes the job:
+**One job is one event in one org.** The job routes it inside a single
+transaction that also completes the job:
 
 ```go
-// RouteArgs routes a producer call's events in one org.
+// RouteArgs routes one event in one org.
 type RouteArgs struct {
-	OrgID  int64              `json:"org_id" river:"unique"`
-	Key    string             `json:"key" river:"unique"` // the sender's delivery ID, or ""
-	Events []model.InputEvent `json:"events"`
+	OrgID int64            `json:"org_id" river:"unique"`
+	Key   string           `json:"key" river:"unique"` // from the sender's delivery ID, or ""
+	Event model.InputEvent `json:"event"`
 }
 
 func (RouteArgs) Kind() string { return "route_events" }
@@ -159,10 +158,10 @@ func (RouteArgs) Kind() string { return "route_events" }
 
 `Worker.Work` does, in one `taskservice.InTx`:
 
-1. **Route the events, in order.** `Router.Route` first locks the resource:
+1. **Route the event.** `Router.Route` first locks the resource:
    `store.LockResource(tx, orgID, url)` takes `pg_advisory_xact_lock` on a
-   hash of the org and the events' canonical URL (see
-   [Ordering](#ordering-and-yield_to)). It then plans each event (`Plan` now
+   hash of the org and the event's canonical URL (see
+   [Ordering](#ordering-and-yield_to)). It then plans the event (`Plan` now
    reads in the transaction, after the lock) and applies the plan: `Attach`
    for each delivery, `create` for each trigger match that doesn't yield.
 2. **Run the outcome hooks** for the event's source (see
@@ -183,7 +182,7 @@ River records the error and schedules the next attempt. The retry re-plans
 from scratch, against whatever has committed since, so it routes the event as
 if it had arrived then. A job that keeps failing is discarded after
 `MaxAttempts` and stays visible in River UI; it holds back nothing but its own
-events in its own org.
+event in its own org.
 
 - `MaxAttempts: 5` with River's default backoff (`attempt^4` seconds): the
   last attempt is about 6 minutes after the first. An event delivered later
@@ -201,7 +200,7 @@ is applied once, except after a rescue:
   is still going. `JobCompleteTx` doesn't stop the stalled run from
   committing: on a job that is no longer running, it returns the row
   without an error (checked against River 0.51 on `riverpgxv5`). So both
-  runs commit, and the job's events are routed twice. This is accepted: it
+  runs commit, and the job's event is routed twice. This is accepted: it
   takes a run stalled for an hour on a job whose timeout is 30s.
 - A redelivered webhook is deduplicated at insert: `RouteArgs` is unique by
   `(org_id, key)` when the producer has a delivery ID (see
@@ -227,12 +226,11 @@ applying one write with its own `JobCompleteTx`. Each step is idempotent the
 same way, and isolation is finer: a broken delivery to one task doesn't hold
 back the others. It loses on everything else:
 
-- **Ordering breaks.** Event B's routing job plans as soon as it runs, which
-  can be before event A's creation job commits, so B isn't delivered to the
-  task A creates. A Jira webhook that adds a label and assigns the issue
-  (two events, one request) is routed in order today; fanned out, it isn't.
-  Fixing that needs per-resource sequencing across job kinds, which open
-  source River doesn't have (River Pro sequences do).
+- **Plans see half-applied routings.** Event B's routing job plans as soon as
+  it runs, which can be after event A's routing job planned a creation but
+  before A's creation job commits, so B isn't delivered to the task A
+  creates. Fixing that needs per-resource sequencing across job kinds, which
+  open source River doesn't have (River Pro sequences do).
 - **`yield_to` needs a re-check** in the creation job, under a lock, of what
   the routing job planned. That's the part of #2558's fix (#2592) that read as
   too complex.
@@ -240,37 +238,35 @@ back the others. It loses on everything else:
   delivery woke or any creation created, which is now spread over several
   jobs.
 
-With one transaction per producer call and org, the plan and its writes can't
-disagree, and the cost is that one failing step retries the call's other
+With one transaction per event and org, the plan and its writes can't
+disagree, and the cost is that one failing step retries the event's other
 steps in that org with it. Steps that fail deterministically are skips (above),
 so what's left is transient database errors and bugs, which a retry or a
 visible discarded job handles.
 
 ### Producers
 
-A producer calls `eventqueue.Enqueuer`. `Enqueue` resolves the orgs the events
-reach and inserts one `RouteArgs` per org, in a transaction of its own;
-`EnqueueTx` does the same in the caller's transaction:
+A producer calls `eventqueue.Enqueuer` once per delivery, with all its events.
+`Enqueue` resolves the orgs each event reaches and inserts one `RouteArgs` per
+event and org, in a transaction of its own; `EnqueueTx` does the same in the
+caller's transaction:
 
 - **Orgs.** `store.ListEventOrgs(tx, userID, orgs)` returns the orgs among
   `input.Orgs` and the actor's member orgs that have a live agent, the same
   set `ListAgentsForEvent` covers today. An org with no live agent has no
   unarchived task, so nothing routes there, and it gets no job.
-- **One call, one resource.** Every event of one `Enqueue` call has the same
-  URL, actor and orgs, and `Enqueue` panics otherwise, so a job takes one
-  lock. PagerDuty and custom send one event per request, and Jira's several
-  are about one issue, so each request is one call. A GitHub delivery is
-  one event, except a completed check run: the run, plus one
-  `pull_request_check_run_completed` per PR it ran for, each on its own
-  resource. So the GitHub handler calls `Enqueue` once per event, keyed
-  `<delivery>/<index>`: a redelivery is still dropped, and the delivery's
-  other events aren't taken for duplicates of its first.
+- **Keys.** A delivery of one event keys its jobs with the delivery ID. A
+  delivery of several (a Jira `issue_updated` with several changes, a GitHub
+  completed check run and one `pull_request_check_run_completed` per PR it
+  ran for) keys each event's jobs `<delivery>/<index>`: a redelivery is still
+  dropped, and the delivery's other events aren't taken for duplicates of its
+  first.
 - **No URL, no job.** An event with an empty URL routes nowhere (the check in
   `Route` today), so `Enqueue` drops it.
 
 | Producer | Today | With the queue | Key | Responds |
 | --- | --- | --- | --- | --- |
-| GitHub webhook | `Router.Route` per event, `200 processed` | `Enqueue` per event | `X-GitHub-Delivery`, `/` and the event's index | `202 Accepted`, empty body |
+| GitHub webhook | `Router.Route` per event, `200 processed` | `Enqueue` | `X-GitHub-Delivery` | `202 Accepted`, empty body |
 | Jira webhook | `Router.Route` per event, `200 processed` | `Enqueue` | `X-Atlassian-Webhook-Identifier` | `202 Accepted`, empty body |
 | PagerDuty webhook | `Router.Route`, `200 processed` | `Enqueue` | `X-Webhook-Id` (`pagerduty.WebhookIDHeader`) | `202 Accepted`, empty body |
 | Custom webhook | `Router.Route`, `200 {"routed": n}` | `Enqueue` | none | `202 Accepted`, empty body |
@@ -368,9 +364,7 @@ the lock is granted, see everything the previous job on that resource
 committed: the task it created, the link and claim it stamped, the event it
 woke a task with.
 
-- **Within a producer call** the order is exact: the events are one job and
-  are routed in sequence, as the handlers do today.
-- **Across producer calls** the order is the order the jobs take the lock,
+- **Between jobs**, even the events of one delivery, the order is the order the jobs take the lock,
   which is close to insertion order but not guaranteed: two workers can fetch
   two jobs together, and a retried job is routed after jobs inserted later.
   Today concurrent requests are unordered too. Strict per-resource FIFO would
@@ -485,11 +479,11 @@ func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job
 ```go
 package eventqueue // github.com/gritzapp/gritz/internal/server/eventqueue (new)
 
-// RouteArgs is one producer call's events, to be routed in one org.
+// RouteArgs is one event, to be routed in one org.
 type RouteArgs struct {
-	OrgID  int64
-	Key    string // the sender's delivery ID; "" for none
-	Events []model.InputEvent
+	OrgID int64
+	Key   string // from the sender's delivery ID; "" for none
+	Event model.InputEvent
 }
 
 // Kind names the job kind.
@@ -504,10 +498,10 @@ type Enqueuer struct{ ... }
 // NewEnqueuer returns an Enqueuer using st to resolve orgs and c to insert jobs.
 func NewEnqueuer(st *store.Store, c *jobs.Client) *Enqueuer
 
-// Enqueue inserts one route job per org the events reach, in its own transaction.
+// Enqueue inserts one route job per event per org it reaches, in its own transaction.
 func (e *Enqueuer) Enqueue(ctx context.Context, key string, events []model.InputEvent) error
 
-// EnqueueTx inserts one route job per org the events reach, in tx.
+// EnqueueTx inserts one route job per event per org it reaches, in tx.
 func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, key string, events []model.InputEvent) error
 
 // OutcomeHook runs in the routing transaction for each routed event of its source.
@@ -520,13 +514,13 @@ type Routing struct{ ... }
 // running hooks by event source.
 func NewRouting(r *eventrouter.Router, tasks *taskservice.Service, hooks map[string]OutcomeHook) *Routing
 
-// RouteTx routes the events in orgID in order (Router.Route takes the
-// resource lock) and runs the outcome hooks, in tx.
-func (r *Routing) RouteTx(ctx context.Context, tx *taskservice.Tx, orgID int64, events []model.InputEvent) ([]eventrouter.RouteOutcome, error)
+// RouteTx routes the event in orgID (Router.Route takes the resource lock)
+// and runs its outcome hook, in tx.
+func (r *Routing) RouteTx(ctx context.Context, tx *taskservice.Tx, orgID int64, input model.InputEvent) (eventrouter.RouteOutcome, error)
 
 // Route runs RouteTx in a transaction of its own, for callers that need the
-// outcomes synchronously (TestEvent fire, FireSchedule).
-func (r *Routing) Route(ctx context.Context, orgID int64, events []model.InputEvent) ([]eventrouter.RouteOutcome, error)
+// outcome synchronously (TestEvent fire, FireSchedule).
+func (r *Routing) Route(ctx context.Context, orgID int64, input model.InputEvent) (eventrouter.RouteOutcome, error)
 
 // Worker routes RouteArgs jobs.
 type Worker struct {
@@ -559,9 +553,9 @@ type Router struct {
 // Plan routes the event in orgID without side effects, reading in tx (nil for none). // changed: one org, a tx
 func (r *Router) Plan(ctx context.Context, tx pgx.Tx, orgID int64, input model.InputEvent) (*Plan, error)
 
-// Route takes the lock of the events' resource in orgID, then plans and
-// applies each event inside tx, in order, and returns one outcome per event. // changed
-func (r *Router) Route(ctx context.Context, tx *taskservice.Tx, orgID int64, events []model.InputEvent) ([]RouteOutcome, error)
+// Route takes the lock of the event's resource in orgID, then plans and
+// applies the event inside tx, and returns its outcome. // changed
+func (r *Router) Route(ctx context.Context, tx *taskservice.Tx, orgID int64, input model.InputEvent) (RouteOutcome, error)
 
 // func (r *Router) Apply(...)   // removed: Route applies in the caller's tx
 // func (r *Router) ApplyTx(...) // removed: likewise
@@ -701,6 +695,14 @@ No proto changes.
 8. **River UI for operators** — Delivers: an internal-only `riverui`
    deployment in the infra repo. Depends on: (1). Verifiable by: viewing the
    `events` and `reactions` jobs.
+9. **One route job per event** — Delivers: `RouteArgs` carrying one event,
+   `Router.Route` and `Routing.Route`/`RouteTx` taking one event and returning
+   one outcome, `Enqueue` inserting one job per event and org with
+   `<delivery>/<index>` keys for a delivery of several events, and the GitHub
+   handler calling `Enqueue` once per delivery. Until this slice a job
+   carried one producer call's events, which had to share URL, actor and
+   orgs. Depends on: (7). Verifiable by: the existing handler, router,
+   scheduler and e2e tests.
 
 The docs task follows slice 5 with the custom webhook's `202` response
 (`integrations/custom-events`, `reference/custom-event-envelope`).
@@ -708,15 +710,18 @@ The docs task follows slice 5 with the custom webhook's `202` response
 ## Trade-offs
 
 - **Fan out one job per delivery and creation.** Finer isolation, but it
-  loses ordering and the plan-under-lock that closes the `yield_to` race, and
+  loses the plan-under-lock that closes the `yield_to` race, and
   scatters the outcome; see
   [Why not one job per delivery or creation](#why-not-one-job-per-delivery-or-creation).
 - **One job per event across all its orgs.** No org resolution at the
   producer, but one org's failing delivery would retry every other org's
   routing of the same event, and the plan needs one lock per org. Resolving
   the orgs is one indexed query in a request that already does several.
-- **One job per event rather than per producer call.** Simpler args, but two
-  events of one Jira request would no longer be routed in order.
+- **One job per producer call rather than per event.** The events of one
+  Jira request, which share their issue, would be routed in order in one
+  transaction, but nothing depends on that order, and it requires every
+  event of a call to share URL, actor and orgs, which the GitHub check run's
+  events don't.
 - **Persist the raw delivery and parse it in the worker.** Parsing and validation would then be retried too, but
   they are deterministic, and the sender is the one who has to hear about a
   malformed request or an unknown custom type: those stay synchronous `4xx`s.
@@ -734,7 +739,7 @@ The docs task follows slice 5 with the custom webhook's `202` response
   but it's a second write path, it puts routing inside the tick's
   lock-holding transaction, and one occurrence that fails to route rolls back
   every schedule claimed with it instead of being retried on its own.
-- **River Pro sequences** for strict per-resource FIFO across producer calls.
+- **River Pro sequences** for strict per-resource FIFO across jobs.
   Nothing depends on that order, and the advisory lock gives the property
   that does matter: each plan sees the previous routing's writes.
 

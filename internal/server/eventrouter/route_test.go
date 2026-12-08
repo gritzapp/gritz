@@ -43,11 +43,11 @@ func routeOutcomes(ctx context.Context, st *store.Store, r *eventqueue.Routing, 
 	}
 	var outcomes []eventrouter.RouteOutcome
 	for _, orgID := range orgs {
-		o, err := r.Route(ctx, orgID, []model.InputEvent{input})
+		o, err := r.Route(ctx, orgID, input)
 		if err != nil {
 			return nil, err
 		}
-		outcomes = append(outcomes, o...)
+		outcomes = append(outcomes, o)
 	}
 	return outcomes, nil
 }
@@ -695,19 +695,18 @@ func TestRouteTriggerYields(t *testing.T) {
 			}
 
 			// Act
-			outcomes, err := r.Route(t.Context(), org.OrgID, []model.InputEvent{input})
+			outcome, err := r.Route(t.Context(), org.OrgID, input)
 			assert.NilError(t, err)
 
 			// Assert - a yield creates nothing, and doesn't forward the event
 			// to the holder, whose kind doesn't list it.
-			assert.Assert(t, cmp.Len(outcomes, 1))
-			assert.Assert(t, cmp.Len(outcomes[0].Deliveries, 0))
+			assert.Assert(t, cmp.Len(outcome.Deliveries, 0))
 			match := eventrouter.TriggerMatch{OrgID: org.OrgID, Agent: responder, TriggerIndex: 0}
 			if tt.yields {
 				match.YieldedTo = []int64{holder.ID}
 			}
-			assert.DeepEqual(t, outcomes[0].Triggers, []eventrouter.TriggerMatch{match}, cmpopts.EquateEmpty(), cmpopts.IgnoreFields(eventrouter.TriggerMatch{}, "TaskID"))
-			assert.Equal(t, outcomes[0].Created(), !tt.yields)
+			assert.DeepEqual(t, outcome.Triggers, []eventrouter.TriggerMatch{match}, cmpopts.EquateEmpty(), cmpopts.IgnoreFields(eventrouter.TriggerMatch{}, "TaskID"))
+			assert.Equal(t, outcome.Created(), !tt.yields)
 		})
 	}
 }
@@ -740,18 +739,17 @@ func TestRouteTriggerAndDeliveryAreIndependent(t *testing.T) {
 	}
 
 	// Act
-	outcomes, err := r.Route(t.Context(), org.OrgID, []model.InputEvent{input})
+	outcome, err := r.Route(t.Context(), org.OrgID, input)
 	assert.NilError(t, err)
 
 	// Assert
-	assert.Assert(t, cmp.Len(outcomes, 1))
-	assert.DeepEqual(t, outcomes[0].Deliveries, []eventrouter.Delivery{
+	assert.DeepEqual(t, outcome.Deliveries, []eventrouter.Delivery{
 		{OrgID: org.OrgID, AgentID: watcher.ID, TaskID: watching.ID, Kind: "github.pr", Wake: true},
 	}, cmpopts.IgnoreFields(eventrouter.Delivery{}, "EventID"))
-	assert.Assert(t, outcomes[0].Woke())
-	assert.Assert(t, cmp.Len(outcomes[0].Triggers, 1))
-	assert.Equal(t, outcomes[0].Triggers[0].Agent.ID, responder.ID)
-	assert.Assert(t, outcomes[0].Created())
+	assert.Assert(t, outcome.Woke())
+	assert.Assert(t, cmp.Len(outcome.Triggers, 1))
+	assert.Equal(t, outcome.Triggers[0].Agent.ID, responder.ID)
+	assert.Assert(t, outcome.Created())
 }
 
 func TestRouteTriggerThenDeliveryThroughItsLink(t *testing.T) {
