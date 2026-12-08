@@ -14,6 +14,7 @@ import {
   Archive,
   Trash2,
   Zap,
+  Unlink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -216,8 +217,26 @@ function LifecycleRow({ item }: { item: Extract<TimelineItem, { kind: 'lifecycle
 }
 
 // A created link is a card too, a slim one: links are often what a task is
-// for.
+// for. Disabling one is a single muted line, like a lifecycle event.
 function LinkRow({ item }: { item: Extract<TimelineItem, { kind: 'link' }> }) {
+  if (item.disabled) {
+    return (
+      <li className="relative flex items-center gap-0.5 pl-[11px] text-xs text-muted-foreground">
+        <span className={cn(MARK, 'z-10 rounded-full bg-background')}>
+          <Unlink className="size-3.5" />
+        </span>
+        <span className="min-w-0 truncate">
+          Link disabled:{' '}
+          <ResourceLink url={item.url} title={item.url} className="hover:underline">
+            {item.title}
+          </ResourceLink>
+        </span>
+        <span className="ml-auto shrink-0 pr-4">
+          <RelativeTime date={item.at} />
+        </span>
+      </li>
+    )
+  }
   return (
     <Card
       icon={<LinkTypeIcon type={linkTypeFromUrl(item.url)} />}

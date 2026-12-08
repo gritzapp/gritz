@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { create } from '@bufbuild/protobuf'
-import { EventSchema, LifecycleKind, LifecyclePayloadSchema } from '@/gen/gritz/v1/gritz_pb'
+import {
+  EventSchema,
+  LifecycleKind,
+  LifecyclePayloadSchema,
+  LinkPayloadSchema,
+} from '@/gen/gritz/v1/gritz_pb'
 import { eventsToTimeline, linkTypeFromUrl, scheduleIdFromUrl, sourceFromUrl } from './timeline'
 
 describe('sourceFromUrl', () => {
@@ -70,5 +75,17 @@ describe('eventsToTimeline', () => {
   it('gives sandbox resets their own category', () => {
     expect(lifecycleCategory(LifecycleKind.SANDBOX_RESET)).toBe('reset')
     expect(lifecycleCategory(LifecycleKind.RESET_REQUESTED)).toBe('updated')
+  })
+
+  it('tells a disabled link from a created one', () => {
+    const link = (disabled: boolean) =>
+      create(EventSchema, {
+        payload: {
+          case: 'link',
+          value: create(LinkPayloadSchema, { url: 'https://example.com/pr/1', disabled }),
+        },
+      })
+    const items = eventsToTimeline([link(false), link(true)])
+    expect(items.map((i) => i.kind === 'link' && i.disabled)).toEqual([false, true])
   })
 })

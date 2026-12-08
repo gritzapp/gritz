@@ -179,6 +179,10 @@ func TestGetTask_EventNative(t *testing.T) {
 			return &gritzv1.ListLinksResponse{
 				Links: []*gritzv1.TaskLink{
 					{Id: 10, Relevance: "pr", Url: "https://example.com/pr/1", Kind: "github.pr"},
+					{
+						Id: 11, Url: "https://example.com/pr/2", Kind: "github.pr",
+						DisabledAt: timestamppb.New(time.Date(2026, 12, 8, 22, 30, 0, 0, time.UTC)),
+					},
 				},
 			}, nil
 		},
@@ -212,7 +216,11 @@ func TestGetTask_EventNative(t *testing.T) {
 
 	links, ok := got["links"].([]any)
 	assert.Assert(t, ok, "links should be a list")
-	assert.Equal(t, len(links), 1)
+	assert.Equal(t, len(links), 2)
+	// disabled_at is omitted while the link is enabled, RFC 3339 once disabled.
+	_, enabledHasDisabledAt := links[0].(map[string]any)["disabled_at"]
+	assert.Assert(t, !enabledHasDisabledAt, "an enabled link should omit disabled_at")
+	assert.Equal(t, links[1].(map[string]any)["disabled_at"], "2026-12-08T22:30:00Z")
 
 	// The history stream, in stream order (instruction then report); the
 	// command event is not history.

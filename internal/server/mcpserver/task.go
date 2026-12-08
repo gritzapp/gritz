@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -166,10 +167,12 @@ type taskLink struct {
 	Title     string `json:"title,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Claim     string `json:"claim,omitempty"`
+	// DisabledAt is when the link was disabled; omitted while it is enabled.
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
 }
 
 func taskLinkOf(l *gritzv1.TaskLink) taskLink {
-	return taskLink{
+	link := taskLink{
 		ID:        l.Id,
 		Relevance: l.Relevance,
 		URL:       l.Url,
@@ -177,6 +180,11 @@ func taskLinkOf(l *gritzv1.TaskLink) taskLink {
 		Kind:      l.Kind,
 		Claim:     l.Claim,
 	}
+	if l.DisabledAt != nil {
+		t := l.DisabledAt.AsTime()
+		link.DisabledAt = &t
+	}
+	return link
 }
 
 func (h *handlers) getTask(ctx context.Context, req *mcp.CallToolRequest, input getTaskInput) (*mcp.CallToolResult, any, error) {

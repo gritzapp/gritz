@@ -81,6 +81,8 @@ export type TimelineItem =
       // The link's kind and claim; empty for a link stored without a kind.
       linkKind: string
       claim: string
+      // Set on the event that disabled the link rather than created it.
+      disabled: boolean
     }
 
 // Hostname suffixes of Dynatrace SaaS and Managed environments. Self-hosted
@@ -307,6 +309,7 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           relevance: v.relevance || undefined,
           linkKind: v.kind,
           claim: v.claim,
+          disabled: v.disabled,
         })
         break
       }
