@@ -347,6 +347,23 @@ var ServerCommand = &cli.Command{
 				ClientSecret: cmd.String("atlassian-client-secret"),
 			})
 		}
+		// One router: the route worker and the inline callers (TestEvent fire,
+		// FireSchedule) route through routing, with the outcome hooks; the
+		// TestEvent dry run plans on router directly.
+		router := &eventrouter.Router{
+			Log:      slog.With("component", "eventrouter"),
+			Store:    st,
+			Registry: eventrouter.DefaultSchemaRegistry,
+		}
+		hooks := map[string]eventqueue.OutcomeHook{}
+		if opts.GitHub != nil {
+			hooks[githubserver.Source] = opts.GitHub.OutcomeHook
+			jobsClient.AddWorker(opts.GitHub.ReactionWorker())
+		}
+		routing := eventqueue.NewRouting(router, tasks, hooks)
+		jobsClient.AddWorker(eventqueue.NewWorker(routing, jobsClient))
+		opts.Router = router
+		opts.Routing = routing
 		srv := server.New(opts)
 
 		httpServer := &http.Server{
@@ -398,17 +415,6 @@ var ServerCommand = &cli.Command{
 			slog.Info("scheduler disabled (--schedule-poll=0)")
 		}
 
-		hooks := map[string]eventqueue.OutcomeHook{}
-		if opts.GitHub != nil {
-			hooks[githubserver.Source] = opts.GitHub.OutcomeHook
-			jobsClient.AddWorker(opts.GitHub.ReactionWorker())
-		}
-		routing := eventqueue.NewRouting(&eventrouter.Router{
-			Log:      slog.With("component", "eventqueue"),
-			Store:    st,
-			Registry: eventrouter.DefaultSchemaRegistry,
-		}, tasks, hooks)
-		jobsClient.AddWorker(eventqueue.NewWorker(routing, jobsClient))
 		if err := jobsClient.Start(); err != nil {
 			return fmt.Errorf("failed to start jobs client: %w", err)
 		}

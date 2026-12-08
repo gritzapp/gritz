@@ -353,7 +353,9 @@ the routing committed, and has its own retries.
 `InputEvent.Meta`, which only `react` reads, becomes `json.RawMessage`: job
 args are JSON, and the hook of the source that set it decodes it.
 The GitHub handler sets it to `GitHubMeta`'s JSON, which carries `NodeID` and
-`InstallationID` (the author fields are only read in the handler).
+`InstallationID` (the author fields are only read in the handler). A
+`TestEvent` fire composes no `Meta`, so the `github` hook returns without a
+reaction when it is empty: a fired test event names no reactable node.
 `AtlassianMeta` is only read in its handler and stops being set on the event;
 `PagerDutyMeta` had no reader and goes.
 
@@ -680,10 +682,12 @@ No proto changes.
    retried by River and completed on attempt 2, with one token mint.
 6. **`TestEvent` fire and `FireSchedule` route through the shared
    transactional path** — Delivers: both calling `Routing.Route` (lock,
-   route, hooks in one transaction); the synchronous wrapper and
-   `OnRouteOutcome` deleted.
-   No proto, UI or MCP changes. Depends on: (5). Verifiable by: the e2e tests that fire events,
-   unchanged; a fired test event on a GitHub PR gets its reaction job.
+   route, hooks in one transaction); `eventrouter.Sync`, the synchronous
+   wrapper, deleted, its router tests routing through `Routing.Route`; the
+   `github` hook skipping an event with no `Meta`.
+   No proto, UI or MCP changes. Depends on: (5). Verifiable by: the e2e tests
+   that fire events and schedules, unchanged; a fired GitHub test event,
+   which has no `Meta`, routes and earns no reaction job.
 7. **The scheduler enqueues** — Delivers: `fire` calling `EnqueueTx` as
    described in [The scheduler](#the-scheduler), the scheduler's `Events`
    option, `AdvanceSchedule` clearing `last_task_id`, and the `gritz` outcome
