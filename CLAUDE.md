@@ -72,7 +72,8 @@ When adding workspace config examples or docs, put credentials under `secrets:` 
 The runner injects an `gritz` MCP server into each agent, providing these tools:
 
 - `update_my_task` - Update the current task's name
-- `create_link` - Associate external resources (PRs, Jira tickets) with the task; `kind` is required and must be a link kind of the task's agent, whose events the link then receives
+- `create_link` - Associate external resources (PRs, Jira tickets) with the task; `kind` is required and must be a link kind of the task's agent, whose events the link then receives; the reply carries the link's id
+- `disable_link` - Stop one of the task's links, by id, from receiving events and holding its claim; one-way, `create_link` again to resubscribe
 - `report` - Log messages visible in the Web UI
 
 ### Event System

@@ -55,7 +55,7 @@ func TestRenderGolden(t *testing.T) {
 		BadgeUrl:  "https://img.shields.io/endpoint?url=https://gritz.dev/badge/1302.json",
 	}
 	// A field-complete brief: named task with url, an instruction event,
-	// an external event, and a link. Exercises every field the first-run brief
+	// an external event, an enabled link and a disabled one. Exercises every field the first-run brief
 	// renders (Task, Events, Links). The task reuses `task` above.
 	briefEvents := []*gritzv1.Event{
 		{
@@ -86,6 +86,16 @@ func TestRenderGolden(t *testing.T) {
 			Title:     "feat(agent): first-run brief",
 			Kind:      "owned-pr",
 			CreatedAt: timestamppb.New(time.Unix(1_700_000_050, 0).UTC()),
+		},
+		{
+			Id:         9,
+			TaskId:     1302,
+			Relevance:  "check in until the PR merges",
+			Url:        "gritz://schedule/42",
+			Title:      "check-in",
+			Kind:       "checkin-tick",
+			CreatedAt:  timestamppb.New(time.Unix(1_700_000_060, 0).UTC()),
+			DisabledAt: timestamppb.New(time.Unix(1_700_000_090, 0).UTC()),
 		},
 	}
 	// The agent's link kinds: one named kind with a claim, and one whose kind

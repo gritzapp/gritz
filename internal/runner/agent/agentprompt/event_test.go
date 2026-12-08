@@ -102,6 +102,22 @@ func TestRenderEvent(t *testing.T) {
 			golden: "event-link.golden",
 		},
 		{
+			name: "link disabled",
+			event: &gritzv1.Event{
+				Id:        8,
+				CreatedAt: at(80),
+				Payload: &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
+					LinkId:    7,
+					Title:     "feat(agent): first-run brief",
+					Relevance: "the PR this task opened",
+					Url:       "https://github.com/icholy/gritz/pull/1394",
+					Kind:      "owned-pr",
+					Disabled:  true,
+				}},
+			},
+			golden: "event-link-disabled.golden",
+		},
+		{
 			name: "report",
 			event: &gritzv1.Event{
 				Id:        70,

@@ -28,14 +28,15 @@ func renderHeader(task *gritzv1.Task) string {
 }
 
 // renderLink renders a task's standing link through the shared linkBlock
-// formatter, so a link listed under the first-run brief is byte-identical to the
-// same link rendered inline as an event's link arm. Registered as the renderLink
+// formatter, so a link listed under the first-run brief reads like the same
+// link rendered inline as an event's link arm. A disabled link keeps its
+// `Link` heading and creation time, and shows its kind as disabled. Registered as the renderLink
 // template func; the init branch loops over Options.Links. Nil-safe via the
 // proto getters.
 func renderLink(link *gritzv1.TaskLink) string {
-	return linkBlock(
+	return linkBlock("Link",
 		link.GetTitle(), formatEventTime(link.GetCreatedAt()),
-		link.GetRelevance(), link.GetUrl(), link.GetKind())
+		link.GetRelevance(), link.GetUrl(), link.GetId(), link.GetKind(), link.GetDisabledAt() != nil)
 }
 
 // renderLinkKind renders one of the agent's link kinds as a list item: the

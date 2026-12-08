@@ -38,6 +38,11 @@ func (s *Server) AddTools(server *mcp.Server) {
 	}, s.createLink)
 
 	mcp.AddTool(server, &mcp.Tool{
+		Name:        "disable_link",
+		Description: "Stop receiving events on one of the current task's links, and give up its claim. Pass the link id shown when you created it. Disabling can't be undone; create_link again to receive the events again.",
+	}, s.disableLink)
+
+	mcp.AddTool(server, &mcp.Tool{
 		Name:        "report",
 		Description: "Report a problem or log message for the current task",
 	}, s.report)
@@ -63,7 +68,7 @@ type createLinkInput struct {
 }
 
 func (s *Server) createLink(ctx context.Context, req *mcp.CallToolRequest, input createLinkInput) (*mcp.CallToolResult, any, error) {
-	_, err := s.client.CreateLink(ctx, &gritzv1.CreateLinkRequest{
+	resp, err := s.client.CreateLink(ctx, &gritzv1.CreateLinkRequest{
 		TaskId:    s.task.ID,
 		Relevance: input.Relevance,
 		Url:       input.URL,
@@ -74,7 +79,23 @@ func (s *Server) createLink(ctx context.Context, req *mcp.CallToolRequest, input
 		return mcpx.ErrorResult("failed to create link: %v", err), nil, nil
 	}
 
-	return textResult("Link created: %s", input.URL), nil, nil
+	return textResult("Link created: %s (id %d)", resp.GetLink().GetUrl(), resp.GetLink().GetId()), nil, nil
+}
+
+type disableLinkInput struct {
+	LinkID int64 `json:"link_id" jsonschema:"id of one of the task's links, as create_link and the prompt show it"`
+}
+
+func (s *Server) disableLink(ctx context.Context, req *mcp.CallToolRequest, input disableLinkInput) (*mcp.CallToolResult, any, error) {
+	resp, err := s.client.DisableLink(ctx, &gritzv1.DisableLinkRequest{
+		TaskId: s.task.ID,
+		LinkId: input.LinkID,
+	})
+	if err != nil {
+		return mcpx.ErrorResult("failed to disable link: %v", err), nil, nil
+	}
+
+	return textResult("Link disabled: %s", resp.GetLink().GetUrl()), nil, nil
 }
 
 type reportInput struct {

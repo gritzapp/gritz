@@ -50,7 +50,11 @@ func renderEvent(event *gritzv1.Event) string {
 		b.WriteString("### " + lifecycleSummary(event) + " — " + ts)
 	case *gritzv1.Event_Link:
 		p := arm.Link
-		b.WriteString(linkBlock(p.GetTitle(), ts, p.GetRelevance(), p.GetUrl(), p.GetKind()))
+		heading := "Link"
+		if p.GetDisabled() {
+			heading = "Link disabled"
+		}
+		b.WriteString(linkBlock(heading, p.GetTitle(), ts, p.GetRelevance(), p.GetUrl(), p.GetLinkId(), p.GetKind(), p.GetDisabled()))
 	case *gritzv1.Event_Report:
 		b.WriteString("### Report — " + ts + "\n")
 		b.WriteString(arm.Report.GetContent())
@@ -60,19 +64,24 @@ func renderEvent(event *gritzv1.Event) string {
 	return b.String()
 }
 
-// linkBlock formats a link as the shared `### Link: {title} — {time}` /
-// relevance / url · (subscribed: {kind}) block. It is the one formatter behind both the
-// renderEvent link arm (over a LinkPayload) and the task's standing links (over
-// *TaskLink) appended at the end of the first-run brief, so the two emit
-// byte-identical blocks. The returned block has no trailing newline; callers
-// join blocks with blank lines.
-func linkBlock(title, ts, relevance, url, kind string) string {
+// linkBlock formats a link as the shared `### {heading}: {title} — {time}` /
+// relevance / url (id {id}) · (subscribed: {kind}) block, with `disabled` in
+// place of `subscribed` for a disabled link. It is the one formatter behind
+// both the renderEvent link arm (over a LinkPayload) and the task's standing
+// links (over *TaskLink) appended at the end of the first-run brief, so the two
+// emit identical blocks. The id is the one disable_link takes. The returned
+// block has no trailing newline; callers join blocks with blank lines.
+func linkBlock(heading, title, ts, relevance, url string, id int64, kind string, disabled bool) string {
 	var b strings.Builder
-	b.WriteString("### Link: " + title + " — " + ts + "\n")
+	b.WriteString("### " + heading + ": " + title + " — " + ts + "\n")
 	b.WriteString(relevance + "\n")
-	b.WriteString(url)
+	fmt.Fprintf(&b, "%s (id %d)", url, id)
 	if kind != "" {
-		b.WriteString(" · (subscribed: " + kind + ")")
+		state := "subscribed"
+		if disabled {
+			state = "disabled"
+		}
+		b.WriteString(" · (" + state + ": " + kind + ")")
 	}
 	return b.String()
 }

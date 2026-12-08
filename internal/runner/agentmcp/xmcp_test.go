@@ -49,16 +49,19 @@ func TestCreateLink(t *testing.T) {
 		name string
 		args map[string]any
 		want *gritzv1.CreateLinkRequest
+		text string
 	}{
 		{
 			name: "with a kind",
 			args: map[string]any{"relevance": "the PR I opened", "url": "https://github.com/acme/repo/pull/1", "kind": "owned-pr"},
 			want: &gritzv1.CreateLinkRequest{TaskId: 123, Relevance: "the PR I opened", Url: "https://github.com/acme/repo/pull/1", Kind: "owned-pr"},
+			text: "Link created: https://github.com/acme/repo/pull/1 (id 7)",
 		},
 		{
 			name: "with a title",
 			args: map[string]any{"relevance": "the issue I opened", "url": "https://github.com/acme/repo/issues/2", "title": "Bug", "kind": "github.issue"},
 			want: &gritzv1.CreateLinkRequest{TaskId: 123, Relevance: "the issue I opened", Url: "https://github.com/acme/repo/issues/2", Title: "Bug", Kind: "github.issue"},
+			text: "Link created: https://github.com/acme/repo/issues/2 (id 7)",
 		},
 	}
 	for _, tt := range tests {
@@ -66,7 +69,7 @@ func TestCreateLink(t *testing.T) {
 			// Arrange
 			client := &gritzclient.ClientMock{
 				CreateLinkFunc: func(ctx context.Context, req *gritzv1.CreateLinkRequest) (*gritzv1.CreateLinkResponse, error) {
-					return &gritzv1.CreateLinkResponse{}, nil
+					return &gritzv1.CreateLinkResponse{Link: &gritzv1.TaskLink{Id: 7, TaskId: req.TaskId, Url: req.Url}}, nil
 				},
 			}
 			srv := NewServer(client, &model.Task{ID: 123}, nil)
@@ -81,6 +84,7 @@ func TestCreateLink(t *testing.T) {
 
 			// Assert
 			assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+			assert.Equal(t, mcptest.CallToolResultText(t, result), tt.text)
 			calls := client.CreateLinkCalls()
 			assert.Assert(t, cmp.Len(calls, 1))
 			assert.DeepEqual(t, calls[0].CreateLinkRequest, tt.want, protocmp.Transform())
@@ -108,6 +112,53 @@ func TestCreateLink_Error(t *testing.T) {
 	// Assert - the agent sees the kinds it may pass.
 	assert.Assert(t, result.IsError, "expected error result")
 	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), `has link kinds "owned-pr"`))
+}
+
+func TestDisableLink(t *testing.T) {
+	// Arrange
+	client := &gritzclient.ClientMock{
+		DisableLinkFunc: func(ctx context.Context, req *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error) {
+			return &gritzv1.DisableLinkResponse{Link: &gritzv1.TaskLink{Id: req.LinkId, TaskId: req.TaskId, Url: "gritz://schedule/42"}}, nil
+		},
+	}
+	srv := NewServer(client, &model.Task{ID: 123}, nil)
+	session := setupTestSession(t, srv)
+
+	// Act
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "disable_link",
+		Arguments: map[string]any{"link_id": 7},
+	})
+	assert.NilError(t, err)
+
+	// Assert
+	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+	assert.Equal(t, mcptest.CallToolResultText(t, result), "Link disabled: gritz://schedule/42")
+	calls := client.DisableLinkCalls()
+	assert.Assert(t, cmp.Len(calls, 1))
+	assert.DeepEqual(t, calls[0].DisableLinkRequest, &gritzv1.DisableLinkRequest{TaskId: 123, LinkId: 7}, protocmp.Transform())
+}
+
+func TestDisableLink_Error(t *testing.T) {
+	// Arrange - the task has no enabled link with that id.
+	client := &gritzclient.ClientMock{
+		DisableLinkFunc: func(ctx context.Context, req *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error) {
+			return nil, errors.New("not_found: task 123 has no enabled link 7")
+		},
+	}
+	srv := NewServer(client, &model.Task{ID: 123}, nil)
+	session := setupTestSession(t, srv)
+
+	// Act
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "disable_link",
+		Arguments: map[string]any{"link_id": 7},
+	})
+	assert.NilError(t, err)
+
+	// Assert
+	assert.Assert(t, result.IsError, "expected error result")
+	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), "has no enabled link 7"))
 }
 
 func TestGetGitHubToken(t *testing.T) {
