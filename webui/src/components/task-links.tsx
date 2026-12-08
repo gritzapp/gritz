@@ -1,14 +1,17 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt'
+import { cn } from '@/lib/utils'
 import type { TaskLink } from '@/gen/gritz/v1/gritz_pb'
 import { linkTypeFromUrl } from '@/lib/timeline'
 import { LinkTypeIcon } from '@/components/agent-overview'
 import { ResourceLink } from '@/components/resource-link'
+import { absoluteTime } from '@/components/relative-time'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 // TaskLinks is the read-only links section of the task sidebar: a stack of
 // compact cards for the task's links (PRs, issues, tickets), each with an icon
-// for what it points at and, for a subscribed link, its kind and claim. It binds directly to
-// listLinks.links — no mutations.
+// for what it points at and, for a subscribed link, its kind and claim. A
+// disabled link is greyed out. It binds directly to listLinks.links — no
+// mutations.
 export function TaskLinks({ links }: { links: TaskLink[] }) {
   if (links.length === 0) {
     return (
@@ -35,12 +38,16 @@ function sortKey(link: TaskLink): number {
 }
 
 function LinkCard({ link }: { link: TaskLink }) {
+  const disabledAt = link.disabledAt ? timestampDate(link.disabledAt) : undefined
   return (
     <li>
       <ResourceLink
         url={link.url}
         title={link.url}
-        className="flex items-start gap-2.5 rounded-lg border bg-card p-2.5 transition-colors hover:border-muted-foreground/40 hover:bg-accent/50"
+        className={cn(
+          'flex items-start gap-2.5 rounded-lg border bg-card p-2.5 transition-colors hover:border-muted-foreground/40 hover:bg-accent/50',
+          disabledAt && 'opacity-60',
+        )}
       >
         <LinkTypeIcon type={linkTypeFromUrl(link.url)} className="mt-0.5" />
         <span className="flex min-w-0 flex-col gap-0.5">
@@ -50,7 +57,7 @@ function LinkCard({ link }: { link: TaskLink }) {
           {link.relevance && (
             <span className="text-xs leading-snug text-muted-foreground">{link.relevance}</span>
           )}
-          <LinkKindMark kind={link.kind} claim={link.claim} />
+          <LinkKindMark kind={link.kind} claim={link.claim} disabledAt={disabledAt} />
         </span>
       </ResourceLink>
     </li>
@@ -58,8 +65,29 @@ function LinkCard({ link }: { link: TaskLink }) {
 }
 
 // LinkKindMark says how a link is subscribed: its kind, and the claim it holds
-// ("github.pr as owner"). A link stored without a kind shows nothing.
-export function LinkKindMark({ kind, claim }: { kind: string; claim: string }) {
+// ("github.pr as owner"), or "disabled" once it no longer is. A link stored
+// without a kind shows nothing.
+export function LinkKindMark({
+  kind,
+  claim,
+  disabledAt,
+}: {
+  kind: string
+  claim: string
+  disabledAt?: Date
+}) {
+  if (disabledAt) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="w-fit text-xs text-muted-foreground">disabled</span>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs">
+          Disabled {absoluteTime(disabledAt)}: the link receives no events and holds no claim.
+        </TooltipContent>
+      </Tooltip>
+    )
+  }
   if (kind === '') return null
   return (
     <Tooltip>
