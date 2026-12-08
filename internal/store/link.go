@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
@@ -40,8 +41,10 @@ func (s *Store) ListLinksByTask(ctx context.Context, tx pgx.Tx, taskID int64, or
 	return links, nil
 }
 
-func (s *Store) DeleteLink(ctx context.Context, tx pgx.Tx, id int64) error {
-	return s.q(tx).DeleteLink(ctx, id)
+// DisableLinks disables the links in ids that are enabled, at at, and returns
+// the IDs it disabled. Links that are already disabled keep their disabled_at.
+func (s *Store) DisableLinks(ctx context.Context, tx pgx.Tx, ids []int64, at time.Time) ([]int64, error) {
+	return s.q(tx).DisableLinks(ctx, sqlc.DisableLinksParams{At: nullTime(&at), Ids: ids})
 }
 
 // SubscribedLink is a link with a kind, with its task's org and agent.
@@ -51,8 +54,8 @@ type SubscribedLink struct {
 	AgentID int64
 }
 
-// FindSubscribedLinks returns the links with a kind on url of the unarchived
-// tasks in orgIDs, ordered by org, task and link.
+// FindSubscribedLinks returns the enabled links with a kind on url of the
+// unarchived tasks in orgIDs, ordered by org, task and link.
 func (s *Store) FindSubscribedLinks(ctx context.Context, tx pgx.Tx, url string, orgIDs []int64) ([]SubscribedLink, error) {
 	rows, err := s.q(tx).FindSubscribedLinks(ctx, sqlc.FindSubscribedLinksParams{
 		Url:    url,
@@ -93,13 +96,14 @@ func (s *Store) LockResource(ctx context.Context, tx pgx.Tx, orgID int64, url st
 
 func toModelLink(row sqlc.TaskLink) *model.Link {
 	return &model.Link{
-		ID:        row.ID,
-		TaskID:    row.TaskID,
-		Relevance: row.Relevance,
-		URL:       row.Url,
-		Title:     row.Title,
-		CreatedAt: row.CreatedAt,
-		Kind:      row.Kind,
-		Claim:     row.Claim,
+		ID:         row.ID,
+		TaskID:     row.TaskID,
+		Relevance:  row.Relevance,
+		URL:        row.Url,
+		Title:      row.Title,
+		CreatedAt:  row.CreatedAt,
+		Kind:       row.Kind,
+		Claim:      row.Claim,
+		DisabledAt: timePtr(row.DisabledAt),
 	}
 }

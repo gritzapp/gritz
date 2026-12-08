@@ -284,7 +284,8 @@ CREATE TABLE public.task_links (
     title text DEFAULT ''::text NOT NULL,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     kind text DEFAULT ''::text NOT NULL,
-    claim text DEFAULT ''::text NOT NULL
+    claim text DEFAULT ''::text NOT NULL,
+    disabled_at timestamp without time zone
 );
 
 
@@ -665,7 +666,7 @@ CREATE INDEX idx_schedules_org_id ON public.schedules USING btree (org_id);
 -- Name: idx_task_links_subscribed; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_task_links_subscribed ON public.task_links USING btree (url) WHERE (kind <> ''::text);
+CREATE INDEX idx_task_links_subscribed ON public.task_links USING btree (url) WHERE ((kind <> ''::text) AND (disabled_at IS NULL));
 
 
 --
@@ -970,4 +971,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261207000001'),
     ('20261208000001'),
     ('20261209000001'),
-    ('20261210000001');
+    ('20261210000001'),
+    ('20261211000001');
