@@ -10,5 +10,5 @@ import (
 
 // Events enqueues a delivery's events for routing (see eventqueue.Enqueuer).
 type Events interface {
-	Enqueue(ctx context.Context, key string, events []model.InputEvent) error
+	Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error
 }

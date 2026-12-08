@@ -553,7 +553,7 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -600,7 +600,7 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 		URL:         "https://mycompany.atlassian.net/browse/PROJ-10?focusedCommentId=30003",
 		Attrs:       model.Attrs{"mention": nil, "user": {"atlassian-abc123"}},
 		UserID:      "user-1",
-		Orgs:        []int64{1},
+		Key:         "delivery-1/0",
 	}})
 }
 
@@ -608,7 +608,7 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -655,7 +655,7 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 		Attrs:       model.Attrs{"label": {"gritz", "urgent"}, "user": {"atlassian-abc123"}},
 		URL:         "https://mycompany.atlassian.net/browse/PROJ-10",
 		UserID:      "user-1",
-		Orgs:        []int64{1},
+		Key:         "delivery-1/0",
 	}})
 }
 
@@ -665,7 +665,7 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -706,8 +706,9 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	assert.Equal(t, rec.Code, http.StatusAccepted)
 	assert.Equal(t, rec.Body.String(), "")
 
-	// One Enqueue, under the delivery's ID.
-	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "Key"), []string{"delivery-1"})
+	// One Enqueue in the ?org= org, each event keyed by the delivery's ID and
+	// its index.
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{1})
 	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{
 		{
 			Source:      "atlassian",
@@ -716,7 +717,7 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 			Attrs:       model.Attrs{"label": {"gritz"}, "user": {"atlassian-abc123"}},
 			URL:         "https://mycompany.atlassian.net/browse/PROJ-13",
 			UserID:      "user-1",
-			Orgs:        []int64{1},
+			Key:         "delivery-1/0",
 		},
 		{
 			Source:      "atlassian",
@@ -725,7 +726,7 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 			Attrs:       model.Attrs{"assignee": {"bot456"}, "user": {"atlassian-abc123"}},
 			URL:         "https://mycompany.atlassian.net/browse/PROJ-13",
 			UserID:      "user-1",
-			Orgs:        []int64{1},
+			Key:         "delivery-1/1",
 		},
 	})
 }
@@ -756,7 +757,7 @@ func TestHandleAtlassianWebhookIgnoredEventType(t *testing.T) {
 func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 	secret := "test-webhook-secret"
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -795,7 +796,7 @@ func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 	inputs := queue.EnqueuedInputs()
 	assert.Assert(t, cmp.Len(inputs, 1))
 	assert.Equal(t, inputs[0].UserID, "")
-	assert.DeepEqual(t, inputs[0].Orgs, []int64{1})
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{1})
 }
 
 // An issue filed by an unlinked integration user, such as a scanner, routes
@@ -804,7 +805,7 @@ func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 	// Arrange
 	secret := "test-webhook-secret"
 	queue := &EventsMock{
-		EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 			return nil
 		},
 	}
@@ -841,7 +842,7 @@ func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 	assert.Assert(t, cmp.Len(inputs, 1))
 	assert.Equal(t, inputs[0].Type, EventTypeIssueCreated)
 	assert.Equal(t, inputs[0].UserID, "")
-	assert.DeepEqual(t, inputs[0].Orgs, []int64{1})
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{1})
 }
 
 func TestHandleAtlassianWebhookInvalidSignature(t *testing.T) {

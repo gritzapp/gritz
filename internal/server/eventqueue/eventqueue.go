@@ -1,6 +1,6 @@
 // Package eventqueue routes events through the server's job queue: producers
-// insert one route job per org in an event's Orgs, and a worker routes each job
-// in one transaction that also completes it.
+// insert one route job per event for an org, and a worker routes each job in
+// one transaction that also completes it.
 package eventqueue
 
 import (
@@ -32,7 +32,7 @@ const (
 // (OrgID, Key) for as long as River keeps the job.
 type RouteArgs struct {
 	OrgID int64 `json:"org_id" river:"unique"`
-	// Key identifies the event within the sender's deliveries; "" for none.
+	// Key is the event's Key.
 	Key   string           `json:"key" river:"unique"`
 	Event model.InputEvent `json:"event"`
 }
@@ -57,41 +57,34 @@ func NewEnqueuer(st *store.Store, c *jobs.Client) *Enqueuer {
 	return &Enqueuer{store: st, jobs: c}
 }
 
-// Enqueue inserts one route job per event per org in its Orgs, in its own
-// transaction (see EnqueueTx).
-func (e *Enqueuer) Enqueue(ctx context.Context, key string, events []model.InputEvent) error {
+// Enqueue inserts one route job per event for orgID, in its own transaction
+// (see EnqueueTx).
+func (e *Enqueuer) Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error {
 	return e.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
-		if err := e.EnqueueTx(ctx, tx, key, events); err != nil {
+		if err := e.EnqueueTx(ctx, tx, orgID, events); err != nil {
 			return err
 		}
 		return tx.Commit(ctx)
 	})
 }
 
-// EnqueueTx inserts one route job per event per org in its Orgs, in tx. Events with no URL name no resource and route
-// nowhere, so they get no job. key is the sender's delivery ID, which makes
-// the jobs unique per org: with more than one event, each job's key is key
-// and the event's index. "" inserts them with no uniqueness.
-func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, key string, events []model.InputEvent) error {
+// EnqueueTx inserts one route job per event for orgID, in tx. Events with no
+// URL name no resource and route nowhere, so they get no job. An event with a
+// Key inserts a job unique by orgID and that key.
+func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error {
 	if len(events) == 0 {
 		panic("eventqueue: Enqueue of no events")
 	}
-	var opts *river.InsertOpts
-	if key != "" {
-		opts = &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true}}
-	}
-	for i, input := range events {
+	for _, input := range events {
 		if input.URL == "" {
 			continue
 		}
-		eventKey := key
-		if key != "" && len(events) > 1 {
-			eventKey = fmt.Sprintf("%s/%d", key, i)
+		var opts *river.InsertOpts
+		if input.Key != "" {
+			opts = &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true}}
 		}
-		for _, orgID := range input.Orgs {
-			if err := e.jobs.InsertTx(ctx, tx, RouteArgs{OrgID: orgID, Key: eventKey, Event: input}, opts); err != nil {
-				return fmt.Errorf("insert route job for org %d: %w", orgID, err)
-			}
+		if err := e.jobs.InsertTx(ctx, tx, RouteArgs{OrgID: orgID, Key: input.Key, Event: input}, opts); err != nil {
+			return fmt.Errorf("insert route job: %w", err)
 		}
 	}
 	return nil

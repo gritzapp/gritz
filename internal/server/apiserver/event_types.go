@@ -153,9 +153,8 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 	}
 
 	// Compose the synthetic InputEvent. Details pass through verbatim — the
-	// router does not interpret them and they never affect matching. Orgs is
-	// scoped to the caller's org; Meta stays nil (only the outcome hooks read it,
-	// which the test path never runs).
+	// router does not interpret them and they never affect matching. Meta stays
+	// nil (only the outcome hooks read it, which the test path never runs).
 	input := model.InputEvent{
 		Source:      req.Source,
 		Type:        req.Type,
@@ -163,7 +162,6 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 		Data:        req.Body,
 		URL:         req.Url,
 		UserID:      caller.ID,
-		Orgs:        []int64{caller.OrgID},
 		Attrs:       attrs,
 		Details:     req.Details,
 	}

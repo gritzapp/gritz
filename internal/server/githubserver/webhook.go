@@ -92,15 +92,21 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	delivery := r.Header.Get(DeliveryHeader)
 	for i := range inputs {
-		inputs[i].Orgs = orgs
+		if delivery != "" {
+			inputs[i].Key = fmt.Sprintf("%s/%d", delivery, i)
+		}
 		inputs[i].UserID = userID
 		inputs[i].Meta = meta.JSON()
 	}
-	if err := h.Events.Enqueue(r.Context(), r.Header.Get(DeliveryHeader), inputs); err != nil {
-		slog.Error("failed to enqueue events", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
+	// Each org commits on its own; a failure leaves earlier orgs enqueued.
+	for _, orgID := range orgs {
+		if err := h.Events.Enqueue(r.Context(), orgID, inputs); err != nil {
+			slog.Error("failed to enqueue events", "err", err, "org_id", orgID)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
 	}
 	for _, input := range inputs {
 		slog.Info("GitHub webhook enqueued", "url", input.URL, "type", input.Type)
@@ -141,9 +147,8 @@ type GitHubMeta struct {
 	AuthorLogin string `json:"-"`
 
 	// InstallationID is the GitHub App installation the event was delivered
-	// through. The handler resolves it to the orgs the event belongs to
-	// (model.InputEvent.Orgs) so non-member actors can route via Public
-	// rules on those orgs.
+	// through. The handler resolves it to the orgs the event routes in, so
+	// non-member actors can route via Public rules on those orgs.
 	InstallationID int64 `json:"installation_id,omitempty"`
 
 	// NodeID is the GraphQL global node ID of this event's reactable target: the

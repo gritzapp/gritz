@@ -19,7 +19,7 @@ var _ Events = &EventsMock{}
 //
 //		// make and configure a mocked Events
 //		mockedEvents := &EventsMock{
-//			EnqueueFunc: func(ctx context.Context, key string, events []model.InputEvent) error {
+//			EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
 //				panic("mock out the Enqueue method")
 //			},
 //		}
@@ -30,7 +30,7 @@ var _ Events = &EventsMock{}
 //	}
 type EventsMock struct {
 	// EnqueueFunc mocks the Enqueue method.
-	EnqueueFunc func(ctx context.Context, key string, events []model.InputEvent) error
+	EnqueueFunc func(ctx context.Context, orgID int64, events []model.InputEvent) error
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -38,8 +38,8 @@ type EventsMock struct {
 		Enqueue []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
-			// Key is the key argument value.
-			Key string
+			// OrgID is the orgID argument value.
+			OrgID int64
 			// Events is the events argument value.
 			Events []model.InputEvent
 		}
@@ -48,23 +48,23 @@ type EventsMock struct {
 }
 
 // Enqueue calls EnqueueFunc.
-func (mock *EventsMock) Enqueue(ctx context.Context, key string, events []model.InputEvent) error {
+func (mock *EventsMock) Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error {
 	if mock.EnqueueFunc == nil {
 		panic("EventsMock.EnqueueFunc: method is nil but Events.Enqueue was just called")
 	}
 	callInfo := struct {
 		Ctx    context.Context
-		Key    string
+		OrgID  int64
 		Events []model.InputEvent
 	}{
 		Ctx:    ctx,
-		Key:    key,
+		OrgID:  orgID,
 		Events: events,
 	}
 	mock.lockEnqueue.Lock()
 	mock.calls.Enqueue = append(mock.calls.Enqueue, callInfo)
 	mock.lockEnqueue.Unlock()
-	return mock.EnqueueFunc(ctx, key, events)
+	return mock.EnqueueFunc(ctx, orgID, events)
 }
 
 // EnqueueCalls gets all the calls that were made to Enqueue.
@@ -73,12 +73,12 @@ func (mock *EventsMock) Enqueue(ctx context.Context, key string, events []model.
 //	len(mockedEvents.EnqueueCalls())
 func (mock *EventsMock) EnqueueCalls() []struct {
 	Ctx    context.Context
-	Key    string
+	OrgID  int64
 	Events []model.InputEvent
 } {
 	var calls []struct {
 		Ctx    context.Context
-		Key    string
+		OrgID  int64
 		Events []model.InputEvent
 	}
 	mock.lockEnqueue.RLock()

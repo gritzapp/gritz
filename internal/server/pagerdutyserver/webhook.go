@@ -83,9 +83,8 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// The event belongs to the org addressed by the ?org= param. It routes
 	// without an actor, so only public triggers and link kind entries admit it.
-	input.Orgs = []int64{orgID}
-
-	if err := h.Events.Enqueue(r.Context(), r.Header.Get(pagerduty.WebhookIDHeader), []model.InputEvent{input}); err != nil {
+	input.Key = r.Header.Get(pagerduty.WebhookIDHeader)
+	if err := h.Events.Enqueue(r.Context(), orgID, []model.InputEvent{input}); err != nil {
 		slog.Error("failed to enqueue event", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

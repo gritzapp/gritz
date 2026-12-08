@@ -57,7 +57,6 @@ func TestScheduleEvent(t *testing.T) {
 		Type:        "schedule.fired",
 		Description: `Schedule "nightly" fired`,
 		URL:         "gritz://schedule/7",
-		Orgs:        []int64{3},
 		Attrs:       model.Attrs{"name": {"nightly"}},
 		Internal:    true,
 		AgentID:     5,

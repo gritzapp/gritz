@@ -96,12 +96,11 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Description: cmp.Or(env.Description, def.Label),
 		Data:        env.Body,
 		URL:         env.URL,
-		Orgs:        []int64{caller.OrgID},
 		Attrs:       env.Attrs,
 		Details:     env.Details,
 	}
 
-	if err := h.Events.Enqueue(r.Context(), "", []model.InputEvent{input}); err != nil {
+	if err := h.Events.Enqueue(r.Context(), caller.OrgID, []model.InputEvent{input}); err != nil {
 		slog.Error("failed to enqueue event", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

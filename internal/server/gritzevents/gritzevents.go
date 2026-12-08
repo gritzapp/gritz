@@ -108,7 +108,6 @@ func ScheduleEvent(sched *model.Schedule, firedAt time.Time) model.InputEvent {
 		Type:        EventTypeScheduleFired,
 		Description: description,
 		URL:         ScheduleURL(sched.ID),
-		Orgs:        []int64{sched.OrgID},
 		Attrs:       model.Attrs{"name": {sched.Name}},
 		Internal:    true,
 		AgentID:     sched.AgentID,
