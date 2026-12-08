@@ -102,7 +102,6 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		inputs[i].Orgs = []int64{orgID}
 		inputs[i].UserID = userID
 	}
-	// The events are about one issue, so they are routed together, in order.
 	if err := h.Events.Enqueue(r.Context(), r.Header.Get(WebhookIDHeader), inputs); err != nil {
 		slog.Error("failed to enqueue events", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)

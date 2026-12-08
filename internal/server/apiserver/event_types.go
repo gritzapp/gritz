@@ -186,11 +186,11 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 	// what firing would do.
 	var plan *eventrouter.Plan
 	if req.Fire {
-		outcomes, err := s.routing.Route(ctx, caller.OrgID, []model.InputEvent{input})
+		outcome, err := s.routing.Route(ctx, caller.OrgID, input)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
-		plan = &eventrouter.Plan{Deliveries: outcomes[0].Deliveries, Triggers: outcomes[0].Triggers}
+		plan = &eventrouter.Plan{Deliveries: outcome.Deliveries, Triggers: outcome.Triggers}
 	} else {
 		plan, err = s.router.Plan(ctx, nil, caller.OrgID, input)
 		if err != nil {

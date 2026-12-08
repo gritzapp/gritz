@@ -243,59 +243,38 @@ func (r *Router) eventType(ctx context.Context, tx pgx.Tx, orgID int64, input mo
 	return custom[i], true, nil
 }
 
-// Route routes each event in orgID inside tx, in order, and returns one
-// outcome per event. Each event is planned in tx, so it sees what routing the
-// previous ones wrote, and then applied: the event is added to every planned
-// delivery's task, waking it when the delivery wakes, and a task is created
-// for every trigger match that didn't yield. Route never commits or rolls
-// back tx, and the notifications it queues on tx publish when the caller
-// commits; the IDs it sets are real only then.
+// Route routes the event in orgID inside tx and returns its outcome. The event
+// is planned in tx and then applied: it is added to every planned delivery's
+// task, waking it when the delivery wakes, and a task is created for every
+// trigger match that didn't yield. Route never commits or rolls back tx, and
+// the notifications it queues on tx publish when the caller commits; the IDs
+// it sets are real only then.
 //
-// Route first takes the lock of the events' resource in orgID (see
+// Route first takes the lock of the event's resource in orgID (see
 // store.LockResource), held until tx ends, so no other routing on the
-// resource interleaves with the plans and their writes. The events are one
-// producer call's, about one resource: they share their URL. Every event has
-// a URL: one without names no resource, and routes nowhere.
+// resource interleaves with the plan and its writes. The event has a URL: one
+// without names no resource, and routes nowhere.
 //
 // A task or an agent deleted since the plan is a deterministic skip: the
 // delivery or the trigger match is logged and left without IDs, and tx is
 // still usable. Any other error is returned at once, and the caller must roll
 // tx back.
-func (r *Router) Route(ctx context.Context, tx *taskservice.Tx, orgID int64, events []model.InputEvent) ([]RouteOutcome, error) {
-	if events[0].URL == "" {
+func (r *Router) Route(ctx context.Context, tx *taskservice.Tx, orgID int64, input model.InputEvent) (RouteOutcome, error) {
+	if input.URL == "" {
 		panic("eventrouter: Route of an event with no URL")
 	}
-	type eventType struct {
-		def model.EventTypeDef
-		ok  bool
+	def, ok, err := r.eventType(ctx, tx.SQL(), orgID, input)
+	if err != nil {
+		return RouteOutcome{}, err
 	}
-	var types []eventType
-	for _, input := range events {
-		if input.URL != events[0].URL {
-			panic("eventrouter: Route of events on different resources")
-		}
-		def, ok, err := r.eventType(ctx, tx.SQL(), orgID, input)
-		if err != nil {
-			return nil, err
-		}
-		types = append(types, eventType{def, ok})
+	if err := r.Store.LockResource(ctx, tx.SQL(), orgID, r.resource(def, ok, input)); err != nil {
+		return RouteOutcome{}, fmt.Errorf("lock resource: %w", err)
 	}
-	if err := r.Store.LockResource(ctx, tx.SQL(), orgID, r.resource(types[0].def, types[0].ok, events[0])); err != nil {
-		return nil, fmt.Errorf("lock resource: %w", err)
+	plan, err := r.plan(ctx, tx.SQL(), orgID, input, def, ok)
+	if err != nil {
+		return RouteOutcome{}, fmt.Errorf("plan: %w", err)
 	}
-	var outcomes []RouteOutcome
-	for i, input := range events {
-		plan, err := r.plan(ctx, tx.SQL(), orgID, input, types[i].def, types[i].ok)
-		if err != nil {
-			return nil, fmt.Errorf("plan: %w", err)
-		}
-		outcome, err := r.apply(ctx, tx, orgID, input, plan)
-		if err != nil {
-			return nil, err
-		}
-		outcomes = append(outcomes, outcome)
-	}
-	return outcomes, nil
+	return r.apply(ctx, tx, orgID, input, plan)
 }
 
 // apply writes plan in tx (see Route).
