@@ -62,8 +62,8 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Resolve the App installation to the orgs the event belongs to,
-	// independent of the actor's membership. These gate non-member routing: a
-	// Public rule on one of these orgs can fire even when the actor is unlinked.
+	// independent of the actor's membership: a Public rule on one of these
+	// orgs can fire even when the actor is unlinked.
 	orgs, err := h.Store.ListOrgIDsByGitHubInstallation(r.Context(), nil, meta.InstallationID)
 	if err != nil {
 		slog.Error("failed to list orgs for GitHub installation", "err", err)
@@ -71,14 +71,25 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Look up the gritz user by GitHub user ID. A linked actor routes to their
-	// member orgs as before; an unlinked actor keeps an empty UserID and routes
-	// only via Public rules on the installation's orgs.
+	// Look up the gritz user by GitHub user ID. A linked actor's event also
+	// routes in their member orgs; an unlinked actor keeps an empty UserID and
+	// routes only via Public rules on the installation's orgs.
 	var userID string
 	user, err := h.Store.GetUserByGitHubUserID(r.Context(), nil, meta.AuthorID)
 	switch {
 	case err == nil:
 		userID = user.ID
+		member, err := h.Store.ListOrgsByMember(r.Context(), nil, user.ID)
+		if err != nil {
+			slog.Error("failed to list member orgs", "err", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		for _, org := range member {
+			orgs = append(orgs, org.ID)
+		}
+		slices.Sort(orgs)
+		orgs = slices.Compact(orgs)
 		// Update cached username if it changed.
 		if meta.AuthorLogin != "" && meta.AuthorLogin != user.GitHubUsername {
 			if err := h.Store.UpdateGitHubUsername(r.Context(), nil, user.GitHubUserID, meta.AuthorLogin); err != nil {
@@ -142,9 +153,9 @@ type GitHubMeta struct {
 	AuthorLogin string `json:"-"`
 
 	// InstallationID is the GitHub App installation the event was delivered
-	// through. The handler resolves it to the orgs the event belongs to
-	// (model.InputEvent.Orgs) so non-member actors can route via Public
-	// rules on those orgs.
+	// through. The handler resolves it to the orgs the event belongs to,
+	// which it adds to model.InputEvent.Orgs so non-member actors can route
+	// via Public rules on those orgs.
 	InstallationID int64 `json:"installation_id,omitempty"`
 
 	// NodeID is the GraphQL global node ID of this event's reactable target: the

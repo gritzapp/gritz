@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -79,14 +80,28 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "ignored")
 		return
 	}
-	// Look up the gritz user by Atlassian account ID. A linked actor routes to
-	// their member orgs as before; an unlinked actor keeps an empty UserID and
-	// routes only via Public rules on Orgs.
+	// The event belongs to the org addressed by the ?org= param, independent
+	// of the actor's membership: a Public rule on this org can fire even when
+	// the actor is unlinked. Look up the gritz user by Atlassian account ID. A
+	// linked actor's event also routes in their member orgs; an unlinked actor
+	// keeps an empty UserID and routes only via Public rules on this org.
+	orgs := []int64{orgID}
 	var userID string
 	user, err := h.Store.GetUserByAtlassianAccountID(r.Context(), nil, meta.AuthorAccountID)
 	switch {
 	case err == nil:
 		userID = user.ID
+		member, err := h.Store.ListOrgsByMember(r.Context(), nil, user.ID)
+		if err != nil {
+			slog.Error("failed to list member orgs", "err", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		for _, org := range member {
+			orgs = append(orgs, org.ID)
+		}
+		slices.Sort(orgs)
+		orgs = slices.Compact(orgs)
 	case errors.Is(err, pgx.ErrNoRows):
 		slog.Info("no linked Atlassian account; routing via org", "atlassian_account_id", meta.AuthorAccountID, "org_id", orgID)
 	default:
@@ -96,10 +111,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for i := range inputs {
-		// The event belongs to the org addressed by the ?org= param, independent
-		// of the actor's membership. It gates non-member routing: a Public rule on
-		// this org can fire even when the actor is unlinked.
-		inputs[i].Orgs = []int64{orgID}
+		inputs[i].Orgs = orgs
 		inputs[i].UserID = userID
 	}
 	if err := h.Events.Enqueue(r.Context(), r.Header.Get(WebhookIDHeader), inputs); err != nil {

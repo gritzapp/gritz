@@ -26,6 +26,9 @@ var _ Store = &StoreMock{}
 //			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, atlassianAccountID string) (*model.User, error) {
 //				panic("mock out the GetUserByAtlassianAccountID method")
 //			},
+//			ListOrgsByMemberFunc: func(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
+//				panic("mock out the ListOrgsByMember method")
+//			},
 //		}
 //
 //		// use mockedStore in code that requires Store
@@ -38,6 +41,9 @@ type StoreMock struct {
 
 	// GetUserByAtlassianAccountIDFunc mocks the GetUserByAtlassianAccountID method.
 	GetUserByAtlassianAccountIDFunc func(ctx context.Context, tx pgx.Tx, atlassianAccountID string) (*model.User, error)
+
+	// ListOrgsByMemberFunc mocks the ListOrgsByMember method.
+	ListOrgsByMemberFunc func(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -59,9 +65,19 @@ type StoreMock struct {
 			// AtlassianAccountID is the atlassianAccountID argument value.
 			AtlassianAccountID string
 		}
+		// ListOrgsByMember holds details about calls to the ListOrgsByMember method.
+		ListOrgsByMember []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Tx is the tx argument value.
+			Tx pgx.Tx
+			// UserID is the userID argument value.
+			UserID string
+		}
 	}
 	lockGetOrgAtlassianWebhookSecret sync.RWMutex
 	lockGetUserByAtlassianAccountID  sync.RWMutex
+	lockListOrgsByMember             sync.RWMutex
 }
 
 // GetOrgAtlassianWebhookSecret calls GetOrgAtlassianWebhookSecretFunc.
@@ -141,5 +157,45 @@ func (mock *StoreMock) GetUserByAtlassianAccountIDCalls() []struct {
 	mock.lockGetUserByAtlassianAccountID.RLock()
 	calls = mock.calls.GetUserByAtlassianAccountID
 	mock.lockGetUserByAtlassianAccountID.RUnlock()
+	return calls
+}
+
+// ListOrgsByMember calls ListOrgsByMemberFunc.
+func (mock *StoreMock) ListOrgsByMember(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
+	if mock.ListOrgsByMemberFunc == nil {
+		panic("StoreMock.ListOrgsByMemberFunc: method is nil but Store.ListOrgsByMember was just called")
+	}
+	callInfo := struct {
+		Ctx    context.Context
+		Tx     pgx.Tx
+		UserID string
+	}{
+		Ctx:    ctx,
+		Tx:     tx,
+		UserID: userID,
+	}
+	mock.lockListOrgsByMember.Lock()
+	mock.calls.ListOrgsByMember = append(mock.calls.ListOrgsByMember, callInfo)
+	mock.lockListOrgsByMember.Unlock()
+	return mock.ListOrgsByMemberFunc(ctx, tx, userID)
+}
+
+// ListOrgsByMemberCalls gets all the calls that were made to ListOrgsByMember.
+// Check the length with:
+//
+//	len(mockedStore.ListOrgsByMemberCalls())
+func (mock *StoreMock) ListOrgsByMemberCalls() []struct {
+	Ctx    context.Context
+	Tx     pgx.Tx
+	UserID string
+} {
+	var calls []struct {
+		Ctx    context.Context
+		Tx     pgx.Tx
+		UserID string
+	}
+	mock.lockListOrgsByMember.RLock()
+	calls = mock.calls.ListOrgsByMember
+	mock.lockListOrgsByMember.RUnlock()
 	return calls
 }

@@ -1367,6 +1367,10 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 		ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx pgx.Tx, id int64) ([]int64, error) {
 			return []int64{7}, nil
 		},
+		// The actor is a member of the installation's org and of another.
+		ListOrgsByMemberFunc: func(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
+			return []*model.Org{{ID: 7}, {ID: 3}}, nil
+		},
 	}
 	h := &WebhookHandler{Events: queue, Store: store}
 
@@ -1403,7 +1407,7 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 		URL:         "https://github.com/owner/repo/pull/10#issuecomment-1000",
 		Attrs:       model.Attrs{"mention": nil, "repo": {"owner/repo"}, "user": {"testuser"}},
 		UserID:      "user-1",
-		Orgs:        []int64{7},
+		Orgs:        []int64{3, 7},
 		Meta: GitHubMeta{
 			AuthorID:       ghUserID,
 			AuthorLogin:    "testuser",
@@ -1411,9 +1415,11 @@ func TestHandleGitHubWebhookRoutesToTask(t *testing.T) {
 		}.JSON(),
 	}})
 
-	// The installation is resolved with the event's installation id.
+	// The installation is resolved with the event's installation id, and the
+	// member orgs with the linked user.
 	listCalls := store.ListOrgIDsByGitHubInstallationCalls()
 	assert.DeepEqual(t, testx.ExtractField(listCalls, "InstallationID"), []int64{installationID})
+	assert.DeepEqual(t, testx.ExtractField(store.ListOrgsByMemberCalls(), "UserID"), []string{"user-1"})
 }
 
 func TestHandleGitHubWebhookIgnoredEventType(t *testing.T) {

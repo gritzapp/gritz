@@ -247,14 +247,17 @@ visible discarded job handles.
 ### Producers
 
 A producer calls `eventqueue.Enqueuer` once per delivery, with all its events.
-`Enqueue` resolves the orgs each event reaches and inserts one `RouteArgs` per
-event and org, in a transaction of its own; `EnqueueTx` does the same in the
-caller's transaction:
+`Enqueue` inserts one `RouteArgs` per event and org in its `Orgs`, in a
+transaction of its own; `EnqueueTx` does the same in the caller's
+transaction:
 
-- **Orgs.** `store.ListEventOrgs(tx, userID, orgs)` returns the orgs among
-  `input.Orgs` and the actor's member orgs that have a live agent, the same
-  set `ListAgentsForEvent` covers today. An org with no live agent has no
-  unarchived task, so nothing routes there, and it gets no job.
+- **Orgs.** `InputEvent.Orgs` is the list of orgs the event routes in, and
+  the producer resolves it: the orgs the event belongs to (the GitHub App
+  installation's, the webhook's `?org=`, the custom caller's, the schedule's)
+  and, for the GitHub and Jira handlers, which already look up the actor, the
+  actor's member orgs (`ListOrgsByMember`), deduplicated. Each of these
+  lookups leaves out archived orgs. The enqueuer runs no query: an org with no
+  live agent still gets a job, which routes nothing.
 - **Keys.** A delivery of one event keys its jobs with the delivery ID. A
   delivery of several (a Jira `issue_updated` with several changes, a GitHub
   completed check run and one `pull_request_check_run_completed` per PR it
@@ -566,6 +569,10 @@ package model
 
 type InputEvent struct {
 	// ...
+	// Orgs names the unarchived orgs this event routes in, resolved by its
+	// producer. // changed: was the orgs it belongs to, which the enqueuer
+	// extended with the actor's member orgs
+	Orgs []int64
 	// Meta is source-defined data the router doesn't interpret, decoded by
 	// that source's outcome hook. // changed: was any
 	Meta json.RawMessage
@@ -574,10 +581,6 @@ type InputEvent struct {
 
 ```go
 package store
-
-// ListEventOrgs returns the orgs an event of userID in orgs reaches: those
-// among orgs and userID's member orgs with a live agent. // new
-func (s *Store) ListEventOrgs(ctx context.Context, tx pgx.Tx, userID string, orgs []int64) ([]int64, error)
 
 // LockResource takes the transaction-scoped advisory lock of url in orgID. // new
 func (s *Store) LockResource(ctx context.Context, tx pgx.Tx, orgID int64, url string) error
@@ -642,7 +645,7 @@ No proto changes.
    Depends on: (1). Verifiable by: the server starts and stops cleanly.
 3. **Transactional routing** — Delivers: `Router.Plan` on one org with a tx,
    `Router.Route(tx, org, events)`, `store.LockResource`,
-   `store.ListEventOrgs`. The handlers, `TestEvent` fire and `FireSchedule`
+   `store.ListEventOrgs` (removed by (10)). The handlers, `TestEvent` fire and `FireSchedule`
    call it through a temporary synchronous wrapper (one `InTx` per org, the
    old `OnRouteOutcome` after commit), which slice 6 deletes; the scheduler
    calls `Router.Route` for the schedule's org in its tick. `Router.Route`
@@ -703,6 +706,12 @@ No proto changes.
    carried one producer call's events, which had to share URL, actor and
    orgs. Depends on: (7). Verifiable by: the existing handler, router,
    scheduler and e2e tests.
+10. **Authoritative `InputEvent.Orgs`** — Delivers: the GitHub and Jira
+    handlers adding the linked actor's member orgs to `Orgs`, `EnqueueTx`
+    inserting one job per org in `Orgs` with no query, and
+    `store.ListEventOrgs` deleted. An org with no live agent gets a job that
+    routes nothing. Depends on: (9). Verifiable by: the existing handler,
+    router and e2e tests.
 
 The docs task follows slice 5 with the custom webhook's `202` response
 (`integrations/custom-events`, `reference/custom-event-envelope`).
@@ -715,8 +724,8 @@ The docs task follows slice 5 with the custom webhook's `202` response
   [Why not one job per delivery or creation](#why-not-one-job-per-delivery-or-creation).
 - **One job per event across all its orgs.** No org resolution at the
   producer, but one org's failing delivery would retry every other org's
-  routing of the same event, and the plan needs one lock per org. Resolving
-  the orgs is one indexed query in a request that already does several.
+  routing of the same event, and the plan needs one lock per org. The
+  producer resolves the orgs, with one query beside its actor lookup.
 - **One job per producer call rather than per event.** The events of one
   Jira request, which share their issue, would be routed in order in one
   transaction, but nothing depends on that order, and it requires every

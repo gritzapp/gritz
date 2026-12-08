@@ -29,6 +29,9 @@ var _ Store = &StoreMock{}
 //			ListOrgIDsByGitHubInstallationFunc: func(ctx context.Context, tx pgx.Tx, installationID int64) ([]int64, error) {
 //				panic("mock out the ListOrgIDsByGitHubInstallation method")
 //			},
+//			ListOrgsByMemberFunc: func(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
+//				panic("mock out the ListOrgsByMember method")
+//			},
 //			UpdateGitHubUsernameFunc: func(ctx context.Context, tx pgx.Tx, githubUserID int64, username string) error {
 //				panic("mock out the UpdateGitHubUsername method")
 //			},
@@ -47,6 +50,9 @@ type StoreMock struct {
 
 	// ListOrgIDsByGitHubInstallationFunc mocks the ListOrgIDsByGitHubInstallation method.
 	ListOrgIDsByGitHubInstallationFunc func(ctx context.Context, tx pgx.Tx, installationID int64) ([]int64, error)
+
+	// ListOrgsByMemberFunc mocks the ListOrgsByMember method.
+	ListOrgsByMemberFunc func(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error)
 
 	// UpdateGitHubUsernameFunc mocks the UpdateGitHubUsername method.
 	UpdateGitHubUsernameFunc func(ctx context.Context, tx pgx.Tx, githubUserID int64, username string) error
@@ -80,6 +86,15 @@ type StoreMock struct {
 			// InstallationID is the installationID argument value.
 			InstallationID int64
 		}
+		// ListOrgsByMember holds details about calls to the ListOrgsByMember method.
+		ListOrgsByMember []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Tx is the tx argument value.
+			Tx pgx.Tx
+			// UserID is the userID argument value.
+			UserID string
+		}
 		// UpdateGitHubUsername holds details about calls to the UpdateGitHubUsername method.
 		UpdateGitHubUsername []struct {
 			// Ctx is the ctx argument value.
@@ -95,6 +110,7 @@ type StoreMock struct {
 	lockClearGitHubInstallation        sync.RWMutex
 	lockGetUserByGitHubUserID          sync.RWMutex
 	lockListOrgIDsByGitHubInstallation sync.RWMutex
+	lockListOrgsByMember               sync.RWMutex
 	lockUpdateGitHubUsername           sync.RWMutex
 }
 
@@ -215,6 +231,46 @@ func (mock *StoreMock) ListOrgIDsByGitHubInstallationCalls() []struct {
 	mock.lockListOrgIDsByGitHubInstallation.RLock()
 	calls = mock.calls.ListOrgIDsByGitHubInstallation
 	mock.lockListOrgIDsByGitHubInstallation.RUnlock()
+	return calls
+}
+
+// ListOrgsByMember calls ListOrgsByMemberFunc.
+func (mock *StoreMock) ListOrgsByMember(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
+	if mock.ListOrgsByMemberFunc == nil {
+		panic("StoreMock.ListOrgsByMemberFunc: method is nil but Store.ListOrgsByMember was just called")
+	}
+	callInfo := struct {
+		Ctx    context.Context
+		Tx     pgx.Tx
+		UserID string
+	}{
+		Ctx:    ctx,
+		Tx:     tx,
+		UserID: userID,
+	}
+	mock.lockListOrgsByMember.Lock()
+	mock.calls.ListOrgsByMember = append(mock.calls.ListOrgsByMember, callInfo)
+	mock.lockListOrgsByMember.Unlock()
+	return mock.ListOrgsByMemberFunc(ctx, tx, userID)
+}
+
+// ListOrgsByMemberCalls gets all the calls that were made to ListOrgsByMember.
+// Check the length with:
+//
+//	len(mockedStore.ListOrgsByMemberCalls())
+func (mock *StoreMock) ListOrgsByMemberCalls() []struct {
+	Ctx    context.Context
+	Tx     pgx.Tx
+	UserID string
+} {
+	var calls []struct {
+		Ctx    context.Context
+		Tx     pgx.Tx
+		UserID string
+	}
+	mock.lockListOrgsByMember.RLock()
+	calls = mock.calls.ListOrgsByMember
+	mock.lockListOrgsByMember.RUnlock()
 	return calls
 }
 

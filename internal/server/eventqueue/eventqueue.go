@@ -51,12 +51,13 @@ type Enqueuer struct {
 	jobs  *jobs.Client
 }
 
-// NewEnqueuer returns an Enqueuer using st to resolve orgs and c to insert jobs.
+// NewEnqueuer returns an Enqueuer using st for Enqueue's transaction and c to
+// insert jobs.
 func NewEnqueuer(st *store.Store, c *jobs.Client) *Enqueuer {
 	return &Enqueuer{store: st, jobs: c}
 }
 
-// Enqueue inserts one route job per event per org it reaches, in its own
+// Enqueue inserts one route job per event per org in its Orgs, in its own
 // transaction (see EnqueueTx).
 func (e *Enqueuer) Enqueue(ctx context.Context, key string, events []model.InputEvent) error {
 	return e.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
@@ -67,8 +68,7 @@ func (e *Enqueuer) Enqueue(ctx context.Context, key string, events []model.Input
 	})
 }
 
-// EnqueueTx inserts one route job per event per org it reaches (see
-// store.ListEventOrgs), in tx. Events with no URL name no resource and route
+// EnqueueTx inserts one route job per event per org in its Orgs, in tx. Events with no URL name no resource and route
 // nowhere, so they get no job. key is the sender's delivery ID, which makes
 // the jobs unique per org: with more than one event, each job's key is key
 // and the event's index. "" inserts them with no uniqueness.
@@ -84,15 +84,11 @@ func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, key string, events 
 		if input.URL == "" {
 			continue
 		}
-		orgs, err := e.store.ListEventOrgs(ctx, tx, input.UserID, input.Orgs)
-		if err != nil {
-			return fmt.Errorf("list event orgs: %w", err)
-		}
 		eventKey := key
 		if key != "" && len(events) > 1 {
 			eventKey = fmt.Sprintf("%s/%d", key, i)
 		}
-		for _, orgID := range orgs {
+		for _, orgID := range input.Orgs {
 			if err := e.jobs.InsertTx(ctx, tx, RouteArgs{OrgID: orgID, Key: eventKey, Event: input}, opts); err != nil {
 				return fmt.Errorf("insert route job for org %d: %w", orgID, err)
 			}

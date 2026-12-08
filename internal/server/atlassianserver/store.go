@@ -13,4 +13,5 @@ import (
 type Store interface {
 	GetOrgAtlassianWebhookSecret(ctx context.Context, tx pgx.Tx, orgID int64) (string, error)
 	GetUserByAtlassianAccountID(ctx context.Context, tx pgx.Tx, atlassianAccountID string) (*model.User, error)
+	ListOrgsByMember(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error)
 }

@@ -15,4 +15,5 @@ type Store interface {
 	UpdateGitHubUsername(ctx context.Context, tx pgx.Tx, githubUserID int64, username string) error
 	ClearGitHubInstallation(ctx context.Context, tx pgx.Tx, installationID int64) error
 	ListOrgIDsByGitHubInstallation(ctx context.Context, tx pgx.Tx, installationID int64) ([]int64, error)
+	ListOrgsByMember(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error)
 }

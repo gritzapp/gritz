@@ -569,6 +569,10 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 				}
 				return nil, pgx.ErrNoRows
 			},
+			// The actor is a member of the ?org= org and of another.
+			ListOrgsByMemberFunc: func(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
+				return []*model.Org{{ID: 2}, {ID: 1}}, nil
+			},
 		},
 	}
 
@@ -600,7 +604,7 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 		URL:         "https://mycompany.atlassian.net/browse/PROJ-10?focusedCommentId=30003",
 		Attrs:       model.Attrs{"mention": nil, "user": {"atlassian-abc123"}},
 		UserID:      "user-1",
-		Orgs:        []int64{1},
+		Orgs:        []int64{1, 2},
 	}})
 }
 
@@ -623,6 +627,9 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 					return &model.User{ID: "user-1"}, nil
 				}
 				return nil, pgx.ErrNoRows
+			},
+			ListOrgsByMemberFunc: func(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
+				return []*model.Org{{ID: 1}}, nil
 			},
 		},
 	}
@@ -680,6 +687,9 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 					return &model.User{ID: "user-1"}, nil
 				}
 				return nil, pgx.ErrNoRows
+			},
+			ListOrgsByMemberFunc: func(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
+				return []*model.Org{{ID: 1}}, nil
 			},
 		},
 	}
