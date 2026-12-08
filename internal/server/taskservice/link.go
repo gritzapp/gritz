@@ -78,7 +78,17 @@ func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, p CreateLinkPara
 	}); err != nil {
 		return nil, err
 	}
-	tx.notifyLink(a, task, "created", link.ID)
+	tx.Notify(model.Notification{
+		Type: "change",
+		Resources: []model.NotificationResource{
+			{Action: "created", Type: "task_links", ID: task.ID},
+			{Action: "created", Type: "link", ID: link.ID},
+		},
+		OrgID:    task.OrgID,
+		UserID:   a.UserID,
+		ClientID: a.ClientID,
+		Time:     time.Now(),
+	})
 	return link, nil
 }
 
@@ -107,21 +117,16 @@ func (tx *Tx) DisableLink(ctx context.Context, a Actor, ref Ref, linkID int64) (
 	}); err != nil {
 		return nil, err
 	}
-	tx.notifyLink(a, task, "updated", link.ID)
-	return link, nil
-}
-
-// notifyLink queues the change notification of the task's link linkID.
-func (tx *Tx) notifyLink(a Actor, task *model.Task, action string, linkID int64) {
 	tx.Notify(model.Notification{
 		Type: "change",
 		Resources: []model.NotificationResource{
-			{Action: action, Type: "task_links", ID: task.ID},
-			{Action: action, Type: "link", ID: linkID},
+			{Action: "updated", Type: "task_links", ID: task.ID},
+			{Action: "updated", Type: "link", ID: link.ID},
 		},
 		OrgID:    task.OrgID,
 		UserID:   a.UserID,
 		ClientID: a.ClientID,
 		Time:     time.Now(),
 	})
+	return link, nil
 }
