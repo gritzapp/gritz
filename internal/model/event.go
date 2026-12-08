@@ -82,6 +82,8 @@ type LinkPayload struct {
 	Title     string `json:"title,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Claim     string `json:"claim,omitempty"`
+	// Disabled marks the event that disabled the link.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 func (*LinkPayload) Type() string    { return EventTypeLink }

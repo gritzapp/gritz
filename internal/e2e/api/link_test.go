@@ -8,6 +8,7 @@ import (
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -325,4 +326,154 @@ func TestListLinks_Permissions(t *testing.T) {
 	// Assert - the task is org-scoped, so the other org can't see it.
 	assert.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
 	assert.Assert(t, resp == nil)
+}
+
+// A task token disables its own link, but not another task's. A disabled link
+// can't be disabled again.
+func TestDisableLink(t *testing.T) {
+	t.Parallel()
+	// Arrange - two tasks of an agent, each linked to the same PR.
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "implementer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Links:     []*gritzv1.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"}},
+	}})
+	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
+	other := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
+	url := "https://github.com/example/repo/pull/123"
+	link := h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: task.ID, Url: url, Title: "Fix bug", Kind: "owned-pr"})
+	otherLink := h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: other.ID, Url: url, Kind: "owned-pr"})
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: task.ID})
+
+	// Act
+	resp, err := token.Client.DisableLink(t.Context(), &gritzv1.DisableLinkRequest{TaskId: task.ID, LinkId: link.Id})
+
+	// Assert - the link is disabled, and a link event records it.
+	assert.NilError(t, err)
+	assert.Assert(t, resp.Link.DisabledAt != nil)
+	// CreateLink's created_at isn't truncated to the column's precision.
+	assert.DeepEqual(t, resp.Link, link, protocmp.Transform(), protocmp.IgnoreFields(&gritzv1.TaskLink{}, "created_at", "disabled_at"))
+	assert.DeepEqual(t, h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: task.ID}), []*gritzv1.TaskLink{resp.Link}, protocmp.Transform())
+	wantEvents := []*gritzv1.Event{
+		{TaskId: task.ID, Payload: &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
+			LinkId: link.Id,
+			Url:    url,
+			Title:  "Fix bug",
+			Kind:   "owned-pr",
+			Claim:  "pr-owner",
+		}}},
+		{TaskId: task.ID, Payload: &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
+			LinkId:   link.Id,
+			Url:      url,
+			Title:    "Fix bug",
+			Kind:     "owned-pr",
+			Claim:    "pr-owner",
+			Disabled: true,
+		}}},
+	}
+	assert.DeepEqual(t,
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task.ID, Types: []string{model.EventTypeLink}}),
+		wantEvents,
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+
+	// Act - disable it again.
+	_, err = token.Client.DisableLink(t.Context(), &gritzv1.DisableLinkRequest{TaskId: task.ID, LinkId: link.Id})
+
+	// Assert - not found, and no new event.
+	assert.Equal(t, connect.CodeOf(err), connect.CodeNotFound)
+	assert.ErrorContains(t, err, fmt.Sprintf("task %d has no enabled link %d", task.ID, link.Id))
+	assert.DeepEqual(t,
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task.ID, Types: []string{model.EventTypeLink}}),
+		wantEvents,
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+
+	// Act - the other task's link.
+	_, err = token.Client.DisableLink(t.Context(), &gritzv1.DisableLinkRequest{TaskId: other.ID, LinkId: otherLink.Id})
+
+	// Assert - denied, and the other task's link stays enabled.
+	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
+	assert.DeepEqual(t,
+		h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: other.ID}),
+		[]*gritzv1.TaskLink{otherLink},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.TaskLink{}, "created_at"),
+	)
+}
+
+func TestDisableLink_ArchivedTask(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "implementer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Links:     []*gritzv1.AgentLink{{Type: "github.pr"}},
+	}})
+	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
+	link := h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: task.ID, Url: "https://github.com/example/repo/pull/1", Kind: "github.pr"})
+	h.Org.ArchiveTask(&gritzv1.ArchiveTaskRequest{Id: task.ID})
+
+	// Act
+	_, err := h.Org.Client.DisableLink(t.Context(), &gritzv1.DisableLinkRequest{TaskId: task.ID, LinkId: link.Id})
+
+	// Assert
+	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
+	assert.ErrorContains(t, err, fmt.Sprintf("task %d is archived", task.ID))
+	assert.DeepEqual(t,
+		h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: task.ID}),
+		[]*gritzv1.TaskLink{link},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.TaskLink{}, "created_at"),
+	)
+}
+
+// A disabled link on a schedule neither receives its fires nor holds its
+// claim: the schedule's trigger, which yielded to the claim, creates a task.
+func TestDisableLink_Schedule(t *testing.T) {
+	t.Parallel()
+	// Arrange - a task linked to the schedule, holding the claim the trigger
+	// yields to.
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "checkin",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source:  gritzevents.Source,
+			Type:    gritzevents.EventTypeScheduleFired,
+			YieldTo: []string{"checkin"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   gritzevents.LinkTypeSchedule,
+			Claim:  "checkin",
+			Events: []*gritzv1.AgentLinkEvent{{Type: gritzevents.EventTypeScheduleFired, Wake: true}},
+		}},
+		Schedules: []*gritzv1.AgentSchedule{{Name: "tick", CronExpr: "*/10 * * * *", Enabled: true}},
+	}})
+	sched := agent.Schedules[0]
+	linked := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
+	link := h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: linked.ID, Url: gritzevents.ScheduleURL(sched.Id), Kind: gritzevents.LinkTypeSchedule})
+	fired, err := h.Org.Client.FireSchedule(t.Context(), &gritzv1.FireScheduleRequest{ScheduleId: sched.Id})
+	assert.NilError(t, err)
+	assert.DeepEqual(t, fired.TaskIds, []int64{linked.ID})
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: linked.ID})
+
+	// Act
+	_, err = token.Client.DisableLink(t.Context(), &gritzv1.DisableLinkRequest{TaskId: linked.ID, LinkId: link.Id})
+
+	// Assert - the next fire skips the linked task and creates a new one.
+	assert.NilError(t, err)
+	fired, err = h.Org.Client.FireSchedule(t.Context(), &gritzv1.FireScheduleRequest{ScheduleId: sched.Id})
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(fired.TaskIds, 1))
+	assert.Assert(t, fired.TaskIds[0] != linked.ID)
+	external := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: linked.ID, Types: []string{model.EventTypeExternal}})
+	assert.Assert(t, cmp.Len(external, 1))
 }

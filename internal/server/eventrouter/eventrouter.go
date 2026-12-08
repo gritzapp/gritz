@@ -35,8 +35,9 @@ type TriggerMatch struct {
 	OrgID        int64
 	Agent        *model.Agent
 	TriggerIndex int
-	// YieldedTo are the unarchived tasks holding a claim the trigger yields to
-	// on the event's resource. The trigger creates no task when any do.
+	// YieldedTo are the tasks holding a claim the trigger yields to on the
+	// event's resource, through a link that is enabled on an unarchived task.
+	// The trigger creates no task when any do.
 	YieldedTo []int64
 	// TaskID is the task Route created; zero in a Plan, for a trigger that
 	// yielded, and when the agent was deleted since the plan.
@@ -112,9 +113,10 @@ func (r *Router) resource(def model.EventTypeDef, ok bool, input model.InputEven
 //     woken by it only when that entry wakes.
 //   - Triggers: each agent's first trigger that matches the event and admits
 //     the actor (a public trigger, for a non-member). A trigger with YieldTo
-//     yields while an unarchived task holds one of those claims on the
-//     resource. With input.AgentID set, only that agent's triggers are
-//     considered; deliveries are not restricted.
+//     yields while a link holds one of those claims on the resource, as long
+//     as the link is enabled and its task unarchived. With input.AgentID set,
+//     only that agent's triggers are considered; deliveries are not
+//     restricted.
 //
 // An internal event (input.Internal) is routed as a member's.
 //

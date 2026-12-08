@@ -114,7 +114,7 @@ func CreateTask(t *testing.T, s *store.Store, org *Org, opts *TaskOptions) *mode
 			t.Fatal(err)
 		}
 		if lo.Disabled {
-			if _, err := s.DisableLinks(t.Context(), nil, []int64{link.ID}, time.Now()); err != nil {
+			if _, err := s.DisableLink(t.Context(), nil, task.ID, link.ID); err != nil {
 				t.Fatal(err)
 			}
 		}

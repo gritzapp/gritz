@@ -83,7 +83,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		t.Fatal(err)
 	}
 	ps := pubsub.NewLocalPubSub()
-	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: ps})
+	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: ps, LinkTypes: eventrouter.DefaultSchemaRegistry})
 	jobs, err := startProcessJobs(st)
 	if err != nil {
 		t.Fatal(err)

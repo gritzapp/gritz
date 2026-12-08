@@ -44,6 +44,7 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 			Title:     p.Title,
 			Kind:      p.Kind,
 			Claim:     p.Claim,
+			Disabled:  p.Disabled,
 		}}
 	case *model.CommandPayload:
 		pb.Payload = &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{
@@ -121,6 +122,7 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 			Title:     arm.Link.Title,
 			Kind:      arm.Link.Kind,
 			Claim:     arm.Link.Claim,
+			Disabled:  arm.Link.Disabled,
 		}
 	case *gritzv1.Event_Command:
 		return &model.CommandPayload{

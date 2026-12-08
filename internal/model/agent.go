@@ -88,8 +88,9 @@ type AgentTrigger struct {
 	Type       string      `json:"type,omitempty"`
 	Conditions []Condition `json:"conditions,omitempty"`
 	Public     bool        `json:"public,omitempty"`
-	// YieldTo are claim names: the trigger creates no task while an
-	// unarchived task holds one of them on the event's resource.
+	// YieldTo are claim names: the trigger creates no task while a task
+	// holds one of them on the event's resource, through a link that is
+	// enabled and whose task is unarchived.
 	YieldTo []string `json:"yield_to,omitempty"`
 	// Link is a kind of the same agent: the created task gets a subscribed
 	// link of that kind to the event's resource. Empty creates no link.

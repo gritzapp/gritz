@@ -52,7 +52,7 @@ func (s *Server) OpenShell(ctx context.Context, req *gritzv1.OpenShellRequest) (
 		return tx.OpenShell(ctx, taskservice.User(caller), ref, sessionID)
 	})
 	if err != nil {
-		return nil, errconv.TaskChange(err, req.TaskId)
+		return nil, errconv.TaskChange(err)
 	}
 	s.log.InfoContext(ctx, "shell session opened", "session", sessionID)
 	return &gritzv1.OpenShellResponse{SessionId: sessionID}, nil

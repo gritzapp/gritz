@@ -78,6 +78,9 @@ const (
 	GritzServiceCreateLinkProcedure = "/gritz.v1.GritzService/CreateLink"
 	// GritzServiceListLinksProcedure is the fully-qualified name of the GritzService's ListLinks RPC.
 	GritzServiceListLinksProcedure = "/gritz.v1.GritzService/ListLinks"
+	// GritzServiceDisableLinkProcedure is the fully-qualified name of the GritzService's DisableLink
+	// RPC.
+	GritzServiceDisableLinkProcedure = "/gritz.v1.GritzService/DisableLink"
 	// GritzServiceListExternalEventsProcedure is the fully-qualified name of the GritzService's
 	// ListExternalEvents RPC.
 	GritzServiceListExternalEventsProcedure = "/gritz.v1.GritzService/ListExternalEvents"
@@ -211,6 +214,7 @@ type GritzServiceClient interface {
 	ListLogChunksByTask(context.Context, *v1.ListLogChunksByTaskRequest) (*v1.ListLogChunksByTaskResponse, error)
 	CreateLink(context.Context, *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error)
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
+	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
 	DeleteEvent(context.Context, *v1.DeleteEventRequest) (*v1.DeleteEventResponse, error)
@@ -400,6 +404,12 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+GritzServiceListLinksProcedure,
 			connect.WithSchema(gritzServiceMethods.ByName("ListLinks")),
+			connect.WithClientOptions(opts...),
+		),
+		disableLink: connect.NewClient[v1.DisableLinkRequest, v1.DisableLinkResponse](
+			httpClient,
+			baseURL+GritzServiceDisableLinkProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("DisableLink")),
 			connect.WithClientOptions(opts...),
 		),
 		listExternalEvents: connect.NewClient[v1.ListExternalEventsRequest, v1.ListExternalEventsResponse](
@@ -648,6 +658,7 @@ type gritzServiceClient struct {
 	listLogChunksByTask            *connect.Client[v1.ListLogChunksByTaskRequest, v1.ListLogChunksByTaskResponse]
 	createLink                     *connect.Client[v1.CreateLinkRequest, v1.CreateLinkResponse]
 	listLinks                      *connect.Client[v1.ListLinksRequest, v1.ListLinksResponse]
+	disableLink                    *connect.Client[v1.DisableLinkRequest, v1.DisableLinkResponse]
 	listExternalEvents             *connect.Client[v1.ListExternalEventsRequest, v1.ListExternalEventsResponse]
 	getEvent                       *connect.Client[v1.GetEventRequest, v1.GetEventResponse]
 	deleteEvent                    *connect.Client[v1.DeleteEventRequest, v1.DeleteEventResponse]
@@ -852,6 +863,15 @@ func (c *gritzServiceClient) CreateLink(ctx context.Context, req *v1.CreateLinkR
 // ListLinks calls gritz.v1.GritzService.ListLinks.
 func (c *gritzServiceClient) ListLinks(ctx context.Context, req *v1.ListLinksRequest) (*v1.ListLinksResponse, error) {
 	response, err := c.listLinks.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DisableLink calls gritz.v1.GritzService.DisableLink.
+func (c *gritzServiceClient) DisableLink(ctx context.Context, req *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error) {
+	response, err := c.disableLink.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1221,6 +1241,7 @@ type GritzServiceHandler interface {
 	ListLogChunksByTask(context.Context, *v1.ListLogChunksByTaskRequest) (*v1.ListLogChunksByTaskResponse, error)
 	CreateLink(context.Context, *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error)
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
+	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
 	DeleteEvent(context.Context, *v1.DeleteEventRequest) (*v1.DeleteEventResponse, error)
@@ -1406,6 +1427,12 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		GritzServiceListLinksProcedure,
 		svc.ListLinks,
 		connect.WithSchema(gritzServiceMethods.ByName("ListLinks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gritzServiceDisableLinkHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceDisableLinkProcedure,
+		svc.DisableLink,
+		connect.WithSchema(gritzServiceMethods.ByName("DisableLink")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gritzServiceListExternalEventsHandler := connect.NewUnaryHandlerSimple(
@@ -1670,6 +1697,8 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceCreateLinkHandler.ServeHTTP(w, r)
 		case GritzServiceListLinksProcedure:
 			gritzServiceListLinksHandler.ServeHTTP(w, r)
+		case GritzServiceDisableLinkProcedure:
+			gritzServiceDisableLinkHandler.ServeHTTP(w, r)
 		case GritzServiceListExternalEventsProcedure:
 			gritzServiceListExternalEventsHandler.ServeHTTP(w, r)
 		case GritzServiceGetEventProcedure:
@@ -1827,6 +1856,10 @@ func (UnimplementedGritzServiceHandler) CreateLink(context.Context, *v1.CreateLi
 
 func (UnimplementedGritzServiceHandler) ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.ListLinks is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DisableLink is not implemented"))
 }
 
 func (UnimplementedGritzServiceHandler) ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error) {

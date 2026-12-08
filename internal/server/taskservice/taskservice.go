@@ -18,8 +18,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ErrNotFound reports that the task does not exist in the org.
-var ErrNotFound = errors.New("task not found")
+// ErrNotFound reports that the task, or what the change names on it, does
+// not exist.
+var ErrNotFound = errors.New("not found")
 
 // ErrPermissionDenied reports that the actor's scopes do not allow the change.
 var ErrPermissionDenied = errors.New("permission denied")
@@ -27,14 +28,26 @@ var ErrPermissionDenied = errors.New("permission denied")
 // ErrInvalidTransition reports that the task's state does not allow the change.
 var ErrInvalidTransition = errors.New("invalid transition")
 
+// ErrInvalidLink reports that a link's kind or URL is not one the task's agent
+// accepts.
+var ErrInvalidLink = errors.New("invalid link")
+
 // ErrAgentDeleted reports that the task's agent is deleted.
 var ErrAgentDeleted = errors.New("agent deleted")
+
+// LinkTypes looks up the link types a link kind may name.
+type LinkTypes interface {
+	// LinkType returns the registered link type name, and false if there is
+	// none.
+	LinkType(name string) (model.LinkTypeDef, bool)
+}
 
 // Options configures a Service.
 type Options struct {
 	Log       *slog.Logger
 	Store     *store.Store
 	Publisher pubsub.Publisher
+	LinkTypes LinkTypes
 }
 
 // Service makes every change to a task and the events that record it.
@@ -42,17 +55,19 @@ type Service struct {
 	log       *slog.Logger
 	store     *store.Store
 	publisher pubsub.Publisher
+	linkTypes LinkTypes
 }
 
-// New returns a Service. Store and Publisher are required.
+// New returns a Service. Store, Publisher and LinkTypes are required.
 func New(opts Options) *Service {
-	if opts.Store == nil || opts.Publisher == nil {
-		panic("taskservice: New requires a Store and a Publisher")
+	if opts.Store == nil || opts.Publisher == nil || opts.LinkTypes == nil {
+		panic("taskservice: New requires a Store, a Publisher and LinkTypes")
 	}
 	return &Service{
 		log:       cmp.Or(opts.Log, slog.Default()),
 		store:     opts.Store,
 		publisher: opts.Publisher,
+		linkTypes: opts.LinkTypes,
 	}
 }
 

@@ -91,7 +91,7 @@ func newScheduler(st *store.Store, agent *model.Agent, advanceErr error) (*Sched
 	pub := &pubsub.PublisherMock{
 		PublishFunc: func(context.Context, model.Notification) error { return nil },
 	}
-	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: pub})
+	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: pub, LinkTypes: eventrouter.DefaultSchemaRegistry})
 	q := &queue{routing: jobqueue.NewRouting(
 		&eventrouter.Router{Log: slog.Default(), Store: st, Registry: eventrouter.DefaultSchemaRegistry},
 		tasks,

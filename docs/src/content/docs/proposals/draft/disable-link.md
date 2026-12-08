@@ -110,23 +110,19 @@ message TaskLink {
   google.protobuf.Timestamp disabled_at = 11;
 }
 
-// DisableLinkRequest stops a task's links on url from receiving events and
-// holding their claims. url matches a link when it equals the link's URL or
-// the link type of the link's kind canonicalizes it to the link's URL, so the
-// URL the task passed to CreateLink works. Every enabled link of the task on
-// url is disabled. Links that are already disabled are left as they are, so
-// disabling twice does nothing. It fails with `not_found`, listing the task's
-// enabled link URLs, when no link of the task matches url, and with
-// `failed_precondition` on an archived task. There is no way to enable a link
-// again: create a new one with CreateLink.
+// DisableLinkRequest disables the task's link link_id: the link stops
+// receiving events and holding its claim. It fails with `not_found` when the
+// task has no enabled link with that id, whether the id is unknown or the link
+// is already disabled, and with `failed_precondition` on an archived task.
+// There is no way to enable a link again: create a new one with CreateLink.
 message DisableLinkRequest {
   int64 task_id = 1;
-  string url = 2;
+  int64 link_id = 2;
 }
 
 message DisableLinkResponse {
-  // The task's links on url, including those that were already disabled.
-  repeated TaskLink links = 1;
+  // The link it disabled.
+  TaskLink link = 1;
 }
 
 message LinkPayload {
@@ -141,8 +137,9 @@ message LinkPayload {
 checked coarsely, then against the loaded row's `Task.ScopeAttr()`. A task
 token holds `task.write` on its own task id only
 ([`internal/auth/agentauth/scope.go`](https://github.com/gritzapp/gritz/blob/master/internal/auth/agentauth/scope.go)),
-and the handler only touches links whose `task_id` is the request's
-`task_id`, so a task can disable its own links and no others. Org keys and
+and the update only matches a link whose `task_id` is the request's
+`task_id`, so a task can disable its own links and no others: another task's
+link id is `not_found`. Org keys and
 users with `task.write` can disable any task's links in their org through the
 same RPC; nothing calls it that way yet, and nothing needs to stop them.
 
@@ -152,24 +149,34 @@ two RPCs alike means an archived task's links never change. A task token never
 gets that far: its scope requires `task.archived:"false"`, so it is denied with
 `permission_denied` first, exactly as with `CreateLink`.
 
-**Handler** (`internal/server/apiserver/link.go`), in one transaction:
+**Handler** (`internal/server/apiserver/link.go`). The change goes through
+`taskservice`, which makes every change to a task and writes the events that
+record it. `CreateLink` moves there too: `Tx.CreateLink` resolves the kind and
+canonicalizes the URL itself, through link types injected as
+`taskservice.Options.LinkTypes` (`eventrouter.DefaultSchemaRegistry`, which
+`taskservice` can't import), and rejects a bad kind or URL with
+`ErrInvalidLink`.
 
-1. Load the task, check scopes and `Archived` as `CreateLink` does.
-2. List the task's links (`ListLinksByTask`) and keep the ones `url` matches.
-   None: `not_found` with the enabled links' URLs, the way `newLink` lists
-   kinds, which is how a confused agent finds the right URL.
-3. Take `store.LockResource(orgID, link.URL)` — the lock `Router.Route` takes
-   before planning — so a route on the resource that's already running
-   finishes first, and none that starts afterwards sees the link.
-4. `store.DisableLinks` on the matched IDs. For each link it actually
-   disabled, append a link event with `Disabled: true`.
-5. Commit, then publish a `change` notification with
+1. The handler checks `OpTaskWrite` coarsely and calls
+   `taskservice.Tx.DisableLink` with `taskservice.User(caller)` in
+   `Service.InTxValue`.
+2. `Tx.DisableLink` loads the task for update and checks its scopes
+   (`tx.load`), fails with `ErrInvalidTransition` on an archived task, then
+   runs `store.DisableLink(taskID, linkID)` — a single `UPDATE` of the task's
+   link that is still enabled, with no row wrapped as `ErrNotFound` ("task N
+   has no enabled link M") — and appends a link event with `Disabled: true`
+   (`Link.DisableEventPayload`).
+3. It queues a `change` notification with
    `{Action: "updated", Type: "task_links", ID: taskID}` and
-   `{Action: "updated", Type: "link", ID: linkID}` per disabled link.
+   `{Action: "updated", Type: "link", ID: linkID}`, published after commit.
+4. The handler maps errors through `errconv.TaskChange`: `ErrNotFound` to
+   `not_found`, `ErrPermissionDenied` to `permission_denied`,
+   `ErrInvalidTransition` to `failed_precondition`, `ErrInvalidLink` to
+   `invalid_argument`.
 
-Every enabled link on the URL is disabled, whatever its kind. A task with two
-kinds on one URL that wants to keep one has no case today (see
-[Open Questions](#open-questions)).
+It takes no resource lock. A route that already read the link before the
+update commits may still deliver one event; see
+[After disabling](#after-disabling).
 
 The link event keeps the timeline the source of truth: `task_links` stays a
 projection of the link events, and a disable is visible where the creation
@@ -200,15 +207,16 @@ type LinkPayload struct {
 ```go
 package store // github.com/gritzapp/gritz/internal/store
 
-// DisableLinks disables the links in ids that are enabled, at at, and returns the IDs it disabled. // new
-func (s *Store) DisableLinks(ctx context.Context, tx pgx.Tx, ids []int64, at time.Time) ([]int64, error)
+// DisableLink disables link id of task taskID and returns it. It returns
+// pgx.ErrNoRows when the task has no enabled link with that id. // new
+func (s *Store) DisableLink(ctx context.Context, tx pgx.Tx, taskID, id int64) (*model.Link, error)
 ```
 
 ```sql
--- name: DisableLinks :many
-UPDATE task_links SET disabled_at = sqlc.arg(at)
-WHERE id = ANY(sqlc.arg(ids)::BIGINT[]) AND disabled_at IS NULL
-RETURNING id;
+-- name: DisableLink :one
+UPDATE task_links SET disabled_at = now()
+WHERE id = sqlc.arg(id) AND task_id = sqlc.arg(task_id) AND disabled_at IS NULL
+RETURNING *;
 ```
 
 `DeleteLink` has no caller and goes in the same change.
@@ -216,8 +224,39 @@ RETURNING id;
 ```go
 package apiserver // github.com/gritzapp/gritz/internal/server/apiserver
 
-// DisableLink disables the task's links on a URL. // new
+// DisableLink disables one of the task's links. // new
 func (s *Server) DisableLink(ctx context.Context, req *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error)
+```
+
+```go
+package taskservice // github.com/gritzapp/gritz/internal/server/taskservice
+
+// LinkTypes looks up the link types a link kind may name. // new
+type LinkTypes interface {
+	LinkType(name string) (model.LinkTypeDef, bool)
+}
+
+type Options struct {
+	// ... unchanged
+	LinkTypes LinkTypes // new, required
+}
+
+// ErrInvalidLink reports that a link's kind or URL is not one the task's agent
+// accepts. // new
+var ErrInvalidLink = errors.New("invalid link")
+
+// CreateLinkParams are the link CreateLink creates. // new
+type CreateLinkParams struct {
+	Kind, URL, Title, Relevance string
+}
+
+// CreateLink links the task to a resource of one of its agent's link kinds.
+// // new: CreateLink's resolution and writes move here
+func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, p CreateLinkParams) (*model.Link, error)
+
+// DisableLink disables the task's enabled link linkID and writes the link
+// event recording it. // new
+func (tx *Tx) DisableLink(ctx context.Context, a Actor, ref Ref, linkID int64) (*model.Link, error)
 ```
 
 `gritzclient.Client` is the generated `gritzv1connect.GritzServiceClient`, so it
@@ -235,35 +274,40 @@ the new fields.
 
 **How it fits:** the agent's `disable_link` calls `gritzclient.Client.DisableLink`
 with the task token; the server's `DisableLink` handler calls
-`store.LockResource`, `store.DisableLinks` and `store.CreateEvent` in one
-transaction. The router reads the result through `FindSubscribedLinks`.
+`taskservice.Tx.DisableLink`, which calls `store.DisableLink` and
+`store.CreateEvent` in one transaction. The router reads the result through `FindSubscribedLinks`.
 
 ### The `disable_link` tool
 
 ```go
 mcp.AddTool(server, &mcp.Tool{
 	Name:        "disable_link",
-	Description: "Stop receiving events on one of the current task's links, and give up its claim. Pass the URL you linked. Disabling can't be undone; create_link again to receive the events again.",
+	Description: "Stop receiving events on one of the current task's links, and give up its claim. Pass the link id shown when you created it. Disabling can't be undone; create_link again to receive the events again.",
 }, s.disableLink)
 
 type disableLinkInput struct {
-	URL string `json:"url" jsonschema:"URL of a resource the task linked, as passed to create_link"`
+	LinkID int64 `json:"link_id" jsonschema:"id of one of the task's links, as create_link and the prompt show it"`
 }
 ```
 
-It returns `Link disabled: <url>`, or `Link already disabled: <url>` when
-every matched link was. Errors come back as tool errors like `create_link`'s.
+It returns `Link disabled: <url>`. An unknown or already disabled id comes
+back as a tool error, like `create_link`'s errors.
 
-**By URL, not by id.** The agent knows the URL: it passed it to
-`create_link`, and it is in the link block of its first-run brief and in the
-link event of a later run. It doesn't know the id: `create_link` answers
+**By id, not by URL.** An id names exactly one link: the RPC is a single
+`UPDATE`, with no URL matching through link types, no choice of which of
+several links on one URL to disable, and no question of what a second
+disable returns (`not_found`). A task that linked one URL twice, or through
+two kinds, disables the one it means.
+
+The agent has to see the ids, and today it doesn't: `create_link` answers
 `Link created: <url>`, the brief's `linkBlock` prints no id, and `get_my_task`,
-which returned the full link rows, was removed in #2655. An id would need a
-lookup tool first, or a change to every place a link is shown to the agent.
-Matching through the kind's link type means the URL doesn't need to be
-canonical, as with `create_link`. Since a task can link one URL more than once
-(below), the URL disables all of them, which is what "stop receiving events
-on this resource" means.
+which returned the full link rows, was removed in #2655. So slice 3 also
+prints the link id everywhere a link is shown to the agent:
+
+- `create_link`'s reply: `Link created: <url> (id <id>)`.
+- The link block of the first-run brief, for each standing link.
+- The link event of a later run, `### Link: <title>` and `### Link disabled:
+  <title>`, which already carry `link_id`.
 
 ### Linking again
 
@@ -300,10 +344,11 @@ what its prompt tells it. So:
 
 A check-in task's last run calls `disable_link` and finishes. No other link
 wakes it, so it stays terminal, and the archiver archives it once its agent's
-auto-archive delay has passed. A route on the schedule that was already in
-flight when the task disabled its link may still add one `schedule.fired`
-event; `LockResource` means it finishes before `DisableLink` commits, so at
-most that one event lands after the disable starts, and none after it returns.
+auto-archive delay has passed. A route on the schedule that read the link
+before `DisableLink` committed may still add one `schedule.fired` event after
+it returns. The event wakes nothing the task hasn't already handled: the next
+run sees the link disabled and finishes again. Routes that start after the
+commit don't see the link.
 
 ### Recommended setup for check-ins
 
@@ -317,7 +362,7 @@ prompt: |
   The event that created you names a person and a piece of work. Ping them
   on Slack until it's done. On your first run, create_link
   gritz://schedule/42 with kind checkin-tick. On every wake, check whether
-  it's done: if not, ping again; if so, disable_link gritz://schedule/42.
+  it's done: if not, ping again; if so, disable_link the schedule link's id.
 triggers:
   - source: custom          # or a Jira or GitHub event; or none, and create_task
     type: checkin.requested
@@ -356,7 +401,8 @@ schedule's one URL, the schedule can only ever run one check-in at a time.
 The docs task updates these after the implementation lands:
 
 - `using/agent-tools`: a `disable_link` section, and a line in `create_link`'s
-  that linking a disabled URL again creates a new link.
+  that linking a disabled URL again creates a new link, and that its reply
+  carries the link id `disable_link` takes.
 - `concepts/agents`: "Link kinds" says a disabled link receives nothing;
   "Claims" says a link holds its claim while it is enabled and its task is
   unarchived; the check-in setup above as an example, with why one schedule
@@ -372,19 +418,21 @@ schedule with no matching trigger is new there.
 1. **Migration and store** — Delivers: the `disabled_at` column, the
    re-created partial index, `model.Link.DisabledAt`, `FindSubscribedLinks`
    skipping disabled links, `ListLinksByTask` returning `disabled_at`,
-   `store.DisableLinks`, and `DeleteLink` removed. Depends on: nothing.
-   Verifiable by: store tests that a disabled link is neither found nor
-   counted by `YieldedTo` through `Router.Plan`, and that disabling twice
-   returns no IDs the second time.
+   a store method to disable links, and `DeleteLink` removed. Depends on:
+   nothing. Verifiable by: store tests that a disabled link is neither found
+   nor counted by `YieldedTo` through `Router.Plan`.
 2. **`DisableLink` RPC** — Delivers: the proto changes, `LinkPayload.Disabled`,
-   the handler, `gritzclient`, and the doc comments on claims. Depends on: (1).
+   the handler, `store.DisableLink` by id (replacing slice 1's `DisableLinks`),
+   `gritzclient`, and the doc comments on claims. Depends on: (1).
    Verifiable by: e2e API tests in `internal/e2e/api/link_test.go` — a task
-   token disables its own link by a non-canonical URL, can't disable another
-   task's, gets `not_found` for an unlinked URL, gets nothing new on a second
-   disable; a disabled `gritz.schedule` link isn't woken by the schedule, and
-   a trigger stops yielding to it.
+   token disables its own link by id and a link event is written, can't
+   disable another task's, gets `not_found` and no new event on a second
+   disable, gets `failed_precondition` on an archived task; a disabled
+   `gritz.schedule` link isn't woken by the schedule, and a trigger stops
+   yielding to it.
 3. **Agent tool and prompt** — Delivers: `disable_link` in `agentmcp`, the
-   disabled rendering in `agentprompt` and its goldens. Depends on: (2).
+   link id in `create_link`'s reply, in the brief's link block and in link
+   events, the disabled rendering in `agentprompt` and its goldens. Depends on: (2).
    Verifiable by: `xmcp_test.go`, golden tests, and a check-in run on the dev
    stack.
 4. **Server MCP and web UI** — Delivers: `disabled_at` in `get_task`, the
@@ -420,9 +468,6 @@ schedule with no matching trigger is new there.
   `gritz://schedule/<id>`, and the id is only known once the schedule is
   saved. Should the first-run brief list the agent's schedules with their
   URLs, as it lists link kinds?
-- **Narrowing by kind.** Should `disable_link` take an optional `kind`, for a
-  task linked to one URL through two kinds that wants to keep one? No agent
-  does that today.
 - **Disabling from the UI.** A human may want to stop a runaway check-in
   without archiving the task. The RPC already allows it with `task.write`;
   the question is only whether to add the button now.

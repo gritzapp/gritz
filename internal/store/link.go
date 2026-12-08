@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
@@ -41,10 +40,14 @@ func (s *Store) ListLinksByTask(ctx context.Context, tx pgx.Tx, taskID int64, or
 	return links, nil
 }
 
-// DisableLinks disables the links in ids that are enabled, at at, and returns
-// the IDs it disabled. Links that are already disabled keep their disabled_at.
-func (s *Store) DisableLinks(ctx context.Context, tx pgx.Tx, ids []int64, at time.Time) ([]int64, error) {
-	return s.q(tx).DisableLinks(ctx, sqlc.DisableLinksParams{At: nullTime(&at), Ids: ids})
+// DisableLink disables link id of task taskID and returns it. It returns
+// pgx.ErrNoRows when the task has no enabled link with that id.
+func (s *Store) DisableLink(ctx context.Context, tx pgx.Tx, taskID, id int64) (*model.Link, error) {
+	row, err := s.q(tx).DisableLink(ctx, sqlc.DisableLinkParams{ID: id, TaskID: taskID})
+	if err != nil {
+		return nil, err
+	}
+	return toModelLink(row), nil
 }
 
 // SubscribedLink is a link with a kind, with its task's org and agent.
