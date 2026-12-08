@@ -138,6 +138,15 @@ run = [
 description = "Use localhost.run to expose the vite proxy to the web"
 run = "ssh -R 80:localhost:5173 nokey@localhost.run"
 
+# The workflow builds the branch as it is on GitHub, so push it first.
+[tasks."release:beta"]
+description = "Cut a beta release through the Release workflow"
+usage = '''
+flag "--deploy" help="Deploy the beta to production"
+arg "[ref]" help="Branch to release, as pushed to GitHub (default: the current branch)"
+'''
+run = 'gh workflow run release.yml --ref "${usage_ref:-$(git branch --show-current)}" -f deploy="${usage_deploy:-false}"'
+
 [tasks."install:hooks"]
 description = "Install git hooks (commit-msg via conform)"
 run = "git config core.hooksPath .githooks"

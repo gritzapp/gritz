@@ -191,7 +191,7 @@ Validation runs in CI on every PR via `siderolabs/conform`. To validate locally 
 
 Releases are driven by [release-please](https://github.com/googleapis/release-please) — `.github/workflows/release.yml` continuously opens a "Release PR" against master based on the conventional commits since the last release. Merging that PR creates the version tag, and the same workflow then builds binaries and publishes images to GHCR. Once a release's images are published, `release.yml` sends a `release` dispatch to the private `gritzapp/infra` repo, which deploys it to the dokku host. Deployment config and production secrets live there, not here.
 
-To cut a beta, run the Release workflow by hand on any branch (`gh workflow run release.yml --ref <branch>`, plus `-f deploy=true` to deploy it). It tags `vX.(Y+1).0-beta.N` after the latest stable tag and publishes a GitHub prerelease and the `{{version}}` images, leaving the major and minor image tags alone. It deploys only when `deploy` is set. A beta deployed from a branch runs that branch's migrations on prod, so those migrations must land on master unchanged.
+To cut a beta, run `mise run release:beta [branch]` (default: the current branch, as pushed to GitHub; add `--deploy` to deploy it), which dispatches the Release workflow. It tags `vX.(Y+1).0-beta.N` after the latest stable tag and publishes a GitHub prerelease and the `{{version}}` images, leaving the major and minor image tags alone. It deploys only when `deploy` is set. A beta deployed from a branch runs that branch's migrations on prod, so those migrations must land on master unchanged.
 
 - `feat`, `fix`, `perf`, `revert` → visible in the generated CHANGELOG.md
 - All other types → hidden from the changelog
