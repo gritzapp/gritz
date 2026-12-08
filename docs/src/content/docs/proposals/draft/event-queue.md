@@ -247,14 +247,13 @@ visible discarded job handles.
 ### Producers
 
 A producer calls `eventqueue.Enqueuer` once per delivery, with all its events.
-`Enqueue` resolves the orgs each event reaches and inserts one `RouteArgs` per
-event and org, in a transaction of its own; `EnqueueTx` does the same in the
+`Enqueue` inserts one `RouteArgs` per event and org in its `Orgs`, in a transaction of its own; `EnqueueTx` does the same in the
 caller's transaction:
 
-- **Orgs.** `store.ListEventOrgs(tx, userID, orgs)` returns the orgs among
-  `input.Orgs` and the actor's member orgs that have a live agent, the same
-  set `ListAgentsForEvent` covers today. An org with no live agent has no
-  unarchived task, so nothing routes there, and it gets no job.
+- **Orgs.** An event routes in the orgs in `input.Orgs`, as the handler gave
+  them, and nowhere else: the actor's member orgs are not added. `UserID`
+  only decides member or non-member within each org. An org with no live
+  agent still gets a job, which routes nothing.
 - **Keys.** A delivery of one event keys its jobs with the delivery ID. A
   delivery of several (a Jira `issue_updated` with several changes, a GitHub
   completed check run and one `pull_request_check_run_completed` per PR it
@@ -575,10 +574,6 @@ type InputEvent struct {
 ```go
 package store
 
-// ListEventOrgs returns the orgs an event of userID in orgs reaches: those
-// among orgs and userID's member orgs with a live agent. // new
-func (s *Store) ListEventOrgs(ctx context.Context, tx pgx.Tx, userID string, orgs []int64) ([]int64, error)
-
 // LockResource takes the transaction-scoped advisory lock of url in orgID. // new
 func (s *Store) LockResource(ctx context.Context, tx pgx.Tx, orgID int64, url string) error
 ```
@@ -641,8 +636,7 @@ No proto changes.
    and removed the insert-only mode.
    Depends on: (1). Verifiable by: the server starts and stops cleanly.
 3. **Transactional routing** — Delivers: `Router.Plan` on one org with a tx,
-   `Router.Route(tx, org, events)`, `store.LockResource`,
-   `store.ListEventOrgs`. The handlers, `TestEvent` fire and `FireSchedule`
+   `Router.Route(tx, org, events)`, `store.LockResource`. The handlers, `TestEvent` fire and `FireSchedule`
    call it through a temporary synchronous wrapper (one `InTx` per org, the
    old `OnRouteOutcome` after commit), which slice 6 deletes; the scheduler
    calls `Router.Route` for the schedule's org in its tick. `Router.Route`

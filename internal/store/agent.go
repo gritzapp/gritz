@@ -114,18 +114,6 @@ func (s *Store) LockAgentSchedules(ctx context.Context, tx pgx.Tx, orgID, agentI
 	return scheds, nil
 }
 
-// ListEventOrgs returns the orgs an event of userID in orgs reaches, ordered
-// by ID: those among orgs and userID's member orgs that are unarchived and
-// have a live agent. An org with no live agent has no unarchived task either,
-// so nothing routes there. An empty orgs reduces this to the member orgs, and
-// an empty userID to orgs.
-func (s *Store) ListEventOrgs(ctx context.Context, tx pgx.Tx, userID string, orgs []int64) ([]int64, error) {
-	return s.q(tx).ListEventOrgs(ctx, sqlc.ListEventOrgsParams{
-		UserID: userID,
-		OrgIds: orgs,
-	})
-}
-
 // UpdateAgent replaces the stored agent with a, matched by a.ID and a.OrgID.
 // Its schedules are updated by ID, inserted without one (setting their IDs),
 // and deleted when a leaves them out; each is written as is, run state

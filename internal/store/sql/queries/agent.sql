@@ -22,27 +22,6 @@ FROM agents
 WHERE org_id = $1 AND deleted_at IS NULL
 ORDER BY name, id;
 
--- name: ListEventOrgs :many
--- The orgs an event of the actor routes in: every unarchived org the actor
--- is a member of, and the unarchived orgs in org_ids (the event's orgs), each
--- only when it has a live agent. An empty org_ids reduces this to the member
--- orgs; an empty user_id to the passed-in ones.
-SELECT o.id
-FROM orgs o
-WHERE o.archived = FALSE
-  AND (
-      o.id = ANY(sqlc.arg(org_ids)::BIGINT[])
-      OR EXISTS (
-          SELECT 1 FROM org_members m
-          WHERE m.org_id = o.id AND m.user_id = sqlc.arg(user_id)
-      )
-  )
-  AND EXISTS (
-      SELECT 1 FROM agents a
-      WHERE a.org_id = o.id AND a.deleted_at IS NULL
-  )
-ORDER BY o.id;
-
 -- name: UpdateAgent :execrows
 UPDATE agents
 SET name = $1, workspace = $2, runner = $3, prompt = $4, auto_archive = $5,
