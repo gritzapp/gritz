@@ -176,7 +176,7 @@ func (*LifecyclePayload) isEventPayload() {}
 // Summary renders a lifecycle event as a human-readable timeline line — e.g.
 // "Created by icholy", "Created by trigger", "Cancelled", "Sandbox exited
 // (Running -> Completed)", "Sandbox failed: <message>". It is the Go-side
-// renderer (used by the local MCP get_my_task tool); the web UI timeline has a
+// renderer (used by the agent prompt); the web UI timeline has a
 // parallel renderer in TypeScript.
 func (p *LifecyclePayload) Summary() string {
 	var s string

@@ -2,7 +2,6 @@ package agentmcp
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -12,7 +11,6 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/mcpx"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 type Server struct {
@@ -43,11 +41,6 @@ func (s *Server) AddTools(server *mcp.Server) {
 		Name:        "report",
 		Description: "Report a problem or log message for the current task",
 	}, s.report)
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_my_task",
-		Description: "Get the current task instructions, links, and events",
-	}, s.getMyTask)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "update_my_task",
@@ -105,28 +98,6 @@ func (s *Server) report(ctx context.Context, req *mcp.CallToolRequest, input rep
 	return textResult("Report submitted"), nil, nil
 }
 
-func (s *Server) getMyTask(ctx context.Context, req *mcp.CallToolRequest, input any) (*mcp.CallToolResult, any, error) {
-	task, err := s.client.GetTask(ctx, &gritzv1.GetTaskRequest{Id: s.task.ID})
-	if err != nil {
-		return mcpx.ErrorResult("failed to get task: %v", err), nil, nil
-	}
-
-	events, err := gritzclient.ListAllEventsByTask(ctx, s.client, s.task.ID, []string{
-		model.EventTypeInstruction,
-		model.EventTypeExternal,
-	})
-	if err != nil {
-		return mcpx.ErrorResult("failed to get task events: %v", err), nil, nil
-	}
-
-	links, err := s.client.ListLinks(ctx, &gritzv1.ListLinksRequest{TaskId: s.task.ID})
-	if err != nil {
-		return mcpx.ErrorResult("failed to get task links: %v", err), nil, nil
-	}
-
-	return mcpx.JSONResult(taskDetailsToMap(task.GetTask(), events, links.GetLinks())), nil, nil
-}
-
 type updateMyTaskInput struct {
 	Name string `json:"name,omitempty" jsonschema:"The new name for the task"`
 }
@@ -161,33 +132,5 @@ func textResult(format string, args ...any) *mcp.CallToolResult {
 		Content: []mcp.Content{
 			&mcp.TextContent{Text: fmt.Sprintf(format, args...)},
 		},
-	}
-}
-
-// taskDetailsToMap renders the task header, links, and raw event stream to a map
-// for JSON output. The event stream is the instruction+external brief; the agent
-// reads instruction-arm events straight from it, so there is no synthesized
-// `instructions` field.
-func taskDetailsToMap(task *gritzv1.Task, taskEvents []*gritzv1.Event, taskLinks []*gritzv1.TaskLink) map[string]any {
-	marshalOpts := protojson.MarshalOptions{Indent: "  "}
-
-	links := make([]json.RawMessage, len(taskLinks))
-	for i, link := range taskLinks {
-		links[i], _ = marshalOpts.Marshal(link)
-	}
-
-	events := make([]json.RawMessage, len(taskEvents))
-	for i, event := range taskEvents {
-		events[i], _ = marshalOpts.Marshal(event)
-	}
-
-	return map[string]any{
-		"id":        task.Id,
-		"name":      task.Name,
-		"status":    task.Status.String(),
-		"workspace": task.Workspace,
-		"url":       task.Url,
-		"links":     links,
-		"events":    events,
 	}
 }
