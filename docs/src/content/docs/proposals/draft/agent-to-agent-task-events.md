@@ -32,56 +32,88 @@ source of events about its own resources.
   [`agentauth.Scopes`](https://github.com/gritzapp/gritz/blob/master/internal/auth/agentauth/scope.go)
   grants `task.read` and `task.write` on the task's own ID, both constrained to
   `task.archived:"false"`, plus `github_token.create` with the GitHub token
-  capability. A task token holds no `event.create` and no `task.create`.
+  capability. A task token holds no `event.create` and no `task.create`, and
+  `Task.ScopeAttr()` is just `task.id` and `task.archived`.
 - **Custom events.** `POST /webhook/custom`
   ([`customserver.WebhookHandler`](https://github.com/gritzapp/gritz/blob/master/internal/server/customserver/webhook.go))
   is the closest thing to "something emits an event": it requires
-  `event.create`, routes with an empty `UserID` and `Orgs: [caller.OrgID]`,
-  and every custom event type must be `Public`
+  `event.create`, builds a `model.InputEvent` with an empty `UserID`, and
+  enqueues it for the caller's org. Every custom event type must be `Public`
   (`ValidateCustomEventTypes`: "custom events have no actor"), so only public
   triggers and public link-kind entries act on them.
+- **The `gritz` source.**
+  [`gritzevents`](https://github.com/gritzapp/gritz/blob/master/internal/server/gritzevents/gritzevents.go),
+  from the [schedule events](/proposals/implemented/schedule-events/)
+  proposal, registers source `gritz` into `DefaultSchemaRegistry` with one
+  link type, `gritz.schedule` (`gritz://schedule/<id>`), and one event type,
+  `schedule.fired` (attrs `name` and `url`, not `Public`). `ScheduleEvent`
+  builds it as an `Internal` event with the schedule's `AgentID`, so only that
+  agent's triggers consider it, and a `ScheduleMeta` in `Meta`. Its
+  `OutcomeHook` decodes that `Meta` to record the schedule's last task, and
+  skips events without one. A task can already follow a schedule through a
+  `gritz.schedule` link kind.
+- **Queued routing.** Since the [event queue](/proposals/implemented/event-queue/)
+  proposal, producers don't route.
+  [`jobqueue.Client.EnqueueTx`](https://github.com/gritzapp/gritz/blob/master/internal/server/jobqueue/route.go)
+  inserts one `route_events` River job per event, in the producer's own
+  transaction; an event with a `Key` gets a job unique per org and key. The
+  worker runs `Routing.RouteTx`, which calls `Router.Route(ctx, tx, orgID,
+  input)` under the resource's advisory lock, runs the source's `OutcomeHook`,
+  and completes the job, all in one transaction: any error rolls everything
+  back and River retries (5 attempts). `Routing.Route` runs the same body in
+  a transaction of its own for the callers that need the outcome
+  synchronously, `TestEvent`'s fire mode and `FireSchedule`. The scheduler
+  enqueues each occurrence in the transaction that advances `next_run_at`.
 - **Routing.** [`eventrouter.Router.Plan`](https://github.com/gritzapp/gritz/blob/master/internal/server/eventrouter/eventrouter.go)
-  computes the event's canonical URL from its type's `LinkTypes`, loads the
-  subscribed links on that URL (`FindSubscribedLinks`: `l.kind <> ''` and
-  `t.archived = FALSE`), and delivers to each task whose link kind, looked up
-  with `agent.Link(link.Kind)`, lists the event type with holding conditions,
-  waking it when that entry has `wake`. Independently, it picks each agent's
-  first matching trigger; a trigger with `yield_to` yields while an unarchived
-  task holds one of those claims on the URL. `Apply` writes the plan
-  best-effort: a failed delivery or creation is logged and the rest continue.
-- **Membership.** `store.ListAgentsForEvent` marks each org `IsMember` by the
-  event's `UserID`; a non-member event reaches only `public` triggers and
-  entries.
+  routes in one org. It computes the event's canonical URL from its type's
+  `LinkTypes`, loads the subscribed links on that URL (`FindSubscribedLinks`:
+  links with a kind of unarchived tasks), and delivers to each task whose link
+  kind, looked up with `agent.Link(link.Kind)`, lists the event type with
+  holding conditions, waking it when that entry has `wake`. Independently, it
+  picks each agent's first matching trigger (only `input.AgentID`'s when set);
+  a trigger with `yield_to` yields while an unarchived task holds one of those
+  claims on the URL. `Route` applies the plan with `taskservice.Tx.Attach` and
+  `Tx.Create` in the caller's transaction.
+- **Membership.** `Plan` routes an `Internal` event as a member's; otherwise
+  it asks `Store.IsOrgMember` about the event's `UserID`. A non-member event
+  reaches only `public` triggers and entries.
+- **`model.InputEvent`** carries `Key` (dedupe), `Internal`, `AgentID`
+  (limits triggers to one agent), matchable `Attrs`, persisted `Details`, and
+  `Meta`: JSON the router doesn't interpret, decoded by the source's outcome
+  hook. It is JSON throughout because events travel in job args.
 - **Agents.** `model.Agent` is an `ID` plus a free-text `Name`. Every existing
   reference to an agent is by ID: `Task.AgentID`, `Schedule.AgentID`,
-  `CreateTaskRequest.agent_id`. Tasks copy their agent's runner, workspace,
-  auto-archive, variables and features at creation, "so editing the agent
-  doesn't move the task".
+  `InputEvent.AgentID`, `CreateTaskRequest.agent_id`. Tasks copy their agent's
+  runner, workspace, auto-archive, variables and features at creation, "so
+  editing the agent doesn't move the task".
 - **Link kinds** (`model.AgentLink`) name a registered link type, a claim and
   event entries. `ValidateAgent` requires each entry's event type to be of the
-  link type's source and to declare that link type. `CreateLink`
-  (`apiserver.subscribeLink`) rejects a kind the task's agent doesn't have.
-- **Schedules.** [`scheduler.fire`](https://github.com/gritzapp/gritz/blob/master/internal/server/scheduler/scheduler.go)
-  creates a task of the schedule's agent directly (`agent.Task`,
-  `agent.Events(task, model.ScheduleActor, sched.Prompt)`) in the same
-  transaction that advances `next_run_at`, so each occurrence fires exactly
-  once. It never touches the router. `RunSchedule` was removed in #2421 with
-  nothing replacing it.
+  link type's source and to declare that link type. `CreateLink` rejects a
+  kind the task's agent doesn't have (`apiserver.newLink`), and writes the
+  `task_links` row and its link event with the store directly.
+- **Task writes.** Task creation and transitions go through
+  [`taskservice`](https://github.com/gritzapp/gritz/blob/master/internal/server/taskservice/taskservice.go):
+  `Service.InTx` hands out a `Tx` whose `Create`, `Archive`, `AutoArchive`,
+  `ApplyRunnerEvent`, `Attach` and so on write in one transaction and queue
+  notifications that publish on commit. `Tx.Create(ctx, actor, CreateParams)`
+  creates a task of an agent with an optional trigger event, an optional link
+  on the new task, and instructions.
 - **Task states.** `model.Task.ApplyRunnerEvent` folds runner events into
   `Pending`, `Running`, `Restarting`, `Cancelling`, `Completed`, `Failed`,
   `Cancelled` (and `Draft` at creation). `Completed` is per run: a run that
   ends with no pending command completes the task, and a later wake starts it
-  again (`Task.Start`: `Pending`, version + 1). `SubmitRunnerEvents` already
-  singles out the three terminal statuses for channel messages. Archiving is
-  separate (`ArchiveTask`, `archiver`) and revokes the task token through
-  `task.archived`.
+  again (`Task.Start`: `Pending`, version + 1). `Tx.ApplyRunnerEvent` already
+  singles out a change to one of the three terminal statuses for channel
+  messages, and returns only an error. Archiving is separate (`Tx.Archive`
+  from `ArchiveTask`, `Tx.AutoArchive` from the archiver), doesn't change the
+  version, and revokes the task token through `task.archived`.
 
 ## Design
 
-gritz becomes an event source beside GitHub and Jira. Tasks and schedules are
-resources with URLs, and events about them go through the existing router.
-Nothing reaches a task except through a link on the URL of the resource the
-event is about.
+gritz is already an event source for schedules. This proposal makes tasks
+resources of it too: events about a task go on its URL through the existing
+queue and router, and nothing reaches a task except through a link on the URL
+of the resource the event is about.
 
 An agent says which agents its tasks may create in a new list, its
 **delegates**. Each entry also says what the creator hears back from a task
@@ -91,20 +123,21 @@ declares nothing.
 
 ### Resources and link types
 
-A new package registers source `gritz` into `DefaultSchemaRegistry`, the way
-`githubserver` and `atlassianserver` register theirs:
+`gritzevents` gains a second link type beside `gritz.schedule`:
 
 | Link type | Canonical URL | Resource | Offered under "Follows" |
 | --- | --- | --- | --- |
 | `gritz.task` | `gritz://task/<id>` | a task | no: only delegate links use it (but see [parent to child](#2-parent-to-child)) |
-| `gritz.schedule` | `gritz://schedule/<id>` | a schedule of an agent | yes |
 
-IDs are global, so the URL needs no org: routing is still scoped by the event's
-`Orgs`, which for every gritz event is the one org that owns the resource.
+Task IDs are global, so the URL needs no org, as for schedules: routing is
+scoped by the org the event is enqueued for, which for every task event is
+the task's.
 
 A task speaks on its own URL and nowhere else. `ValidateAgent` rejects a
 `gritz.task` link kind, so the only links on a task's URL are the delegate
-links `create_task` writes.
+links `create_task` writes, and rejects triggers on the task event types, so
+a task event can't create a task (every failing task in the org would
+otherwise match a `task.failed` trigger).
 
 ### Delegates
 
@@ -153,18 +186,28 @@ The created task is shown its messages at run time (see
 A new agent MCP tool, `create_task(agent, prompt)`, backed by a new RPC
 `DelegateTask`, returns the new task's ID. `agent` names one of the caller's
 agent's delegates; what the coding agent types is
-[open question 1](#1-how-agents-are-referenced). In one transaction, the
-server:
+[open question 1](#1-how-agents-are-referenced). In one `taskservice`
+transaction, the server:
 
-1. Finds the caller's agent's delegate entry for the target agent, and fails
-   with the list of delegates when there is none.
-2. Creates a task of the target agent from its template, exactly as a trigger
-   or schedule does, with the agent's prompt then `prompt` as instructions.
-3. Copies the entry's messages onto the new task (`Task.Messages`, a new
-   `tasks.messages` column), the way it copies the agent's variables and
-   features.
-4. Writes the **delegate link** on the caller: a `task_links` row on
-   `gritz://task/<child>` whose kind is the reserved `model.DelegateKind`.
+1. Loads the caller's task, authorizing `task.write` on it, and its agent,
+   and finds the delegate entry for the target agent. It fails with the list
+   of delegates when there is none.
+2. Creates a task of the target agent with `Tx.Create`, exactly as a trigger
+   does: the agent's prompt then `prompt` as instructions, and the entry's
+   messages in a new `CreateParams.Messages`, stored on the task
+   (`Task.Messages`, a new `tasks.messages` column) the way the agent's
+   variables and features are.
+3. Writes the **delegate link** on the caller: a `task_links` row on
+   `gritz://task/<child>` whose kind is the reserved `model.DelegateKind`,
+   with its link event on the caller's timeline.
+
+`CreateParams.Link` doesn't fit step 3: it links the task being created. The
+link goes on another task, so `taskservice` gains `Tx.AddLink(ctx, actor,
+ref, link)`, which loads and authorizes the task, writes the row and its link
+event, and queues the `task_links` notification. `CreateLink` moves onto it
+too, so a link is written in one place. `Create` locks the target agent and
+`AddLink` the caller's row; nothing else in the transaction locks, so the
+order is fixed.
 
 Authorization is `task.write` on the caller's own task plus the stored config:
 the delegate list as saved when the call is made. The token carries no
@@ -182,11 +225,12 @@ agent can declare (`ValidateAgent` rejects the name) and `CreateLink` can't
 write: only `DelegateTask` creates one. It holds no claim.
 
 The delegate entry isn't stored on the link. The router resolves it when an
-event arrives: in `Plan`'s delivery loop, a link of `DelegateKind` is looked
-up with `agent.Delegate(emitter.AgentID)` instead of `agent.Link(link.Kind)`,
-where `emitter` is the task the event is about, carried on a new
-`InputEvent.Task` field. The entry stands in for a link kind with one entry per
-allowed message and lifecycle switch, all waking, no conditions:
+event is routed: in `plan`'s delivery loop, a link of `DelegateKind` is looked
+up with `agent.Delegate(input.Emitter.AgentID)` instead of
+`agent.Link(link.Kind)`, where the emitter is the task the event is about,
+carried on a new `InputEvent.Emitter` field. The entry stands in for a link
+kind with one entry per allowed message and lifecycle switch, all waking, no
+conditions:
 
 ```go
 // Link returns the link kind a delegate link of d behaves as.
@@ -198,11 +242,17 @@ An entry dropped since the link was made delivers nothing, as a dropped link
 kind does today. Lifecycle switches are read live, so editing them takes
 effect on the next event.
 
-Gritz events are org-internal: an event the server builds about a resource of
-org X is a member event in X (`Plan` treats `Source == "gritz"` as `IsMember`
-for its one org), and no gritz type is `Public`. That's why the editor never
-shows a `public` control for gritz events, on delegates, on `gritz.schedule`
-link kinds, or on `schedule.fired` triggers.
+`Emitter` is a typed field rather than part of `Meta`. `Meta` is opaque to
+the router by contract and belongs to the source's outcome hook, and the
+`gritz` hook already decodes it as `ScheduleMeta`; delegate resolution is the
+router's own reading. It is not `AgentID` either: that field limits triggers
+to one agent, and task events create nothing. `Emitter` has JSON tags, since
+events travel in job args.
+
+Gritz events are org-internal: every task event is built `Internal`, so `Plan`
+routes it as a member's, and no gritz type is `Public`. That's why the editor
+never shows a `public` control on delegates. Task events carry no `Meta`, so
+the existing `gritz` outcome hook skips them; they need no hook of their own.
 
 ### Messages: `emit`
 
@@ -212,14 +262,14 @@ no task created, can emit nothing. The check reads only the caller's own row.
 The server builds the event; the task supplies only its content:
 
 ```go
-eventrouter.InputEvent{
-	Source: "gritz",
-	Type:   "task.message",
-	URL:    "gritz://task/<id>", // always the caller's own task
-	Data:   req.Body,
-	Orgs:   []int64{task.OrgID},
-	Task:   &eventrouter.TaskRef{ID: task.ID, AgentID: task.AgentID},
-	Attrs:  {"message": {req.Message}},
+model.InputEvent{
+	Source:   "gritz",
+	Type:     "task.message",
+	URL:      "gritz://task/<id>", // always the caller's own task
+	Data:     req.Body,
+	Internal: true,
+	Emitter:  &model.TaskRef{ID: task.ID, AgentID: task.AgentID},
+	Attrs:    model.Attrs{"message": {req.Message}},
 }
 ```
 
@@ -233,35 +283,56 @@ The URL is never taken from the caller, so a task can't speak as another task.
 `EmitEvent` needs a new `task.emit` op, which task tokens get on their own ID
 with `task.archived:"false"` like their other task scopes, so archiving
 revokes it. A separate op keeps API keys with a broad `task.write` from
-emitting as tasks. The RPC returns the number of tasks the event reached. The
-emit is also recorded on the emitting task's own timeline.
+emitting as tasks.
+
+`EmitEvent` records the emit on the emitting task's own timeline and enqueues
+the event with `EnqueueTx`, in one transaction, and returns once both commit.
+Delivery is the worker's, with River's retries, like every other producer's
+event. It has no `Key`: each call is a new message. The RPC doesn't report
+how many tasks the event reached (see [trade-offs](#trade-offs)).
 
 A task's messages are a snapshot taken at creation, like its variables and
 features, so the emit check never leaves the task's own row. Delivery reads the
 creator's entry live: when the parent's agent later drops a message, a task
-created before the change can still emit it, and it is delivered to nobody
-(`EmitEvent` returns 0).
+created before the change can still emit it, and it is delivered to nobody.
 
 ### Lifecycle events
 
-The server routes `task.completed`, `task.failed` and `task.cancelled` from
-`SubmitRunnerEvents` when the fold changes the status to that terminal status
-(the branch that sets `notification.TaskStatus` today), and `task.archived`
-from `ArchiveTask` and the archiver. Routing happens after the status change
-commits, the way webhook events are routed today (see
-[open question 6](#6-delivery-guarantee-for-lifecycle-events)). The task's own
-token never emits one.
+The server emits `task.completed`, `task.failed` and `task.cancelled` when
+`Tx.ApplyRunnerEvent`'s fold changes the status to that terminal status (the
+branch that sets `notification.TaskStatus` today), and `task.archived` when
+`Tx.Archive` or `Tx.AutoArchive` archives the task. The task's own token never
+emits one.
 
-| Type | Body |
-| --- | --- |
-| `task.completed` | the run's last `report`, if any |
-| `task.failed` | the failure reason |
-| `task.cancelled` | |
-| `task.archived` | |
+Each is enqueued with `EnqueueTx` in the transaction that changes the status:
+`SubmitRunnerEvents`, `ArchiveTask` and the archiver call it inside the
+`InTx` closure they already run the transition in. The event commits with the
+status change or not at all, so a crash can't lose it, and the runner-event
+transaction writes nothing to other tasks: the parent is written by the route
+job. To know that the status changed, `Tx.ApplyRunnerEvent` returns the
+terminal status it moved to (`TaskStatusUnspecified` for none); `Archive`
+already returns the task and `AutoArchive` whether it archived.
+
+`gritzevents.LifecycleEvent` builds them `Internal`, with `Emitter` set and a
+`Key` that names the transition:
+
+| Type | Body | Key |
+| --- | --- | --- |
+| `task.completed` | the run's last `report`, if any | `task/<id>/<version>/task.completed` |
+| `task.failed` | the failure reason | `task/<id>/<version>/task.failed` |
+| `task.cancelled` | | `task/<id>/<version>/task.cancelled` |
+| `task.archived` | | `task/<id>/<version>/task.archived/<archived event id>` |
+
+A run reaches a terminal status once per version, so the version tells runs
+apart. Archiving doesn't bump the version, and a task can be archived,
+unarchived and archived again within one, so `task.archived` also carries the
+ID of the archive's lifecycle event.
 
 Each declares `gritz.task` as its link type. They're emitted for every task,
 and reach only delegate links whose entry has the switch on (or, depending on
-open question 2, a child's link on its parent).
+open question 2, a child's link on its parent). A task no task created has no
+link on its URL, so its events route nowhere; enqueueing them anyway keeps the
+producers free of a lookup.
 
 ### `get_my_task`
 
@@ -290,67 +361,6 @@ The only token change is `task.emit` on the task's own ID. Delivery to other
 tasks is done by the router, server-side, against config the org's admins
 wrote, so no task ever acts on a row other than its own.
 
-### Schedules as an event source
-
-A schedule becomes a clock: on each occurrence it emits `schedule.fired` on
-`gritz://schedule/<id>` with attrs `schedule` (its name) and `agent` (its
-agent), and creates nothing itself. Agents consume it with triggers, tasks
-with links.
-
-**Today's schedules.** Schedules stay declared and edited in their agent
-(#2421), keeping their IDs and run state. What creates a task is an explicit
-trigger on the same agent:
-
-```yaml
-# agent "Nightly Deps"
-schedules:
-  - name: nightly
-    cron_expr: "0 3 * * *"
-triggers:
-  - source: gritz
-    type: schedule.fired
-    conditions:
-      - attr: schedule
-        op: equals
-        value: nightly
-    prompt: Check for outdated dependencies and open one PR.   # was the schedule's prompt
-    yield_to: [owner]
-```
-
-`AgentSchedule.prompt` moves to the trigger's `prompt`, and a data migration
-writes one trigger per existing schedule. A task a trigger creates is named
-from its event, so `Router.create` names a task created from `schedule.fired`
-after the schedule, as `fire` does today. The agent editor can add both when a
-schedule is added. A trigger can only match its own agent's schedules: the
-router adds the condition `agent equals <the trigger's agent>` to triggers on
-`schedule.fired`, so another agent can't start firing on a schedule it doesn't
-own. Two things come for free: `yield_to` lets a schedule skip an occurrence
-while the previous run still holds a claim, which schedules can't do today, and
-conditions on `schedule` let several schedules of one agent share a trigger.
-
-**Exactly once.** The scheduler routes the event inside its claim transaction,
-so the occurrence's task and the `next_run_at` advance commit together as
-today. That needs `Router.Apply` to run in a caller's transaction; today
-`attach` and `create` each open and commit their own (`WithTx(ctx, nil, ...)`
-then `tx.Commit()`). The change is to make them join a passed-in `tx` and leave
-the commit to the caller, publishing notifications after it.
-
-**Run now.** "Run schedule now" is emitting the schedule's event by hand. The
-schedule's agent page gets a "Run now" action backed by a `FireSchedule` RPC
-(`org.write`, like `TestEvent`'s fire mode) that routes a `schedule.fired`
-without advancing the schedule. It reaches whatever the occurrence would reach,
-triggers and links alike, which is what the removed `RunSchedule` promised.
-
-**Woken periodically.** A running task can hold a link on a schedule's URL
-through a `gritz.schedule` kind of its agent whose `schedule.fired` entry has
-`wake`, and is woken on every occurrence until it's archived. `CreateLink`
-checks only that the schedule exists in the org. Two caveats: such a task
-completes between occurrences, so its agent's auto-archive delay must exceed
-the period or the task is archived and stops hearing it
-(`FindSubscribedLinks` skips archived tasks); and the schedule's own agent's
-trigger fires too, if it has one, because deliveries and triggers are
-independent.
-
 ### End-to-end walkthrough
 
 Agent "Orchestrator" delegates to "PR Reviewer" as in the YAML above
@@ -376,12 +386,14 @@ Orchestrator task created from a GitHub PR.
    `result` ("Your findings, once the review is done.") and `question` ("Ask
    when you cannot continue without an answer."). It calls
    `emit(message: "question", body: "Should I review the migration too?")`.
-   `question` is in 101's messages, so the server routes `gritz:task.message`
-   on `gritz://task/101` with `message=question`. The router finds 100's
-   delegate link, resolves Orchestrator's entry for PR Reviewer (101's agent),
-   which allows `question`, and adds the event to 100, waking it. 101's run
-   ends and the fold sets `Completed`; the entry doesn't switch on
-   `task.completed`, so 100 hears nothing more.
+   `question` is in 101's messages, so the server records the emit on 101's
+   timeline and enqueues `gritz:task.message` on `gritz://task/101` with
+   `message=question`. The route job finds 100's delegate link, resolves
+   Orchestrator's entry for PR Reviewer (101's agent, from `Emitter`), which
+   allows `question`, and adds the event to 100, waking it. 101's run ends
+   and the fold sets `Completed`, enqueueing `task.completed` (key
+   `task/101/1/task.completed`) in the same transaction; the entry doesn't
+   switch it on, so 100 hears nothing more.
 
 3. **Parent answers.** How 100 reaches 101 is
    [open question 2](#2-parent-to-child). With the placeholder from the editor
@@ -395,43 +407,62 @@ Orchestrator task created from a GitHub PR.
    tried `emit(message: "summary", ...)`, `EmitEvent` would have failed with
    the list of its messages.
 
-5. **Wrap-up.** Task 100 posts the review on the PR and ends. When 101 is
-   auto-archived, the server routes `gritz:task.archived` on
-   `gritz://task/101`; the entry doesn't switch it on, so nothing is
-   delivered. Had 101 failed instead, `task.failed` would have woken 100.
+5. **Wrap-up.** Task 100 posts the review on the PR and ends. When the
+   archiver auto-archives 101, it enqueues `gritz:task.archived` on
+   `gritz://task/101` in the archiving transaction; the entry doesn't switch
+   it on, so nothing is delivered. Had 101 failed instead, `task.failed` would have woken 100.
 
 At no step did a task read or write a task row other than its own.
 
 ### API
 
 ```go
-package gritzevents // github.com/gritzapp/gritz/internal/server/gritzevents (new)
+package gritzevents // github.com/gritzapp/gritz/internal/server/gritzevents
 
-// Source is the event source of gritz's own resources.
-const Source = "gritz"
+// LinkTypeTask is the link type of a task. // new
+const LinkTypeTask = "gritz.task"
 
-// TaskURL returns the canonical URL of task id.
+// The task event types, all of link type gritz.task. // new
+const (
+	EventTypeTaskMessage   = "task.message"
+	EventTypeTaskCompleted = "task.completed"
+	EventTypeTaskFailed    = "task.failed"
+	EventTypeTaskCancelled = "task.cancelled"
+	EventTypeTaskArchived  = "task.archived"
+)
+
+// TaskURL returns the canonical URL of task id. // new
 func TaskURL(id int64) string
 
-// ScheduleURL returns the canonical URL of schedule id.
-func ScheduleURL(id int64) string
-
-// RegisterSchemas registers the gritz.task and gritz.schedule link types and
-// the built-in gritz event types into r.
+// RegisterSchemas additionally registers gritz.task and the task event
+// types. // changed
 func RegisterSchemas(r *eventrouter.SchemaRegistry)
 
-// MessageEvent builds the event of task emitting message with body.
-func MessageEvent(task *model.Task, message, body string) eventrouter.InputEvent
+// MessageEvent builds the internal event of task emitting message with
+// body. // new
+func MessageEvent(task *model.Task, message, body string) model.InputEvent
 
-// LifecycleEvent builds the event of type typ about task.
-func LifecycleEvent(task *model.Task, typ, body string) eventrouter.InputEvent
-
-// ScheduleEvent builds the schedule.fired event of sched, of agent.
-func ScheduleEvent(sched *model.Schedule, agent *model.Agent) eventrouter.InputEvent
+// LifecycleEvent builds the internal event of type typ about task, with its
+// Key (see Lifecycle events). archivedEventID is the archive's lifecycle event
+// for task.archived, and 0 otherwise. // new
+func LifecycleEvent(task *model.Task, typ, body string, archivedEventID int64) model.InputEvent
 ```
 
 ```go
 package model
+
+// TaskRef is the task an event is about. // new
+type TaskRef struct {
+	ID      int64 `json:"id"`
+	AgentID int64 `json:"agent_id"`
+}
+
+type InputEvent struct {
+	// ...
+	// Emitter is the task the event is about, for gritz task events; nil
+	// otherwise. The router resolves delegate links by its agent. // new
+	Emitter *TaskRef `json:"emitter,omitempty"`
+}
 
 // DelegateKind is the reserved kind of the link a task holds on a task it
 // created. No agent declares it. // new
@@ -473,27 +504,24 @@ type Task struct {
 	// the creator's delegate entry at creation. Nil when no task created it. // new
 	Messages []DelegateMessage
 }
-
-// Schedule.Prompt is removed; it moves to the trigger that consumes the
-// schedule's events. // removed
 ```
 
 ```go
-package eventrouter
+package taskservice
 
-// TaskRef is the task a gritz task event is about. // new
-type TaskRef struct{ ID, AgentID int64 }
-
-type InputEvent struct {
+type CreateParams struct {
 	// ...
-	// Task is the task the event is about, for gritz task events; nil
-	// otherwise. Delegate links resolve their entry by its agent. // new
-	Task *TaskRef
+	// Messages, when set, are the created task's Messages. // new
+	Messages []model.DelegateMessage
 }
 
-// ApplyTx is Apply inside the caller's tx: it writes the plan without
-// committing, and returns the notifications to publish after commit. // new
-func (r *Router) ApplyTx(ctx context.Context, tx *sql.Tx, input InputEvent, plan *Plan) ([]RouteOutcome, []model.Notification)
+// AddLink links ref to link.URL: it authorizes task.write on the task, writes
+// the task_links row and its link event, and notifies. // new
+func (tx *Tx) AddLink(ctx context.Context, a Actor, ref Ref, link *model.Link) error
+
+// ApplyRunnerEvent additionally returns the terminal status the fold changed
+// the task to, and TaskStatusUnspecified when it changed to none. // changed
+func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) (model.TaskStatus, error)
 ```
 
 ```go
@@ -517,15 +545,15 @@ package agentmcp
 // emit emits one of the task's messages to its creator. // new tool "emit"
 ```
 
-**How it fits:** `server.go` registers `gritzevents` schemas with the other
-sources. `DelegateTask` reads the caller's agent, creates the task, copies the
-messages and writes the delegate link in one transaction. `EmitEvent` checks
-the message against the caller's row, builds `MessageEvent` and calls
-`Router.Route`. `SubmitRunnerEvents`, `ArchiveTask` and the archiver call
-`Route` with `LifecycleEvent` after commit. `Router.Plan` resolves delegate
-links with `Agent.Delegate(input.Task.AgentID).Link()`. The scheduler's `fire`
-calls `ApplyTx` with `ScheduleEvent` instead of creating a task. The agent MCP
-tools call the new RPCs with the task token.
+**How it fits:** `gritzevents.RegisterSchemas` registers the task link and
+event types beside the schedule ones. `DelegateTask` runs `Tx.Create` and
+`Tx.AddLink` in one `InTx`. `EmitEvent` checks the message against the
+caller's row, records the emit and calls `EnqueueTx` with `MessageEvent` in
+one transaction. `SubmitRunnerEvents`, `ArchiveTask` and the archiver call
+`EnqueueTx` with `LifecycleEvent` inside the transaction of the transition.
+`Router.plan` resolves delegate links with
+`Agent.Delegate(input.Emitter.AgentID).Link()`. The agent MCP tools call the
+new RPCs with the task token.
 
 Proto additions:
 
@@ -535,11 +563,8 @@ service GritzService {
   // and links the caller to it.
   rpc DelegateTask(DelegateTaskRequest) returns (DelegateTaskResponse);
   // EmitEvent emits one of the task's messages to its creator. Requires
-  // task.emit on the task.
+  // task.emit on the task. The event is routed asynchronously.
   rpc EmitEvent(EmitEventRequest) returns (EmitEventResponse);
-  // FireSchedule routes one schedule.fired event of the schedule without
-  // advancing it.
-  rpc FireSchedule(FireScheduleRequest) returns (FireScheduleResponse);
 }
 
 message Agent {
@@ -564,51 +589,41 @@ message Task {
   // ...
   repeated DelegateMessage messages = 22;  // Set on a task another task created.
 }
-
-message AgentSchedule {
-  reserved 9; // prompt: moved to the trigger consuming schedule.fired
-}
 ```
 
 ## Implementation Plan
 
-1. **gritz source** — Delivers: `gritzevents` with the `gritz.task` and
-   `gritz.schedule` link types and the built-in event types, gritz events
-   treated as member events, and `ValidateAgent` rejecting `gritz.task` link
-   kinds and the reserved `DelegateKind`. Depends on: nothing. Verifiable by:
-   registry and validation tests.
+1. **Task resources** — Delivers: `gritz.task` and the task event types in
+   `gritzevents`, `InputEvent.Emitter`, and `ValidateAgent` rejecting
+   `gritz.task` link kinds, triggers on task events, and the reserved
+   `DelegateKind`. Depends on: nothing. Verifiable by: registry and
+   validation tests.
 2. **Delegates config** — Delivers: `AgentDelegate` in the model, proto and
    store, its `ValidateAgent` checks, and `UpdateAgent`/`put_agent` accepting
    it. Depends on: nothing. Verifiable by: saving an agent with delegates;
    invalid entries rejected.
 3. **`create_task`** — Delivers: the `tasks.messages` migration,
-   `DelegateTask`, the delegate link, the `create_task` tool, and both new
-   `get_my_task` sections. Depends on: (1), (2). Verifiable by: an e2e test
-   where a task creates a delegate's task and sees it in its links, and the
-   child sees its messages.
+   `CreateParams.Messages`, `Tx.AddLink` (with `CreateLink` moved onto it),
+   `DelegateTask`, the `create_task` tool, both new `get_my_task` sections,
+   and the fan-out and depth bounds chosen in open question 5. Depends on:
+   (1), (2). Verifiable by: an e2e test where a task creates a delegate's task
+   and sees it in its links, and the child sees its messages.
 4. **`emit` and delegate delivery** — Delivers: `OpTaskEmit` in task tokens,
-   `EmitEvent`, the `emit` tool, `InputEvent.Task`, and delegate links
-   resolved in `Plan`, plus the loop bounds chosen in open question 5.
+   `EmitEvent`, the `emit` tool, and delegate links resolved in `plan`.
    Depends on: (3). Verifiable by: steps 1, 2 and 4 of the walkthrough as an
    e2e test; an emit outside the task's messages fails.
-5. **Lifecycle events** — Delivers: the four task events routed after commit
-   and delivered per the entry's switches. Depends on: (4). Verifiable by: a
-   delegate entry with `task.failed` on wakes the parent when the child fails.
+5. **Lifecycle events** — Delivers: `ApplyRunnerEvent`'s terminal status, and
+   the four task events enqueued in the transition's transaction by
+   `SubmitRunnerEvents`, `ArchiveTask` and the archiver, with their keys.
+   Depends on: (4). Verifiable by: a delegate entry with `task.failed` on
+   wakes the parent when the child fails; a rolled-back transition leaves no
+   route job.
 6. **Parent to child** — Delivers: the answer to open question 2. Depends on:
    (4). Verifiable by: step 3 of the walkthrough.
-7. **Router in a caller's transaction** — Delivers: `ApplyTx`, with `Apply`
-   reimplemented on it. Depends on: nothing. Verifiable by: existing router
-   tests, plus a rollback test that leaves no task behind.
-8. **Schedules emit** — Delivers: `schedule.fired`, the scheduler routing it
-   through `ApplyTx`, the migration moving each schedule's prompt into a
-   trigger, `FireSchedule` and the "Run now" action. Depends on: (1), (7).
-   Verifiable by: the e2e schedule tests rewritten against triggers, and a task
-   linked to a schedule woken by a fire.
-9. **Web UI** — Delivers: the "Delegates to" section in the agent editor
+7. **Web UI** — Delivers: the "Delegates to" section in the agent editor
    (agent picker, messages with descriptions, lifecycle switches, no public,
-   conditions or wake controls), schedule triggers in the editor, and links
-   to created tasks on the task page. Depends on: (2), (8). Verifiable by:
-   editing the walkthrough's agents in the UI.
+   conditions or wake controls), and links to created tasks on the task page.
+   Depends on: (2). Verifiable by: editing the walkthrough's agents in the UI.
 
 ## Trade-offs
 
@@ -643,14 +658,28 @@ message AgentSchedule {
   them, with one branch in `Plan`.
 - **`create_task` as an emit.** `create_task` could emit a request event that
   the target agent's trigger picks up, giving the target an opt-in. It needs a
-  hidden targeting condition, an exactly-one contract on the best-effort
-  `Apply`, and config on both sides. The delegate list is one-sided by design,
+  hidden targeting condition, an exactly-one contract on a route that runs
+  later in a job, and config on both sides. The delegate list is one-sided by design,
   so none of that is needed.
 - **An implicit self-subscription or a `send_message` tool.** Simpler for one
   pair of tasks, but it creates a delivery path that no link controls.
-- **Schedules keep creating tasks directly.** Less migration, but then
-  schedules can't dedupe with `yield_to`, can't wake a running task, and "Run
-  now" needs its own code path again (which #2421 just deleted).
+- **Route emits inline.** `EmitEvent` could route with `Routing.Route` and
+  return the number of tasks the event reached, as `TestEvent` and
+  `FireSchedule` do, so a child would learn that a dropped message reached
+  nobody. But the child's request would then lock and write its parent, a
+  failed delivery would fail the emit instead of being retried, and the
+  count's only use is that rare case. Enqueueing treats an emit like every
+  other produced event.
+- **Lifecycle events routed after commit.** Routing them inline after the
+  status change commits keeps `Tx.ApplyRunnerEvent`'s signature, but a crash
+  in between loses the event, and a parent waiting on `task.failed` sleeps
+  until something else wakes it. `EnqueueTx` in the same transaction closes
+  that gap without the runner-event transaction writing to other tasks.
+- **Enqueue lifecycle events inside `taskservice`.** The transitions could
+  enqueue themselves, so no caller can forget. But `jobqueue` and
+  `gritzevents` both import `taskservice`, so it would need an injected
+  enqueuer and event builder; with three callers, each already holding the
+  transaction, enqueueing at the call site is simpler.
 - **Task URLs as UI URLs** (`https://gritz.dev/ui/tasks/<id>?org=<org>`).
   Clickable, but they depend on the server's base URL, which tests and the dev
   stack change, and the org query parameter is redundant. `gritz://` URLs are
@@ -665,27 +694,27 @@ message AgentSchedule {
 
 ### 1. How agents are referenced
 
-The design refers to an agent in three places: the delegate entry, the
-argument of `create_task`, and the `agent` attribute on gritz events
-(`schedule.fired`, and conditions a user writes on it). An agent is an `id`
-plus a free-text `name`: the `agents` table has no unique constraint on name,
-`ValidateAgent` checks neither its format nor its uniqueness, and real agents
-are named "PR Reviewer" and "CI Fixer". Existing references are by ID.
+The design refers to an agent in two places: the delegate entry and the
+argument of `create_task`. An agent is an `id` plus a free-text `name`: the
+`agents` table has no unique constraint on name, `ValidateAgent` checks
+neither its format nor its uniqueness, and real agents are named "PR
+Reviewer" and "CI Fixer". Existing references are by ID.
+
+An earlier revision had a third place, an `agent` attribute on
+`schedule.fired` for conditions. Schedule events dropped it: `ScheduleEvent`
+sets `InputEvent.AgentID`, which limits triggers to the schedule's agent
+without a condition anyone writes.
 
 Options:
 
 - **By ID.** Unambiguous and rename-proof, and it matches `Task.AgentID`,
-  `Schedule.AgentID` and `CreateTaskRequest.agent_id`.
+  `Schedule.AgentID`, `InputEvent.AgentID` and `CreateTaskRequest.agent_id`.
   - *Delegate entry:* stored as `agent_id`; the editor shows a picker of
     agents by name, so the user never types it.
   - *`create_task`:* the coding agent passes the ID that `get_my_task` lists
     beside each delegate's name. It always reads that list before calling, so
     an opaque number costs little, but a prompt can't say "delegate to the PR
     Reviewer" and have the agent call it without the lookup.
-  - *`agent` attribute:* the value is an ID, so a hand-written condition
-    (`agent equals 17`) is unreadable; the editor would need a picker for
-    this attr, which `AttrDef.Values` (a static, org-independent list) can't
-    supply today.
 - **Unique names per org.** A migration adds a unique index on
   `(org_id, name)` for live agents, after renaming duplicates.
   - *Delegate entry:* could store the name, but a rename silently breaks it,
@@ -694,23 +723,20 @@ Options:
     `get_my_task` (`create_task(agent: "PR Reviewer")`), matched exactly;
     case and spaces make mistakes likely, and a rename breaks prompts that
     name it.
-  - *`agent` attribute:* readable conditions, broken by a rename.
 - **A slug.** Agents gain an immutable, unique, identifier-shaped `slug`
   (`pr-reviewer`), set at creation (derived from the name, editable until
   first use or never).
   - *Delegate entry:* stored as ID or slug, displayed by name.
   - *`create_task`:* the coding agent types the slug, which prompts can name
     and renames don't break.
-  - *`agent` attribute:* readable, stable conditions.
   - Cost: a new field every agent needs, a migration to fill it, and one more
     thing to show and explain in the editor.
 
-The places can mix: an ID in the stored entry in every option, with the
-question being what `create_task` and the `agent` attribute accept.
-**Recommendation:** store IDs everywhere, and have `create_task` accept the ID
-listed by `get_my_task`; the delegate list is short and the coding agent reads
-it first. Add a slug only if prompts that name a delegate directly turn out to
-matter, and use it for the `agent` attribute at the same time.
+The stored entry holds an ID in every option; the question is what
+`create_task` accepts. **Recommendation:** store IDs, and have `create_task`
+accept the ID listed by `get_my_task`; the delegate list is short and the
+coding agent reads it first. Add a slug only if prompts that name a delegate
+directly turn out to matter.
 
 ### 2. Parent to child
 
@@ -811,15 +837,6 @@ indefinitely. Options, not exclusive:
 - **Wake rate.** Gritz deliveries that would wake a task beyond N per hour are
   added without waking.
 
-**Recommendation:** fan-out and depth in layers 3 and 4, since both are checks
-on a single call; acyclicity is attractive but forbids legitimate recursion;
+**Recommendation:** fan-out and depth in layer 3, since both are checks on the
+`create_task` call; acyclicity is attractive but forbids legitimate recursion;
 wake rate only if ping-pong shows up.
-
-### 6. Delivery guarantee for lifecycle events
-
-Lifecycle events are routed after the status change commits, like webhooks. A
-crash in between loses the event, and a parent waiting on `task.failed` sleeps
-until something else wakes it. Routing inside the `SubmitRunnerEvents`
-transaction with `ApplyTx` closes the gap, at the cost of making a runner
-event's transaction write to other tasks. Is the post-commit window acceptable
-for a first cut?
