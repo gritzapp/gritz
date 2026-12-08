@@ -9,7 +9,7 @@ import (
 	"github.com/shurcooL/githubv4"
 
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/jobs"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/x/githubx"
 )
@@ -41,7 +41,7 @@ func (ReactionArgs) Kind() string { return "github_reaction" }
 // with their retry budget.
 func (ReactionArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
-		Queue:       jobs.QueueReactions,
+		Queue:       jobqueue.QueueReactions,
 		MaxAttempts: reactionMaxAttempts,
 		UniqueOpts:  river.UniqueOpts{ByArgs: true},
 	}

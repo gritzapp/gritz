@@ -15,7 +15,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
-	"github.com/gritzapp/gritz/internal/server/eventqueue"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
@@ -40,9 +40,9 @@ type Server struct {
 	timeout time.Duration
 	mock    atomic.Pointer[gritzclient.ClientMock]
 	// routes works the route jobs of the server's orgs.
-	routes *eventqueue.Worker
-	// events enqueues the scheduler's events.
-	events *eventqueue.Enqueuer
+	routes *jobqueue.Worker
+	// jobs enqueues the scheduler's events.
+	jobs *jobqueue.Client
 
 	mu   sync.Mutex
 	orgs []int64 // every org the server created

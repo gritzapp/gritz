@@ -15,8 +15,7 @@ import (
 	"github.com/google/go-github/v88/github"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthlink"
-	"github.com/gritzapp/gritz/internal/server/eventqueue"
-	"github.com/gritzapp/gritz/internal/server/jobs"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/githubx"
 	"golang.org/x/oauth2"
@@ -39,8 +38,7 @@ type Server struct {
 	config  *Config
 	store   *store.Store
 	baseURL string
-	events  *eventqueue.Enqueuer
-	jobs    *jobs.Client
+	jobs    *jobqueue.Client
 	app     *ghinstallation.AppsTransport
 	tokens  *githubx.AppTokenCache
 }
@@ -51,10 +49,9 @@ type Options struct {
 	Config  *Config
 	Store   *store.Store
 	BaseURL string
-	// Events enqueues the webhook's events.
-	Events *eventqueue.Enqueuer
-	// Jobs inserts the reaction jobs OutcomeHook schedules.
-	Jobs *jobs.Client
+	// Jobs enqueues the webhook's events and inserts the reaction jobs
+	// OutcomeHook schedules.
+	Jobs *jobqueue.Client
 }
 
 // New returns a new Server. The GitHub App ID and private key are parsed
@@ -85,7 +82,6 @@ func New(opts Options) (*Server, error) {
 		config:  opts.Config,
 		store:   opts.Store,
 		baseURL: opts.BaseURL,
-		events:  opts.Events,
 		jobs:    opts.Jobs,
 		app:     ghinstallation.NewAppsTransportFromPrivateKey(http.DefaultTransport, appID, key),
 		tokens:  tokens,
@@ -165,7 +161,7 @@ func (s *Server) OAuthLink() *oauthlink.Handler {
 // WebhookHandler returns the HTTP handler for GitHub App webhook events.
 func (s *Server) WebhookHandler() http.Handler {
 	return &WebhookHandler{
-		Events:        s.events,
+		Events:        s.jobs,
 		Store:         s.store,
 		WebhookSecret: s.config.WebhookSecret,
 	}

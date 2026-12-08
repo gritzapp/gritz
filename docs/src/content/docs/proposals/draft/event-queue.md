@@ -53,7 +53,7 @@ transactions.
 ### River
 
 **Edition and driver.** Open-source River on `riverpgxv5`. The store is a
-`pgxpool.Pool`, so `jobs.Client`'s `InsertTx` and `CompleteTx` take the
+`pgxpool.Pool`, so `jobqueue.Client`'s `InsertTx` and `CompleteTx` take the
 store's own `pgx.Tx` (`taskservice.Tx.SQL()`) and a job commits with the
 writes around it.
 Nothing here needs River Pro.
@@ -78,13 +78,14 @@ lock throughout: replicas starting at once migrate one after the other, and
 the later ones find nothing to apply. A River upgrade that adds a migration is
 applied by the next start.
 
-**Client.** A new `internal/server/jobs` package wraps the server's one
-`river.Client` in a `jobs.Client`, which owns its pool, its worker bundle and
-its queue config, and doesn't expose the River client. `gritz server` passes
-it the DSN and the worker count, and doesn't import River:
+**Client.** A new `internal/server/jobqueue` package wraps the server's one
+`river.Client` in a `jobqueue.Client`, which owns its pool, its worker
+bundle and its queue config, and doesn't expose the River client. `gritz
+server` passes it the store, the DSN and the worker count, and doesn't import
+River:
 
 - **Its own pool.** River polls as a fallback and runs maintenance queries; on
-  the store's pool, traced with `otelpgx`, each would be a span. `jobs.New`
+  the store's pool, traced with `otelpgx`, each would be a span. `jobqueue.New`
   opens a second `pgxpool.Pool` with no tracer, capped (`MaxConns` 10).
   `InsertTx` and `CompleteTx` still run on the store's traced transaction.
 - **Schema.** The client's `Schema` is `store.RiverSchema` (`river`), where
@@ -128,12 +129,12 @@ it the DSN and the worker count, and doesn't import River:
 same function the server runs.
 
 - **Webhook handlers** depend on an `Events` interface (`Enqueue`), which
-  `*eventqueue.Enqueuer` satisfies, and their unit tests assert the mock's
+  `*jobqueue.Client` satisfies, and their unit tests assert the mock's
   calls: the org and the events with their keys, and the `202`.
 - **End to end**, `internal/e2e` runs a real client, one per test process,
   started on the first harness. Test processes share the database, so the
   client's queues carry a suffix of the process's own
-  (`jobs.Options.QueueSuffix`): it never works another process's jobs. A
+  (`jobqueue.Options.QueueSuffix`): it never works another process's jobs. A
   route job is dispatched by its `OrgID` to the worker of the harness that
   created the org, so the routing publishes to that harness's subscribers.
   The harness's webhook `Send` methods drain before returning: they wait
@@ -167,7 +168,7 @@ func (RouteArgs) Kind() string { return "route_events" }
 2. **Run the outcome hooks** for the event's source (see
    [Outcome hooks](#outcome-hooks)), which insert follow-up jobs in the same
    transaction.
-3. **Complete the job** with `jobs.Client.CompleteTx` (River's
+3. **Complete the job** with `jobqueue.Client.CompleteTx` (River's
    `JobCompleteTx`) on the same transaction.
 
 The transaction commits, and `InTx` publishes the queued notifications.
@@ -246,7 +247,7 @@ visible discarded job handles.
 
 ### Producers
 
-A producer calls `eventqueue.Enqueuer` once per org it routes a delivery in,
+A producer calls `jobqueue.Client` once per org it routes a delivery in,
 with all the delivery's events. `Enqueue(ctx, orgID, events)` inserts one
 `RouteArgs` per event for that org, in a transaction of its own;
 `EnqueueTx(ctx, tx, orgID, events)` does the same in the caller's transaction:
@@ -330,7 +331,7 @@ type OutcomeHook func(ctx context.Context, tx *taskservice.Tx, o eventrouter.Rou
 ```
 
 A hook does no I/O beyond the transaction. Anything slow or external is a
-follow-up job it inserts with `jobs.Client.InsertTx`, so the follow-up exists exactly when
+follow-up job it inserts with `jobqueue.Client.InsertTx`, so the follow-up exists exactly when
 the routing committed, and has its own retries.
 
 - **GitHub reactions.** `githubserver` registers a hook for source `github`
@@ -400,7 +401,7 @@ cross orgs.
 made the scheduler route inside its tick. With the queue it enqueues instead:
 
 > The scheduler enqueues the occurrence's event inside its claim transaction:
-> `fire` calls `eventqueue.EnqueueTx` with `ScheduleEvent(sched)` and then
+> `fire` calls `jobqueue.EnqueueTx` with `ScheduleEvent(sched)` and then
 > `AdvanceSchedule`, so the job and the `next_run_at` advance commit together,
 > and a rolled-back tick leaves neither. The job then routes the event exactly
 > once (see [What a job is](#what-a-job-is)). A routing failure is the job's
@@ -409,7 +410,7 @@ made the scheduler route inside its tick. With the queue it enqueues instead:
 
 `fire` no longer needs the router, and `Router.ApplyTx` goes. The scheduler's
 `Options.Router` becomes `Options.Events`, an `Events` interface with
-`EnqueueTx` that `*eventqueue.Enqueuer` satisfies, so the scheduler's tests
+`EnqueueTx` that `*jobqueue.Client` satisfies, so the scheduler's tests
 enqueue to a queue they drain themselves.
 
 **`last_task_id`.** Today `fire` takes it from `ApplyTx`'s outcomes in the
@@ -440,7 +441,7 @@ schedule: the task is created later, by the routing job. So:
 ### API
 
 ```go
-package jobs // github.com/gritzapp/gritz/internal/server/jobs (new)
+package jobqueue // github.com/gritzapp/gritz/internal/server/jobqueue (new)
 
 // Queue names, for InsertOpts.
 const (
@@ -450,6 +451,7 @@ const (
 
 // Options configures the server's River client.
 type Options struct {
+	Store       *store.Store // runs Enqueue's transactions
 	DSN         string
 	Workers     int // max jobs per queue; above 0
 	Log         *slog.Logger
@@ -478,10 +480,6 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 
 // CompleteTx completes job in tx; ctx is the worker's.
 func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job *river.Job[T]) error
-```
-
-```go
-package eventqueue // github.com/gritzapp/gritz/internal/server/eventqueue (new)
 
 // RouteArgs is one event, to be routed in one org.
 type RouteArgs struct {
@@ -496,17 +494,11 @@ func (RouteArgs) Kind() string
 // InsertOpts puts route jobs on the events queue with their retry budget.
 func (RouteArgs) InsertOpts() river.InsertOpts
 
-// Enqueuer inserts route jobs.
-type Enqueuer struct{ ... }
-
-// NewEnqueuer returns an Enqueuer using st to resolve orgs and c to insert jobs.
-func NewEnqueuer(st *store.Store, c *jobs.Client) *Enqueuer
-
 // Enqueue inserts one route job per event for orgID, in its own transaction.
-func (e *Enqueuer) Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error
+func (c *Client) Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error
 
 // EnqueueTx inserts one route job per event for orgID, in tx.
-func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error
+func (c *Client) EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error
 
 // OutcomeHook runs in the routing transaction for each routed event of its source.
 type OutcomeHook func(ctx context.Context, tx *taskservice.Tx, o eventrouter.RouteOutcome) error
@@ -533,7 +525,7 @@ type Worker struct {
 }
 
 // NewWorker returns a Worker routing with r and completing its jobs with c.
-func NewWorker(r *Routing, c *jobs.Client) *Worker
+func NewWorker(r *Routing, c *Client) *Worker
 
 // Work runs RouteTx and completes the job, in one transaction.
 func (w *Worker) Work(ctx context.Context, job *river.Job[RouteArgs]) error
@@ -551,7 +543,7 @@ type Router struct {
 	Store    *store.Store
 	Registry *SchemaRegistry
 	// Tasks *taskservice.Service              // removed: Route writes in the caller's tx
-	// OnRouteOutcome func(...)                // removed: see eventqueue.OutcomeHook
+	// OnRouteOutcome func(...)                // removed: see jobqueue.OutcomeHook
 }
 
 // Plan routes the event in orgID without side effects, reading in tx (nil for none). // changed: one org, a tx
@@ -598,24 +590,24 @@ func (s *Server) OutcomeHook(ctx context.Context, tx *taskservice.Tx, o eventrou
 // ReactionWorker returns the worker for OutcomeHook's jobs. // new
 func (s *Server) ReactionWorker() *ReactionWorker
 
-// Events enqueues a delivery's events for routing; *eventqueue.Enqueuer
+// Events enqueues a delivery's events for routing; *jobqueue.Client
 // satisfies it. // new, replaces the Router interface
 type Events interface {
 	Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error
 }
 
 // WebhookHandler's Router field becomes Events Events. // changed
-// Options' Tasks becomes Events *eventqueue.Enqueuer, and Jobs *jobs.Client
-// inserts the reaction jobs. // changed
+// Options' Tasks becomes Jobs *jobqueue.Client, which also inserts the
+// reaction jobs. // changed
 ```
 
 The Jira, PagerDuty and custom packages change the same way: their
 `Router` interface becomes `Events`, the `WebhookHandler`'s `Router` field
-`Events`, and `Options.Tasks` becomes `Events *eventqueue.Enqueuer`.
+`Events`, and `Options.Tasks` becomes `Jobs *jobqueue.Client`.
 
-**How it fits:** `gritz server` builds the `jobs.Client`, one
-`eventrouter.Router`, one `eventqueue.Routing` (with the `github` and `gritz`
-hooks), one `eventqueue.Enqueuer`, and registers `eventqueue.Worker` (on that
+**How it fits:** `gritz server` builds the `jobqueue.Client`, one
+`eventrouter.Router`, one `jobqueue.Routing` (with the `github` and `gritz`
+hooks), and registers `jobqueue.Worker` (on that
 `Routing`) and `githubserver.ReactionWorker` on the client with `AddWorker`,
 then calls `Start`. The webhook
 handlers call `Enqueue`, the scheduler `EnqueueTx` in its tick, `TestEvent`
@@ -709,6 +701,11 @@ No proto changes.
     event `<delivery>/<index>`, and GitHub calling `Enqueue` once per
     installation org. Depends on: (9). Verifiable by: the existing handler,
     router, scheduler and e2e tests.
+11. **One package** — Delivers: `internal/server/jobs` and `eventqueue`
+    merged into `jobqueue`: the client becomes `jobqueue.Client`, which
+    takes the store and carries `Enqueue`/`EnqueueTx`, so `Enqueuer` goes and
+    `githubserver` holds one client for its events and reaction jobs.
+    Depends on: (10). Verifiable by: the existing tests.
 
 The docs task follows slice 5 with the custom webhook's `202` response
 (`integrations/custom-events`, `reference/custom-event-envelope`).

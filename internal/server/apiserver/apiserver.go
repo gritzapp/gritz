@@ -14,8 +14,8 @@ import (
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
-	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
@@ -56,7 +56,7 @@ type Server struct {
 	router *eventrouter.Router
 	// routing routes TestEvent's fire and FireSchedule in a transaction of
 	// their own, running the same outcome hooks as the event queue.
-	routing *eventqueue.Routing
+	routing *jobqueue.Routing
 	// tasks makes task changes.
 	tasks *taskservice.Service
 	// maxOrgsPerUser caps the orgs a user can be a member of. CreateOrg and
@@ -82,7 +82,7 @@ type Options struct {
 	AppKey    ed25519.PrivateKey
 	Shells    ShellRegistry
 	Router    *eventrouter.Router
-	Routing   *eventqueue.Routing
+	Routing   *jobqueue.Routing
 	Tasks     *taskservice.Service
 	// MaxOrgsPerUser defaults to DefaultMaxOrgsPerUser when zero.
 	MaxOrgsPerUser int

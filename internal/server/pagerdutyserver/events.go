@@ -8,7 +8,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 )
 
-// Events enqueues a delivery's events for routing (see eventqueue.Enqueuer).
+// Events enqueues a delivery's events for routing (see jobqueue.Client).
 type Events interface {
 	Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error
 }
