@@ -23,11 +23,13 @@ type CreateLinkParams struct {
 	Relevance string
 }
 
-// CreateLink links the task to a resource. The link's row and the link event
-// recording it are written together, since the event is the timeline source
-// of truth and task_links its projection. An empty or unknown kind, or a URL
-// the kind's link type doesn't accept, is ErrInvalidLink; the message of an
-// unknown kind lists the agent's kinds, which is how a caller discovers them.
+// CreateLink links the task to a resource of p.Kind, a link kind of the
+// task's agent, on the canonical URL of the kind's link type for p.URL. The
+// link's row and the link event recording it are written together, since the
+// event is the timeline source of truth and task_links its projection. An
+// empty or unknown kind, or a URL the kind's link type doesn't accept, is
+// ErrInvalidLink; the message of an unknown kind lists the agent's kinds,
+// which is how a caller discovers them.
 func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, p CreateLinkParams) (*model.Link, error) {
 	task, err := tx.load(ctx, a, ref)
 	if err != nil {
@@ -36,27 +38,6 @@ func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, p CreateLinkPara
 	if task.Archived {
 		return nil, fmt.Errorf("task %d is archived: %w", task.ID, ErrInvalidTransition)
 	}
-	link, err := tx.newLink(ctx, task, p)
-	if err != nil {
-		return nil, err
-	}
-	if err := tx.s.store.CreateLink(ctx, tx.sql, link); err != nil {
-		return nil, err
-	}
-	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
-		TaskID:  task.ID,
-		OrgID:   task.OrgID,
-		Payload: link.EventPayload(),
-	}); err != nil {
-		return nil, err
-	}
-	tx.notifyLink(a, task, "created", link.ID)
-	return link, nil
-}
-
-// newLink returns the task's new link of p.Kind, a link kind of the task's
-// agent, on the canonical URL of the kind's link type for p.URL.
-func (tx *Tx) newLink(ctx context.Context, task *model.Task, p CreateLinkParams) (*model.Link, error) {
 	agent, err := tx.s.store.GetAgent(ctx, tx.sql, task.OrgID, task.AgentID)
 	if err != nil {
 		return nil, err
@@ -87,6 +68,17 @@ func (tx *Tx) newLink(ctx context.Context, task *model.Task, p CreateLinkParams)
 	link := entry.NewLink(canonical, p.Relevance)
 	link.TaskID = task.ID
 	link.Title = p.Title
+	if err := tx.s.store.CreateLink(ctx, tx.sql, link); err != nil {
+		return nil, err
+	}
+	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
+		TaskID:  task.ID,
+		OrgID:   task.OrgID,
+		Payload: link.EventPayload(),
+	}); err != nil {
+		return nil, err
+	}
+	tx.notifyLink(a, task, "created", link.ID)
 	return link, nil
 }
 
