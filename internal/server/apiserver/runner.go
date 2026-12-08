@@ -37,7 +37,7 @@ func (s *Server) SubmitRunnerEvents(ctx context.Context, req *gritzv1.SubmitRunn
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot submit runner events"))
 		}
 		if err != nil {
-			return nil, errconv.TaskChange(err, event.TaskID)
+			return nil, errconv.TaskChange(err)
 		}
 	}
 	return &gritzv1.SubmitRunnerEventsResponse{}, nil

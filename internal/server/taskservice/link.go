@@ -2,18 +2,33 @@ package taskservice
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/jackc/pgx/v5"
 )
 
-// CreateLink links the task to a resource. newLink builds the link from the
-// loaded task, once it is authorized and known to be unarchived; its errors
-// are returned as they are. The link's row and the link event recording it
-// are written together, since the event is the timeline source of truth and
-// task_links its projection.
-func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, newLink func(task *model.Task) (*model.Link, error)) (*model.Link, error) {
+// CreateLinkParams are the link CreateLink creates.
+type CreateLinkParams struct {
+	// Kind must be a link kind of the task's agent.
+	Kind string
+	// URL must be a resource of the kind's link type; the link stores its
+	// canonical URL.
+	URL       string
+	Title     string
+	Relevance string
+}
+
+// CreateLink links the task to a resource. The link's row and the link event
+// recording it are written together, since the event is the timeline source
+// of truth and task_links its projection. An empty or unknown kind, or a URL
+// the kind's link type doesn't accept, is ErrInvalidLink; the message of an
+// unknown kind lists the agent's kinds, which is how a caller discovers them.
+func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, p CreateLinkParams) (*model.Link, error) {
 	task, err := tx.load(ctx, a, ref)
 	if err != nil {
 		return nil, err
@@ -21,11 +36,10 @@ func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, newLink func(tas
 	if task.Archived {
 		return nil, fmt.Errorf("task %d is archived: %w", task.ID, ErrInvalidTransition)
 	}
-	link, err := newLink(task)
+	link, err := tx.newLink(ctx, task, p)
 	if err != nil {
 		return nil, err
 	}
-	link.TaskID = task.ID
 	if err := tx.s.store.CreateLink(ctx, tx.sql, link); err != nil {
 		return nil, err
 	}
@@ -40,9 +54,45 @@ func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, newLink func(tas
 	return link, nil
 }
 
+// newLink returns the task's new link of p.Kind, a link kind of the task's
+// agent, on the canonical URL of the kind's link type for p.URL.
+func (tx *Tx) newLink(ctx context.Context, task *model.Task, p CreateLinkParams) (*model.Link, error) {
+	agent, err := tx.s.store.GetAgent(ctx, tx.sql, task.OrgID, task.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	entry, ok := agent.Link(p.Kind)
+	if !ok {
+		problem := fmt.Sprintf("unknown link kind %q", p.Kind)
+		if p.Kind == "" {
+			problem = "kind is required"
+		}
+		var kinds []string
+		for _, l := range agent.Links {
+			kinds = append(kinds, strconv.Quote(l.Name()))
+		}
+		if len(kinds) == 0 {
+			return nil, fmt.Errorf("%w: %s: agent %q has no link kinds, so its tasks cannot create links", ErrInvalidLink, problem, agent.Name)
+		}
+		return nil, fmt.Errorf("%w: %s: agent %q has link kinds %s", ErrInvalidLink, problem, agent.Name, strings.Join(kinds, ", "))
+	}
+	lt, ok := tx.s.linkTypes.LinkType(entry.Type)
+	if !ok {
+		panic(fmt.Sprintf("taskservice: agent %d link kind %q names unregistered link type %q", agent.ID, p.Kind, entry.Type))
+	}
+	canonical, ok := lt.Canonical(p.URL)
+	if !ok {
+		return nil, fmt.Errorf("%w: url %q is not a %s, the link type of kind %q", ErrInvalidLink, p.URL, lt.Label, p.Kind)
+	}
+	link := entry.NewLink(canonical, p.Relevance)
+	link.TaskID = task.ID
+	link.Title = p.Title
+	return link, nil
+}
+
 // DisableLink disables the task's enabled link linkID and writes the link
-// event recording it. It returns pgx.ErrNoRows when the task has no enabled
-// link with that id.
+// event recording it. A link the task doesn't have, or has already disabled,
+// is ErrNotFound.
 func (tx *Tx) DisableLink(ctx context.Context, a Actor, ref Ref, linkID int64) (*model.Link, error) {
 	task, err := tx.load(ctx, a, ref)
 	if err != nil {
@@ -52,6 +102,9 @@ func (tx *Tx) DisableLink(ctx context.Context, a Actor, ref Ref, linkID int64) (
 		return nil, fmt.Errorf("task %d is archived: %w", task.ID, ErrInvalidTransition)
 	}
 	link, err := tx.s.store.DisableLink(ctx, tx.sql, task.ID, linkID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("task %d has no enabled link %d: %w", task.ID, linkID, ErrNotFound)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
@@ -14,7 +12,6 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/errconv"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/x/slicex"
 	"github.com/jackc/pgx/v5"
@@ -28,61 +25,20 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 	}
 	ref := taskservice.Ref{ID: req.TaskId, OrgID: caller.OrgID}
 	link, err := s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Link, error) {
-		return tx.CreateLink(ctx, taskservice.User(caller), ref, func(task *model.Task) (*model.Link, error) {
-			link, err := s.newLink(ctx, task, req.Kind, req.Url, req.Relevance)
-			if err != nil {
-				return nil, err
-			}
-			link.Title = req.Title
-			return link, nil
+		return tx.CreateLink(ctx, taskservice.User(caller), ref, taskservice.CreateLinkParams{
+			Kind:      req.Kind,
+			URL:       req.Url,
+			Title:     req.Title,
+			Relevance: req.Relevance,
 		})
 	})
 	if err != nil {
-		// newLink's errors are already Connect errors.
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
-		}
-		return nil, errconv.TaskChange(err, req.TaskId)
+		return nil, errconv.TaskChange(err)
 	}
 	s.log.InfoContext(ctx, "link created", "relevance", link.Relevance, "url", link.URL, "kind", link.Kind)
 	return &gritzv1.CreateLinkResponse{
 		Link: protoconv.LinkToProto(link),
 	}, nil
-}
-
-// newLink returns a new link of kind, which must be a link kind of the task's
-// agent, on the canonical URL of the kind's link type for url, rejecting a URL
-// the type doesn't accept. An empty or unknown kind is rejected with the
-// agent's valid kinds, which is how a caller discovers them.
-func (s *Server) newLink(ctx context.Context, task *model.Task, kind, url, relevance string) (*model.Link, error) {
-	agent, err := s.store.GetAgent(ctx, nil, task.OrgID, task.AgentID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	entry, ok := agent.Link(kind)
-	if !ok {
-		problem := fmt.Sprintf("unknown link kind %q", kind)
-		if kind == "" {
-			problem = "kind is required"
-		}
-		var kinds []string
-		for _, l := range agent.Links {
-			kinds = append(kinds, strconv.Quote(l.Name()))
-		}
-		if len(kinds) == 0 {
-			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s: agent %q has no link kinds, so its tasks cannot create links", problem, agent.Name))
-		}
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s: agent %q has link kinds %s", problem, agent.Name, strings.Join(kinds, ", ")))
-	}
-	lt, ok := eventrouter.DefaultSchemaRegistry.LinkType(entry.Type)
-	if !ok {
-		panic(fmt.Sprintf("apiserver: agent %d link kind %q names unregistered link type %q", agent.ID, kind, entry.Type))
-	}
-	canonical, ok := lt.Canonical(url)
-	if !ok {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("url %q is not a %s, the link type of kind %q", url, lt.Label, kind))
-	}
-	return entry.NewLink(canonical, relevance), nil
 }
 
 // DisableLink disables one of the task's links.
@@ -97,10 +53,7 @@ func (s *Server) DisableLink(ctx context.Context, req *gritzv1.DisableLinkReques
 		return tx.DisableLink(ctx, taskservice.User(caller), ref, req.LinkId)
 	})
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d has no enabled link %d", req.TaskId, req.LinkId))
-		}
-		return nil, errconv.TaskChange(err, req.TaskId)
+		return nil, errconv.TaskChange(err)
 	}
 	s.log.InfoContext(ctx, "link disabled", "id", link.ID, "url", link.URL, "kind", link.Kind)
 	return &gritzv1.DisableLinkResponse{

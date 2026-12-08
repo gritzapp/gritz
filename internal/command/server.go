@@ -290,7 +290,7 @@ var ServerCommand = &cli.Command{
 			return fmt.Errorf("failed to initialize oauth: %w", err)
 		}
 		ps := pubsub.NewLocalPubSub()
-		tasks := taskservice.New(taskservice.Options{Store: st, Publisher: ps})
+		tasks := taskservice.New(taskservice.Options{Store: st, Publisher: ps, LinkTypes: eventrouter.DefaultSchemaRegistry})
 		notify := notifyserver.New(notifyserver.Options{
 			Subscriber:  ps,
 			OrgResolver: resolver,

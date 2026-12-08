@@ -151,7 +151,11 @@ gets that far: its scope requires `task.archived:"false"`, so it is denied with
 
 **Handler** (`internal/server/apiserver/link.go`). The change goes through
 `taskservice`, which makes every change to a task and writes the events that
-record it; `CreateLink` moves its writes there too.
+record it. `CreateLink` moves there too: `Tx.CreateLink` resolves the kind and
+canonicalizes the URL itself, through link types injected as
+`taskservice.Options.LinkTypes` (`eventrouter.DefaultSchemaRegistry`, which
+`taskservice` can't import), and rejects a bad kind or URL with
+`ErrInvalidLink`.
 
 1. The handler checks `OpTaskWrite` coarsely and calls
    `taskservice.Tx.DisableLink` with `taskservice.User(caller)` in
@@ -159,14 +163,16 @@ record it; `CreateLink` moves its writes there too.
 2. `Tx.DisableLink` loads the task for update and checks its scopes
    (`tx.load`), fails with `ErrInvalidTransition` on an archived task, then
    runs `store.DisableLink(taskID, linkID)` — a single `UPDATE` of the task's
-   link that is still enabled — and appends a link event with
-   `Disabled: true` (`Link.DisableEventPayload`).
+   link that is still enabled, with no row wrapped as `ErrNotFound` ("task N
+   has no enabled link M") — and appends a link event with `Disabled: true`
+   (`Link.DisableEventPayload`).
 3. It queues a `change` notification with
    `{Action: "updated", Type: "task_links", ID: taskID}` and
    `{Action: "updated", Type: "link", ID: linkID}`, published after commit.
-4. The handler maps errors: `pgx.ErrNoRows` (no enabled link with that id) and
-   `ErrNotFound` to `not_found`, `ErrPermissionDenied` to
-   `permission_denied`, `ErrInvalidTransition` to `failed_precondition`.
+4. The handler maps errors through `errconv.TaskChange`: `ErrNotFound` to
+   `not_found`, `ErrPermissionDenied` to `permission_denied`,
+   `ErrInvalidTransition` to `failed_precondition`, `ErrInvalidLink` to
+   `invalid_argument`.
 
 It takes no resource lock. A route that already read the link before the
 update commits may still deliver one event; see
@@ -225,9 +231,28 @@ func (s *Server) DisableLink(ctx context.Context, req *gritzv1.DisableLinkReques
 ```go
 package taskservice // github.com/gritzapp/gritz/internal/server/taskservice
 
-// CreateLink links the task to a resource; newLink builds the link from the
-// loaded task. // new: CreateLink's writes move here
-func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, newLink func(task *model.Task) (*model.Link, error)) (*model.Link, error)
+// LinkTypes looks up the link types a link kind may name. // new
+type LinkTypes interface {
+	LinkType(name string) (model.LinkTypeDef, bool)
+}
+
+type Options struct {
+	// ... unchanged
+	LinkTypes LinkTypes // new, required
+}
+
+// ErrInvalidLink reports that a link's kind or URL is not one the task's agent
+// accepts. // new
+var ErrInvalidLink = errors.New("invalid link")
+
+// CreateLinkParams are the link CreateLink creates. // new
+type CreateLinkParams struct {
+	Kind, URL, Title, Relevance string
+}
+
+// CreateLink links the task to a resource of one of its agent's link kinds.
+// // new: CreateLink's resolution and writes move here
+func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, p CreateLinkParams) (*model.Link, error)
 
 // DisableLink disables the task's enabled link linkID and writes the link
 // event recording it. // new

@@ -29,7 +29,7 @@ func (tx *Tx) load(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
 	task, err := tx.s.store.GetTaskForUpdate(ctx, tx.sql, ref.ID, ref.OrgID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("task %d: %w", ref.ID, ErrNotFound)
+			return nil, fmt.Errorf("task %d %w", ref.ID, ErrNotFound)
 		}
 		return nil, err
 	}

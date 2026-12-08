@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -27,7 +28,7 @@ func TestArchiver_Tick_ArchivesEligibleTask(t *testing.T) {
 	task.AutoArchive = -time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -46,7 +47,7 @@ func TestArchiver_Tick_SkipsDraft(t *testing.T) {
 	task.AutoArchive = -time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -62,7 +63,7 @@ func TestArchiver_Tick_SkipsTaskWithoutAutoArchive(t *testing.T) {
 		Status: model.TaskStatusCompleted,
 	})
 
-	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -81,7 +82,7 @@ func TestArchiver_Tick_SkipsNonTerminalTask(t *testing.T) {
 	task.AutoArchive = -time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -101,7 +102,7 @@ func TestArchiver_Tick_SkipsTaskWithPendingCommand(t *testing.T) {
 	task.Command = model.TaskCommandRestart
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -120,7 +121,7 @@ func TestArchiver_Tick_SkipsFutureDeadline(t *testing.T) {
 	task.AutoArchive = time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -162,7 +163,7 @@ func TestArchiver_Tick_SessionTimezoneDoesNotSkewDeadline(t *testing.T) {
 	task.AutoArchive = time.Hour
 	assert.NilError(t, st.UpdateTask(t.Context(), nil, task))
 
-	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()})})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry})})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	got, err := st.GetTask(t.Context(), nil, task.ID, org.OrgID)
@@ -188,7 +189,7 @@ func TestArchiver_Tick_BatchSizeBounded(t *testing.T) {
 		taskIDs[i] = task.ID
 	}
 
-	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub()}), BatchSize: 2})
+	a := New(Options{Store: st, Tasks: taskservice.New(taskservice.Options{Store: st, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), BatchSize: 2})
 	assert.NilError(t, a.Tick(t.Context()))
 
 	// Exactly batch-size tasks should be archived; the rest remain for later ticks.
