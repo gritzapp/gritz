@@ -134,6 +134,11 @@ func TestRouteDeliversByKind(t *testing.T) {
 			taskLink:  teststore.LinkOptions{URL: url, Kind: "github.pr"},
 		},
 		{
+			name:      "disabled link",
+			agentLink: model.AgentLink{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_comment", Wake: true}}},
+			taskLink:  teststore.LinkOptions{URL: url, Kind: "github.pr", Disabled: true},
+		},
+		{
 			name:      "plain reference link",
 			agentLink: model.AgentLink{Type: "github.pr"},
 			taskLink:  teststore.LinkOptions{URL: url},
@@ -634,10 +639,12 @@ func TestRouteTriggerYields(t *testing.T) {
 		name     string
 		claim    string
 		archived bool
+		disabled bool
 		yields   bool
 	}{
 		{name: "unarchived holder", claim: "pr-owner", yields: true},
 		{name: "archived holder", claim: "pr-owner", archived: true},
+		{name: "holder's link disabled", claim: "pr-owner", disabled: true},
 		{name: "link without the claim"},
 	}
 	for _, tt := range tests {
@@ -654,7 +661,7 @@ func TestRouteTriggerYields(t *testing.T) {
 			holder := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
 				AgentID: implementer.ID,
 				Status:  model.TaskStatusCompleted,
-				Links:   []teststore.LinkOptions{{URL: url, Kind: "owned-pr", Claim: tt.claim}},
+				Links:   []teststore.LinkOptions{{URL: url, Kind: "owned-pr", Claim: tt.claim, Disabled: tt.disabled}},
 			})
 			if tt.archived {
 				holder.Archived = true

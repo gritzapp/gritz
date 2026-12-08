@@ -41,7 +41,8 @@ func TestCreateAndListLinks(t *testing.T) {
 func TestFindSubscribedLinks(t *testing.T) {
 	t.Parallel()
 	// Arrange - on one URL: a subscribed link, a plain reference link, a
-	// subscribed link of an archived task and one in another org.
+	// disabled link, a subscribed link of an archived task and one in another
+	// org.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	other := teststore.CreateOrg(t, s, nil)
@@ -52,6 +53,7 @@ func TestFindSubscribedLinks(t *testing.T) {
 		Links: []teststore.LinkOptions{
 			{URL: url, Kind: "owned-pr", Claim: "pr-owner"},
 			{URL: url},
+			{URL: url, Kind: "owned-pr", Claim: "pr-owner", Disabled: true},
 			{URL: "https://github.com/o/r/pull/6", Kind: "owned-pr"},
 		},
 	})
@@ -80,4 +82,41 @@ func TestFindSubscribedLinks(t *testing.T) {
 		OrgID:   org.OrgID,
 		AgentID: agent.ID,
 	}}, cmpopts.IgnoreFields(model.Link{}, "ID", "CreatedAt"))
+}
+
+func TestDisableLinks(t *testing.T) {
+	t.Parallel()
+	// Arrange - a task with two links.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
+		Links: []teststore.LinkOptions{
+			{URL: "https://github.com/o/r/pull/5", Kind: "owned-pr"},
+			{URL: "https://github.com/o/r/pull/6", Kind: "owned-pr"},
+		},
+	})
+	links, err := s.ListLinksByTask(t.Context(), nil, task.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.Equal(t, len(links), 2)
+	first := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	second := first.Add(time.Hour)
+
+	// Act - disable the first link, then both.
+	disabled, err := s.DisableLinks(t.Context(), nil, []int64{links[0].ID}, first)
+	assert.NilError(t, err)
+	again, err := s.DisableLinks(t.Context(), nil, []int64{links[0].ID, links[1].ID}, second)
+	assert.NilError(t, err)
+	repeat, err := s.DisableLinks(t.Context(), nil, []int64{links[0].ID, links[1].ID}, second)
+	assert.NilError(t, err)
+
+	// Assert - each call returns only the links it disabled, and a disabled
+	// link keeps the time it was first disabled.
+	assert.DeepEqual(t, disabled, []int64{links[0].ID})
+	assert.DeepEqual(t, again, []int64{links[1].ID})
+	assert.DeepEqual(t, repeat, []int64{})
+	got, err := s.ListLinksByTask(t.Context(), nil, task.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.Equal(t, len(got), 2)
+	assert.DeepEqual(t, got[0].DisabledAt, &first)
+	assert.DeepEqual(t, got[1].DisabledAt, &second)
 }

@@ -56,6 +56,8 @@ type LinkOptions struct {
 	Title string
 	Kind  string
 	Claim string
+	// Disabled disables the link after creating it.
+	Disabled bool
 }
 
 // TaskOptions configures CreateTask behavior. Zero values are replaced
@@ -110,6 +112,11 @@ func CreateTask(t *testing.T, s *store.Store, org *Org, opts *TaskOptions) *mode
 			Payload: link.EventPayload(),
 		}); err != nil {
 			t.Fatal(err)
+		}
+		if lo.Disabled {
+			if _, err := s.DisableLinks(t.Context(), nil, []int64{link.ID}, time.Now()); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	return task

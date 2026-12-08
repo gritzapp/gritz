@@ -8,6 +8,8 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createLink = `-- name: CreateLink :one
@@ -41,20 +43,43 @@ func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) (int64, 
 	return id, err
 }
 
-const deleteLink = `-- name: DeleteLink :exec
-DELETE FROM task_links WHERE id = $1
+const disableLinks = `-- name: DisableLinks :many
+UPDATE task_links SET disabled_at = $1
+WHERE id = ANY($2::BIGINT[]) AND disabled_at IS NULL
+RETURNING id
 `
 
-func (q *Queries) DeleteLink(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, deleteLink, id)
-	return err
+type DisableLinksParams struct {
+	At  pgtype.Timestamp `json:"at"`
+	Ids []int64          `json:"ids"`
+}
+
+func (q *Queries) DisableLinks(ctx context.Context, arg DisableLinksParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, disableLinks, arg.At, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const findSubscribedLinks = `-- name: FindSubscribedLinks :many
 SELECT l.id, l.task_id, l.relevance, l.url, l.title, l.created_at, l.kind, l.claim, t.org_id, t.agent_id
 FROM task_links l
 JOIN tasks t ON l.task_id = t.id
-WHERE l.url = $1 AND l.kind <> '' AND t.archived = FALSE
+WHERE l.url = $1 AND l.kind <> '' AND l.disabled_at IS NULL
+  AND t.archived = FALSE
   AND t.org_id = ANY($2::BIGINT[])
 ORDER BY t.org_id, l.task_id, l.id
 `
@@ -109,7 +134,7 @@ func (q *Queries) FindSubscribedLinks(ctx context.Context, arg FindSubscribedLin
 }
 
 const listLinksByTask = `-- name: ListLinksByTask :many
-SELECT l.id, l.task_id, l.relevance, l.url, l.title, l.created_at, l.kind, l.claim
+SELECT l.id, l.task_id, l.relevance, l.url, l.title, l.created_at, l.kind, l.claim, l.disabled_at
 FROM task_links l
 JOIN tasks t ON l.task_id = t.id
 WHERE l.task_id = $1 AND t.org_id = $2
@@ -139,6 +164,7 @@ func (q *Queries) ListLinksByTask(ctx context.Context, arg ListLinksByTaskParams
 			&i.CreatedAt,
 			&i.Kind,
 			&i.Claim,
+			&i.DisabledAt,
 		); err != nil {
 			return nil, err
 		}

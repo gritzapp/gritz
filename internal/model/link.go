@@ -14,8 +14,11 @@ type Link struct {
 	// URL is the canonical URL of the kind's link type.
 	Kind string `json:"kind,omitempty"`
 	// Claim is copied from the kind when the link is created. The task holds
-	// it on URL while it is unarchived.
+	// it on URL while the link is enabled and the task unarchived.
 	Claim string `json:"claim,omitempty"`
+	// DisabledAt is when the link was disabled; nil while it is enabled. A
+	// disabled link receives no events and holds no claim.
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
 }
 
 // EventPayload builds the link event body that mirrors this task_links row.
