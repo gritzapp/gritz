@@ -1,6 +1,7 @@
-// Package eventqueue routes events through the server's job queue: producers
-// insert one route job per event for an org, and a worker routes each job in
-// one transaction that also completes it.
+// Package eventqueue runs the server's River client, shared by every job kind,
+// and routes events through it: producers insert one route job per event for
+// an org, and a worker routes each job in one transaction that also completes
+// it.
 package eventqueue
 
 import (
@@ -13,9 +14,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/jobs"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
-	"github.com/gritzapp/gritz/internal/store"
 )
 
 const (
@@ -42,26 +41,14 @@ func (RouteArgs) Kind() string { return "route_events" }
 
 // InsertOpts puts route jobs on the events queue with their retry budget.
 func (RouteArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueEvents, MaxAttempts: maxAttempts}
-}
-
-// Enqueuer inserts route jobs.
-type Enqueuer struct {
-	store *store.Store
-	jobs  *jobs.Client
-}
-
-// NewEnqueuer returns an Enqueuer using st for transactions and c to insert
-// jobs.
-func NewEnqueuer(st *store.Store, c *jobs.Client) *Enqueuer {
-	return &Enqueuer{store: st, jobs: c}
+	return river.InsertOpts{Queue: QueueEvents, MaxAttempts: maxAttempts}
 }
 
 // Enqueue inserts one route job per event for orgID, in its own transaction
 // (see EnqueueTx).
-func (e *Enqueuer) Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error {
-	return e.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
-		if err := e.EnqueueTx(ctx, tx, orgID, events); err != nil {
+func (c *Client) Enqueue(ctx context.Context, orgID int64, events []model.InputEvent) error {
+	return c.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
+		if err := c.EnqueueTx(ctx, tx, orgID, events); err != nil {
 			return err
 		}
 		return tx.Commit(ctx)
@@ -71,7 +58,7 @@ func (e *Enqueuer) Enqueue(ctx context.Context, orgID int64, events []model.Inpu
 // EnqueueTx inserts one route job per event for orgID, in tx. Events with no
 // URL name no resource and route nowhere, so they get no job. An event with a
 // Key inserts a job unique by orgID and that key.
-func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error {
+func (c *Client) EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error {
 	if len(events) == 0 {
 		panic("eventqueue: Enqueue of no events")
 	}
@@ -83,7 +70,7 @@ func (e *Enqueuer) EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events
 		if input.Key != "" {
 			opts = &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true}}
 		}
-		if err := e.jobs.InsertTx(ctx, tx, RouteArgs{OrgID: orgID, Key: input.Key, Event: input}, opts); err != nil {
+		if err := c.InsertTx(ctx, tx, RouteArgs{OrgID: orgID, Key: input.Key, Event: input}, opts); err != nil {
 			return fmt.Errorf("insert route job: %w", err)
 		}
 	}
@@ -139,11 +126,11 @@ func (r *Routing) Route(ctx context.Context, orgID int64, input model.InputEvent
 type Worker struct {
 	river.WorkerDefaults[RouteArgs]
 	routing *Routing
-	jobs    *jobs.Client
+	jobs    *Client
 }
 
 // NewWorker returns a Worker routing with r and completing its jobs with c.
-func NewWorker(r *Routing, c *jobs.Client) *Worker {
+func NewWorker(r *Routing, c *Client) *Worker {
 	return &Worker{routing: r, jobs: c}
 }
 
@@ -151,7 +138,7 @@ func NewWorker(r *Routing, c *jobs.Client) *Worker {
 // writes and its completion commit together, so a failed attempt leaves
 // nothing written and a completed job is not run again. Any error rolls
 // everything back and leaves the job to River's retries. A run that stalls
-// past River's rescue still commits (see jobs.Client.CompleteTx).
+// past River's rescue still commits (see Client.CompleteTx).
 func (w *Worker) Work(ctx context.Context, job *river.Job[RouteArgs]) error {
 	return w.routing.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
 		if _, err := w.routing.RouteTx(ctx, tx, job.Args.OrgID, job.Args.Event); err != nil {

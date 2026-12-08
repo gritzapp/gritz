@@ -26,7 +26,7 @@ type Server struct {
 	baseURL      string
 	clientID     string
 	clientSecret string
-	events       *eventqueue.Enqueuer
+	events       *eventqueue.Client
 }
 
 // Options configures a Server.
@@ -36,7 +36,7 @@ type Options struct {
 	BaseURL      string
 	ClientID     string
 	ClientSecret string
-	Events       *eventqueue.Enqueuer
+	Events       *eventqueue.Client
 }
 
 // New returns a new Server.

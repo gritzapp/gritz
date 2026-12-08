@@ -8,8 +8,8 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/shurcooL/githubv4"
 
+	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/jobs"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/x/githubx"
 )
@@ -41,7 +41,7 @@ func (ReactionArgs) Kind() string { return "github_reaction" }
 // with their retry budget.
 func (ReactionArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
-		Queue:       jobs.QueueReactions,
+		Queue:       eventqueue.QueueReactions,
 		MaxAttempts: reactionMaxAttempts,
 		UniqueOpts:  river.UniqueOpts{ByArgs: true},
 	}
@@ -78,7 +78,7 @@ func (s *Server) OutcomeHook(ctx context.Context, tx *taskservice.Tx, o eventrou
 	default:
 		return nil
 	}
-	return s.jobs.InsertTx(ctx, tx.SQL(), ReactionArgs{
+	return s.events.InsertTx(ctx, tx.SQL(), ReactionArgs{
 		OrgID:          o.OrgID,
 		InstallationID: meta.InstallationID,
 		NodeID:         meta.NodeID,

@@ -84,7 +84,7 @@ func New(t *testing.T, opts *Options) *Harness {
 	}
 	ps := pubsub.NewLocalPubSub()
 	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: ps})
-	jobsClient, err := processJobs()
+	events, err := startProcessJobs(st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,6 @@ func New(t *testing.T, opts *Options) *Harness {
 	// with this harness's routing (see routeWorkers); TestEvent fire and
 	// FireSchedule route with it inline. The harness has no GitHub
 	// integration, so only gritz's outcome hook.
-	events := eventqueue.NewEnqueuer(st, jobsClient)
 	router := &eventrouter.Router{
 		Log:      slog.Default(),
 		Store:    st,
@@ -105,7 +104,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		appKey:  appKey,
 		tasks:   tasks,
 		timeout: cmp.Or(opts.Timeout, 30*time.Second),
-		routes:  eventqueue.NewWorker(routing, jobsClient),
+		routes:  eventqueue.NewWorker(routing, events),
 		events:  events,
 	}
 	// The server needs its own URL (the Atlassian webhook URL is built from

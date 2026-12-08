@@ -1,5 +1,4 @@
-// Package jobs runs the server's River client, shared by every job kind.
-package jobs
+package eventqueue
 
 import (
 	"context"
@@ -27,6 +26,8 @@ const poolMaxConns = 10
 
 // Options configures the server's River client.
 type Options struct {
+	// Store runs Enqueue's transactions.
+	Store   *store.Store
 	DSN     string
 	Workers int // max jobs worked at once per queue; above 0
 	Log     *slog.Logger
@@ -39,6 +40,7 @@ type Options struct {
 // Client is the server's River client. It owns its pool, its worker bundle
 // and the queue config.
 type Client struct {
+	store   *store.Store
 	pool    *pgxpool.Pool
 	workers *river.Workers
 	river   *river.Client[pgx.Tx]
@@ -52,7 +54,7 @@ type Client struct {
 // completed in the caller's transactions. The pool connects lazily.
 func New(ctx context.Context, opts Options) (*Client, error) {
 	if opts.Workers <= 0 {
-		panic("jobs: New with no workers: every client works its queues")
+		panic("eventqueue: New with no workers: every client works its queues")
 	}
 	cfg, err := pgxpool.ParseConfig(opts.DSN)
 	if err != nil {
@@ -78,6 +80,7 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 		return nil, err
 	}
 	return &Client{
+		store:   opts.Store,
 		pool:    pool,
 		workers: workers,
 		river:   rc,
@@ -88,7 +91,7 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 // AddWorker registers w; call before Start.
 func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T]) {
 	if c.started {
-		panic("jobs: AddWorker after Start")
+		panic("eventqueue: AddWorker after Start")
 	}
 	river.AddWorker(c.workers, w)
 }
@@ -124,7 +127,7 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 		}
 	}
 	if o.Queue != QueueEvents && o.Queue != QueueReactions {
-		panic(fmt.Sprintf("jobs: job kind %q inserted on queue %q, which no client works", args.Kind(), o.Queue))
+		panic(fmt.Sprintf("eventqueue: job kind %q inserted on queue %q, which no client works", args.Kind(), o.Queue))
 	}
 	o.Queue += c.suffix
 	_, err := c.river.InsertTx(ctx, tx, args, &o)

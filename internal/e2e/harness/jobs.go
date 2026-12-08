@@ -14,7 +14,6 @@ import (
 	"gotest.tools/v3/poll"
 
 	"github.com/gritzapp/gritz/internal/server/eventqueue"
-	"github.com/gritzapp/gritz/internal/server/jobs"
 	"github.com/gritzapp/gritz/internal/store"
 )
 
@@ -22,25 +21,34 @@ import (
 // database, and a client must not work another process's jobs.
 var queueSuffix = "-e2e-" + uuid.NewString()
 
-// processJobs is the test process's River client, shared by its harnesses and
-// started on first use. It works only this process's queues. A route job is
-// worked by the harness whose org it routes in (see routeWorkers).
-var processJobs = sync.OnceValues(func() (*jobs.Client, error) {
-	c, err := jobs.New(context.Background(), jobs.Options{
-		DSN:         os.Getenv("TEST_DATABASE_URL"),
-		Workers:     10,
-		Log:         slog.New(slog.DiscardHandler),
-		QueueSuffix: queueSuffix,
+var (
+	processOnce sync.Once
+	processJobs *eventqueue.Client
+	processErr  error
+)
+
+// startProcessJobs returns the test process's River client, shared by its
+// harnesses and started by the first, whose st it enqueues through: every
+// harness's store is on the one test pool. It works only this process's
+// queues. A route job is worked by the harness whose org it routes in (see
+// routeWorkers).
+func startProcessJobs(st *store.Store) (*eventqueue.Client, error) {
+	processOnce.Do(func() {
+		processJobs, processErr = eventqueue.New(context.Background(), eventqueue.Options{
+			Store:       st,
+			DSN:         os.Getenv("TEST_DATABASE_URL"),
+			Workers:     10,
+			Log:         slog.New(slog.DiscardHandler),
+			QueueSuffix: queueSuffix,
+		})
+		if processErr != nil {
+			return
+		}
+		processJobs.AddWorker(routeDispatcher{})
+		processErr = processJobs.Start()
 	})
-	if err != nil {
-		return nil, err
-	}
-	c.AddWorker(routeDispatcher{})
-	if err := c.Start(); err != nil {
-		return nil, err
-	}
-	return c, nil
-})
+	return processJobs, processErr
+}
 
 // routeWorkers holds, by org ID, the route worker of the harness that created
 // the org: its taskservice publishes to that harness's subscribers.
@@ -73,7 +81,7 @@ func (s *Server) drainEvents() {
 				SELECT count(*) FROM `+store.RiverSchema+`.river_job
 				WHERE kind = $1 AND queue = $2 AND (args->>'org_id')::bigint = ANY($3)
 				AND finalized_at IS NULL`,
-				eventqueue.RouteArgs{}.Kind(), jobs.QueueEvents+queueSuffix, orgs,
+				eventqueue.RouteArgs{}.Kind(), eventqueue.QueueEvents+queueSuffix, orgs,
 			).Scan(&n)
 		})
 		if err != nil {

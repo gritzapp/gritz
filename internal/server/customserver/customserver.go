@@ -15,14 +15,14 @@ import (
 type Server struct {
 	log    *slog.Logger
 	store  *store.Store
-	events *eventqueue.Enqueuer
+	events *eventqueue.Client
 }
 
 // Options configures a Server.
 type Options struct {
 	Log    *slog.Logger
 	Store  *store.Store
-	Events *eventqueue.Enqueuer
+	Events *eventqueue.Client
 }
 
 // New returns a new Server.

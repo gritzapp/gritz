@@ -36,7 +36,7 @@ type Store interface {
 	AdvanceSchedule(ctx context.Context, tx pgx.Tx, id int64, orgID int64, adv store.ScheduleAdvance) error
 }
 
-// Events enqueues events for routing. *eventqueue.Enqueuer satisfies it.
+// Events enqueues events for routing. *eventqueue.Client satisfies it.
 type Events interface {
 	EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error
 }

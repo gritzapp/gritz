@@ -26,7 +26,6 @@ import (
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
-	"github.com/gritzapp/gritz/internal/server/jobs"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -210,7 +209,8 @@ var ServerCommand = &cli.Command{
 
 		st := store.New(db)
 
-		jobsClient, err := jobs.New(ctx, jobs.Options{
+		events, err := eventqueue.New(ctx, eventqueue.Options{
+			Store:   st,
 			DSN:     dbPath,
 			Workers: cmd.Int("jobs-workers"),
 			Log:     slog.With("component", "jobs"),
@@ -218,7 +218,6 @@ var ServerCommand = &cli.Command{
 		if err != nil {
 			return fmt.Errorf("failed to initialize jobs client: %w", err)
 		}
-		events := eventqueue.NewEnqueuer(st, jobsClient)
 
 		domain := cmd.String("auth-domain")
 		baseURL := cmd.String("base-url")
@@ -324,7 +323,6 @@ var ServerCommand = &cli.Command{
 				Store:   st,
 				BaseURL: baseURL,
 				Events:  events,
-				Jobs:    jobsClient,
 				Config: &githubserver.Config{
 					AppID:         cmd.String("github-app-id"),
 					AppSlug:       cmd.String("github-app-slug"),
@@ -359,10 +357,10 @@ var ServerCommand = &cli.Command{
 		hooks := map[string]eventqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)}
 		if opts.GitHub != nil {
 			hooks[githubserver.Source] = opts.GitHub.OutcomeHook
-			jobsClient.AddWorker(opts.GitHub.ReactionWorker())
+			events.AddWorker(opts.GitHub.ReactionWorker())
 		}
 		routing := eventqueue.NewRouting(router, tasks, hooks)
-		jobsClient.AddWorker(eventqueue.NewWorker(routing, jobsClient))
+		events.AddWorker(eventqueue.NewWorker(routing, events))
 		opts.Router = router
 		opts.Routing = routing
 		srv := server.New(opts)
@@ -412,7 +410,7 @@ var ServerCommand = &cli.Command{
 			slog.Info("scheduler disabled (--schedule-poll=0)")
 		}
 
-		if err := jobsClient.Start(); err != nil {
+		if err := events.Start(); err != nil {
 			return fmt.Errorf("failed to start jobs client: %w", err)
 		}
 
@@ -430,7 +428,7 @@ var ServerCommand = &cli.Command{
 			<-ctx.Done()
 			stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			if err := jobsClient.Stop(stopCtx); err != nil {
+			if err := events.Stop(stopCtx); err != nil {
 				slog.Error("jobs client stop error", "err", err)
 			}
 		})
