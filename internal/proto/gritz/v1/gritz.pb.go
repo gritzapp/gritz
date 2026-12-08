@@ -3046,8 +3046,8 @@ type ExternalPayload struct {
 	Description string                 `protobuf:"bytes,1,opt,name=description,proto3" json:"description,omitempty"`
 	Url         string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
 	Data        string                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
-	// Extra context defined by the event's source, shown to the agent by
-	// get_my_task and on the task's timeline. GitHub review comments set `path`,
+	// Extra context defined by the event's source, shown to the agent in its
+	// prompt and on the task's timeline. GitHub review comments set `path`,
 	// `line`, `side` and `diff_hunk`; other sources set their own keys or none.
 	// These are not the attributes triggers match on.
 	Details map[string]string `protobuf:"bytes,4,rep,name=details,proto3" json:"details,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`

@@ -24,13 +24,12 @@ When you create a resource (PR, issue, comment), record it with gritz:create_lin
 {{ end -}}
 Prefer web URLs a user can visit over API URLs.
 Use gritz:report to log important observations. Your text responses are not visible to users — only tool calls are.
-If you need to re-check for updates mid-run, call gritz:get_my_task.
 {{- if .Prompt}}
 
 {{ .Prompt }}
 {{- end }}
 
-This is your first run on this task. Its full context is below — you already have everything you need and do not need to call get_my_task to begin.{{ range .Events }}
+This is your first run on this task. Its full context is below — you already have everything you need to begin.{{ range .Events }}
 
 {{ renderEvent . }}{{ end }}{{ range .Links }}
 

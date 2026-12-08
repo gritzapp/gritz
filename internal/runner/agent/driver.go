@@ -209,9 +209,8 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 
 	// Fetch the task's standing links for the first-run prompt. This runs only on
 	// the first run (!cfg.Started): the first-run branch of the template renders
-	// the brief in place of the get_my_task bootstrap instruction, so the agent
-	// learns its task without a tool round-trip. The brief's events are the
-	// instruction+external slice already read above (on the first run
+	// the brief, so the agent learns its task from the prompt alone. The brief's
+	// events are the instruction+external slice already read above (on the first run
 	// cfg.PromptedEventID is 0, so the read starts at the head of the file and
 	// returns exactly that slice); only the links need a fresh read. A wake run
 	// leaves promptLinks nil and is completely unchanged (the wake branch renders

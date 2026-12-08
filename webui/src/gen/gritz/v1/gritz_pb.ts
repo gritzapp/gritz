@@ -1358,8 +1358,8 @@ export type ExternalPayload = Message<"gritz.v1.ExternalPayload"> & {
   data: string;
 
   /**
-   * Extra context defined by the event's source, shown to the agent by
-   * get_my_task and on the task's timeline. GitHub review comments set `path`,
+   * Extra context defined by the event's source, shown to the agent in its
+   * prompt and on the task's timeline. GitHub review comments set `path`,
    * `line`, `side` and `diff_hunk`; other sources set their own keys or none.
    * These are not the attributes triggers match on.
    *
@@ -3539,7 +3539,7 @@ export type AgentSchedule = Message<"gritz.v1.AgentSchedule"> & {
   id: bigint;
 
   /**
-   * Its schedule.fired events' schedule attr.
+   * Its schedule.fired events' name attr.
    *
    * @generated from field: string name = 2;
    */
