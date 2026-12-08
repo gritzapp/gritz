@@ -13,7 +13,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthlink"
-	"github.com/gritzapp/gritz/internal/server/eventqueue"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
 	"golang.org/x/oauth2"
@@ -26,7 +26,7 @@ type Server struct {
 	baseURL      string
 	clientID     string
 	clientSecret string
-	events       *eventqueue.Client
+	jobs         *jobqueue.Client
 }
 
 // Options configures a Server.
@@ -36,7 +36,7 @@ type Options struct {
 	BaseURL      string
 	ClientID     string
 	ClientSecret string
-	Events       *eventqueue.Client
+	Jobs         *jobqueue.Client
 }
 
 // New returns a new Server.
@@ -47,7 +47,7 @@ func New(opts Options) *Server {
 		baseURL:      opts.BaseURL,
 		clientID:     opts.ClientID,
 		clientSecret: opts.ClientSecret,
-		events:       opts.Events,
+		jobs:         opts.Jobs,
 	}
 }
 
@@ -95,7 +95,7 @@ func (s *Server) OAuthLink() *oauthlink.Handler {
 
 // WebhookHandler returns the HTTP handler for Atlassian/Jira webhook events.
 func (s *Server) WebhookHandler() http.Handler {
-	return &WebhookHandler{Events: s.events, Store: s.store}
+	return &WebhookHandler{Events: s.jobs, Store: s.store}
 }
 
 // WebhookURL returns the webhook URL for the given org.

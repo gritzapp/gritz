@@ -12,9 +12,9 @@ import (
 
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -58,15 +58,15 @@ func (c claimAgent) AdvanceSchedule(ctx context.Context, tx pgx.Tx, id, orgID in
 // test drains it.
 type queue struct {
 	mu      sync.Mutex
-	pending []eventqueue.RouteArgs
-	routing *eventqueue.Routing
+	pending []jobqueue.RouteArgs
+	routing *jobqueue.Routing
 }
 
 func (q *queue) EnqueueTx(_ context.Context, _ pgx.Tx, orgID int64, events []model.InputEvent) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, input := range events {
-		q.pending = append(q.pending, eventqueue.RouteArgs{OrgID: orgID, Event: input})
+		q.pending = append(q.pending, jobqueue.RouteArgs{OrgID: orgID, Event: input})
 	}
 	return nil
 }
@@ -92,10 +92,10 @@ func newScheduler(st *store.Store, agent *model.Agent, advanceErr error) (*Sched
 		PublishFunc: func(context.Context, model.Notification) error { return nil },
 	}
 	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: pub})
-	q := &queue{routing: eventqueue.NewRouting(
+	q := &queue{routing: jobqueue.NewRouting(
 		&eventrouter.Router{Log: slog.Default(), Store: st, Registry: eventrouter.DefaultSchemaRegistry},
 		tasks,
-		map[string]eventqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)},
+		map[string]jobqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)},
 	)}
 	sc := New(Options{
 		Store:  claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},

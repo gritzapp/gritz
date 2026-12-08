@@ -22,10 +22,10 @@ import (
 	"github.com/gritzapp/gritz/internal/server/archiver"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
-	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -209,7 +209,7 @@ var ServerCommand = &cli.Command{
 
 		st := store.New(db)
 
-		events, err := eventqueue.New(ctx, eventqueue.Options{
+		jobs, err := jobqueue.New(ctx, jobqueue.Options{
 			Store:   st,
 			DSN:     dbPath,
 			Workers: cmd.Int("jobs-workers"),
@@ -309,20 +309,20 @@ var ServerCommand = &cli.Command{
 			OrgResolver:    resolver,
 			MaxOrgsPerUser: cmd.Int("max-orgs-per-user"),
 			Custom: customserver.New(customserver.Options{
-				Store:  st,
-				Events: events,
+				Store: st,
+				Jobs:  jobs,
 			}),
 			PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
 				Store:   st,
 				BaseURL: baseURL,
-				Events:  events,
+				Jobs:    jobs,
 			}),
 		}
 		if cmd.IsSet("github-client-id") {
 			gh, err := githubserver.New(githubserver.Options{
 				Store:   st,
 				BaseURL: baseURL,
-				Events:  events,
+				Jobs:    jobs,
 				Config: &githubserver.Config{
 					AppID:         cmd.String("github-app-id"),
 					AppSlug:       cmd.String("github-app-slug"),
@@ -341,7 +341,7 @@ var ServerCommand = &cli.Command{
 			opts.Atlassian = atlassianserver.New(atlassianserver.Options{
 				Store:        st,
 				BaseURL:      baseURL,
-				Events:       events,
+				Jobs:         jobs,
 				ClientID:     cmd.String("atlassian-client-id"),
 				ClientSecret: cmd.String("atlassian-client-secret"),
 			})
@@ -354,13 +354,13 @@ var ServerCommand = &cli.Command{
 			Store:    st,
 			Registry: eventrouter.DefaultSchemaRegistry,
 		}
-		hooks := map[string]eventqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)}
+		hooks := map[string]jobqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)}
 		if opts.GitHub != nil {
 			hooks[githubserver.Source] = opts.GitHub.OutcomeHook
-			events.AddWorker(opts.GitHub.ReactionWorker())
+			jobs.AddWorker(opts.GitHub.ReactionWorker())
 		}
-		routing := eventqueue.NewRouting(router, tasks, hooks)
-		events.AddWorker(eventqueue.NewWorker(routing, events))
+		routing := jobqueue.NewRouting(router, tasks, hooks)
+		jobs.AddWorker(jobqueue.NewWorker(routing, jobs))
 		opts.Router = router
 		opts.Routing = routing
 		srv := server.New(opts)
@@ -396,7 +396,7 @@ var ServerCommand = &cli.Command{
 			sched := scheduler.New(scheduler.Options{
 				Store:     st,
 				Tasks:     tasks,
-				Events:    events,
+				Events:    jobs,
 				Interval:  interval,
 				BatchSize: cmd.Int("schedule-batch"),
 				Log:       slog.With("component", "scheduler"),
@@ -410,7 +410,7 @@ var ServerCommand = &cli.Command{
 			slog.Info("scheduler disabled (--schedule-poll=0)")
 		}
 
-		if err := events.Start(); err != nil {
+		if err := jobs.Start(); err != nil {
 			return fmt.Errorf("failed to start jobs client: %w", err)
 		}
 
@@ -428,7 +428,7 @@ var ServerCommand = &cli.Command{
 			<-ctx.Done()
 			stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			if err := events.Stop(stopCtx); err != nil {
+			if err := jobs.Stop(stopCtx); err != nil {
 				slog.Error("jobs client stop error", "err", err)
 			}
 		})

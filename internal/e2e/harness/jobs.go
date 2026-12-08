@@ -13,7 +13,7 @@ import (
 	"github.com/riverqueue/river"
 	"gotest.tools/v3/poll"
 
-	"github.com/gritzapp/gritz/internal/server/eventqueue"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
 )
 
@@ -23,7 +23,7 @@ var queueSuffix = "-e2e-" + uuid.NewString()
 
 var (
 	processOnce sync.Once
-	processJobs *eventqueue.Client
+	processJobs *jobqueue.Client
 	processErr  error
 )
 
@@ -32,9 +32,9 @@ var (
 // harness's store is on the one test pool. It works only this process's
 // queues. A route job is worked by the harness whose org it routes in (see
 // routeWorkers).
-func startProcessJobs(st *store.Store) (*eventqueue.Client, error) {
+func startProcessJobs(st *store.Store) (*jobqueue.Client, error) {
 	processOnce.Do(func() {
-		processJobs, processErr = eventqueue.New(context.Background(), eventqueue.Options{
+		processJobs, processErr = jobqueue.New(context.Background(), jobqueue.Options{
 			Store:       st,
 			DSN:         os.Getenv("TEST_DATABASE_URL"),
 			Workers:     10,
@@ -52,19 +52,19 @@ func startProcessJobs(st *store.Store) (*eventqueue.Client, error) {
 
 // routeWorkers holds, by org ID, the route worker of the harness that created
 // the org: its taskservice publishes to that harness's subscribers.
-var routeWorkers sync.Map // int64 → *eventqueue.Worker
+var routeWorkers sync.Map // int64 → *jobqueue.Worker
 
 // routeDispatcher works a route job with the worker of its org's harness.
 type routeDispatcher struct {
-	river.WorkerDefaults[eventqueue.RouteArgs]
+	river.WorkerDefaults[jobqueue.RouteArgs]
 }
 
-func (routeDispatcher) Work(ctx context.Context, job *river.Job[eventqueue.RouteArgs]) error {
+func (routeDispatcher) Work(ctx context.Context, job *river.Job[jobqueue.RouteArgs]) error {
 	w, ok := routeWorkers.Load(job.Args.OrgID)
 	if !ok {
 		return fmt.Errorf("e2e: route job for org %d, which no harness of this process created", job.Args.OrgID)
 	}
-	return w.(*eventqueue.Worker).Work(ctx, job)
+	return w.(*jobqueue.Worker).Work(ctx, job)
 }
 
 // drainEvents waits until every route job enqueued for the server's orgs is
@@ -81,7 +81,7 @@ func (s *Server) drainEvents() {
 				SELECT count(*) FROM `+store.RiverSchema+`.river_job
 				WHERE kind = $1 AND queue = $2 AND (args->>'org_id')::bigint = ANY($3)
 				AND finalized_at IS NULL`,
-				eventqueue.RouteArgs{}.Kind(), eventqueue.QueueEvents+queueSuffix, orgs,
+				jobqueue.RouteArgs{}.Kind(), jobqueue.QueueEvents+queueSuffix, orgs,
 			).Scan(&n)
 		})
 		if err != nil {

@@ -1,8 +1,8 @@
-// Package eventqueue runs the server's River client, shared by every job kind,
+// Package jobqueue runs the server's River client, shared by every job kind,
 // and routes events through it: producers insert one route job per event for
 // an org, and a worker routes each job in one transaction that also completes
 // it.
-package eventqueue
+package jobqueue
 
 import (
 	"context"
@@ -60,7 +60,7 @@ func (c *Client) Enqueue(ctx context.Context, orgID int64, events []model.InputE
 // Key inserts a job unique by orgID and that key.
 func (c *Client) EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error {
 	if len(events) == 0 {
-		panic("eventqueue: Enqueue of no events")
+		panic("jobqueue: Enqueue of no events")
 	}
 	for _, input := range events {
 		if input.URL == "" {

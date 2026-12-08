@@ -15,9 +15,9 @@ import (
 	"github.com/gritzapp/gritz/internal/server"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
-	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -84,7 +84,7 @@ func New(t *testing.T, opts *Options) *Harness {
 	}
 	ps := pubsub.NewLocalPubSub()
 	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: ps})
-	events, err := startProcessJobs(st)
+	jobs, err := startProcessJobs(st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,15 +97,15 @@ func New(t *testing.T, opts *Options) *Harness {
 		Store:    st,
 		Registry: eventrouter.DefaultSchemaRegistry,
 	}
-	routing := eventqueue.NewRouting(router, tasks, map[string]eventqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)})
+	routing := jobqueue.NewRouting(router, tasks, map[string]jobqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)})
 	s := &Server{
 		t:       t,
 		Store:   st,
 		appKey:  appKey,
 		tasks:   tasks,
 		timeout: cmp.Or(opts.Timeout, 30*time.Second),
-		routes:  eventqueue.NewWorker(routing, events),
-		events:  events,
+		routes:  jobqueue.NewWorker(routing, jobs),
+		jobs:    jobs,
 	}
 	// The server needs its own URL (the Atlassian webhook URL is built from
 	// it); an unstarted test server has already bound its listener.
@@ -122,16 +122,16 @@ func New(t *testing.T, opts *Options) *Harness {
 		Atlassian: atlassianserver.New(atlassianserver.Options{
 			Store:   st,
 			BaseURL: baseURL,
-			Events:  events,
+			Jobs:    jobs,
 		}),
 		Custom: customserver.New(customserver.Options{
-			Store:  st,
-			Events: events,
+			Store: st,
+			Jobs:  jobs,
 		}),
 		PagerDuty: pagerdutyserver.New(pagerdutyserver.Options{
 			Store:   st,
 			BaseURL: baseURL,
-			Events:  events,
+			Jobs:    jobs,
 		}),
 		Notify: notifyserver.New(notifyserver.Options{
 			Subscriber:  ps,

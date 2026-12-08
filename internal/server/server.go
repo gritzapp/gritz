@@ -16,9 +16,9 @@ import (
 	"github.com/gritzapp/gritz/internal/server/apiserver"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
-	"github.com/gritzapp/gritz/internal/server/eventqueue"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	// Registers the gritz source's link and event types.
 	_ "github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/mcpserver"
@@ -68,7 +68,7 @@ type Options struct {
 	Router *eventrouter.Router
 	// Routing routes TestEvent's fire and FireSchedule, with the outcome
 	// hooks.
-	Routing *eventqueue.Routing
+	Routing *jobqueue.Routing
 	Notify  *notifyserver.Server
 	AppKey  ed25519.PrivateKey
 	// OrgResolver authorizes cookie-authenticated (browser) operators on the

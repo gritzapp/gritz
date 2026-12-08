@@ -1,4 +1,4 @@
-package eventqueue
+package jobqueue
 
 import (
 	"context"
@@ -54,7 +54,7 @@ type Client struct {
 // completed in the caller's transactions. The pool connects lazily.
 func New(ctx context.Context, opts Options) (*Client, error) {
 	if opts.Workers <= 0 {
-		panic("eventqueue: New with no workers: every client works its queues")
+		panic("jobqueue: New with no workers: every client works its queues")
 	}
 	cfg, err := pgxpool.ParseConfig(opts.DSN)
 	if err != nil {
@@ -91,7 +91,7 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 // AddWorker registers w; call before Start.
 func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T]) {
 	if c.started {
-		panic("eventqueue: AddWorker after Start")
+		panic("jobqueue: AddWorker after Start")
 	}
 	river.AddWorker(c.workers, w)
 }
@@ -127,7 +127,7 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 		}
 	}
 	if o.Queue != QueueEvents && o.Queue != QueueReactions {
-		panic(fmt.Sprintf("eventqueue: job kind %q inserted on queue %q, which no client works", args.Kind(), o.Queue))
+		panic(fmt.Sprintf("jobqueue: job kind %q inserted on queue %q, which no client works", args.Kind(), o.Queue))
 	}
 	o.Queue += c.suffix
 	_, err := c.river.InsertTx(ctx, tx, args, &o)
