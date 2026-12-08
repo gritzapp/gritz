@@ -33,16 +33,11 @@ var registry = func() *eventrouter.SchemaRegistry {
 	return reg
 }()
 
-// routeOutcomes routes input in every org it reaches, as the event queue
-// does: one Route per org st.ListEventOrgs returns. It returns every org's
-// outcome.
+// routeOutcomes routes input in every org in its Orgs, as the event queue
+// does: one Route per org. It returns every org's outcome.
 func routeOutcomes(ctx context.Context, st *store.Store, r *eventqueue.Routing, input model.InputEvent) ([]eventrouter.RouteOutcome, error) {
-	orgs, err := st.ListEventOrgs(ctx, nil, input.UserID, input.Orgs)
-	if err != nil {
-		return nil, err
-	}
 	var outcomes []eventrouter.RouteOutcome
-	for _, orgID := range orgs {
+	for _, orgID := range input.Orgs {
 		o, err := r.Route(ctx, orgID, input)
 		if err != nil {
 			return nil, err
@@ -192,6 +187,7 @@ func TestRouteDeliversByKind(t *testing.T) {
 				Data:   "looks good",
 				URL:    url + "#issuecomment-9",
 				UserID: org.UserID,
+				Orgs:   []int64{org.OrgID},
 			})
 
 			// Assert
@@ -242,6 +238,7 @@ func TestRouteDeliversOncePerTask(t *testing.T) {
 		Type:   "pull_request_closed",
 		URL:    url,
 		UserID: org.UserID,
+		Orgs:   []int64{org.OrgID},
 	})
 
 	// Assert - one event, through the first link.
@@ -351,6 +348,7 @@ func TestRouteDeliveryWakeMessage(t *testing.T) {
 				Description: "PR comment from alice",
 				URL:         url,
 				UserID:      org.UserID,
+				Orgs:        []int64{org.OrgID},
 			})
 
 			// Assert
@@ -400,6 +398,7 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 		Data:        "@gritz please review",
 		URL:         "https://github.com/o/r/pull/1#issuecomment-9",
 		UserID:      org.UserID,
+		Orgs:        []int64{org.OrgID},
 		Attrs:       model.Attrs{"mention": {"gritz"}},
 	})
 
@@ -507,6 +506,7 @@ func TestRouteTriggerLink(t *testing.T) {
 				Type:   "pull_request_comment",
 				URL:    tt.url,
 				UserID: org.UserID,
+				Orgs:   []int64{org.OrgID},
 			})
 
 			// Assert
@@ -558,6 +558,7 @@ func TestRouteTriggerPrompt(t *testing.T) {
 				Type:   "issue_comment",
 				URL:    "https://github.com/o/r/issues/1",
 				UserID: org.UserID,
+				Orgs:   []int64{org.OrgID},
 			})
 
 			// Assert - one waking instruction per prompt, in order; none
@@ -636,6 +637,7 @@ func TestRouteTwoAgentsOnOneEvent(t *testing.T) {
 		Type:   "pull_request_opened",
 		URL:    "https://github.com/o/r/pull/1",
 		UserID: org.UserID,
+		Orgs:   []int64{org.OrgID},
 	})
 
 	// Assert - a task of each.
@@ -769,6 +771,7 @@ func TestRouteTriggerThenDeliveryThroughItsLink(t *testing.T) {
 		Type:   "pull_request_opened",
 		URL:    "https://github.com/o/r/pull/1",
 		UserID: org.UserID,
+		Orgs:   []int64{org.OrgID},
 	})
 	assert.NilError(t, err)
 	tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
@@ -870,9 +873,10 @@ func TestRouteInternalEvent(t *testing.T) {
 	assert.Equal(t, got.Status, model.TaskStatusPending)
 }
 
-func TestRouteEveryMemberOrg(t *testing.T) {
+func TestRouteOnlyInOrgs(t *testing.T) {
 	t.Parallel()
-	// Arrange - the actor is a member of two orgs with a matching trigger each.
+	// Arrange - the actor is a member of two orgs with a matching trigger
+	// each; the event names only the first.
 	s := teststore.New(t)
 	orgA := teststore.CreateOrg(t, s, nil)
 	orgB := teststore.CreateOrg(t, s, nil)
@@ -882,7 +886,7 @@ func TestRouteEveryMemberOrg(t *testing.T) {
 	agentA := teststore.CreateAgent(t, s, orgA, &model.Agent{
 		Triggers: []model.AgentTrigger{{Source: "github", Type: "issue_comment"}},
 	})
-	agentB := teststore.CreateAgent(t, s, orgB, &model.Agent{
+	teststore.CreateAgent(t, s, orgB, &model.Agent{
 		Triggers: []model.AgentTrigger{{Source: "github", Type: "issue_comment"}},
 	})
 	r := eventqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub()}), nil)
@@ -893,17 +897,18 @@ func TestRouteEveryMemberOrg(t *testing.T) {
 		Type:   "issue_comment",
 		URL:    "https://github.com/o/r/issues/1",
 		UserID: orgA.UserID,
+		Orgs:   []int64{orgA.OrgID},
 	})
 
-	// Assert - each org's agent created a task.
+	// Assert - only the named org's agent created a task.
 	assert.NilError(t, err)
-	assert.Equal(t, n, 2)
+	assert.Equal(t, n, 1)
 	tasksA, err := s.ListTasks(t.Context(), nil, orgA.OrgID)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, testx.ExtractField(tasksA, "AgentID"), []int64{agentA.ID})
 	tasksB, err := s.ListTasks(t.Context(), nil, orgB.OrgID)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, testx.ExtractField(tasksB, "AgentID"), []int64{agentB.ID})
+	assert.Assert(t, cmp.Len(tasksB, 0))
 }
 
 func TestRouteCustomEventDelivery(t *testing.T) {

@@ -61,9 +61,8 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Resolve the App installation to the orgs the event belongs to,
-	// independent of the actor's membership. These gate non-member routing: a
-	// Public rule on one of these orgs can fire even when the actor is unlinked.
+	// Resolve the App installation to the orgs the event routes in,
+	// independent of the actor's membership.
 	orgs, err := h.Store.ListOrgIDsByGitHubInstallation(r.Context(), nil, meta.InstallationID)
 	if err != nil {
 		slog.Error("failed to list orgs for GitHub installation", "err", err)
@@ -71,9 +70,9 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Look up the gritz user by GitHub user ID. A linked actor routes to their
-	// member orgs as before; an unlinked actor keeps an empty UserID and routes
-	// only via Public rules on the installation's orgs.
+	// Look up the gritz user by GitHub user ID. A linked actor is a member in
+	// those of the installation's orgs they belong to; an unlinked actor keeps
+	// an empty UserID and routes only via public triggers and link kinds.
 	var userID string
 	user, err := h.Store.GetUserByGitHubUserID(r.Context(), nil, meta.AuthorID)
 	switch {

@@ -79,9 +79,9 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "ignored")
 		return
 	}
-	// Look up the gritz user by Atlassian account ID. A linked actor routes to
-	// their member orgs as before; an unlinked actor keeps an empty UserID and
-	// routes only via Public rules on Orgs.
+	// Look up the gritz user by Atlassian account ID. A linked actor is a member
+	// in Orgs when they belong to it; an unlinked actor keeps an empty UserID and
+	// routes only via public triggers and link kinds.
 	var userID string
 	user, err := h.Store.GetUserByAtlassianAccountID(r.Context(), nil, meta.AuthorAccountID)
 	switch {
@@ -96,9 +96,8 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for i := range inputs {
-		// The event belongs to the org addressed by the ?org= param, independent
-		// of the actor's membership. It gates non-member routing: a Public rule on
-		// this org can fire even when the actor is unlinked.
+		// The event routes in the org addressed by the ?org= param, independent
+		// of the actor's membership.
 		inputs[i].Orgs = []int64{orgID}
 		inputs[i].UserID = userID
 	}
