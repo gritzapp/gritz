@@ -3,6 +3,15 @@ name: Release
 on:
   push:
     branches: [ master ]
+  # Cuts a beta from the chosen ref: vX.(Y+1).0-beta.N, after the latest stable
+  # tag. release-please reads its version from the manifest, so beta tags don't
+  # affect it.
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the beta to production
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -10,27 +19,46 @@ permissions:
   packages: write
 
 jobs:
-  release-please:
+  tag:
     runs-on: ubuntu-latest
     outputs:
-      release_created: ${{ steps.release-please.outputs.release_created }}
-      tag_name: ${{ steps.release-please.outputs.tag_name }}
+      created: ${{ steps.release-please.outputs.release_created || steps.beta.outputs.created }}
+      tag_name: ${{ steps.release-please.outputs.tag_name || steps.beta.outputs.tag_name }}
     steps:
       - id: release-please
+        if: github.event_name == 'push'
         uses: googleapis/release-please-action@v5
         with:
           config-file: .release-please-config.json
           manifest-file: .release-please-manifest.json
           target-branch: master
 
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: beta
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          latest=$(git tag -l 'v*' --sort=-v:refname | grep -v -- - | head -n1)
+          IFS=. read -r major minor _ <<< "${latest#v}"
+          base="v${major}.$((minor + 1)).0"
+          n=$(git tag -l "${base}-beta.*" | sed "s/^${base}-beta\.//" | sort -n | tail -n1)
+          tag="${base}-beta.$(( ${n:-0} + 1 ))"
+          git tag "$tag"
+          git push origin "refs/tags/$tag"
+          echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
+          echo "created=true" >> "$GITHUB_OUTPUT"
+
   release:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: tag
+    if: needs.tag.outputs.created == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.tag.outputs.tag_name }}
           fetch-depth: 0
 
       - name: Set up Go
@@ -59,13 +87,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   docker:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: tag
+    if: needs.tag.outputs.created == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.tag.outputs.tag_name }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -83,9 +111,9 @@ jobs:
         with:
           images: ghcr.io/gritzapp/server
           tags: |
-            type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag_name }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag_name }}
-            type=semver,pattern={{major}},value=${{ needs.release-please.outputs.tag_name }}
+            type=semver,pattern={{version}},value=${{ needs.tag.outputs.tag_name }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.tag.outputs.tag_name }}
+            type=semver,pattern={{major}},value=${{ needs.tag.outputs.tag_name }}
 
       - name: Runner meta
         id: runner-meta
@@ -93,9 +121,9 @@ jobs:
         with:
           images: ghcr.io/gritzapp/runner
           tags: |
-            type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag_name }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag_name }}
-            type=semver,pattern={{major}},value=${{ needs.release-please.outputs.tag_name }}
+            type=semver,pattern={{version}},value=${{ needs.tag.outputs.tag_name }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.tag.outputs.tag_name }}
+            type=semver,pattern={{major}},value=${{ needs.tag.outputs.tag_name }}
 
       - name: Build and push server
         uses: docker/build-push-action@v7
@@ -105,7 +133,7 @@ jobs:
           platforms: linux/amd64
           push: true
           build-args: |
-            VERSION=${{ needs.release-please.outputs.tag_name }}
+            VERSION=${{ needs.tag.outputs.tag_name }}
           tags: ${{ steps.server-meta.outputs.tags }}
           labels: ${{ steps.server-meta.outputs.labels }}
           cache-from: type=gha
@@ -119,17 +147,17 @@ jobs:
           platforms: linux/amd64
           push: true
           build-args: |
-            VERSION=${{ needs.release-please.outputs.tag_name }}
+            VERSION=${{ needs.tag.outputs.tag_name }}
           tags: ${{ steps.runner-meta.outputs.tags }}
           labels: ${{ steps.runner-meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # Deploys live in gritzapp/infra. Waiting on every release job keeps the old
-  # behaviour of deploying only releases that published completely.
+  # Deploys live in gritzapp/infra. Waiting on every release job deploys only
+  # releases that published completely. Betas deploy only when asked to.
   trigger-deploy:
-    needs: [release-please, release, docker]
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: [tag, release, docker]
+    if: needs.tag.outputs.created == 'true' && (github.event_name == 'push' || inputs.deploy)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/create-github-app-token@v2
@@ -143,7 +171,7 @@ jobs:
       - name: Dispatch deploy
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          TAG: ${{ needs.tag.outputs.tag_name }}
         run: |
           gh api repos/gritzapp/infra/dispatches \
             -f event_type=release \
