@@ -10,10 +10,10 @@ JOIN tasks t ON l.task_id = t.id
 WHERE l.task_id = $1 AND t.org_id = $2
 ORDER BY l.created_at ASC;
 
--- name: DisableLinks :many
-UPDATE task_links SET disabled_at = sqlc.arg(at)
-WHERE id = ANY(sqlc.arg(ids)::BIGINT[]) AND disabled_at IS NULL
-RETURNING id;
+-- name: DisableLink :one
+UPDATE task_links SET disabled_at = now()
+WHERE id = sqlc.arg(id) AND task_id = sqlc.arg(task_id) AND disabled_at IS NULL
+RETURNING *;
 
 -- name: FindSubscribedLinks :many
 SELECT l.id, l.task_id, l.relevance, l.url, l.title, l.created_at, l.kind, l.claim, t.org_id, t.agent_id

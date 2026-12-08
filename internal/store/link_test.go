@@ -8,6 +8,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 )
 
@@ -84,39 +85,45 @@ func TestFindSubscribedLinks(t *testing.T) {
 	}}, cmpopts.IgnoreFields(model.Link{}, "ID", "CreatedAt"))
 }
 
-func TestDisableLinks(t *testing.T) {
+func TestDisableLink(t *testing.T) {
 	t.Parallel()
-	// Arrange - a task with two links.
+	// Arrange - two tasks with a link each.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
-		Links: []teststore.LinkOptions{
-			{URL: "https://github.com/o/r/pull/5", Kind: "owned-pr"},
-			{URL: "https://github.com/o/r/pull/6", Kind: "owned-pr"},
-		},
+		Links: []teststore.LinkOptions{{URL: "https://github.com/o/r/pull/5", Kind: "owned-pr"}},
+	})
+	other := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
+		Links: []teststore.LinkOptions{{URL: "https://github.com/o/r/pull/6", Kind: "owned-pr"}},
 	})
 	links, err := s.ListLinksByTask(t.Context(), nil, task.ID, org.OrgID)
 	assert.NilError(t, err)
-	assert.Equal(t, len(links), 2)
-	first := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	second := first.Add(time.Hour)
-
-	// Act - disable the first link, then both.
-	disabled, err := s.DisableLinks(t.Context(), nil, []int64{links[0].ID}, first)
-	assert.NilError(t, err)
-	again, err := s.DisableLinks(t.Context(), nil, []int64{links[0].ID, links[1].ID}, second)
-	assert.NilError(t, err)
-	repeat, err := s.DisableLinks(t.Context(), nil, []int64{links[0].ID, links[1].ID}, second)
+	otherLinks, err := s.ListLinksByTask(t.Context(), nil, other.ID, org.OrgID)
 	assert.NilError(t, err)
 
-	// Assert - each call returns only the links it disabled, and a disabled
-	// link keeps the time it was first disabled.
-	assert.DeepEqual(t, disabled, []int64{links[0].ID})
-	assert.DeepEqual(t, again, []int64{links[1].ID})
-	assert.DeepEqual(t, repeat, []int64{})
+	// Act
+	disabled, err := s.DisableLink(t.Context(), nil, task.ID, links[0].ID)
+
+	// Assert - the link comes back disabled, as ListLinksByTask then sees it.
+	assert.NilError(t, err)
+	assert.Assert(t, disabled.DisabledAt != nil)
+	assert.DeepEqual(t, disabled, links[0], cmpopts.IgnoreFields(model.Link{}, "DisabledAt"))
 	got, err := s.ListLinksByTask(t.Context(), nil, task.ID, org.OrgID)
 	assert.NilError(t, err)
-	assert.Equal(t, len(got), 2)
-	assert.DeepEqual(t, got[0].DisabledAt, &first)
-	assert.DeepEqual(t, got[1].DisabledAt, &second)
+	assert.DeepEqual(t, got, []*model.Link{disabled})
+
+	// Act - disable it again.
+	_, err = s.DisableLink(t.Context(), nil, task.ID, links[0].ID)
+
+	// Assert - an already disabled link isn't found.
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
+
+	// Act - another task's link.
+	_, err = s.DisableLink(t.Context(), nil, task.ID, otherLinks[0].ID)
+
+	// Assert - not found, and left enabled.
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
+	got, err = s.ListLinksByTask(t.Context(), nil, other.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, otherLinks)
 }

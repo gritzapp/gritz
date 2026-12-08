@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -119,7 +118,7 @@ func (s *Server) newLink(ctx context.Context, task *model.Task, kind, url, relev
 	return entry.NewLink(canonical, relevance), nil
 }
 
-// DisableLink disables the task's links on a URL.
+// DisableLink disables one of the task's links.
 func (s *Server) DisableLink(ctx context.Context, req *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	// Gated like CreateLink: coarse check first, then against the loaded row.
@@ -139,110 +138,42 @@ func (s *Server) DisableLink(ctx context.Context, req *gritzv1.DisableLinkReques
 	if task.Archived {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task %d is archived", task.ID))
 	}
-	agent, err := s.store.GetAgent(ctx, nil, task.OrgID, task.AgentID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	var matched, disabled []*model.Link
+	var link *model.Link
 	err = s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
-		links, err := s.store.ListLinksByTask(ctx, tx, task.ID, task.OrgID)
+		link, err = s.store.DisableLink(ctx, tx, task.ID, req.LinkId)
 		if err != nil {
 			return err
 		}
-		matched = matchLinks(agent, links, req.Url)
-		if len(matched) == 0 {
-			var enabled []string
-			for _, l := range links {
-				if l.DisabledAt == nil {
-					enabled = append(enabled, strconv.Quote(l.URL))
-				}
-			}
-			if len(enabled) == 0 {
-				return connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d has no link on %q, and no enabled links", task.ID, req.Url))
-			}
-			return connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d has no link on %q: its enabled links are on %s", task.ID, req.Url, strings.Join(slices.Compact(slices.Sorted(slices.Values(enabled))), ", ")))
-		}
-		// Take the lock routing takes on each resource, so a route already
-		// planning on it finishes first and none that starts later sees the
-		// links. Sorted, so two callers lock in the same order.
-		urls := slices.Sorted(slices.Values(slicex.Map(matched, func(l *model.Link) string { return l.URL })))
-		for _, url := range slices.Compact(urls) {
-			if err := s.store.LockResource(ctx, tx, task.OrgID, url); err != nil {
-				return err
-			}
-		}
-		// Truncated to the column's precision, so the response matches what
-		// ListLinks returns later.
-		at := time.Now().UTC().Truncate(time.Microsecond)
-		ids, err := s.store.DisableLinks(ctx, tx, slicex.Map(matched, func(l *model.Link) int64 { return l.ID }), at)
-		if err != nil {
+		if err := s.store.CreateEvent(ctx, tx, &model.Event{
+			TaskID:  task.ID,
+			OrgID:   task.OrgID,
+			Payload: link.DisableEventPayload(),
+		}); err != nil {
 			return err
-		}
-		for _, l := range matched {
-			if !slices.Contains(ids, l.ID) {
-				continue
-			}
-			l.DisabledAt = &at
-			disabled = append(disabled, l)
-			if err := s.store.CreateEvent(ctx, tx, &model.Event{
-				TaskID:  task.ID,
-				OrgID:   task.OrgID,
-				Payload: l.DisableEventPayload(),
-			}); err != nil {
-				return err
-			}
 		}
 		return tx.Commit(ctx)
 	})
 	if err != nil {
-		if connect.CodeOf(err) != connect.CodeUnknown {
-			return nil, err
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d has no enabled link %d", task.ID, req.LinkId))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	if len(disabled) > 0 {
-		s.log.InfoContext(ctx, "links disabled", "url", req.Url, "count", len(disabled))
-		resources := []model.NotificationResource{{Action: "updated", Type: "task_links", ID: task.ID}}
-		for _, l := range disabled {
-			resources = append(resources, model.NotificationResource{Action: "updated", Type: "link", ID: l.ID})
-		}
-		s.publish(model.Notification{
-			Type:      "change",
-			Resources: resources,
-			OrgID:     caller.OrgID,
-			UserID:    caller.ID,
-			ClientID:  caller.ClientID,
-			Time:      time.Now(),
-		})
-	}
+	s.log.InfoContext(ctx, "link disabled", "id", link.ID, "url", link.URL, "kind", link.Kind)
+	s.publish(model.Notification{
+		Type: "change",
+		Resources: []model.NotificationResource{
+			{Action: "updated", Type: "task_links", ID: task.ID},
+			{Action: "updated", Type: "link", ID: link.ID},
+		},
+		OrgID:    caller.OrgID,
+		UserID:   caller.ID,
+		ClientID: caller.ClientID,
+		Time:     time.Now(),
+	})
 	return &gritzv1.DisableLinkResponse{
-		Links: slicex.Map(matched, protoconv.LinkToProto),
+		Link: protoconv.LinkToProto(link),
 	}, nil
-}
-
-// matchLinks returns the links url names: those whose URL equals it, or is
-// what the link type of the link's kind canonicalizes it to. A link whose kind
-// the agent no longer has matches by equality only.
-func matchLinks(agent *model.Agent, links []*model.Link, url string) []*model.Link {
-	var matched []*model.Link
-	for _, l := range links {
-		if l.URL == url {
-			matched = append(matched, l)
-			continue
-		}
-		entry, ok := agent.Link(l.Kind)
-		if !ok {
-			continue
-		}
-		lt, ok := eventrouter.DefaultSchemaRegistry.LinkType(entry.Type)
-		if !ok {
-			panic(fmt.Sprintf("apiserver: agent %d link kind %q names unregistered link type %q", agent.ID, l.Kind, entry.Type))
-		}
-		if canonical, ok := lt.Canonical(url); ok && canonical == l.URL {
-			matched = append(matched, l)
-		}
-	}
-	return matched
 }
 
 func (s *Server) ListLinks(ctx context.Context, req *gritzv1.ListLinksRequest) (*gritzv1.ListLinksResponse, error) {

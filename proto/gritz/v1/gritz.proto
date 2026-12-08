@@ -437,23 +437,19 @@ message CreateLinkResponse {
   TaskLink link = 1;
 }
 
-// DisableLinkRequest stops a task's links on url from receiving events and
-// holding their claims. url matches a link when it equals the link's URL or
-// the link type of the link's kind canonicalizes it to the link's URL, so the
-// URL the task passed to CreateLink works. Every enabled link of the task on
-// url is disabled. Links that are already disabled are left as they are, so
-// disabling twice does nothing. It fails with `not_found`, listing the task's
-// enabled link URLs, when no link of the task matches url, and with
-// `failed_precondition` on an archived task. There is no way to enable a link
-// again: create a new one with CreateLink.
+// DisableLinkRequest disables the task's link link_id: the link stops
+// receiving events and holding its claim. It fails with `not_found` when the
+// task has no enabled link with that id, whether the id is unknown or the link
+// is already disabled, and with `failed_precondition` on an archived task.
+// There is no way to enable a link again: create a new one with CreateLink.
 message DisableLinkRequest {
   int64 task_id = 1;
-  string url = 2;
+  int64 link_id = 2;
 }
 
 message DisableLinkResponse {
-  // The task's links on url, including those that were already disabled.
-  repeated TaskLink links = 1;
+  // The link it disabled.
+  TaskLink link = 1;
 }
 
 message ListLinksRequest {

@@ -8,8 +8,6 @@ package sqlc
 import (
 	"context"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createLink = `-- name: CreateLink :one
@@ -43,35 +41,32 @@ func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) (int64, 
 	return id, err
 }
 
-const disableLinks = `-- name: DisableLinks :many
-UPDATE task_links SET disabled_at = $1
-WHERE id = ANY($2::BIGINT[]) AND disabled_at IS NULL
-RETURNING id
+const disableLink = `-- name: DisableLink :one
+UPDATE task_links SET disabled_at = now()
+WHERE id = $1 AND task_id = $2 AND disabled_at IS NULL
+RETURNING id, task_id, relevance, url, title, created_at, kind, claim, disabled_at
 `
 
-type DisableLinksParams struct {
-	At  pgtype.Timestamp `json:"at"`
-	Ids []int64          `json:"ids"`
+type DisableLinkParams struct {
+	ID     int64 `json:"id"`
+	TaskID int64 `json:"task_id"`
 }
 
-func (q *Queries) DisableLinks(ctx context.Context, arg DisableLinksParams) ([]int64, error) {
-	rows, err := q.db.Query(ctx, disableLinks, arg.At, arg.Ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []int64{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) DisableLink(ctx context.Context, arg DisableLinkParams) (TaskLink, error) {
+	row := q.db.QueryRow(ctx, disableLink, arg.ID, arg.TaskID)
+	var i TaskLink
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.Relevance,
+		&i.Url,
+		&i.Title,
+		&i.CreatedAt,
+		&i.Kind,
+		&i.Claim,
+		&i.DisabledAt,
+	)
+	return i, err
 }
 
 const findSubscribedLinks = `-- name: FindSubscribedLinks :many

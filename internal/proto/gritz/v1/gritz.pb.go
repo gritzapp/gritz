@@ -2719,19 +2719,15 @@ func (x *CreateLinkResponse) GetLink() *TaskLink {
 	return nil
 }
 
-// DisableLinkRequest stops a task's links on url from receiving events and
-// holding their claims. url matches a link when it equals the link's URL or
-// the link type of the link's kind canonicalizes it to the link's URL, so the
-// URL the task passed to CreateLink works. Every enabled link of the task on
-// url is disabled. Links that are already disabled are left as they are, so
-// disabling twice does nothing. It fails with `not_found`, listing the task's
-// enabled link URLs, when no link of the task matches url, and with
-// `failed_precondition` on an archived task. There is no way to enable a link
-// again: create a new one with CreateLink.
+// DisableLinkRequest disables the task's link link_id: the link stops
+// receiving events and holding its claim. It fails with `not_found` when the
+// task has no enabled link with that id, whether the id is unknown or the link
+// is already disabled, and with `failed_precondition` on an archived task.
+// There is no way to enable a link again: create a new one with CreateLink.
 type DisableLinkRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TaskId        int64                  `protobuf:"varint,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	LinkId        int64                  `protobuf:"varint,2,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2773,17 +2769,17 @@ func (x *DisableLinkRequest) GetTaskId() int64 {
 	return 0
 }
 
-func (x *DisableLinkRequest) GetUrl() string {
+func (x *DisableLinkRequest) GetLinkId() int64 {
 	if x != nil {
-		return x.Url
+		return x.LinkId
 	}
-	return ""
+	return 0
 }
 
 type DisableLinkResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The task's links on url, including those that were already disabled.
-	Links         []*TaskLink `protobuf:"bytes,1,rep,name=links,proto3" json:"links,omitempty"`
+	// The link it disabled.
+	Link          *TaskLink `protobuf:"bytes,1,opt,name=link,proto3" json:"link,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2818,9 +2814,9 @@ func (*DisableLinkResponse) Descriptor() ([]byte, []int) {
 	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{45}
 }
 
-func (x *DisableLinkResponse) GetLinks() []*TaskLink {
+func (x *DisableLinkResponse) GetLink() *TaskLink {
 	if x != nil {
-		return x.Links
+		return x.Link
 	}
 	return nil
 }
@@ -7421,8 +7417,9 @@ type TestEventAgent struct {
 	AgentId int64                  `protobuf:"varint,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	// The index of the agent's first trigger that matched, or -1 if none did.
 	TriggerIndex int32 `protobuf:"varint,2,opt,name=trigger_index,json=triggerIndex,proto3" json:"trigger_index,omitempty"`
-	// The unarchived tasks holding a claim the matched trigger yields to. When
-	// any are listed, the trigger creates no task.
+	// The tasks holding a claim the matched trigger yields to, through a link
+	// that is enabled on an unarchived task. When any are listed, the trigger
+	// creates no task.
 	YieldedTo []int64 `protobuf:"varint,3,rep,packed,name=yielded_to,json=yieldedTo,proto3" json:"yielded_to,omitempty"`
 	// The task the matched trigger created; set only when fired, and 0 if it
 	// yielded.
@@ -8015,8 +8012,9 @@ type AgentTrigger struct {
 	// Whether it also matches events from people who aren't members of the org.
 	// Required when the event type is public.
 	Public bool `protobuf:"varint,4,opt,name=public,proto3" json:"public,omitempty"`
-	// Claim names: the trigger creates no task while an unarchived task holds a
-	// link with one of these claims on the event's resource.
+	// Claim names: the trigger creates no task while a task holds a link with
+	// one of these claims on the event's resource, while the link is enabled
+	// and its task unarchived.
 	YieldTo []string `protobuf:"bytes,5,rep,name=yield_to,json=yieldTo,proto3" json:"yield_to,omitempty"`
 	// A link kind of the same agent whose type the event type declares. The
 	// created task gets a subscribed link of that kind to the event's resource.
@@ -8866,12 +8864,12 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x05title\x18\x04 \x01(\tR\x05title\x12\x12\n" +
 	"\x04kind\x18\a \x01(\tR\x04kindJ\x04\b\x05\x10\x06J\x04\b\x06\x10\a\"<\n" +
 	"\x12CreateLinkResponse\x12&\n" +
-	"\x04link\x18\x01 \x01(\v2\x12.gritz.v1.TaskLinkR\x04link\"?\n" +
+	"\x04link\x18\x01 \x01(\v2\x12.gritz.v1.TaskLinkR\x04link\"F\n" +
 	"\x12DisableLinkRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\x10\n" +
-	"\x03url\x18\x02 \x01(\tR\x03url\"?\n" +
-	"\x13DisableLinkResponse\x12(\n" +
-	"\x05links\x18\x01 \x03(\v2\x12.gritz.v1.TaskLinkR\x05links\"+\n" +
+	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\x17\n" +
+	"\alink_id\x18\x02 \x01(\x03R\x06linkId\"=\n" +
+	"\x13DisableLinkResponse\x12&\n" +
+	"\x04link\x18\x01 \x01(\v2\x12.gritz.v1.TaskLinkR\x04link\"+\n" +
 	"\x10ListLinksRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\"h\n" +
 	"\x11ListLinksResponse\x12(\n" +
@@ -9573,7 +9571,7 @@ var file_gritz_v1_gritz_proto_depIdxs = []int32{
 	162, // 24: gritz.v1.TaskLink.created_at:type_name -> google.protobuf.Timestamp
 	162, // 25: gritz.v1.TaskLink.disabled_at:type_name -> google.protobuf.Timestamp
 	44,  // 26: gritz.v1.CreateLinkResponse.link:type_name -> gritz.v1.TaskLink
-	44,  // 27: gritz.v1.DisableLinkResponse.links:type_name -> gritz.v1.TaskLink
+	44,  // 27: gritz.v1.DisableLinkResponse.link:type_name -> gritz.v1.TaskLink
 	44,  // 28: gritz.v1.ListLinksResponse.links:type_name -> gritz.v1.TaskLink
 	143, // 29: gritz.v1.ListLinksResponse.kinds:type_name -> gritz.v1.AgentLink
 	162, // 30: gritz.v1.Event.created_at:type_name -> google.protobuf.Timestamp

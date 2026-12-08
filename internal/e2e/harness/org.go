@@ -257,18 +257,6 @@ func (o *Org) CreateLink(req *gritzv1.CreateLinkRequest) *gritzv1.TaskLink {
 	return resp.Link
 }
 
-// DisableLink disables a task's links on a URL, as the agent's disable_link
-// tool does.
-func (o *Org) DisableLink(req *gritzv1.DisableLinkRequest) []*gritzv1.TaskLink {
-	t := o.server.t
-	t.Helper()
-	resp, err := o.Client.DisableLink(t.Context(), req)
-	if err != nil {
-		t.Fatalf("DisableLink: %v", err)
-	}
-	return resp.Links
-}
-
 // ListLinks returns a task's links, as the task page shows them.
 func (o *Org) ListLinks(req *gritzv1.ListLinksRequest) []*gritzv1.TaskLink {
 	t := o.server.t
