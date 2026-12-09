@@ -43,9 +43,9 @@ func (s *Server) AddTools(server *mcp.Server) {
 	}, s.disableLink)
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "report",
-		Description: "Report a problem or log message for the current task",
-	}, s.report)
+		Name:        "reply",
+		Description: "Post a reply on the task.",
+	}, s.reply)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "update_my_task",
@@ -98,25 +98,19 @@ func (s *Server) disableLink(ctx context.Context, req *mcp.CallToolRequest, inpu
 	return textResult("Link disabled: %s", resp.GetLink().GetUrl()), nil, nil
 }
 
-type reportInput struct {
-	Message string `json:"message" jsonschema:"The message to report"`
+type replyInput struct {
+	Text string `json:"text" jsonschema:"The reply"`
 }
 
-func (s *Server) report(ctx context.Context, req *mcp.CallToolRequest, input reportInput) (*mcp.CallToolResult, any, error) {
-	// The wire is unchanged (UploadLogs) until the agent surface lands, but the
-	// server now re-points the `llm` channel onto the event stream: this upload
-	// appends a from-agent `report` event rather than a logs row.
-	_, err := s.client.UploadLogs(ctx, &gritzv1.UploadLogsRequest{
+func (s *Server) reply(ctx context.Context, req *mcp.CallToolRequest, input replyInput) (*mcp.CallToolResult, any, error) {
+	if _, err := s.client.Reply(ctx, &gritzv1.ReplyRequest{
 		TaskId: s.task.ID,
-		Entries: []*gritzv1.LogEntry{
-			{Type: "llm", Content: input.Message},
-		},
-	})
-	if err != nil {
-		return mcpx.ErrorResult("failed to upload log: %v", err), nil, nil
+		Text:   input.Text,
+	}); err != nil {
+		return mcpx.ErrorResult("failed to reply: %v", err), nil, nil
 	}
 
-	return textResult("Report submitted"), nil, nil
+	return textResult("Reply sent"), nil, nil
 }
 
 type updateMyTaskInput struct {

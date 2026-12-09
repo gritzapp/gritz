@@ -284,8 +284,8 @@ function LinkRow({ item }: { item: Extract<TimelineItem, { kind: 'link' }> }) {
 
 // ----- report row ------------------------------------------------------------
 
-// Reports ARE the agent's output (written via the `report` tool). Each report
-// renders as its own entry, under the agent's name.
+// Reports ARE the agent's output (its replies are messages from the task).
+// Each report renders as its own entry, under the agent's name.
 function ReportRow({
   item,
   agentName,

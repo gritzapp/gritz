@@ -1,9 +1,11 @@
 package scenario_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gritzapp/gritz/internal/e2e/harness"
+	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -76,4 +78,52 @@ func TestWake_CancelledAtBoundary(t *testing.T) {
 	run1.WaitCancelled()
 	task.WaitStatus(gritzv1.TaskStatus_CANCELLED)
 	assert.Assert(t, cmp.Len(h.Agent.Runs(task.ID), 1))
+}
+
+// The agent's reply, sent with the task's token as its reply tool does, is a
+// message from the task: it doesn't wake the task, and it never reaches the
+// agent's next brief.
+func TestWake_ReplyDoesNotWake(t *testing.T) {
+	t.Parallel()
+	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
+	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
+		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+	})
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: task.ID})
+	run1 := h.Agent.WaitRun(task.ID)
+
+	_, err := token.Client.Reply(t.Context(), &gritzv1.ReplyRequest{TaskId: task.ID, Text: "did the thing"})
+	assert.NilError(t, err)
+
+	// The reply is recorded as the task's message, with no wake.
+	assert.DeepEqual(t,
+		task.FilterEvents(harness.EventFilter{Types: []string{model.EventTypeMessage}}),
+		[]*gritzv1.Event{{
+			TaskId: task.ID,
+			Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:  "did the thing",
+				Actor: &gritzv1.Actor{Kind: model.ActorKindTask},
+			}},
+		}},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+
+	// The run ends without another one pending.
+	run1.Complete()
+	got := task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
+	assert.Equal(t, got.Version, int64(1))
+	assert.Equal(t, got.Command, gritzv1.TaskCommand_NONE)
+
+	// The next run's brief has the new instruction but not the reply.
+	task.Update(&gritzv1.UpdateTaskRequest{
+		Start:           true,
+		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+	})
+	run2 := h.Agent.WaitRun(task.ID)
+	assert.Assert(t, cmp.Contains(run2.Prompt, "more"))
+	assert.Assert(t, !strings.Contains(run2.Prompt, "did the thing"), "prompt has the reply: %s", run2.Prompt)
+	run2.Complete()
+	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
+	assert.Assert(t, cmp.Len(h.Agent.Runs(task.ID), 2))
 }

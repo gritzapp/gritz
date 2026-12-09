@@ -23,7 +23,7 @@ When you create a resource (PR, issue, comment), record it with gritz:create_lin
 {{ end }}{{ else }}Your agent has no link kinds, so you cannot create links.
 {{ end -}}
 Prefer web URLs a user can visit over API URLs.
-Use gritz:report to log important observations. Your text responses are not visible to users — only tool calls are.
+Use gritz:reply to tell the user what you did or found. Your text responses are not visible to users — only tool calls are.
 {{- if .Prompt}}
 
 {{ .Prompt }}
