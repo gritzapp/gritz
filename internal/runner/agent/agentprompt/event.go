@@ -30,6 +30,9 @@ func renderEvent(event *gritzv1.Event) string {
 		if p.GetUrl() != "" {
 			b.WriteString("\nSource: " + p.GetUrl())
 		}
+	case *gritzv1.Event_Message:
+		b.WriteString("### " + messageHeading(event) + " — " + ts + "\n")
+		b.WriteString(arm.Message.GetText())
 	case *gritzv1.Event_External:
 		p := arm.External
 		b.WriteString("### External Event — " + ts + "\n")
@@ -105,6 +108,20 @@ func renderDetails(details map[string]string) string {
 		return "{}"
 	}
 	return string(out)
+}
+
+// messageHeading names a message event by its actor: "Message from alice"
+// (user), "Message from trigger" (router), "Message" for the unspecified
+// actor, and "Reply" for a message from the task itself.
+func messageHeading(event *gritzv1.Event) string {
+	p := protoconv.EventPayloadFromProto(event).(*model.MessagePayload)
+	if !p.Inbound() {
+		return "Reply"
+	}
+	if l := p.Actor.Label(); l != "" {
+		return "Message from " + l
+	}
+	return "Message"
 }
 
 // lifecycleSummary renders a lifecycle event's human-readable summary line

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/gritzclient"
+	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc"
 	"github.com/gritzapp/gritz/internal/runner/eventfile"
@@ -62,6 +63,14 @@ func instruction(id int64, text string) *gritzv1.Event {
 	}
 }
 
+// message returns a message event with id, text and actor.
+func message(id int64, text string, actor model.Actor) *gritzv1.Event {
+	return &gritzv1.Event{
+		Id:      id,
+		Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: text, Actor: &gritzv1.Actor{Kind: actor.Kind, Name: actor.Name}}},
+	}
+}
+
 // runPrompt runs driver once with a fresh log file and returns the prompt the
 // dummy agent logged.
 func runPrompt(t *testing.T, driver *Driver) string {
@@ -79,23 +88,36 @@ func runPrompt(t *testing.T, driver *Driver) string {
 
 func TestDriverRun_PromptFromEventFile(t *testing.T) {
 	t.Parallel()
-	// Arrange - the first run's file holds an instruction and a command event
+	// Arrange - the first run's file holds an instruction, a message of every
+	// actor kind and a command event
 	driver, _ := setupDriver(t, &Config{Type: TypeDummy})
 	_, err := driver.Events.Append([]*gritzv1.Event{
 		instruction(5, "first-instruction"),
-		{Id: 6, Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{Command: gritzv1.TaskCommand_START}}},
+		message(6, "user-message", model.UserActor("alice")),
+		message(7, "router-message", model.RouterActor),
+		message(8, "runner-message", model.RunnerActor),
+		message(9, "unspecified-message", model.Actor{}),
+		message(10, "task-reply", model.TaskActor),
+		{Id: 11, Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{Command: gritzv1.TaskCommand_START}}},
 	})
 	assert.NilError(t, err)
 
 	// Act - the first run
 	first := runPrompt(t, driver)
 
-	// Assert - the brief carries the instruction, and the cursor is the last
-	// stored event, of any type
+	// Assert - the brief carries the instruction and the inbound messages by
+	// their actor (the log quotes the prompt, so its newlines read \n), but
+	// not the task's own reply, and the cursor is the last stored event, of
+	// any type
 	assert.Assert(t, cmp.Contains(first, "first-instruction"))
+	assert.Assert(t, cmp.Contains(first, "### Message from alice — 1970-01-01 00:00 UTC\\nuser-message"))
+	assert.Assert(t, cmp.Contains(first, "### Message from trigger — 1970-01-01 00:00 UTC\\nrouter-message"))
+	assert.Assert(t, cmp.Contains(first, "### Message — 1970-01-01 00:00 UTC\\nrunner-message"))
+	assert.Assert(t, cmp.Contains(first, "### Message — 1970-01-01 00:00 UTC\\nunspecified-message"))
+	assert.Assert(t, !strings.Contains(first, "task-reply"), "brief carries the task's reply: %s", first)
 	cfg, err := driver.Config.Load(1)
 	assert.NilError(t, err)
-	assert.Equal(t, cfg.PromptedEventID, int64(6))
+	assert.Equal(t, cfg.PromptedEventID, int64(11))
 
 	// Arrange - an instruction committed late is stored after the prompted
 	// events, with an id below them
@@ -108,6 +130,7 @@ func TestDriverRun_PromptFromEventFile(t *testing.T) {
 	// Assert - the wake carries only the late instruction
 	assert.Assert(t, cmp.Contains(wake, "late-instruction"))
 	assert.Assert(t, !strings.Contains(wake, "first-instruction"), "wake re-prompted an event: %s", wake)
+	assert.Assert(t, !strings.Contains(wake, "user-message"), "wake re-prompted an event: %s", wake)
 	cfg, err = driver.Config.Load(1)
 	assert.NilError(t, err)
 	assert.Equal(t, cfg.PromptedEventID, int64(4))

@@ -27,6 +27,33 @@ func TestFilterPayloads(t *testing.T) {
 	)
 }
 
+func TestToAgent(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		payload EventPayload
+		want    bool
+	}{
+		{name: "instruction", payload: &InstructionPayload{Text: "go"}, want: true},
+		{name: "external", payload: &ExternalPayload{Description: "webhook"}, want: true},
+		{name: "message from a user", payload: &MessagePayload{Actor: UserActor("alice")}, want: true},
+		{name: "message from the router", payload: &MessagePayload{Actor: RouterActor}, want: true},
+		{name: "message from the runner", payload: &MessagePayload{Actor: RunnerActor}, want: true},
+		{name: "message from an unspecified actor", payload: &MessagePayload{}, want: true},
+		{name: "message from the task", payload: &MessagePayload{Actor: TaskActor}, want: false},
+		{name: "report", payload: &ReportPayload{Content: "done"}, want: false},
+		{name: "lifecycle", payload: &LifecyclePayload{Kind: LifecycleKindCreated}, want: false},
+		{name: "link", payload: &LinkPayload{URL: "https://example.com"}, want: false},
+		{name: "command", payload: &CommandPayload{}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, ToAgent(tt.payload), tt.want)
+		})
+	}
+}
+
 func TestLifecyclePayload_Summary(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

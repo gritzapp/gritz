@@ -211,7 +211,8 @@ func TestListEventsByTaskPage_FollowFromEmpty(t *testing.T) {
 
 func TestListEventsByTaskPage_TypesFilter(t *testing.T) {
 	t.Parallel()
-	// Arrange - a mix of report and external events on the same task.
+	// Arrange - a report, an external event and a message of every actor kind,
+	// the unspecified one included, on the same task.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
@@ -220,24 +221,34 @@ func TestListEventsByTaskPage_TypesFilter(t *testing.T) {
 		OrgID:   org.OrgID,
 		Payload: &model.ReportPayload{Content: "report"},
 	}))
-	external := &model.Event{
-		TaskID:  task.ID,
-		OrgID:   org.OrgID,
-		Payload: &model.ExternalPayload{Description: "external"},
+	want := []model.EventPayload{
+		&model.ExternalPayload{Description: "external"},
+		&model.MessagePayload{Text: "from alice", Actor: model.UserActor("alice")},
+		&model.MessagePayload{Text: "from the trigger", Actor: model.RouterActor},
+		&model.MessagePayload{Text: "from the runner", Actor: model.RunnerActor},
+		&model.MessagePayload{Text: "from the task", Actor: model.TaskActor},
+		&model.MessagePayload{Text: "from nobody recorded"},
 	}
-	assert.NilError(t, s.CreateEvent(t.Context(), nil, external))
+	for _, p := range want {
+		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
+			TaskID:  task.ID,
+			OrgID:   org.OrgID,
+			Payload: p,
+		}))
+	}
 
 	// Act
 	page, err := s.ListEventsByTaskPage(t.Context(), nil, store.ListEventsByTaskPageParams{
 		TaskID:   task.ID,
 		OrgID:    org.OrgID,
-		Types:    []string{model.EventTypeExternal},
+		Types:    []string{model.EventTypeExternal, model.EventTypeMessage},
 		PageSize: 50,
 	})
 
-	// Assert - only the external event comes back.
+	// Assert - the report is filtered out, and the external event and the
+	// messages come back with their payloads intact.
 	assert.NilError(t, err)
-	assert.DeepEqual(t, testx.ExtractField(page.Items, "ID"), []int64{external.ID})
+	assert.DeepEqual(t, testx.ExtractField(page.Items, "Payload"), want)
 }
 
 func TestListEventsByTaskPage_BadPageSize(t *testing.T) {

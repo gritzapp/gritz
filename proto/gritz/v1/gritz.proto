@@ -482,6 +482,7 @@ message Event {
     LifecyclePayload lifecycle = 8;
     LinkPayload link = 9;
     CommandPayload command = 10;
+    MessagePayload message = 11;
   }
 }
 
@@ -521,6 +522,15 @@ message ExternalPayload {
 // tool.
 message ReportPayload {
   string content = 1;
+}
+
+// MessagePayload is text written to the task. Its actor decides its direction:
+// a message from the task itself (actor kind "task") is the agent's reply and
+// never enters the agent's brief or wakes the task; every other message,
+// including one with an unspecified actor, is written to the agent.
+message MessagePayload {
+  string text = 1;
+  Actor actor = 2;
 }
 
 // The link event is the timeline source of truth; the task_links row it mirrors
@@ -578,9 +588,12 @@ message LifecyclePayload {
   repeated string fields = 6;
 }
 
-// Actor identifies who caused a lifecycle event.
+// Actor identifies who wrote a message or caused a lifecycle event.
 message Actor {
-  string kind = 1;  // One of "user", "runner", "router" or "task".
+  // One of "user", "router", "runner" or "task" (the task's own coding agent,
+  // the only kind whose messages are outbound). Empty for messages written as
+  // instructions before messages carried an actor; those are inbound.
+  string kind = 1;
   string name = 2;  // The user's name for a user actor; empty otherwise.
 }
 

@@ -4,12 +4,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gotest.tools/v3/golden"
 )
 
-// TestRenderEvent snapshots renderEvent across all five payload arms, one golden
+// TestRenderEvent snapshots renderEvent across the payload arms, one golden
 // per arm. The external arm is exercised both with data/details (the worked
 // example in the proposal) and without; both carry source and type, as every
 // external event does in practice.
@@ -127,6 +128,65 @@ func TestRenderEvent(t *testing.T) {
 				}},
 			},
 			golden: "event-report.golden",
+		},
+		{
+			name: "message from a user",
+			event: &gritzv1.Event{
+				Id:        71,
+				CreatedAt: at(100),
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:  "Can you also cover the wake path?",
+					Actor: &gritzv1.Actor{Kind: model.ActorKindUser, Name: "alice"},
+				}},
+			},
+			golden: "event-message-user.golden",
+		},
+		{
+			name: "message from the router",
+			event: &gritzv1.Event{
+				Id:        72,
+				CreatedAt: at(100),
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:  "Review this PR.",
+					Actor: &gritzv1.Actor{Kind: model.ActorKindRouter},
+				}},
+			},
+			golden: "event-message-router.golden",
+		},
+		{
+			name: "message from the runner",
+			event: &gritzv1.Event{
+				Id:        73,
+				CreatedAt: at(100),
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:  "The runner is not named.",
+					Actor: &gritzv1.Actor{Kind: model.ActorKindRunner},
+				}},
+			},
+			golden: "event-message-runner.golden",
+		},
+		{
+			name: "message from an unspecified actor",
+			event: &gritzv1.Event{
+				Id:        74,
+				CreatedAt: at(100),
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text: "keep going",
+				}},
+			},
+			golden: "event-message-unspecified.golden",
+		},
+		{
+			name: "message from the task",
+			event: &gritzv1.Event{
+				Id:        75,
+				CreatedAt: at(100),
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:  "Opened the PR.",
+					Actor: &gritzv1.Actor{Kind: model.ActorKindTask},
+				}},
+			},
+			golden: "event-message-task.golden",
 		},
 	}
 	for _, tt := range tests {

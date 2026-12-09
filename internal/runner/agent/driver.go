@@ -354,10 +354,10 @@ func (d *Driver) runSetupCommand(ctx context.Context, run string) error {
 	return c.Run()
 }
 
-// promptEvents returns the to-agent instructions and external triggers stored
-// in the event file after the event with id after (0 for the start of the
-// file), and the id of the last event stored, of any type, or after itself
-// when nothing is stored past it.
+// promptEvents returns the events that belong in the agent's brief
+// (model.ToAgent) stored in the event file after the event with id after (0
+// for the start of the file), and the id of the last event stored, of any
+// type, or after itself when nothing is stored past it.
 func (d *Driver) promptEvents(after int64) ([]*gritzv1.Event, int64, error) {
 	stored, err := d.Events.After(after)
 	if err != nil {
@@ -367,7 +367,7 @@ func (d *Driver) promptEvents(after int64) ([]*gritzv1.Event, int64, error) {
 	var events []*gritzv1.Event
 	for _, ev := range stored {
 		last = ev.GetId()
-		if ev.GetInstruction() != nil || ev.GetExternal() != nil {
+		if model.ToAgent(protoconv.EventPayloadFromProto(ev)) {
 			events = append(events, ev)
 		}
 	}

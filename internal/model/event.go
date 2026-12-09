@@ -19,6 +19,7 @@ const (
 	EventTypeLifecycle   = "lifecycle"
 	EventTypeLink        = "link"
 	EventTypeCommand     = "command"
+	EventTypeMessage     = "message"
 )
 
 // EventPayload is the sealed set of event bodies — one per arm of the
@@ -72,6 +73,33 @@ type ReportPayload struct {
 func (*ReportPayload) Type() string    { return EventTypeReport }
 func (*ReportPayload) isEventPayload() {}
 
+// MessagePayload is the body of a message event: text written to the task.
+// Its actor decides its direction (see Inbound).
+type MessagePayload struct {
+	Text  string `json:"text"`
+	Actor Actor  `json:"actor"`
+}
+
+func (*MessagePayload) Type() string    { return EventTypeMessage }
+func (*MessagePayload) isEventPayload() {}
+
+// Inbound reports whether the message is written to the task's agent rather
+// than by it: every actor but the task's own, the unspecified one included.
+func (p *MessagePayload) Inbound() bool { return p.Actor.Kind != ActorKindTask }
+
+// ToAgent reports whether an event belongs in the agent's brief: an
+// instruction, an external event or an inbound message.
+func ToAgent(p EventPayload) bool {
+	switch p := p.(type) {
+	case *InstructionPayload, *ExternalPayload:
+		return true
+	case *MessagePayload:
+		return p.Inbound()
+	default:
+		return false
+	}
+}
+
 // LinkPayload is the body of a link event — an about-task record of a link the
 // task created. It is the timeline source of truth; the task_links row it
 // mirrors is the subscription/list projection. LinkID is the task_links row id.
@@ -105,9 +133,10 @@ type CommandPayload struct {
 func (*CommandPayload) Type() string    { return EventTypeCommand }
 func (*CommandPayload) isEventPayload() {}
 
-// Actor identifies who caused a lifecycle event. Kind is one of the ActorKind*
-// constants; Name is the human-readable name for user actors and empty for the
-// others.
+// Actor identifies who wrote a message or caused a lifecycle event. Kind is
+// one of the ActorKind* constants, or empty for the unspecified actor of
+// messages whose author was never recorded; Name is the human-readable name
+// for user actors and empty for the others.
 type Actor struct {
 	Kind string `json:"kind"`
 	Name string `json:"name,omitempty"`
