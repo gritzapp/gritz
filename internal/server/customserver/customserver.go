@@ -9,6 +9,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
+	"go.uber.org/fx"
 )
 
 // Server handles the custom event webhook route.
@@ -18,19 +19,21 @@ type Server struct {
 	jobs  *jobqueue.Client
 }
 
-// Options configures a Server.
-type Options struct {
-	Log   *slog.Logger
+// Params configures a Server.
+type Params struct {
+	fx.In
+
+	Log   *slog.Logger `optional:"true"`
 	Store *store.Store
 	Jobs  *jobqueue.Client
 }
 
 // New returns a new Server.
-func New(opts Options) *Server {
+func New(params Params) *Server {
 	return &Server{
-		log:   cmp.Or(opts.Log, slog.Default()),
-		store: opts.Store,
-		jobs:  opts.Jobs,
+		log:   cmp.Or(params.Log, slog.Default()),
+		store: params.Store,
+		jobs:  params.Jobs,
 	}
 }
 

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/url"
 	"time"
+
+	"go.uber.org/fx"
 )
 
 // OrgResolver validates that a user can act in the requested org and returns
@@ -16,10 +18,17 @@ type OrgResolver interface {
 	ResolveOrg(ctx context.Context, userID string, orgID int64) (int64, error)
 }
 
-// Options configures the OAuth 2.1 authorization flow.
-type Options struct {
-	AppKey          ed25519.PrivateKey
-	OrgResolver     OrgResolver
+// Params are the OAuth 2.1 authorization flow's dependencies.
+type Params struct {
+	fx.In
+
+	Config      Config
+	AppKey      ed25519.PrivateKey
+	OrgResolver OrgResolver
+}
+
+// Config is the OAuth 2.1 authorization flow's settings.
+type Config struct {
 	BaseURL         string
 	AuthCodeTTL     time.Duration
 	RefreshTokenTTL time.Duration
@@ -35,16 +44,16 @@ type Auth struct {
 }
 
 // New creates a new OAuth flow handler.
-func New(opts Options) (*Auth, error) {
-	u, err := url.Parse(opts.BaseURL)
+func New(params Params) (*Auth, error) {
+	u, err := url.Parse(params.Config.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse base URL: %w", err)
 	}
 	return &Auth{
-		appKey:          opts.AppKey,
-		orgResolver:     opts.OrgResolver,
+		appKey:          params.AppKey,
+		orgResolver:     params.OrgResolver,
 		baseURL:         u,
-		authCodeTTL:     cmp.Or(opts.AuthCodeTTL, DefaultAuthCodeTTL),
-		refreshTokenTTL: cmp.Or(opts.RefreshTokenTTL, DefaultRefreshTokenTTL),
+		authCodeTTL:     cmp.Or(params.Config.AuthCodeTTL, DefaultAuthCodeTTL),
+		refreshTokenTTL: cmp.Or(params.Config.RefreshTokenTTL, DefaultRefreshTokenTTL),
 	}, nil
 }

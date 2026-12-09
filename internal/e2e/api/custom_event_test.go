@@ -77,7 +77,7 @@ func TestPostCustomEvent(t *testing.T) {
 			AgentId:     agent.Id,
 		}},
 		protocmp.Transform(),
-		protocmp.IgnoreFields(&gritzv1.Task{}, "id", "created_at", "updated_at"),
+		protocmp.IgnoreFields(&gritzv1.Task{}, "id", "url", "badge_url", "created_at", "updated_at"),
 	)
 	assert.DeepEqual(t,
 		h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}),

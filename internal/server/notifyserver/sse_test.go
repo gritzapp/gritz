@@ -37,7 +37,7 @@ func TestSSE_Unauthenticated(t *testing.T) {
 	t.Parallel()
 
 	ps := pubsub.NewLocalPubSub()
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	// No user in context — bare handler without WithTestUser.
 	ts := httptest.NewServer(srv.Handler())
@@ -55,7 +55,7 @@ func TestSSE(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgID int64 = 1
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "u",
@@ -112,7 +112,7 @@ func TestSSE_SelfNotificationDelivered(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgID int64 = 1
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "u",
@@ -165,7 +165,7 @@ func TestSSE_RunnerFilter(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgID int64 = 1
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "u",
@@ -237,7 +237,7 @@ func TestSSE_OrgIsolation(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgA, orgB int64 = 1, 2
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "u",
@@ -299,7 +299,7 @@ func TestSSE_CookieAuth(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgID int64 = 1
-	srv := New(Options{
+	srv := New(Params{
 		Subscriber:  ps,
 		OrgResolver: allowOrgResolver("u", orgID),
 	})
@@ -355,7 +355,7 @@ func TestSSE_CookieAuthForbidden(t *testing.T) {
 	t.Parallel()
 
 	ps := pubsub.NewLocalPubSub()
-	srv := New(Options{
+	srv := New(Params{
 		Subscriber:  ps,
 		OrgResolver: allowOrgResolver("u", 1),
 	})

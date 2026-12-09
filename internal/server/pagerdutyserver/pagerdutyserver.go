@@ -11,6 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/jackc/pgx/v5"
+	"go.uber.org/fx"
 )
 
 // MaxWebhooks is the most webhook secrets an org can have. A delivery is
@@ -29,21 +30,29 @@ type Server struct {
 	jobs    *jobqueue.Client
 }
 
-// Options configures a Server.
-type Options struct {
-	Log     *slog.Logger
-	Store   *store.Store
+// Params configures a Server.
+type Params struct {
+	fx.In
+
+	Log    *slog.Logger `optional:"true"`
+	Config Config
+	Store  *store.Store
+	Jobs   *jobqueue.Client
+}
+
+// Config is the PagerDuty webhook server's settings.
+type Config struct {
+	// BaseURL is the server's public URL, which webhook URLs are built on.
 	BaseURL string
-	Jobs    *jobqueue.Client
 }
 
 // New returns a new Server.
-func New(opts Options) *Server {
+func New(params Params) *Server {
 	return &Server{
-		log:     cmp.Or(opts.Log, slog.Default()),
-		store:   opts.Store,
-		baseURL: opts.BaseURL,
-		jobs:    opts.Jobs,
+		log:     cmp.Or(params.Log, slog.Default()),
+		store:   params.Store,
+		baseURL: params.Config.BaseURL,
+		jobs:    params.Jobs,
 	}
 }
 

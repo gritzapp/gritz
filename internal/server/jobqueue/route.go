@@ -90,10 +90,19 @@ type Routing struct {
 	hooks  map[string]OutcomeHook
 }
 
-// NewRouting returns a Routing routing with r, writing through tasks, and
-// running hooks by event source.
-func NewRouting(r *eventrouter.Router, tasks *taskservice.Service, hooks map[string]OutcomeHook) *Routing {
-	return &Routing{router: r, tasks: tasks, hooks: hooks}
+// NewRouting returns a Routing with no outcome hooks; AddHook adds them.
+func NewRouting(router *eventrouter.Router, tasks *taskservice.Service) *Routing {
+	return &Routing{router: router, tasks: tasks, hooks: map[string]OutcomeHook{}}
+}
+
+// AddHook makes hook the outcome hook of source's events. Hooks are added
+// while the app is built, before anything is routed; a source has at most
+// one.
+func (r *Routing) AddHook(source string, hook OutcomeHook) {
+	if _, dup := r.hooks[source]; dup {
+		panic(fmt.Sprintf("jobqueue: two outcome hooks for source %q", source))
+	}
+	r.hooks[source] = hook
 }
 
 // RouteTx routes the event in orgID (Router.Route takes the resource lock)

@@ -20,6 +20,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/jackc/pgx/v5"
+	"go.uber.org/fx/fxtest"
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
 )
@@ -87,20 +88,20 @@ func (q *queue) drain(t *testing.T) {
 
 // newScheduler returns a Scheduler on st, claiming agent's schedules, the
 // queue it enqueues to, and the publisher its task service publishes to.
-func newScheduler(st *store.Store, agent *model.Agent, advanceErr error) (*Scheduler, *queue, *pubsub.PublisherMock) {
+func newScheduler(t *testing.T, st *store.Store, agent *model.Agent, advanceErr error) (*Scheduler, *queue, *pubsub.PublisherMock) {
 	pub := &pubsub.PublisherMock{
 		PublishFunc: func(context.Context, model.Notification) error { return nil },
 	}
-	tasks := taskservice.New(taskservice.Options{Store: st, Publisher: pub, LinkTypes: eventrouter.DefaultSchemaRegistry})
-	q := &queue{routing: jobqueue.NewRouting(
-		&eventrouter.Router{Log: slog.Default(), Store: st, Registry: eventrouter.DefaultSchemaRegistry},
-		tasks,
-		map[string]jobqueue.OutcomeHook{gritzevents.Source: gritzevents.OutcomeHook(st)},
-	)}
-	sc := New(Options{
-		Store:  claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},
-		Tasks:  tasks,
-		Events: q,
+	tasks := taskservice.New(taskservice.Params{Store: st, Publisher: pub, LinkTypes: eventrouter.DefaultSchemaRegistry})
+	routing := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: st, Registry: eventrouter.DefaultSchemaRegistry}, tasks)
+	routing.AddHook(gritzevents.Source, gritzevents.OutcomeHook(st))
+	q := &queue{routing: routing}
+	sc := New(Params{
+		// The tests tick by hand; the loop never runs.
+		Lifecycle: fxtest.NewLifecycle(t),
+		Store:     claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},
+		Tasks:     tasks,
+		Events:    q,
 	})
 	return sc, q, pub
 }
@@ -165,7 +166,7 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 			})
 			sched := agent.Schedules[0]
 
-			sc, q, pub := newScheduler(st, agent, nil)
+			sc, q, pub := newScheduler(t, st, agent, nil)
 			assert.NilError(t, sc.Tick(ctx))
 
 			// The tick advanced the schedule (not disabled): next_run_at
@@ -314,7 +315,7 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 		}},
 	})
 
-	sc, q, _ := newScheduler(st, agent, nil)
+	sc, q, _ := newScheduler(t, st, agent, nil)
 	assert.NilError(t, sc.Tick(ctx))
 	q.drain(t)
 
@@ -361,7 +362,7 @@ func TestScheduler_Tick_ErrorPropagatesWithoutPublishing(t *testing.T) {
 	})
 	boom := errors.New("boom")
 
-	sc, _, pub := newScheduler(st, agent, boom)
+	sc, _, pub := newScheduler(t, st, agent, boom)
 	err := sc.Tick(ctx)
 	assert.ErrorIs(t, err, boom)
 	assert.Assert(t, is.Len(pub.PublishCalls(), 0), "a failed tick must not publish")

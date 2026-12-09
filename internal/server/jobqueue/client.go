@@ -1,6 +1,7 @@
 package jobqueue
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"go.uber.org/fx"
 )
 
 // Queue names.
@@ -24,13 +26,24 @@ const (
 // poolMaxConns caps the connections River's own queries take.
 const poolMaxConns = 10
 
-// Options configures the server's River client.
-type Options struct {
+// Params are the River client's dependencies.
+type Params struct {
+	fx.In
+
+	// Context bounds New's setup.
+	Context context.Context
+	// Lifecycle starts the client with the app and stops it softly.
+	Lifecycle fx.Lifecycle
+	Config    Config
 	// Store runs Enqueue's transactions.
-	Store   *store.Store
+	Store *store.Store
+	Log   *slog.Logger `optional:"true"`
+}
+
+// Config is the River client's settings.
+type Config struct {
 	DSN     string
 	Workers int // max jobs worked at once per queue; above 0
-	Log     *slog.Logger
 	// QueueSuffix is appended to every queue name, for the queues the client
 	// works and the jobs it inserts. Test processes that share a database
 	// each set their own, so a client works only its own process's jobs.
@@ -48,20 +61,22 @@ type Client struct {
 	started bool
 }
 
-// New returns a client on dsn, in store.RiverSchema. Its pool is its own,
+// New returns a client on Config.DSN, in store.RiverSchema, and appends its
+// Start and soft Stop to the Lifecycle. Its pool is its own,
 // for River's fetch polling, LISTEN and maintenance: untraced, so that those
 // queries don't each make a span, and capped. Jobs are still inserted and
 // completed in the caller's transactions. The pool connects lazily.
-func New(ctx context.Context, opts Options) (*Client, error) {
-	if opts.Workers <= 0 {
+func New(params Params) (*Client, error) {
+	cfg := params.Config
+	if cfg.Workers <= 0 {
 		panic("jobqueue: New with no workers: every client works its queues")
 	}
-	cfg, err := pgxpool.ParseConfig(opts.DSN)
+	poolcfg, err := pgxpool.ParseConfig(cfg.DSN)
 	if err != nil {
 		return nil, err
 	}
-	cfg.MaxConns = poolMaxConns
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	poolcfg.MaxConns = poolMaxConns
+	pool, err := pgxpool.NewWithConfig(params.Context, poolcfg)
 	if err != nil {
 		return nil, err
 	}
@@ -69,23 +84,26 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 	rc, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Schema: store.RiverSchema,
 		Queues: map[string]river.QueueConfig{
-			QueueEvents + opts.QueueSuffix:    {MaxWorkers: opts.Workers},
-			QueueReactions + opts.QueueSuffix: {MaxWorkers: opts.Workers},
+			QueueEvents + cfg.QueueSuffix:    {MaxWorkers: cfg.Workers},
+			QueueReactions + cfg.QueueSuffix: {MaxWorkers: cfg.Workers},
 		},
 		Workers: workers,
-		Logger:  opts.Log,
+		Logger:  cmp.Or(params.Log, slog.With("component", "jobs")),
 	})
 	if err != nil {
 		pool.Close()
 		return nil, err
 	}
-	return &Client{
-		store:   opts.Store,
+	c := &Client{
+		store:   params.Store,
 		pool:    pool,
 		workers: workers,
 		river:   rc,
-		suffix:  opts.QueueSuffix,
-	}, nil
+		suffix:  cfg.QueueSuffix,
+	}
+	// Start runs after every fx Invoke, so after every AddWorker.
+	params.Lifecycle.Append(fx.StartStopHook(c.Start, c.Stop))
+	return c, nil
 }
 
 // AddWorker registers w; call before Start.

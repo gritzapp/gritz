@@ -6,6 +6,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/scheduler"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/gritzapp/gritz/internal/x/fxx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -17,10 +18,12 @@ import (
 func (o *Org) FireSchedule(agentID, id int64) {
 	t := o.server.t
 	t.Helper()
-	sched := scheduler.New(scheduler.Options{
-		Store:  claimOne{Store: o.server.Store, orgID: o.ID, agentID: agentID, id: id},
-		Tasks:  o.server.tasks,
-		Events: o.server.jobs,
+	sched := scheduler.New(scheduler.Params{
+		// The tick is driven below; the loop never runs.
+		Lifecycle: fxx.NopLifecycle,
+		Store:     claimOne{Store: o.server.Store, orgID: o.ID, agentID: agentID, id: id},
+		Tasks:     o.server.tasks,
+		Events:    o.server.jobs,
 	})
 	if err := sched.Tick(t.Context()); err != nil {
 		t.Fatalf("fire schedule %d: %v", id, err)

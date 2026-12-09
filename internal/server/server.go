@@ -19,6 +19,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/githubserver"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
+
 	// Registers the gritz source's link and event types.
 	_ "github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/mcpserver"
@@ -32,6 +33,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/otelx"
 	"github.com/justinas/alice"
+	"go.uber.org/fx"
 )
 
 type Server struct {
@@ -50,20 +52,22 @@ type Server struct {
 	store     *store.Store
 }
 
-type Options struct {
-	Log           *slog.Logger
-	Store         *store.Store
-	Auth          *apiauth.Auth
-	GitHub        *githubserver.Server
-	Atlassian     *atlassianserver.Server
-	Custom        *customserver.Server
-	PagerDuty     *pagerdutyserver.Server
-	BaseURL       string
-	EncryptionKey []byte
-	OAuth         *oauthflow.Auth
-	CORS          bool
-	Publisher     pubsub.Publisher
-	Tasks         *taskservice.Service
+// Params are the Server's dependencies. GitHub, Atlassian and OAuth are
+// optional: the Server registers their routes only when they are set.
+type Params struct {
+	fx.In
+
+	Config    Config
+	Log       *slog.Logger `optional:"true"`
+	Store     *store.Store
+	Auth      *apiauth.Auth
+	GitHub    *githubserver.Server    `optional:"true"`
+	Atlassian *atlassianserver.Server `optional:"true"`
+	Custom    *customserver.Server
+	PagerDuty *pagerdutyserver.Server
+	OAuth     *oauthflow.Auth `optional:"true"`
+	Publisher pubsub.Publisher
+	Tasks     *taskservice.Service
 	// Router plans TestEvent's dry run.
 	Router *eventrouter.Router
 	// Routing routes TestEvent's fire and FireSchedule, with the outcome
@@ -74,16 +78,29 @@ type Options struct {
 	// OrgResolver authorizes cookie-authenticated (browser) operators on the
 	// shell attach leg, the same way it does for the SSE stream.
 	OrgResolver shellserver.OrgResolver
-	// MaxOrgsPerUser caps the orgs a user can be a member of.
-	MaxOrgsPerUser int
 	// Wrap, when set, wraps the RPC implementation behind the Connect
 	// interceptors and the MCP endpoint, so callers are authenticated before
 	// it runs. Tests use it to mock RPCs.
-	Wrap func(gritzv1connect.GritzServiceHandler) gritzv1connect.GritzServiceHandler
+	Wrap WrapAPI `optional:"true"`
 }
 
-func New(opts Options) *Server {
-	log := cmp.Or(opts.Log, slog.Default())
+// Config is the Server's settings.
+type Config struct {
+	// Addr is the address HTTPModule listens on.
+	Addr string
+	// BaseURL is the server's public URL.
+	BaseURL string
+	// CORS enables permissive CORS headers.
+	CORS bool
+	// MaxOrgsPerUser caps the orgs a user can be a member of.
+	MaxOrgsPerUser int
+}
+
+// WrapAPI wraps the RPC implementation.
+type WrapAPI func(gritzv1connect.GritzServiceHandler) gritzv1connect.GritzServiceHandler
+
+func New(params Params) *Server {
+	log := cmp.Or(params.Log, slog.Default())
 	shell := shellserver.New(shellserver.Options{
 		Log:              log,
 		EstablishTimeout: shellrelay.DefaultEstablishTimeout,
@@ -93,53 +110,53 @@ func New(opts Options) *Server {
 		// than another shell. Best effort: log a warning on error, never fail
 		// teardown on it.
 		OnClose: func(session string, orgID int64) {
-			err := opts.Tasks.InTx(context.Background(), func(tx *taskservice.Tx) error {
+			err := params.Tasks.InTx(context.Background(), func(tx *taskservice.Tx) error {
 				return tx.ClearShellSession(context.Background(), session, orgID)
 			})
 			if err != nil {
 				log.Warn("failed to clear shell_session", "session", session, "org", orgID, "err", err)
 			}
 		},
-		OrgResolver: opts.OrgResolver,
+		OrgResolver: params.OrgResolver,
 	})
 	apiOpts := apiserver.Options{
 		Log:            log,
-		Store:          opts.Store,
-		BaseURL:        opts.BaseURL,
-		Publisher:      opts.Publisher,
-		Tasks:          opts.Tasks,
-		Atlassian:      opts.Atlassian,
-		PagerDuty:      opts.PagerDuty,
-		AppKey:         opts.AppKey,
+		Store:          params.Store,
+		BaseURL:        params.Config.BaseURL,
+		Publisher:      params.Publisher,
+		Tasks:          params.Tasks,
+		Atlassian:      params.Atlassian,
+		PagerDuty:      params.PagerDuty,
+		AppKey:         params.AppKey,
 		Shells:         shell,
-		MaxOrgsPerUser: opts.MaxOrgsPerUser,
-		Router:         opts.Router,
-		Routing:        opts.Routing,
+		MaxOrgsPerUser: params.Config.MaxOrgsPerUser,
+		Router:         params.Router,
+		Routing:        params.Routing,
 	}
 	// Only populate GitHub when configured: assigning a typed-nil
 	// *githubserver.Server into the interface field would make
 	// apiserver's s.github != nil ("configured") check spuriously true.
-	if opts.GitHub != nil {
-		apiOpts.GitHub = opts.GitHub
+	if params.GitHub != nil {
+		apiOpts.GitHub = params.GitHub
 	}
 	var api gritzv1connect.GritzServiceHandler = apiserver.New(apiOpts)
-	if opts.Wrap != nil {
-		api = opts.Wrap(api)
+	if params.Wrap != nil {
+		api = params.Wrap(api)
 	}
 	return &Server{
 		log:       log,
 		api:       api,
-		auth:      opts.Auth,
-		github:    opts.GitHub,
-		atlassian: opts.Atlassian,
-		custom:    opts.Custom,
-		pagerduty: opts.PagerDuty,
-		baseURL:   opts.BaseURL,
-		oauth:     opts.OAuth,
-		cors:      opts.CORS,
-		notify:    opts.Notify,
+		auth:      params.Auth,
+		github:    params.GitHub,
+		atlassian: params.Atlassian,
+		custom:    params.Custom,
+		pagerduty: params.PagerDuty,
+		baseURL:   params.Config.BaseURL,
+		oauth:     params.OAuth,
+		cors:      params.Config.CORS,
+		notify:    params.Notify,
 		shell:     shell,
-		store:     opts.Store,
+		store:     params.Store,
 	}
 }
 

@@ -54,6 +54,8 @@ func TestGetTask(t *testing.T) {
 		UpdatedAt:   resp.Task.UpdatedAt,
 		AutoArchive: durationpb.New(0),
 		AgentId:     h.Org.DefaultAgent.Id,
+		Url:         model.TaskURL(h.Server.URL, task.ID, h.Org.ID),
+		BadgeUrl:    model.TaskBadgeURL(h.Server.URL, task.ID),
 	}, protocmp.Transform())
 	// The initial instructions are seeded into the stream as instruction events.
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
@@ -133,6 +135,8 @@ func TestCreateTask(t *testing.T) {
 		UpdatedAt:   resp.Task.UpdatedAt,
 		AutoArchive: durationpb.New(0),
 		AgentId:     h.Org.DefaultAgent.Id,
+		Url:         model.TaskURL(h.Server.URL, resp.Task.Id, h.Org.ID),
+		BadgeUrl:    model.TaskBadgeURL(h.Server.URL, resp.Task.Id),
 	}, protocmp.Transform())
 	// The initial instruction is seeded into the stream as an instruction event.
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
@@ -184,6 +188,8 @@ func TestCreateTask_Draft(t *testing.T) {
 		UpdatedAt:   resp.Task.UpdatedAt,
 		AutoArchive: durationpb.New(0),
 		AgentId:     h.Org.DefaultAgent.Id,
+		Url:         model.TaskURL(h.Server.URL, resp.Task.Id, h.Org.ID),
+		BadgeUrl:    model.TaskBadgeURL(h.Server.URL, resp.Task.Id),
 	}, protocmp.Transform())
 	// The Created lifecycle event is the only event, so the timeline is not
 	// empty, and there is no instruction and no command event: no runner ever

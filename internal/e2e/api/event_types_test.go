@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gritzapp/gritz/internal/e2e/harness"
@@ -81,16 +83,18 @@ func TestGetEventTypes(t *testing.T) {
 	_, ok = byKey["atlassian:comment_created"]
 	assert.Assert(t, ok, "expected atlassian/comment_created to be registered")
 
-	// Every registered link type comes through, with its source and label, in
-	// registration order.
+	// Every registered link type comes through, with its source and label.
+	// Sorted, because registration order is package init order, which moves
+	// with the import graph.
+	slices.SortFunc(resp.LinkTypes, func(a, b *gritzv1.LinkTypeDef) int { return strings.Compare(a.Name, b.Name) })
 	assert.DeepEqual(t, resp.LinkTypes, []*gritzv1.LinkTypeDef{
-		{Name: "gritz.schedule", Source: "gritz", Label: "gritz: Schedule"},
-		{Name: "jira.issue", Source: "atlassian", Label: "Jira: Issue"},
 		{Name: "custom.url", Source: "custom", Label: "Custom: URL"},
-		{Name: "pagerduty.incident", Source: "pagerduty", Label: "PagerDuty: Incident"},
 		{Name: "github.issue", Source: "github", Label: "GitHub: Issue"},
 		{Name: "github.pr", Source: "github", Label: "GitHub: Pull Request"},
 		{Name: "github.workflow_run", Source: "github", Label: "GitHub: Workflow Run"},
+		{Name: "gritz.schedule", Source: "gritz", Label: "gritz: Schedule"},
+		{Name: "jira.issue", Source: "atlassian", Label: "Jira: Issue"},
+		{Name: "pagerduty.incident", Source: "pagerduty", Label: "PagerDuty: Incident"},
 	}, protocmp.Transform())
 }
 

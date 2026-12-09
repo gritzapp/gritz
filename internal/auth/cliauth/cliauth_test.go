@@ -32,7 +32,7 @@ func newOAuthServer(t *testing.T) *oauthServer {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(nil)
 	assert.NilError(t, err)
-	auth, err := oauthflow.New(oauthflow.Options{AppKey: key, OrgResolver: memberResolver{}, BaseURL: "http://localhost"})
+	auth, err := oauthflow.New(oauthflow.Params{AppKey: key, OrgResolver: memberResolver{}, Config: oauthflow.Config{BaseURL: "http://localhost"}})
 	assert.NilError(t, err)
 	s := &oauthServer{key: key}
 	mux := http.NewServeMux()
