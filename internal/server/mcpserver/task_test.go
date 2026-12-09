@@ -95,8 +95,8 @@ func TestCreateTask_UsesServerURL(t *testing.T) {
 	client := &gritzclient.ClientMock{
 		CreateTaskFunc: func(ctx context.Context, req *gritzv1.CreateTaskRequest) (*gritzv1.CreateTaskResponse, error) {
 			assert.Equal(t, req.AgentId, int64(5))
-			assert.Equal(t, len(req.Instructions), 1)
-			assert.Equal(t, req.Instructions[0].Text, "do it")
+			assert.Equal(t, len(req.Messages), 1)
+			assert.Equal(t, req.Messages[0].Text, "do it")
 			return &gritzv1.CreateTaskResponse{
 				Task: &gritzv1.Task{
 					Id:        42,
@@ -115,8 +115,8 @@ func TestCreateTask_UsesServerURL(t *testing.T) {
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name: "create_task",
 		Arguments: map[string]any{
-			"agent_id":    5,
-			"instruction": "do it",
+			"agent_id": 5,
+			"message":  "do it",
 		},
 	})
 	assert.NilError(t, err)
@@ -259,7 +259,7 @@ func TestCreateTask_Draft(t *testing.T) {
 	assert.Assert(t, !result.IsError, "unexpected error result: %v", result.Content)
 	assert.Equal(t, got.Draft, true)
 	assert.Equal(t, got.AgentId, int64(5))
-	assert.Equal(t, len(got.Instructions), 0)
+	assert.Equal(t, len(got.Messages), 0)
 	var summary map[string]any
 	mcptest.UnmarshalCallToolResult(t, result, &summary)
 	assert.Equal(t, summary["status"], "DRAFT")
@@ -439,7 +439,7 @@ func TestUpdateTask(t *testing.T) {
 	assert.Equal(t, got.Id, int64(42))
 	assert.Equal(t, got.Name, "renamed")
 	assert.Equal(t, got.Start, false)
-	assert.Equal(t, len(got.AddInstructions), 0)
+	assert.Equal(t, len(got.AddMessages), 0)
 	assert.Assert(t, got.AutoArchive != nil)
 	assert.Equal(t, got.AutoArchive.AsDuration(), time.Duration(0))
 	var summary map[string]any
@@ -447,7 +447,7 @@ func TestUpdateTask(t *testing.T) {
 	assert.Equal(t, summary["name"], "renamed")
 }
 
-func TestUpdateTask_Instruction(t *testing.T) {
+func TestUpdateTask_Message(t *testing.T) {
 	var got *gritzv1.UpdateTaskRequest
 	client := &gritzclient.ClientMock{
 		UpdateTaskFunc: func(ctx context.Context, req *gritzv1.UpdateTaskRequest) (*gritzv1.UpdateTaskResponse, error) {
@@ -463,10 +463,9 @@ func TestUpdateTask_Instruction(t *testing.T) {
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name: "update_task",
 		Arguments: map[string]any{
-			"id":          42,
-			"instruction": "do more",
-			"url":         "https://example.com/issue/1",
-			"start":       true,
+			"id":      42,
+			"message": "do more",
+			"start":   true,
 		},
 	})
 
@@ -475,9 +474,8 @@ func TestUpdateTask_Instruction(t *testing.T) {
 	assert.Equal(t, got.Start, true)
 	assert.Equal(t, got.Name, "")
 	assert.Assert(t, got.AutoArchive == nil)
-	assert.Equal(t, len(got.AddInstructions), 1)
-	assert.Equal(t, got.AddInstructions[0].Text, "do more")
-	assert.Equal(t, got.AddInstructions[0].Url, "https://example.com/issue/1")
+	assert.Equal(t, len(got.AddMessages), 1)
+	assert.Equal(t, got.AddMessages[0].Text, "do more")
 }
 
 func TestUpdateTask_Invalid(t *testing.T) {
@@ -486,7 +484,6 @@ func TestUpdateTask_Invalid(t *testing.T) {
 		args map[string]any
 	}{
 		{"nothing to do", map[string]any{"id": 42}},
-		{"url without instruction", map[string]any{"id": 42, "url": "https://example.com", "start": true}},
 		{"bad auto_archive", map[string]any{"id": 42, "auto_archive": "soon"}},
 	}
 	for _, tt := range tests {

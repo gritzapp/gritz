@@ -60,7 +60,7 @@ export interface TriggerView {
   public: boolean
   yieldTo: string[]
   link: string
-  // An instruction the trigger adds after the agent's prompt, or '' for none.
+  // A message the trigger adds after the agent's prompt, or '' for none.
   prompt: string
 }
 

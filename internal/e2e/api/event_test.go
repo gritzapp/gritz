@@ -150,7 +150,7 @@ func TestListEvents(t *testing.T) {
 
 func TestListEvents_ExternalOnly(t *testing.T) {
 	t.Parallel()
-	// Arrange - a task created with an instruction event, plus a link event from
+	// Arrange - a task created with a message event, plus a link event from
 	// CreateLink; both belong to the org but are not org-feed rows.
 	h := harness.New(t, nil)
 	url := "https://github.com/example/repo/pull/1"
@@ -161,9 +161,9 @@ func TestListEvents_ExternalOnly(t *testing.T) {
 		Links:     []*gritzv1.AgentLink{{Type: "github.pr", Events: []*gritzv1.AgentLinkEvent{{Type: "pull_request_comment", Wake: true}}}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		AgentId:      agent.Id,
-		Draft:        true,
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		AgentId:  agent.Id,
+		Draft:    true,
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: task.ID, Url: url, Kind: "github.pr"})
 	h.Org.TestEvent(&gritzv1.TestEventRequest{
@@ -177,7 +177,7 @@ func TestListEvents_ExternalOnly(t *testing.T) {
 	// Act
 	resp, err := h.Org.Client.ListExternalEvents(t.Context(), &gritzv1.ListExternalEventsRequest{})
 
-	// Assert - the org feed returns only the external event; instruction and link
+	// Assert - the org feed returns only the external event; message and link
 	// events do not leak into it.
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
@@ -598,7 +598,7 @@ func TestListEventsByTask_LiveFollow(t *testing.T) {
 
 func TestListEventsByTask_TypesFilter(t *testing.T) {
 	t.Parallel()
-	// Arrange - a task whose stream carries mixed event types: an instruction
+	// Arrange - a task whose stream carries mixed event types: a message
 	// from task creation, the lifecycle CREATED and link events, and an
 	// external.
 	h := harness.New(t, nil)
@@ -610,9 +610,9 @@ func TestListEventsByTask_TypesFilter(t *testing.T) {
 		Links:     []*gritzv1.AgentLink{{Type: "github.pr", Events: []*gritzv1.AgentLinkEvent{{Type: "pull_request_comment", Wake: true}}}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		AgentId:      agent.Id,
-		Draft:        true,
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		AgentId:  agent.Id,
+		Draft:    true,
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: task.ID, Url: url, Kind: "github.pr"})
 	h.Org.TestEvent(&gritzv1.TestEventRequest{
@@ -624,7 +624,7 @@ func TestListEventsByTask_TypesFilter(t *testing.T) {
 	})
 
 	// Act & Assert - empty types on the paged path → all types, so more than
-	// the instruction and external come back.
+	// the message and external come back.
 	all, err := h.Org.Client.ListEventsByTask(t.Context(), &gritzv1.ListEventsByTaskRequest{
 		TaskId:   task.ID,
 		PageSize: 100,
@@ -662,7 +662,7 @@ func TestListEventsByTask_TypesFilter(t *testing.T) {
 	resp, err = h.Org.Client.ListEventsByTask(t.Context(), &gritzv1.ListEventsByTaskRequest{
 		TaskId:   task.ID,
 		PageSize: 100,
-		Types:    []string{model.EventTypeInstruction, model.EventTypeExternal},
+		Types:    []string{model.EventTypeMessage, model.EventTypeExternal},
 	})
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
@@ -671,8 +671,9 @@ func TestListEventsByTask_TypesFilter(t *testing.T) {
 			{
 				TaskId: task.ID,
 				Wake:   true,
-				Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-					Text: "do the thing",
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:  "do the thing",
+					Actor: &gritzv1.Actor{Kind: model.ActorKindUser, Name: h.Org.Owner.UserID},
 				}},
 			},
 			{

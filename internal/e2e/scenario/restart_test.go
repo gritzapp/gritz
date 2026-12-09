@@ -14,14 +14,14 @@ func TestRestart_MidRun(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
 	task.Restart()
 
 	run1.WaitCancelled()
-	// Run 1 never completed its instructions, so run 2 is given them again.
+	// Run 1 never completed its messages, so run 2 is given them again.
 	run2 := h.Agent.WaitRun(task.ID)
 	assert.Equal(t, run2.Prompt, run1.Prompt)
 	assert.Equal(t, task.Get().Version, int64(2))
@@ -38,7 +38,7 @@ func TestRestart_Completed(t *testing.T) {
 		Commands: []workspace.Command{{Run: "echo setup >> setup"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)

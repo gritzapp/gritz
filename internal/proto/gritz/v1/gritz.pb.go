@@ -305,28 +305,29 @@ func (x *PingResponse) GetVersion() string {
 	return ""
 }
 
-type Instruction struct {
+// MessageInput is the text of a message to add to a task. Its actor is the
+// caller.
+type MessageInput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Instruction) Reset() {
-	*x = Instruction{}
+func (x *MessageInput) Reset() {
+	*x = MessageInput{}
 	mi := &file_gritz_v1_gritz_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Instruction) String() string {
+func (x *MessageInput) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Instruction) ProtoMessage() {}
+func (*MessageInput) ProtoMessage() {}
 
-func (x *Instruction) ProtoReflect() protoreflect.Message {
+func (x *MessageInput) ProtoReflect() protoreflect.Message {
 	mi := &file_gritz_v1_gritz_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -338,21 +339,14 @@ func (x *Instruction) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Instruction.ProtoReflect.Descriptor instead.
-func (*Instruction) Descriptor() ([]byte, []int) {
+// Deprecated: Use MessageInput.ProtoReflect.Descriptor instead.
+func (*MessageInput) Descriptor() ([]byte, []int) {
 	return file_gritz_v1_gritz_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *Instruction) GetText() string {
+func (x *MessageInput) GetText() string {
 	if x != nil {
 		return x.Text
-	}
-	return ""
-}
-
-func (x *Instruction) GetUrl() string {
-	if x != nil {
-		return x.Url
 	}
 	return ""
 }
@@ -1211,11 +1205,12 @@ func (x *ListRunnerEventsResponse) GetMore() bool {
 // failed_precondition when the agent's workspace no longer declares one of its
 // features.
 type CreateTaskRequest struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	Name         string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Instructions []*Instruction         `protobuf:"bytes,4,rep,name=instructions,proto3" json:"instructions,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The task's first messages, from the caller.
+	Messages []*MessageInput `protobuf:"bytes,4,rep,name=messages,proto3" json:"messages,omitempty"`
 	// Create the task as a DRAFT: no runner picks it up until an UpdateTask with
-	// start set, such as the first instruction sent from the task page, starts it.
+	// start set, such as the first message sent from the task page, starts it.
 	// False (the default) starts the task immediately.
 	Draft         bool  `protobuf:"varint,8,opt,name=draft,proto3" json:"draft,omitempty"`
 	AgentId       int64 `protobuf:"varint,10,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"` // The agent the task belongs to.
@@ -1260,9 +1255,9 @@ func (x *CreateTaskRequest) GetName() string {
 	return ""
 }
 
-func (x *CreateTaskRequest) GetInstructions() []*Instruction {
+func (x *CreateTaskRequest) GetMessages() []*MessageInput {
 	if x != nil {
-		return x.Instructions
+		return x.Messages
 	}
 	return nil
 }
@@ -1414,11 +1409,13 @@ func (x *GetTaskResponse) GetTask() *Task {
 }
 
 type UpdateTaskRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Id              int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	AddInstructions []*Instruction         `protobuf:"bytes,4,rep,name=add_instructions,json=addInstructions,proto3" json:"add_instructions,omitempty"`
-	Start           bool                   `protobuf:"varint,5,opt,name=start,proto3" json:"start,omitempty"` // Start after current run finishes (non-interrupting)
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Messages to add, from the caller. Rejected with permission_denied for a
+	// task's own token, which writes messages with Reply.
+	AddMessages []*MessageInput `protobuf:"bytes,4,rep,name=add_messages,json=addMessages,proto3" json:"add_messages,omitempty"`
+	Start       bool            `protobuf:"varint,5,opt,name=start,proto3" json:"start,omitempty"` // Start after current run finishes (non-interrupting)
 	// The new auto-archive delay, as in Task.auto_archive. Unset leaves it
 	// unchanged.
 	AutoArchive   *durationpb.Duration `protobuf:"bytes,6,opt,name=auto_archive,json=autoArchive,proto3" json:"auto_archive,omitempty"`
@@ -1470,9 +1467,9 @@ func (x *UpdateTaskRequest) GetName() string {
 	return ""
 }
 
-func (x *UpdateTaskRequest) GetAddInstructions() []*Instruction {
+func (x *UpdateTaskRequest) GetAddMessages() []*MessageInput {
 	if x != nil {
-		return x.AddInstructions
+		return x.AddMessages
 	}
 	return nil
 }
@@ -8714,10 +8711,9 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x14gritz/v1/gritz.proto\x12\bgritz.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\r\n" +
 	"\vPingRequest\"(\n" +
 	"\fPingResponse\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\tR\aversion\"3\n" +
-	"\vInstruction\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\x12\x10\n" +
-	"\x03url\x18\x02 \x01(\tR\x03url\"\xa3\x01\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\"-\n" +
+	"\fMessageInput\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04textJ\x04\b\x02\x10\x03R\x03url\"\xa3\x01\n" +
 	"\vTaskActions\x12\x18\n" +
 	"\aarchive\x18\x01 \x01(\bR\aarchive\x12\x16\n" +
 	"\x06cancel\x18\x02 \x01(\bR\x06cancel\x12\x18\n" +
@@ -8789,10 +8785,10 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x18ListRunnerEventsResponse\x12'\n" +
 	"\x06events\x18\x01 \x03(\v2\x0f.gritz.v1.EventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x12\n" +
-	"\x04more\x18\x03 \x01(\bR\x04more\"\xb7\x01\n" +
+	"\x04more\x18\x03 \x01(\bR\x04more\"\xb0\x01\n" +
 	"\x11CreateTaskRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x129\n" +
-	"\finstructions\x18\x04 \x03(\v2\x15.gritz.v1.InstructionR\finstructions\x12\x14\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x122\n" +
+	"\bmessages\x18\x04 \x03(\v2\x16.gritz.v1.MessageInputR\bmessages\x12\x14\n" +
 	"\x05draft\x18\b \x01(\bR\x05draft\x12\x19\n" +
 	"\bagent_id\x18\n" +
 	" \x01(\x03R\aagentIdJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\t\x10\n" +
@@ -8802,11 +8798,11 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x0eGetTaskRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"5\n" +
 	"\x0fGetTaskResponse\x12\"\n" +
-	"\x04task\x18\x01 \x01(\v2\x0e.gritz.v1.TaskR\x04task\"\xd3\x01\n" +
+	"\x04task\x18\x01 \x01(\v2\x0e.gritz.v1.TaskR\x04task\"\xcc\x01\n" +
 	"\x11UpdateTaskRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12@\n" +
-	"\x10add_instructions\x18\x04 \x03(\v2\x15.gritz.v1.InstructionR\x0faddInstructions\x12\x14\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
+	"\fadd_messages\x18\x04 \x03(\v2\x16.gritz.v1.MessageInputR\vaddMessages\x12\x14\n" +
 	"\x05start\x18\x05 \x01(\bR\x05start\x12<\n" +
 	"\fauto_archive\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\vautoArchiveJ\x04\b\x03\x10\x04\"\x14\n" +
 	"\x12UpdateTaskResponse\"$\n" +
@@ -9398,7 +9394,7 @@ var file_gritz_v1_gritz_proto_goTypes = []any{
 	(LifecycleKind)(0),                             // 2: gritz.v1.LifecycleKind
 	(*PingRequest)(nil),                            // 3: gritz.v1.PingRequest
 	(*PingResponse)(nil),                           // 4: gritz.v1.PingResponse
-	(*Instruction)(nil),                            // 5: gritz.v1.Instruction
+	(*MessageInput)(nil),                           // 5: gritz.v1.MessageInput
 	(*TaskActions)(nil),                            // 6: gritz.v1.TaskActions
 	(*Task)(nil),                                   // 7: gritz.v1.Task
 	(*McpServer)(nil),                              // 8: gritz.v1.McpServer
@@ -9574,10 +9570,10 @@ var file_gritz_v1_gritz_proto_depIdxs = []int32{
 	98,  // 12: gritz.v1.GetCallerResponse.org:type_name -> gritz.v1.Org
 	7,   // 13: gritz.v1.ListTasksResponse.tasks:type_name -> gritz.v1.Task
 	50,  // 14: gritz.v1.ListRunnerEventsResponse.events:type_name -> gritz.v1.Event
-	5,   // 15: gritz.v1.CreateTaskRequest.instructions:type_name -> gritz.v1.Instruction
+	5,   // 15: gritz.v1.CreateTaskRequest.messages:type_name -> gritz.v1.MessageInput
 	7,   // 16: gritz.v1.CreateTaskResponse.task:type_name -> gritz.v1.Task
 	7,   // 17: gritz.v1.GetTaskResponse.task:type_name -> gritz.v1.Task
-	5,   // 18: gritz.v1.UpdateTaskRequest.add_instructions:type_name -> gritz.v1.Instruction
+	5,   // 18: gritz.v1.UpdateTaskRequest.add_messages:type_name -> gritz.v1.MessageInput
 	163, // 19: gritz.v1.UpdateTaskRequest.auto_archive:type_name -> google.protobuf.Duration
 	162, // 20: gritz.v1.LogChunk.created_at:type_name -> google.protobuf.Timestamp
 	38,  // 21: gritz.v1.ListLogChunksByTaskResponse.chunks:type_name -> gritz.v1.LogChunk

@@ -17,13 +17,13 @@ func TestWake_MidRun(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "more"}},
 	})
 
 	// The wake landed on the open run: v1 is still running, with the start of
@@ -53,12 +53,12 @@ func TestWake_CancelledAtBoundary(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "more"}},
 	})
 	assert.DeepEqual(t,
 		task.Get(),
@@ -87,7 +87,7 @@ func TestWake_ReplyDoesNotWake(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: task.ID})
 	run1 := h.Agent.WaitRun(task.ID)
@@ -95,16 +95,27 @@ func TestWake_ReplyDoesNotWake(t *testing.T) {
 	_, err := token.Client.Reply(t.Context(), &gritzv1.ReplyRequest{TaskId: task.ID, Text: "did the thing"})
 	assert.NilError(t, err)
 
-	// The reply is recorded as the task's message, with no wake.
+	// The reply is recorded as the task's message, with no wake, after the
+	// user's message that started the task.
 	assert.DeepEqual(t,
 		task.FilterEvents(harness.EventFilter{Types: []string{model.EventTypeMessage}}),
-		[]*gritzv1.Event{{
-			TaskId: task.ID,
-			Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-				Text:  "did the thing",
-				Actor: &gritzv1.Actor{Kind: model.ActorKindTask},
-			}},
-		}},
+		[]*gritzv1.Event{
+			{
+				TaskId: task.ID,
+				Wake:   true,
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:  "do the thing",
+					Actor: &gritzv1.Actor{Kind: model.ActorKindUser, Name: h.Org.Owner.UserID},
+				}},
+			},
+			{
+				TaskId: task.ID,
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:  "did the thing",
+					Actor: &gritzv1.Actor{Kind: model.ActorKindTask},
+				}},
+			},
+		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
 	)
@@ -115,10 +126,10 @@ func TestWake_ReplyDoesNotWake(t *testing.T) {
 	assert.Equal(t, got.Version, int64(1))
 	assert.Equal(t, got.Command, gritzv1.TaskCommand_NONE)
 
-	// The next run's brief has the new instruction but not the reply.
+	// The next run's brief has the new message but not the reply.
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "more"}},
 	})
 	run2 := h.Agent.WaitRun(task.ID)
 	assert.Assert(t, cmp.Contains(run2.Prompt, "more"))

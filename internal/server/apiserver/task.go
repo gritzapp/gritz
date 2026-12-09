@@ -89,17 +89,13 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 	if err := ws.CheckFeatures(agent.Features); err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %d: workspace %q: %w", agent.ID, agent.Workspace, err))
 	}
-	instructions := make([]model.InstructionPayload, len(req.Instructions))
-	for i, inst := range req.Instructions {
-		instructions[i] = model.InstructionPayload{Text: inst.Text, URL: inst.Url}
-	}
 	task, err := s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Task, error) {
 		return tx.Create(ctx, taskservice.Caller(caller), taskservice.CreateParams{
-			Agent:        agent,
-			Name:         req.Name,
-			Variables:    variables,
-			Draft:        req.Draft,
-			Instructions: instructions,
+			Agent:     agent,
+			Name:      req.Name,
+			Variables: variables,
+			Draft:     req.Draft,
+			Messages:  messages(req.Messages),
 		})
 	})
 	if err != nil {
@@ -145,12 +141,15 @@ func (s *Server) UpdateTask(ctx context.Context, req *gritzv1.UpdateTaskRequest)
 	if !caller.Scopes.AllowOp(authscope.OpTaskWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
 	}
-	p := taskservice.UpdateParams{
-		Name:  req.Name,
-		Start: req.Start,
+	// A task writes to its own timeline with Reply; letting it add messages
+	// here would make an inbound message from the task.
+	if len(req.AddMessages) > 0 && caller.TaskID != 0 {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("a task cannot add messages to a task; use Reply"))
 	}
-	for _, inst := range req.AddInstructions {
-		p.AddInstructions = append(p.AddInstructions, model.InstructionPayload{Text: inst.Text, URL: inst.Url})
+	p := taskservice.UpdateParams{
+		Name:        req.Name,
+		Start:       req.Start,
+		AddMessages: messages(req.AddMessages),
 	}
 	if req.AutoArchive != nil {
 		d := req.AutoArchive.AsDuration()
@@ -263,4 +262,13 @@ func (s *Server) ResetSandbox(ctx context.Context, req *gritzv1.ResetSandboxRequ
 		return nil, errconv.TaskChange(err)
 	}
 	return &gritzv1.ResetSandboxResponse{}, nil
+}
+
+// messages converts message inputs to the messages taskservice writes.
+func messages(in []*gritzv1.MessageInput) []taskservice.Message {
+	var out []taskservice.Message
+	for _, m := range in {
+		out = append(out, taskservice.Message{Text: m.Text})
+	}
+	return out
 }

@@ -116,33 +116,40 @@ func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *model.Task
 
 // UpdateParams is a partial update; zero fields are left alone.
 type UpdateParams struct {
-	Name            string
-	AutoArchive     *time.Duration
-	AddInstructions []model.InstructionPayload
-	// Start starts the task after the instructions are added.
+	Name        string
+	AutoArchive *time.Duration
+	// AddMessages are written with the Actor's actor, which must not be the
+	// task's own: a task writes messages with Reply.
+	AddMessages []Message
+	// Start starts the task after the messages are added.
 	Start bool
 }
 
 // Update changes a task's attributes and optionally starts it. A Start the
 // task's state doesn't allow leaves its status alone.
 func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*model.Task, error) {
+	if len(p.AddMessages) > 0 && a.Actor.Kind == model.ActorKindTask {
+		panic("taskservice: Update cannot add messages as the task's own actor; it replies with Reply")
+	}
 	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
 		var changed []string
 		if p.Name != "" {
 			task.Name = p.Name
 			changed = append(changed, "name")
 		}
-		for _, inst := range p.AddInstructions {
+		for _, m := range p.AddMessages {
 			if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
 				TaskID: task.ID,
 				OrgID:  task.OrgID,
 				// Only a wake if this update actually starts the task.
 				Wake:    p.Start && task.CanStart(),
-				Payload: &inst,
+				Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor},
 			}); err != nil {
 				return record{}, err
 			}
-			changed = append(changed, "instructions")
+		}
+		if len(p.AddMessages) > 0 {
+			changed = append(changed, "messages")
 		}
 		if p.Start {
 			task.Start()
@@ -161,7 +168,7 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 	if err != nil {
 		return nil, err
 	}
-	tx.s.log.InfoContext(ctx, "task updated", "id", task.ID, "name", p.Name, "start", p.Start, "instructions_added", len(p.AddInstructions))
+	tx.s.log.InfoContext(ctx, "task updated", "id", task.ID, "name", p.Name, "start", p.Start, "messages_added", len(p.AddMessages))
 	return task, nil
 }
 

@@ -29,9 +29,9 @@ var TaskUpdateCommand = &cli.Command{
 			Usage:   "Start the task (non-interrupting if already running)",
 		},
 		&cli.StringSliceFlag{
-			Name:    "add-instruction",
-			Aliases: []string{"i"},
-			Usage:   "Add instruction to task (can be specified multiple times)",
+			Name:    "message",
+			Aliases: []string{"m"},
+			Usage:   "Add a message to the task (can be specified multiple times)",
 		},
 		&cli.DurationFlag{
 			Name:  "auto-archive",
@@ -50,15 +50,15 @@ var TaskUpdateCommand = &cli.Command{
 
 		name := cmd.String("name")
 		start := cmd.Bool("start")
-		texts := cmd.StringSlice("add-instruction")
+		texts := cmd.StringSlice("message")
 
 		if name == "" && !start && len(texts) == 0 && !cmd.IsSet("auto-archive") {
 			return fmt.Errorf("nothing to update")
 		}
 
-		instructions := make([]*gritzv1.Instruction, len(texts))
-		for i, text := range texts {
-			instructions[i] = &gritzv1.Instruction{Text: text}
+		var messages []*gritzv1.MessageInput
+		for _, text := range texts {
+			messages = append(messages, &gritzv1.MessageInput{Text: text})
 		}
 
 		_, cfg, err := configfile.Resolve(cmd)
@@ -66,10 +66,10 @@ var TaskUpdateCommand = &cli.Command{
 			return err
 		}
 		req := &gritzv1.UpdateTaskRequest{
-			Id:              taskID,
-			Name:            name,
-			Start:           start,
-			AddInstructions: instructions,
+			Id:          taskID,
+			Name:        name,
+			Start:       start,
+			AddMessages: messages,
 		}
 		if cmd.IsSet("auto-archive") {
 			req.AutoArchive = durationpb.New(cmd.Duration("auto-archive"))

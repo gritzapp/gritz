@@ -31,12 +31,12 @@ func (h *handlers) addAgentTools(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "put_agent",
 		Description: "Create an agent, or replace the agent with the given id, in the shape get_agent returns. " +
-			"Fields: name; workspace and runner its tasks run in (see list_workspaces); prompt, the first instruction of the tasks its triggers create; " +
+			"Fields: name; workspace and runner its tasks run in (see list_workspaces); prompt, the first message of the tasks its triggers create; " +
 			"auto_archive, a duration in seconds such as \"86400s\" (0 never archives); variables, declared by the workspace; " +
 			"features, names of features the workspace declares (see list_workspaces), merged onto the workspace in list order: where two set the same environment variable, secret or MCP server, or both have their own agent config, the later one wins. " +
 			"triggers create a task when an event matches: source and type (see list_event_types), conditions [{attr, op, value, negate}] that must all hold (op is equals, prefix, contains or glob; negate inverts the condition, so it holds exactly when it would not without negate, including when the event lacks the attr), " +
 			"public to also match events from non-members, yield_to claim names that stop it while a task holds one on the event's resource (a task holds a claim while the link is enabled and the task unarchived), " +
-			"link, a link kind of this agent the created task subscribes to the event's resource with, and prompt, a second instruction the created task gets after the agent's prompt. The first matching trigger wins. " +
+			"link, a link kind of this agent the created task subscribes to the event's resource with, and prompt, a second message the created task gets after the agent's prompt. The first matching trigger wins. " +
 			"links are the kinds of subscribed link its tasks may create: type (a link type from list_event_types, such as github.pr), kind (defaults to type, unique in the agent), " +
 			"claim stamped on its links, description (free text telling its tasks what the kind is for), and events [{type, conditions, public, wake}] it delivers to the task (event types that declare the link type, each with conditions as a trigger's, public to also deliver its events from non-members, and wake to start the task on delivery, which without it only gets the event added; with none it delivers nothing). " +
 			"schedules [{id, name, cron_expr, timezone, enabled}] each emit a gritz schedule.fired event, with attr name set to the schedule's name, on the schedule's URL gritz://schedule/<id> whenever the 5-field cron expression matches in the IANA timezone (default UTC); this agent's triggers on it create tasks (a condition on name picks one schedule), and links of kind gritz.schedule receive it. " +
