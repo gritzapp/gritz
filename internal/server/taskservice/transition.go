@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/authscope"
@@ -15,6 +14,8 @@ import (
 // record is what a change applied to a task records: its lifecycle event and
 // its notification.
 type record struct {
+	// kind is the lifecycle event's kind; LifecycleKindUnspecified writes no
+	// lifecycle event.
 	kind model.LifecycleKind
 	// fields lists the changed fields, for LifecycleKindUpdated.
 	fields []string
@@ -67,8 +68,8 @@ func (tx *Tx) writeCommandEvent(ctx context.Context, from, task *model.Task) err
 }
 
 // change runs the sequence every user transition shares: apply the change
-// (see apply), write its lifecycle event and then its command event, and queue
-// the notification.
+// (see apply), write its lifecycle event (if the record has a kind) and then
+// its command event, and queue the notification.
 func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *model.Task) (record, error)) (*model.Task, error) {
 	var rec record
 	from, task, err := tx.apply(ctx, a, ref, func(t *model.Task) error {
@@ -79,21 +80,20 @@ func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *model.Task
 	if err != nil {
 		return nil, err
 	}
-	if rec.kind == model.LifecycleKindUnspecified {
-		panic("taskservice: change requires a record with a lifecycle kind")
-	}
-	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
-		TaskID: task.ID,
-		OrgID:  task.OrgID,
-		Payload: &model.LifecyclePayload{
-			Kind:       rec.kind,
-			Actor:      a.Actor,
-			FromStatus: from.Status.Label(),
-			ToStatus:   task.Status.Label(),
-			Fields:     rec.fields,
-		},
-	}); err != nil {
-		return nil, err
+	if rec.kind != model.LifecycleKindUnspecified {
+		if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
+			TaskID: task.ID,
+			OrgID:  task.OrgID,
+			Payload: &model.LifecyclePayload{
+				Kind:       rec.kind,
+				Actor:      a.Actor,
+				FromStatus: from.Status.Label(),
+				ToStatus:   task.Status.Label(),
+				Fields:     rec.fields,
+			},
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.writeCommandEvent(ctx, from, task); err != nil {
 		return nil, err
@@ -127,6 +127,10 @@ type UpdateParams struct {
 
 // Update changes a task's attributes and optionally starts it. A Start the
 // task's state doesn't allow leaves its status alone.
+//
+// Its UPDATED lifecycle event lists the changed fields, and is not written
+// when none remain. Added messages are never listed: each is its own event.
+// Nor is a status the update's messages changed: their wake shows the start.
 func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*model.Task, error) {
 	if len(p.AddMessages) > 0 && a.Actor.Kind == model.ActorKindTask {
 		panic("taskservice: Update cannot add messages as the task's own actor; it replies with Reply")
@@ -148,20 +152,22 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 				return record{}, err
 			}
 		}
-		if len(p.AddMessages) > 0 {
-			changed = append(changed, "messages")
-		}
-		if p.Start {
-			task.Start()
+		status := task.Status
+		started := p.Start && task.Start()
+		if task.Status != status && len(p.AddMessages) == 0 {
 			changed = append(changed, "status")
 		}
 		if p.AutoArchive != nil {
 			task.AutoArchive = *p.AutoArchive
 			changed = append(changed, "auto_archive")
 		}
-		rec := record{kind: model.LifecycleKindUpdated, fields: changed, action: "updated"}
-		if p.Start {
-			rec.message = fmt.Sprintf("Task %d queued: %s.", task.ID, strings.Join(changed, ", "))
+		rec := record{action: "updated"}
+		if len(changed) > 0 {
+			rec.kind = model.LifecycleKindUpdated
+			rec.fields = changed
+		}
+		if started {
+			rec.message = fmt.Sprintf("Task %d queued.", task.ID)
 		}
 		return rec, nil
 	})

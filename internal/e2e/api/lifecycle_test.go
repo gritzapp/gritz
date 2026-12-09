@@ -77,6 +77,44 @@ func TestLifecycle_TaskUpdateRecordsTaskActor(t *testing.T) {
 	)
 }
 
+// A start without messages records the status change; a start the task's
+// state doesn't allow changes nothing and records no UPDATED event.
+func TestLifecycle_StartRecordsStatusOnlyWhenChanged(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Task", Draft: true})
+	owner := &gritzv1.Actor{Kind: "user", Name: h.Org.Owner.UserID}
+
+	// Act - start the draft, then start it again while it's pending.
+	h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
+	h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
+
+	// Assert
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
+		TaskId: task.ID,
+		Types:  []string{model.EventTypeLifecycle},
+	})
+	assert.DeepEqual(t,
+		slicex.Map(events, (*gritzv1.Event).GetLifecycle),
+		[]*gritzv1.LifecyclePayload{
+			{
+				Kind:     gritzv1.LifecycleKind_LIFECYCLE_KIND_CREATED,
+				Actor:    owner,
+				ToStatus: "Draft",
+			},
+			{
+				Kind:       gritzv1.LifecycleKind_LIFECYCLE_KIND_UPDATED,
+				Actor:      owner,
+				FromStatus: "Draft",
+				ToStatus:   "Pending",
+				Fields:     []string{"status"},
+			},
+		},
+		protocmp.Transform(),
+	)
+}
+
 func TestLifecycle_CancelAppendsCancelledEventBesideProjection(t *testing.T) {
 	t.Parallel()
 	// Arrange

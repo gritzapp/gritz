@@ -253,6 +253,24 @@ func TestCreateTask_Draft_FirstMessageStarts(t *testing.T) {
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
 	)
+	// The message's wake shows the start, so the update records no UPDATED
+	// lifecycle event: Created is the only one.
+	assert.DeepEqual(t,
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
+			TaskId: task.ID,
+			Types:  []string{model.EventTypeLifecycle},
+		}),
+		[]*gritzv1.Event{{
+			TaskId: task.ID,
+			Payload: &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{
+				Kind:     gritzv1.LifecycleKind_LIFECYCLE_KIND_CREATED,
+				Actor:    &gritzv1.Actor{Kind: "user", Name: h.Org.Owner.UserID},
+				ToStatus: "Draft",
+			}},
+		}},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
 	// The message is in the stream, from the user, and woke the task.
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
