@@ -102,8 +102,13 @@ func (w *Waiter) Wait(ctx context.Context, ids []int64) (*model.Task, error) {
 		},
 	})
 	var wg sync.WaitGroup
-	// Run reconnects on its own and only returns once ctx is done.
-	wg.Go(func() { _ = nc.Run(ctx) })
+	// Run reconnects on its own and only returns once ctx is done, so the
+	// stream has no error for Wait to return.
+	wg.Go(func() {
+		if err := nc.Run(ctx); ctx.Err() == nil {
+			panic(fmt.Sprintf("taskcli: NotificationClient.Run returned before ctx was done: %v", err))
+		}
+	})
 	wg.Go(func() {
 		ticker := time.NewTicker(w.pollInterval)
 		defer ticker.Stop()
