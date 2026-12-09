@@ -146,35 +146,6 @@ func TestOpen_Corrupt(t *testing.T) {
 	assert.ErrorContains(t, err, "decode line at offset 0")
 }
 
-func TestAfter_OldArms(t *testing.T) {
-	t.Parallel()
-	// Arrange - lines a driver wrote with the deprecated instruction and
-	// report arms
-	path := filepath.Join(t.TempDir(), "events.jsonl")
-	lines := `{"id":"5","taskId":"1","wake":true,"instruction":{"text":"do it","url":"https://example.com/1"}}
-{"id":"6","taskId":"1","report":{"content":"done"}}
-`
-	assert.NilError(t, os.WriteFile(path, []byte(lines), 0o644))
-
-	// Act
-	f := open(t, path)
-
-	// Assert - the instruction reads back as an inbound message with an
-	// unspecified actor and the report as a message from the task, with
-	// their ids and wake
-	assert.Equal(t, f.LastID(), int64(6))
-	assertAfter(t, f, 0, []*gritzv1.Event{
-		{Id: 5, TaskId: 1, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-			Text:  "do it",
-			Actor: &gritzv1.Actor{},
-		}}},
-		{Id: 6, TaskId: 1, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-			Text:  "done",
-			Actor: &gritzv1.Actor{Kind: "task"},
-		}}},
-	})
-}
-
 func TestAfter(t *testing.T) {
 	t.Parallel()
 	f := open(t, filepath.Join(t.TempDir(), "events.jsonl"))

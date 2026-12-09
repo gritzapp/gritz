@@ -94,45 +94,6 @@ func TestAppendEvents(t *testing.T) {
 	)
 }
 
-func TestTaskEventsAfter_OldArms(t *testing.T) {
-	t.Parallel()
-	// Arrange - blobs a runner stored with the deprecated instruction and
-	// report arms
-	store, err := runnerstore.Open(filepath.Join(t.TempDir(), "runner.db"))
-	assert.NilError(t, err)
-	t.Cleanup(func() { assert.NilError(t, store.Close()) })
-	_, err = store.AppendEvents(t.Context(),
-		[]*gritzv1.Event{
-			{Id: 1, TaskId: 10, Wake: true, Payload: &gritzv1.Event_Instruction{
-				Instruction: &gritzv1.InstructionPayload{Text: "do it", Url: "https://example.com/1"}, //nolint:staticcheck // storing the deprecated arm
-			}},
-			{Id: 2, TaskId: 10, Payload: &gritzv1.Event_Report{
-				Report: &gritzv1.ReportPayload{Content: "done"}, //nolint:staticcheck // storing the deprecated arm
-			}},
-		},
-		"page-1",
-	)
-	assert.NilError(t, err)
-
-	// Act
-	events, err := store.TaskEventsAfter(t.Context(), 10, 0)
-
-	// Assert - the instruction reads back as an inbound message with an
-	// unspecified actor and the report as a message from the task, with
-	// their ids and wake
-	assert.NilError(t, err)
-	assert.DeepEqual(t, events, []*gritzv1.Event{
-		{Id: 1, TaskId: 10, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-			Text:  "do it",
-			Actor: &gritzv1.Actor{},
-		}}},
-		{Id: 2, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-			Text:  "done",
-			Actor: &gritzv1.Actor{Kind: "task"},
-		}}},
-	}, protocmp.Transform())
-}
-
 func TestAppendEvents_Tasks(t *testing.T) {
 	t.Parallel()
 	// Arrange - tasks 10, 20 and 30 are started, and 20 is archived.

@@ -482,22 +482,10 @@ message Event {
     LinkPayload link = 9;
     CommandPayload command = 10;
     MessagePayload message = 11;
-    // Never written: instructions are messages. Events stored with this arm
-    // before the switch are converted on read into an inbound message with
-    // an unspecified actor.
-    InstructionPayload instruction = 5 [deprecated = true];
-    // Never written: the agent's replies are messages from the task. Events
-    // stored with this arm before the switch are converted on read into a
-    // message from the task actor.
-    ReportPayload report = 7 [deprecated = true];
   }
-}
 
-// InstructionPayload is the deprecated instruction arm's body. Nothing writes
-// it; it is converted on read (see Event.instruction).
-message InstructionPayload {
-  string text = 1;
-  string url = 2;
+  reserved 5, 7;
+  reserved "instruction", "report";
 }
 
 message ExternalPayload {
@@ -517,12 +505,6 @@ message ExternalPayload {
   // The event's type within its source, such as "issue_comment" or
   // "pull_request_review".
   string type = 6;
-}
-
-// ReportPayload is the deprecated report arm's body. Nothing writes it; it is
-// converted on read (see Event.report).
-message ReportPayload {
-  string content = 1;
 }
 
 // MessagePayload is text written to the task. Its actor decides its direction:
