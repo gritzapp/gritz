@@ -7,7 +7,10 @@ import (
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/runner/agentmcp"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
+	"github.com/gritzapp/gritz/internal/x/mcptest"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
 )
@@ -42,6 +45,50 @@ func TestLifecycle_CreateAppendsCreatedEvent(t *testing.T) {
 		}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+}
+
+// A task renaming itself with update_my_task records the UPDATED lifecycle
+// event as the task, not as a user.
+func TestLifecycle_UpdateMyTaskRecordsTaskActor(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Task", Draft: true})
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: task.ID})
+	server := mcp.NewServer(&mcp.Implementation{Name: "gritz", Version: "v1"}, nil)
+	agentmcp.NewServer(token.Client, &model.Task{ID: task.ID}, nil).AddTools(server)
+	clientTransport, serverTransport := mcp.NewInMemoryTransports()
+	_, err := server.Connect(t.Context(), serverTransport, nil)
+	assert.NilError(t, err)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "agent", Version: "v1"}, nil).
+		Connect(t.Context(), clientTransport, nil)
+	assert.NilError(t, err)
+	t.Cleanup(func() { session.Close() })
+
+	// Act
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "update_my_task",
+		Arguments: map[string]any{"name": "Renamed"},
+	})
+
+	// Assert
+	assert.NilError(t, err)
+	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
+		TaskId: task.ID,
+		Types:  []string{model.EventTypeLifecycle},
+	})
+	assert.DeepEqual(t,
+		events[len(events)-1].GetLifecycle(),
+		&gritzv1.LifecyclePayload{
+			Kind:       gritzv1.LifecycleKind_LIFECYCLE_KIND_UPDATED,
+			Actor:      &gritzv1.Actor{Kind: model.ActorKindTask},
+			FromStatus: "Draft",
+			ToStatus:   "Draft",
+			Fields:     []string{"name"},
+		},
+		protocmp.Transform(),
 	)
 }
 

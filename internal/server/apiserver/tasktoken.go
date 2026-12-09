@@ -50,7 +50,7 @@ func (s *Server) CreateTaskToken(ctx context.Context, req *gritzv1.CreateTaskTok
 		TaskID:       task.ID,
 		Capabilities: req.Capabilities,
 	})
-	token, err := apiauth.SignAppToken(s.appKey, apiauth.NewTaskTokenClaims(task.OrgID, scopes))
+	token, err := apiauth.SignAppToken(s.appKey, apiauth.NewTaskTokenClaims(task.OrgID, task.ID, scopes))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

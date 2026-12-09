@@ -45,6 +45,11 @@ func TestLifecyclePayload_Summary(t *testing.T) {
 			want:    "Created by trigger",
 		},
 		{
+			name:    "updated by task",
+			payload: LifecyclePayload{Kind: LifecycleKindUpdated, Actor: TaskActor, Fields: []string{"name"}},
+			want:    "Updated name by task",
+		},
+		{
 			name:    "cancelled no actor name",
 			payload: LifecyclePayload{Kind: LifecycleKindCancelled, Actor: RunnerActor},
 			want:    "Cancelled",

@@ -25,7 +25,7 @@ func (s *Server) CreateLink(ctx context.Context, req *gritzv1.CreateLinkRequest)
 	}
 	ref := taskservice.Ref{ID: req.TaskId, OrgID: caller.OrgID}
 	link, err := s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Link, error) {
-		return tx.CreateLink(ctx, taskservice.User(caller), ref, taskservice.CreateLinkParams{
+		return tx.CreateLink(ctx, taskservice.Caller(caller), ref, taskservice.CreateLinkParams{
 			Kind:      req.Kind,
 			URL:       req.Url,
 			Title:     req.Title,
@@ -50,7 +50,7 @@ func (s *Server) DisableLink(ctx context.Context, req *gritzv1.DisableLinkReques
 	}
 	ref := taskservice.Ref{ID: req.TaskId, OrgID: caller.OrgID}
 	link, err := s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Link, error) {
-		return tx.DisableLink(ctx, taskservice.User(caller), ref, req.LinkId)
+		return tx.DisableLink(ctx, taskservice.Caller(caller), ref, req.LinkId)
 	})
 	if err != nil {
 		return nil, errconv.TaskChange(err)

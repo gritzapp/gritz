@@ -1618,7 +1618,7 @@ export const LifecyclePayloadSchema: GenMessage<LifecyclePayload> = /*@__PURE__*
  */
 export type Actor = Message<"gritz.v1.Actor"> & {
   /**
-   * One of "user", "runner" or "router".
+   * One of "user", "runner", "router" or "task".
    *
    * @generated from field: string kind = 1;
    */

@@ -3550,7 +3550,7 @@ func (x *LifecyclePayload) GetFields() []string {
 // Actor identifies who caused a lifecycle event.
 type Actor struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"` // One of "user", "runner" or "router".
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"` // One of "user", "runner", "router" or "task".
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"` // The user's name for a user actor; empty otherwise.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
