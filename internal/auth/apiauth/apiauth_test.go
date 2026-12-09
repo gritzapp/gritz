@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"gotest.tools/v3/assert"
@@ -84,27 +86,52 @@ func TestRequireBearerAuth(t *testing.T) {
 
 func TestRequireBearerAuth_TaskToken(t *testing.T) {
 	t.Parallel()
-	// Arrange
 	key, err := CreateAppPrivateKey()
 	assert.NilError(t, err)
-	a, err := New(t.Context(), Config{AppKey: key, DevUser: &UserInfo{ID: "dev"}})
-	assert.NilError(t, err)
-	token, err := SignAppToken(key, NewTaskTokenClaims(7, 42, nil))
-	assert.NilError(t, err)
-	var caller *UserInfo
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		caller = MustCaller(r.Context())
-	})
-	req := httptest.NewRequest(http.MethodPost, "/", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rec := httptest.NewRecorder()
+	tests := []struct {
+		name       string
+		age        time.Duration
+		wantCode   int
+		wantCaller *UserInfo
+	}{
+		{
+			name:       "fresh",
+			wantCode:   http.StatusOK,
+			wantCaller: &UserInfo{OrgID: 7, Type: AuthTypeApp, TaskID: 42},
+		},
+		{
+			name:     "expired",
+			age:      TaskTokenTTL + time.Minute,
+			wantCode: http.StatusUnauthorized,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Arrange: a task token minted tt.age ago.
+			a, err := New(t.Context(), Config{AppKey: key, DevUser: &UserInfo{ID: "dev"}})
+			assert.NilError(t, err)
+			claims := NewTaskTokenClaims(7, 42, nil)
+			claims.IssuedAt = jwt.NewNumericDate(claims.IssuedAt.Add(-tt.age))
+			claims.ExpiresAt = jwt.NewNumericDate(claims.ExpiresAt.Add(-tt.age))
+			token, err := SignAppToken(key, claims)
+			assert.NilError(t, err)
+			var caller *UserInfo
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				caller = MustCaller(r.Context())
+			})
+			req := httptest.NewRequest(http.MethodPost, "/", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
 
-	// Act
-	a.RequireBearerAuth()(next).ServeHTTP(rec, req)
+			// Act
+			a.RequireBearerAuth()(next).ServeHTTP(rec, req)
 
-	// Assert
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.DeepEqual(t, caller, &UserInfo{OrgID: 7, Type: AuthTypeApp, TaskID: 42})
+			// Assert
+			assert.Equal(t, rec.Code, tt.wantCode)
+			assert.DeepEqual(t, caller, tt.wantCaller)
+		})
+	}
 }
 
 func TestRequireBearerAuth_NoToken(t *testing.T) {
