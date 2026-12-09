@@ -2,7 +2,9 @@ package apiauth
 
 import (
 	"testing"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"gotest.tools/v3/assert"
 )
@@ -26,4 +28,21 @@ func TestAppClaimsScopesRoundTrip(t *testing.T) {
 	assert.DeepEqual(t, verified.Scopes, authscope.Admin())
 	user := &UserInfo{Scopes: verified.Scopes}
 	assert.Assert(t, user.Scopes.Allow(authscope.OpTaskWrite, authscope.StringAttr("id", "1")))
+}
+
+func TestVerifyAppToken_Expired(t *testing.T) {
+	t.Parallel()
+	// Arrange: an app token that expired a minute ago.
+	key, err := CreateAppPrivateKey()
+	assert.NilError(t, err)
+	claims := NewAppClaims(&UserInfo{ID: "u1", OrgID: 7})
+	claims.ExpiresAt = jwt.NewNumericDate(time.Now().Add(-time.Minute))
+	token, err := SignAppToken(key, claims)
+	assert.NilError(t, err)
+
+	// Act
+	_, err = VerifyAppToken(key, token)
+
+	// Assert
+	assert.ErrorIs(t, err, jwt.ErrTokenExpired)
 }

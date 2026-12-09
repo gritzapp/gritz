@@ -89,7 +89,9 @@ func TestRequireBearerAuth_TaskToken(t *testing.T) {
 	assert.NilError(t, err)
 	a, err := New(t.Context(), Config{AppKey: key, DevUser: &UserInfo{ID: "dev"}})
 	assert.NilError(t, err)
-	token, err := SignAppToken(key, NewTaskTokenClaims(7, 42, nil))
+	claims := NewTaskTokenClaims(7, 42, nil)
+	assert.Equal(t, claims.ExpiresAt.Sub(claims.IssuedAt.Time), TaskTokenTTL)
+	token, err := SignAppToken(key, claims)
 	assert.NilError(t, err)
 	var caller *UserInfo
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
