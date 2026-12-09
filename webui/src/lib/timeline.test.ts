@@ -5,6 +5,7 @@ import {
   LifecycleKind,
   LifecyclePayloadSchema,
   LinkPayloadSchema,
+  MessagePayloadSchema,
 } from '@/gen/gritz/v1/gritz_pb'
 import { eventsToTimeline, linkTypeFromUrl, scheduleIdFromUrl, sourceFromUrl } from './timeline'
 
@@ -87,5 +88,31 @@ describe('eventsToTimeline', () => {
       })
     const items = eventsToTimeline([link(false), link(true)])
     expect(items.map((i) => i.kind === 'link' && i.disabled)).toEqual([false, true])
+  })
+
+  it('tells inbound messages by their author from outbound ones', () => {
+    const message = (text: string, kind: string, name = '') =>
+      create(EventSchema, {
+        payload: {
+          case: 'message',
+          value: create(MessagePayloadSchema, { text, actor: { kind, name } }),
+        },
+      })
+    const items = eventsToTimeline([
+      message('Cover the wake path', 'user', 'alice'),
+      message('Review this PR', 'router'),
+      message('keep going', ''),
+      message('Opened the PR', 'task'),
+    ])
+    expect(
+      items.map(
+        (i) => i.kind === 'message' && { inbound: i.inbound, author: i.author, text: i.text },
+      ),
+    ).toEqual([
+      { inbound: true, author: 'alice', text: 'Cover the wake path' },
+      { inbound: true, author: 'Trigger', text: 'Review this PR' },
+      { inbound: true, author: '', text: 'keep going' },
+      { inbound: false, author: '', text: 'Opened the PR' },
+    ])
   })
 })
