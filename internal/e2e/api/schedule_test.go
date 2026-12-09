@@ -195,23 +195,25 @@ func TestAgentSchedule_FireAgentTemplate(t *testing.T) {
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "name", "workspace", "runner", "agent_id", "auto_archive", "variables"),
 	)
 	// The schedule.fired, created and start command events carry no
-	// instruction; the agent's prompt and then the trigger's are separate
-	// instructions.
+	// message; the agent's prompt and then the trigger's are separate router
+	// messages.
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task.Id}),
 		[]*gritzv1.Event{
 			{},
 			{},
 			{},
-			{Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-				Text: "Groom the backlog, oldest first.",
+			{Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:  "Groom the backlog, oldest first.",
+				Actor: &gritzv1.Actor{Kind: model.ActorKindRouter},
 			}}},
-			{Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-				Text: "Start with the oldest epic.",
+			{Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:  "Start with the oldest epic.",
+				Actor: &gritzv1.Actor{Kind: model.ActorKindRouter},
 			}}},
 		},
 		protocmp.Transform(),
-		cmpx.OnlyProtoFields(&gritzv1.Event{}, "instruction"),
+		cmpx.OnlyProtoFields(&gritzv1.Event{}, "message"),
 	)
 }
 

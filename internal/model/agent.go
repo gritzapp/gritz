@@ -95,7 +95,7 @@ type AgentTrigger struct {
 	// Link is a kind of the same agent: the created task gets a subscribed
 	// link of that kind to the event's resource. Empty creates no link.
 	Link string `json:"link,omitempty"`
-	// Prompt is static text the created task gets as an instruction after
+	// Prompt is static text the created task gets as a router message after
 	// the agent's prompt. Empty adds none.
 	Prompt string `json:"prompt,omitempty"`
 }
