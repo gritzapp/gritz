@@ -7,6 +7,7 @@ import (
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
 )
@@ -27,15 +28,17 @@ func TestReply_TaskMessage(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
+	events := task.Events()
+	assert.Equal(t, len(events), len(before)+1)
 	assert.DeepEqual(t,
-		task.Events()[len(before):],
-		[]*gritzv1.Event{{
+		slicex.At(events, -1),
+		&gritzv1.Event{
 			TaskId: task.ID,
 			Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:  "Opened PR #952",
 				Actor: &gritzv1.Actor{Kind: model.ActorKindTask},
 			}},
-		}},
+		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
 	)
