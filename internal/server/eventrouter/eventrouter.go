@@ -333,7 +333,7 @@ func (r *Router) apply(ctx context.Context, tx *taskservice.Tx, orgID int64, inp
 
 // create creates a task of the matched trigger's agent in tx: the event as its
 // first event, the trigger's link, and the agent's and the trigger's prompts as
-// its instructions. The task gets the trigger's link only when the link kind's
+// router messages. The task gets the trigger's link only when the link kind's
 // type accepts the event's URL.
 func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, match TriggerMatch) (*model.Task, error) {
 	agent := match.Agent
@@ -354,22 +354,22 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.Inp
 			link = kind.NewLink(url, "trigger")
 		}
 	}
-	// The agent's prompt, then the trigger's, as separate instructions. With
-	// neither, the task starts from the triggering event alone.
-	var instructions []model.InstructionPayload
+	// The agent's prompt, then the trigger's, as separate router messages.
+	// With neither, the task starts from the triggering event alone.
+	var messages []taskservice.Message
 	for _, text := range []string{agent.Prompt, trigger.Prompt} {
 		if text != "" {
-			instructions = append(instructions, model.InstructionPayload{Text: text})
+			messages = append(messages, taskservice.Message{Text: text})
 		}
 	}
 	// The task gets the agent's variables and features as saved; the runner
 	// resolves and applies them when it starts it. An agent deleted since the
 	// plan creates nothing.
 	return tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
-		Agent:        agent,
-		Trigger:      input.ExternalPayload(),
-		Link:         link,
-		Instructions: instructions,
+		Agent:    agent,
+		Trigger:  input.ExternalPayload(),
+		Link:     link,
+		Messages: messages,
 		ChannelMessage: func(task *model.Task) string {
 			return fmt.Sprintf("Task %d created by agent %q for event: %s (%s)", task.ID, agent.Name, input.Description, input.URL)
 		},

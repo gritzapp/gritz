@@ -26,6 +26,9 @@ type CreateParams struct {
 	Link *model.Link
 	// Instructions seed the task's stream.
 	Instructions []model.InstructionPayload
+	// Messages seed the task's stream after its instructions, each written
+	// with the creating Actor's actor.
+	Messages []Message
 	// ChannelMessage, when set, builds the created task's channel message in
 	// place of the default "Task N created on runner/workspace." line.
 	ChannelMessage func(task *model.Task) string
@@ -34,7 +37,7 @@ type CreateParams struct {
 // Create locks the agent, creates a task of it and seeds its stream: the
 // trigger's external event, the created lifecycle event, the start command
 // event, the link and its event, then one wake-carrying instruction event per
-// instruction.
+// instruction and one wake-carrying message event per message.
 func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task, error) {
 	st := tx.s.store
 	task := p.Agent.Task(p.Name)
@@ -110,6 +113,17 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 			OrgID:   task.OrgID,
 			Wake:    true,
 			Payload: &inst,
+		}); err != nil {
+			return nil, err
+		}
+	}
+	// Messages wake like instructions do.
+	for _, m := range p.Messages {
+		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
+			TaskID:  task.ID,
+			OrgID:   task.OrgID,
+			Wake:    true,
+			Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor},
 		}); err != nil {
 			return nil, err
 		}

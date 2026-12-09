@@ -453,8 +453,8 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 			Kind:      "owned-pr",
 			Claim:     "pr-owner",
 		},
-		&model.InstructionPayload{Text: "Review this PR."},
-		&model.InstructionPayload{Text: "Reply on the PR."},
+		&model.MessagePayload{Text: "Review this PR.", Actor: model.RouterActor},
+		&model.MessagePayload{Text: "Reply on the PR.", Actor: model.RouterActor},
 	})
 }
 
@@ -542,13 +542,13 @@ func TestRouteTriggerPrompt(t *testing.T) {
 				UserID: org.UserID,
 			})
 
-			// Assert - one waking instruction per prompt, in order; none
+			// Assert - one waking router message per prompt, in order; none
 			// without one.
 			assert.NilError(t, err)
 			tasks, err := s.ListTasks(t.Context(), nil, org.OrgID)
 			assert.NilError(t, err)
 			assert.Assert(t, cmp.Len(tasks, 1))
-			events, err := s.ListEventsByTask(t.Context(), nil, tasks[0].ID, org.OrgID, []string{model.EventTypeInstruction})
+			events, err := s.ListEventsByTask(t.Context(), nil, tasks[0].ID, org.OrgID, []string{model.EventTypeMessage})
 			assert.NilError(t, err)
 			var want []*model.Event
 			for _, text := range tt.want {
@@ -556,7 +556,7 @@ func TestRouteTriggerPrompt(t *testing.T) {
 					TaskID:  tasks[0].ID,
 					OrgID:   org.OrgID,
 					Wake:    true,
-					Payload: &model.InstructionPayload{Text: text},
+					Payload: &model.MessagePayload{Text: text, Actor: model.RouterActor},
 				})
 			}
 			assert.DeepEqual(t,

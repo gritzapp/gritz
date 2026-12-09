@@ -209,7 +209,7 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 			}, cmpopts.IgnoreFields(model.Task{}, "CreatedAt", "UpdatedAt"))
 
 			// The schedule.fired event, the created event (RouterActor) and the
-			// start command, then one wake instruction event per prompt.
+			// start command, then one waking router message per prompt.
 			want := []*model.Event{
 				{
 					TaskID: task.ID,
@@ -246,7 +246,7 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 					TaskID:  task.ID,
 					OrgID:   org.OrgID,
 					Wake:    true,
-					Payload: &model.InstructionPayload{Text: text},
+					Payload: &model.MessagePayload{Text: text, Actor: model.RouterActor},
 				})
 			}
 			events, err := st.ListEventsByTask(ctx, nil, task.ID, org.OrgID, nil)

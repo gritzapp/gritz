@@ -1057,7 +1057,7 @@ message Agent {
   string name = 2;
   string workspace = 3;
   string runner = 4;
-  string prompt = 5;  // The first instruction of the tasks its triggers and schedules create.
+  string prompt = 5;  // The first message, from the trigger, of the tasks its triggers and schedules create.
   // The auto-archive delay of its tasks, as in Task.auto_archive.
   google.protobuf.Duration auto_archive = 6;
   // Variables of its tasks, by name, as saved. Each must be declared by the
@@ -1122,8 +1122,8 @@ message AgentTrigger {
   // A link kind of the same agent whose type the event type declares. The
   // created task gets a subscribed link of that kind to the event's resource.
   string link = 6;
-  // Static text the created task gets as an instruction after the agent's
-  // prompt. Empty adds none.
+  // Static text the created task gets as a message from the trigger after
+  // the agent's prompt. Empty adds none.
   string prompt = 7;
 }
 

@@ -7679,7 +7679,7 @@ type Agent struct {
 	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Workspace string                 `protobuf:"bytes,3,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	Runner    string                 `protobuf:"bytes,4,opt,name=runner,proto3" json:"runner,omitempty"`
-	Prompt    string                 `protobuf:"bytes,5,opt,name=prompt,proto3" json:"prompt,omitempty"` // The first instruction of the tasks its triggers and schedules create.
+	Prompt    string                 `protobuf:"bytes,5,opt,name=prompt,proto3" json:"prompt,omitempty"` // The first message, from the trigger, of the tasks its triggers and schedules create.
 	// The auto-archive delay of its tasks, as in Task.auto_archive.
 	AutoArchive *durationpb.Duration `protobuf:"bytes,6,opt,name=auto_archive,json=autoArchive,proto3" json:"auto_archive,omitempty"`
 	// Variables of its tasks, by name, as saved. Each must be declared by the
@@ -8036,8 +8036,8 @@ type AgentTrigger struct {
 	// A link kind of the same agent whose type the event type declares. The
 	// created task gets a subscribed link of that kind to the event's resource.
 	Link string `protobuf:"bytes,6,opt,name=link,proto3" json:"link,omitempty"`
-	// Static text the created task gets as an instruction after the agent's
-	// prompt. Empty adds none.
+	// Static text the created task gets as a message from the trigger after
+	// the agent's prompt. Empty adds none.
 	Prompt        string `protobuf:"bytes,7,opt,name=prompt,proto3" json:"prompt,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

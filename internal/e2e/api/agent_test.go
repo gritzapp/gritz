@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
+	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/store"
@@ -772,12 +773,13 @@ func TestAgentSchedule_EditBetweenFires(t *testing.T) {
 			{},
 			{},
 			{},
-			{Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-				Text: "Bump outdated dependencies, then open a pull request.",
+			{Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:  "Bump outdated dependencies, then open a pull request.",
+				Actor: &gritzv1.Actor{Kind: model.ActorKindRouter},
 			}}},
 		},
 		protocmp.Transform(),
-		cmpx.OnlyProtoFields(&gritzv1.Event{}, "instruction"),
+		cmpx.OnlyProtoFields(&gritzv1.Event{}, "message"),
 	)
 	assert.Equal(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: agent.Id}).Schedules[0].LastTaskId, second.Id)
 }
