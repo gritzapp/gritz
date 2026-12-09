@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -61,40 +62,25 @@ func NewWaiter(opts WaiterOptions) *Waiter {
 	}
 }
 
-// outcome is how a Wait ends: the task that stopped, or the error that ended
-// it.
-type outcome struct {
-	task *model.Task
-	err  error
-}
-
 // Wait blocks until the first of ids stops (a terminal status, or archived)
 // and returns it.
+//
+// The stream's handler and the poll only decide which tasks to look at: they
+// send their ids over checks. Wait itself ranges over checks, reads each task
+// and returns the first that has stopped. checks closes once ctx is done and
+// both producers have returned.
 func (w *Waiter) Wait(ctx context.Context, ids []int64) (*model.Task, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	// done receives the first outcome. The handler runs on the stream's
-	// goroutine, which keeps reading until ctx is cancelled, so later outcomes
-	// are dropped.
-	done := make(chan outcome, 1)
-	send := func(o outcome) {
-		select {
-		case done <- o:
-		default:
-		}
-	}
-	check := func(id int64) {
-		resp, err := w.client.GetTask(ctx, &gritzv1.GetTaskRequest{Id: id})
-		if err != nil {
-			if ctx.Err() == nil {
-				send(outcome{err: fmt.Errorf("failed to get task %d: %w", id, err)})
+	checks := make(chan int64)
+	send := func(ids ...int64) {
+		for _, id := range ids {
+			select {
+			case checks <- id:
+			case <-ctx.Done():
+				return
 			}
-			return
-		}
-		task := protoconv.TaskFromProto(resp.Task)
-		if task.Archived || task.Status.IsTerminal() {
-			send(outcome{task: task})
 		}
 	}
 	nc := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
@@ -103,9 +89,7 @@ func (w *Waiter) Wait(ctx context.Context, ids []int64) (*model.Task, error) {
 		Handler: func(n model.Notification) {
 			switch n.Type {
 			case "ready":
-				for _, id := range ids {
-					check(id)
-				}
+				send(ids...)
 			case "change":
 				var changed []int64
 				for _, r := range n.Resources {
@@ -113,38 +97,42 @@ func (w *Waiter) Wait(ctx context.Context, ids []int64) (*model.Task, error) {
 						changed = append(changed, r.ID)
 					}
 				}
-				for _, id := range changed {
-					check(id)
-				}
+				send(changed...)
 			}
 		},
 	})
-	// The poll runs beside the stream's handler, so check may run on both at
-	// once; send keeps only the first outcome either way.
-	go func() {
+	var wg sync.WaitGroup
+	// Run reconnects on its own and only returns once ctx is done.
+	wg.Go(func() { _ = nc.Run(ctx) })
+	wg.Go(func() {
 		ticker := time.NewTicker(w.pollInterval)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
-				for _, id := range ids {
-					check(id)
-				}
+				send(ids...)
 			case <-ctx.Done():
 				return
 			}
 		}
-	}()
+	})
 	go func() {
-		if err := nc.Run(ctx); err != nil && ctx.Err() == nil {
-			send(outcome{err: err})
-		}
+		wg.Wait()
+		close(checks)
 	}()
 
-	select {
-	case o := <-done:
-		return o.task, o.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	for id := range checks {
+		resp, err := w.client.GetTask(ctx, &gritzv1.GetTaskRequest{Id: id})
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, fmt.Errorf("failed to get task %d: %w", id, err)
+		}
+		task := protoconv.TaskFromProto(resp.Task)
+		if task.Archived || task.Status.IsTerminal() {
+			return task, nil
+		}
 	}
+	return nil, ctx.Err()
 }
