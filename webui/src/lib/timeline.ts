@@ -6,12 +6,13 @@
 // Every event is a typed union over the `payload` oneof — the set arm IS the
 // event type. The lane mapping is:
 //   instruction -> Instructions (to-agent)
+//   message     -> Messages (inbound to the agent, or outbound from it)
 //   external    -> Events
 //   report      -> Agent output (the report IS the agent's output)
 //   lifecycle   -> System
 //   link        -> Links
 import { LifecycleKind } from '@/gen/gritz/v1/gritz_pb'
-import type { Event, LifecyclePayload } from '@/gen/gritz/v1/gritz_pb'
+import type { Actor, Event, LifecyclePayload } from '@/gen/gritz/v1/gritz_pb'
 import { timestampDate } from '@bufbuild/protobuf/wkt'
 
 // A coarse category for a lifecycle event, used only to pick an icon and tone.
@@ -36,6 +37,19 @@ export type TimelineItem =
       at: Date
       text: string
       url?: string
+      wakes?: boolean
+    }
+  | {
+      kind: 'message'
+      id: string
+      at: Date
+      text: string
+      // False for the task's own messages (actor kind "task"), which render
+      // under the agent's name.
+      inbound: boolean
+      // Who wrote an inbound message: the user's name or "Trigger", or empty
+      // for the unspecified actor.
+      author: string
       wakes?: boolean
     }
   | {
@@ -217,6 +231,19 @@ export function lifecycleSummary(p: LifecyclePayload): string {
   return s
 }
 
+// messageAuthor names the writer of an inbound message for its timeline
+// header: the user's name, "Trigger", or empty for the unspecified actor.
+function messageAuthor(actor: Actor | undefined): string {
+  switch (actor?.kind) {
+    case 'user':
+      return actor.name
+    case 'router':
+      return 'Trigger'
+    default:
+      return ''
+  }
+}
+
 // Pick a coarse category for icon/tone selection.
 function lifecycleCategory(p: LifecyclePayload): LifecycleCategory {
   switch (p.kind) {
@@ -261,6 +288,19 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           at,
           text: v.text,
           url: v.url || undefined,
+          wakes: e.wake,
+        })
+        break
+      }
+      case 'message': {
+        const v = e.payload.value
+        items.push({
+          kind: 'message',
+          id,
+          at,
+          text: v.text,
+          inbound: v.actor?.kind !== 'task',
+          author: messageAuthor(v.actor),
           wakes: e.wake,
         })
         break

@@ -3,6 +3,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   Bot,
+  MessageSquare,
   MessageSquarePlus,
   Play,
   RotateCcw,
@@ -29,9 +30,9 @@ import type { TimelineItem, LifecycleCategory } from '@/lib/timeline'
 
 // ----- top-level component ---------------------------------------------------
 
-// TaskTimeline is the task's activity in order: instructions, agent output,
-// events and links as cards, and the task's lifecycle as slim lines on the
-// rail between them.
+// TaskTimeline is the task's activity in order: instructions, messages, agent
+// output, events and links as cards, and the task's lifecycle as slim lines on
+// the rail between them.
 export function TaskTimeline({ items, agentId }: { items: TimelineItem[]; agentId: bigint }) {
   // The agent may be deleted, for an archived task.
   const agentName = useAgent(agentId)?.name ?? 'Agent'
@@ -94,6 +95,8 @@ function TimelineRow({ item, agentName }: { item: TimelineItem; agentName: strin
   switch (item.kind) {
     case 'instruction':
       return <InstructionRow item={item} />
+    case 'message':
+      return <MessageRow item={item} agentName={agentName} />
     case 'external':
       return <ExternalRow item={item} />
     case 'lifecycle':
@@ -120,6 +123,30 @@ function InstructionRow({ item }: { item: Extract<TimelineItem, { kind: 'instruc
     >
       <Prose text={item.text} />
       {item.url && <SourceLink url={item.url} />}
+    </Card>
+  )
+}
+
+// A message is text written to the task. An inbound one is tinted like an
+// instruction and headed by its author, if it has one; the task's own renders
+// like a report, under the agent's name.
+function MessageRow({
+  item,
+  agentName,
+}: {
+  item: Extract<TimelineItem, { kind: 'message' }>
+  agentName: string
+}) {
+  if (!item.inbound) return <AgentCard agentName={agentName} at={item.at} text={item.text} />
+  return (
+    <Card
+      icon={<MessageSquare className="size-4" />}
+      label={item.author}
+      meta={item.wakes && <WakeMark />}
+      at={item.at}
+      className="border-foreground/15 bg-secondary"
+    >
+      <Prose text={item.text} />
     </Card>
   )
 }
@@ -266,14 +293,19 @@ function ReportRow({
   item: Extract<TimelineItem, { kind: 'report' }>
   agentName: string
 }) {
+  return <AgentCard agentName={agentName} at={item.at} text={item.content} />
+}
+
+// AgentCard is what the agent wrote, under its name.
+function AgentCard({ agentName, at, text }: { agentName: string; at: Date; text: string }) {
   return (
     <Card
       icon={<Bot className="size-4 text-violet-700 dark:text-violet-400" />}
       label={agentName}
-      at={item.at}
+      at={at}
       className="shadow-sm"
     >
-      <CollapsibleProse text={item.content} />
+      <CollapsibleProse text={text} />
     </Card>
   )
 }

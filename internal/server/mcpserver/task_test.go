@@ -302,8 +302,12 @@ func TestGetTask(t *testing.T) {
 			}, nil
 		},
 		ListEventsByTaskFunc: func(ctx context.Context, req *gritzv1.ListEventsByTaskRequest) (*gritzv1.ListEventsByTaskResponse, error) {
-			assert.DeepEqual(t, req.Types, []string{"instruction", "external"})
-			return &gritzv1.ListEventsByTaskResponse{}, nil
+			assert.DeepEqual(t, req.Types, []string{"message", "external"})
+			return &gritzv1.ListEventsByTaskResponse{Events: []*gritzv1.Event{{
+				Id:      3,
+				TaskId:  7,
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "keep going", Actor: &gritzv1.Actor{Kind: "user", Name: "alice"}}},
+			}}}, nil
 		},
 		ListLinksFunc: func(ctx context.Context, req *gritzv1.ListLinksRequest) (*gritzv1.ListLinksResponse, error) {
 			return &gritzv1.ListLinksResponse{}, nil
@@ -315,7 +319,7 @@ func TestGetTask(t *testing.T) {
 		Name: "get_task",
 		Arguments: map[string]any{
 			"id":          7,
-			"event_types": []string{"instruction", "external"},
+			"event_types": []string{"message", "external"},
 		},
 	})
 
@@ -342,8 +346,15 @@ func TestGetTask(t *testing.T) {
 			"unarchive": true,
 			"reset":     false,
 		},
-		"links":  nil,
-		"events": nil,
+		"links": nil,
+		"events": []any{map[string]any{
+			"id":     "3",
+			"taskId": "7",
+			"message": map[string]any{
+				"text":  "keep going",
+				"actor": map[string]any{"kind": "user", "name": "alice"},
+			},
+		}},
 	})
 }
 

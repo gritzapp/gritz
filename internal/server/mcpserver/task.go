@@ -157,7 +157,7 @@ func (h *handlers) createTask(ctx context.Context, _ *mcp.CallToolRequest, input
 
 type getTaskInput struct {
 	ID         int64    `json:"id" jsonschema:"The task ID"`
-	EventTypes []string `json:"event_types,omitempty" jsonschema:"Only return events of these types: \"instruction\", \"external\", \"report\", \"lifecycle\" or \"link\". Empty returns every event."`
+	EventTypes []string `json:"event_types,omitempty" jsonschema:"Only return events of these types: \"instruction\", \"message\", \"external\", \"report\", \"lifecycle\" or \"link\". Empty returns every event."`
 }
 
 type taskLink struct {
