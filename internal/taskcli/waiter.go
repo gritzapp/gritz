@@ -3,9 +3,11 @@
 package taskcli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"golang.org/x/oauth2"
 
@@ -22,7 +24,14 @@ type WaiterOptions struct {
 	// TokenSource supplies the bearer token for the RPCs and the
 	// notification stream.
 	TokenSource oauth2.TokenSource
+	// PollInterval is how often Wait reads every task regardless of
+	// notifications, as a backstop for ones the stream drops. Defaults to
+	// DefaultPollInterval.
+	PollInterval time.Duration
 }
+
+// DefaultPollInterval is the default WaiterOptions.PollInterval.
+const DefaultPollInterval = 30 * time.Second
 
 // Waiter waits for tasks to stop.
 //
@@ -30,18 +39,21 @@ type WaiterOptions struct {
 // reads every task with GetTask each time the stream reports ready (on connect
 // and on every reconnect), so a task that stopped before the subscription went
 // live, or while it was down, is still seen. Between those, it re-reads a task
-// only when a notification names it.
+// only when a notification names it. Notifications aren't guaranteed to
+// arrive, so it also reads every task each PollInterval.
 type Waiter struct {
-	baseURL     string
-	tokenSource oauth2.TokenSource
-	client      gritzclient.Client
+	baseURL      string
+	tokenSource  oauth2.TokenSource
+	pollInterval time.Duration
+	client       gritzclient.Client
 }
 
 // NewWaiter returns a new Waiter.
 func NewWaiter(opts WaiterOptions) *Waiter {
 	return &Waiter{
-		baseURL:     opts.BaseURL,
-		tokenSource: opts.TokenSource,
+		baseURL:      opts.BaseURL,
+		tokenSource:  opts.TokenSource,
+		pollInterval: cmp.Or(opts.PollInterval, DefaultPollInterval),
 		client: gritzclient.New(gritzclient.Options{
 			BaseURL:     opts.BaseURL,
 			TokenSource: opts.TokenSource,
@@ -107,6 +119,22 @@ func (w *Waiter) Wait(ctx context.Context, ids []int64) (*model.Task, error) {
 			}
 		},
 	})
+	// The poll runs beside the stream's handler, so check may run on both at
+	// once; send keeps only the first outcome either way.
+	go func() {
+		ticker := time.NewTicker(w.pollInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				for _, id := range ids {
+					check(id)
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 	go func() {
 		if err := nc.Run(ctx); err != nil && ctx.Err() == nil {
 			send(outcome{err: err})
