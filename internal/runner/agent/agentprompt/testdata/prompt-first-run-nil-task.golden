@@ -5,7 +5,7 @@
 
 ## How to work this task
 This task has no name yet — set one with gritz:update_my_task.
-If you have questions, problems, or take no action, respond on the platform from the most recent instruction or event url.
+If you have questions, problems, or take no action, respond on the platform from the most recent event url.
 Sign every PR body, issue, and comment you create on an external platform. Where Markdown images render (e.g. GitHub), use this badge: `[![gritz task 0]()]()`. Otherwise, use a plain link: `gritz task 0: `.
 When you create a resource (PR, issue, comment), record it with gritz:create_link and the link kind of your agent that fits it, so you receive replies, even after the task is complete. Every link needs a kind.
 Your agent has no link kinds, so you cannot create links.

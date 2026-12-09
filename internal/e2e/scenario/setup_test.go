@@ -19,14 +19,14 @@ func TestSetupCommands(t *testing.T) {
 		Commands: []workspace.Command{{Run: "echo setup >> setup"}, {Run: "echo setup output"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
 
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "more"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 
@@ -44,7 +44,7 @@ func TestCancel_DuringSetup(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{Commands: []workspace.Command{{Run: "sleep 60"}}}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	task.WaitStatus(gritzv1.TaskStatus_RUNNING)
 	start := time.Now()

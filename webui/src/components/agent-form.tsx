@@ -419,7 +419,7 @@ export function AgentForm({
               <div className="space-y-2">
                 <FieldLabel
                   htmlFor="agent-prompt"
-                  hint="The first instruction of every task its triggers create. Tasks created by hand start with their own instructions."
+                  hint="The first message of every task its triggers create. Tasks created by hand start with their own messages."
                 >
                   Prompt
                 </FieldLabel>
@@ -1056,7 +1056,7 @@ function TriggerEditor({
       <div className="space-y-2">
         <FieldLabel
           htmlFor={`${id}-prompt`}
-          hint="An instruction the created task gets after the agent's prompt. Leave it empty to start with the agent's prompt alone."
+          hint="A message the created task gets after the agent's prompt. Leave it empty to start with the agent's prompt alone."
         >
           Prompt
         </FieldLabel>

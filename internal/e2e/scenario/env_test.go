@@ -22,7 +22,7 @@ func TestEnv(t *testing.T) {
 		Commands: []workspace.Command{{Run: "env > env"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -47,7 +47,7 @@ func TestEnv_Variables(t *testing.T) {
 		Commands:       []workspace.Command{{Run: "env > env"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -100,7 +100,7 @@ func TestSecretsMasked(t *testing.T) {
 		Commands: []workspace.Command{{Run: "echo $E2E_SECRET; echo $GRITZ_TOKEN"}, {Run: "printenv GRITZ_TOKEN > token"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)

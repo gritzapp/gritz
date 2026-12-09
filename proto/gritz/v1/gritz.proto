@@ -111,9 +111,12 @@ message PingResponse {
   string version = 1;
 }
 
-message Instruction {
+// MessageInput is the text of a message to add to a task. Its actor is the
+// caller.
+message MessageInput {
   string text = 1;
-  string url = 2;
+  reserved 2;
+  reserved "url";
 }
 
 message TaskActions {
@@ -264,9 +267,10 @@ message CreateTaskRequest {
   string name = 1;
   reserved 2;  // Previously: parent (child tasks removed)
   reserved 3, 5, 6, 7, 9;  // Previously: workspace, runner, auto_archive, namespace, variables (now the agent's)
-  repeated Instruction instructions = 4;
+  // The task's first messages, from the caller.
+  repeated MessageInput messages = 4;
   // Create the task as a DRAFT: no runner picks it up until an UpdateTask with
-  // start set, such as the first instruction sent from the task page, starts it.
+  // start set, such as the first message sent from the task page, starts it.
   // False (the default) starts the task immediately.
   bool draft = 8;
   int64 agent_id = 10;  // The agent the task belongs to.
@@ -288,7 +292,9 @@ message UpdateTaskRequest {
   int64 id = 1;
   string name = 2;
   reserved 3;  // Previously: restart
-  repeated Instruction add_instructions = 4;
+  // Messages to add, from the caller. Rejected with permission_denied for a
+  // task's own token, which writes messages with Reply.
+  repeated MessageInput add_messages = 4;
   bool start = 5;    // Start after current run finishes (non-interrupting)
   // The new auto-archive delay, as in Task.auto_archive. Unset leaves it
   // unchanged.

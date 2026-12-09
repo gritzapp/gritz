@@ -46,7 +46,7 @@ type Member struct {
 
 // CreateTask creates a task, as the new-task page does. It fills the org's
 // DefaultAgent where req names no agent.
-// Draft passes through as given, so a request with instructions and no Draft
+// Draft passes through as given, so a request with messages and no Draft
 // creates a started task. req may be nil.
 func (o *Org) CreateTask(req *gritzv1.CreateTaskRequest) *Task {
 	t := o.server.t

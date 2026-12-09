@@ -19,11 +19,11 @@ func TestCancel_PendingStart(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{Concurrency: 1}})
 	a := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do a"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do a"}},
 	})
 	runA := h.Agent.WaitRun(a.ID)
 	b := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do b"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do b"}},
 	})
 	b.WaitStatus(gritzv1.TaskStatus_PENDING)
 
@@ -37,7 +37,7 @@ func TestCancel_PendingStart(t *testing.T) {
 	runA.WaitCancelled()
 	a.WaitStatus(gritzv1.TaskStatus_CANCELLED)
 	c := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do c"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do c"}},
 	})
 	h.Agent.WaitRun(c.ID).Complete()
 	c.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -54,20 +54,20 @@ func TestCancel_PendingStart(t *testing.T) {
 func TestConcurrent(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{Concurrency: 2}})
-	instructions := []string{"do one", "do two", "do three"}
+	messages := []string{"do one", "do two", "do three"}
 	// Slots aren't handed out in start order: the first two tasks take both
 	// before the third starts, so the third is the one that waits.
 	var tasks []*harness.Task
 	var runs []*harness.Run
-	for _, text := range instructions[:2] {
+	for _, text := range messages[:2] {
 		task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-			Instructions: []*gritzv1.Instruction{{Text: text}},
+			Messages: []*gritzv1.MessageInput{{Text: text}},
 		})
 		tasks = append(tasks, task)
 		runs = append(runs, h.Agent.WaitRun(task.ID))
 	}
 	tasks = append(tasks, h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: instructions[2]}},
+		Messages: []*gritzv1.MessageInput{{Text: messages[2]}},
 	}))
 	tasks[2].WaitStatus(gritzv1.TaskStatus_PENDING)
 	assert.Assert(t, cmp.Len(h.Agent.Runs(tasks[2].ID), 0))
@@ -77,9 +77,9 @@ func TestConcurrent(t *testing.T) {
 	runs[1].Complete()
 	runs[2].Complete()
 
-	// Each run has its own task's instruction, and none another's.
+	// Each run has its own task's message, and none another's.
 	for i, run := range runs {
-		for j, text := range instructions {
+		for j, text := range messages {
 			if i == j {
 				assert.Assert(t, cmp.Contains(run.Prompt, text))
 			} else {
@@ -99,7 +99,7 @@ func TestArchive(t *testing.T) {
 		Commands: []workspace.Command{{Run: "echo setup >> setup"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -111,8 +111,8 @@ func TestArchive(t *testing.T) {
 	// Unarchived and woken, the task gets a fresh sandbox, provisioned again.
 	task.Unarchive()
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "more"}},
 	})
 	run2 := h.Agent.WaitRun(task.ID)
 	assert.Assert(t, cmp.Contains(run2.Prompt, "more"))
@@ -126,7 +126,7 @@ func TestArchive_DestroyFails(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)

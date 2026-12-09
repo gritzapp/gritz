@@ -54,7 +54,7 @@ func (h *handlers) addTaskTools(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "update_task",
-		Description: "Add an instruction to a task, rename it, change its auto-archive delay, or start it. Set at least one of instruction, name, auto_archive or start.",
+		Description: "Add a message to a task, rename it, change its auto-archive delay, or start it. Set at least one of message, name, auto_archive or start.",
 	}, h.updateTask)
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -69,7 +69,7 @@ func (h *handlers) addTaskTools(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "reset_sandbox",
-		Description: "Reset a task's sandbox: delete the finished task's sandbox so its next run starts in a fresh one. The task's status, instructions, events and links are kept. Not available while the task is running or has a pending command.",
+		Description: "Reset a task's sandbox: delete the finished task's sandbox so its next run starts in a fresh one. The task's status, messages, events and links are kept. Not available while the task is running or has a pending command.",
 	}, h.resetSandbox)
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -129,24 +129,24 @@ func (h *handlers) listWorkspaces(ctx context.Context, req *mcp.CallToolRequest,
 }
 
 type createTaskInput struct {
-	Name        string `json:"name,omitempty" jsonschema:"A short name for the task"`
-	AgentID     int64  `json:"agent_id" jsonschema:"The ID of the agent the task belongs to (see list_agents). The task runs in the agent's workspace and runner, with its auto-archive delay, variables and features."`
-	Instruction string `json:"instruction,omitempty" jsonschema:"The instruction text for the task. Required unless draft is set."`
-	Draft       bool   `json:"draft,omitempty" jsonschema:"Create the task as a draft, which doesn't run until update_task starts it"`
+	Name    string `json:"name,omitempty" jsonschema:"A short name for the task"`
+	AgentID int64  `json:"agent_id" jsonschema:"The ID of the agent the task belongs to (see list_agents). The task runs in the agent's workspace and runner, with its auto-archive delay, variables and features."`
+	Message string `json:"message,omitempty" jsonschema:"The task's first message, to its agent. Required unless draft is set."`
+	Draft   bool   `json:"draft,omitempty" jsonschema:"Create the task as a draft, which doesn't run until update_task starts it"`
 }
 
 func (h *handlers) createTask(ctx context.Context, _ *mcp.CallToolRequest, input createTaskInput) (*mcp.CallToolResult, any, error) {
 	service := h.service()
-	if input.Instruction == "" && !input.Draft {
-		return mcpx.ErrorResult("instruction is required unless draft is set"), nil, nil
+	if input.Message == "" && !input.Draft {
+		return mcpx.ErrorResult("message is required unless draft is set"), nil, nil
 	}
 	req := &gritzv1.CreateTaskRequest{
 		Name:    input.Name,
 		AgentId: input.AgentID,
 		Draft:   input.Draft,
 	}
-	if input.Instruction != "" {
-		req.Instructions = []*gritzv1.Instruction{{Text: input.Instruction}}
+	if input.Message != "" {
+		req.Messages = []*gritzv1.MessageInput{{Text: input.Message}}
 	}
 	resp, err := service.CreateTask(ctx, req)
 	if err != nil {
@@ -289,8 +289,7 @@ func (h *handlers) listTasks(ctx context.Context, req *mcp.CallToolRequest, inpu
 
 type updateTaskInput struct {
 	ID          int64  `json:"id" jsonschema:"The task ID to update"`
-	Instruction string `json:"instruction,omitempty" jsonschema:"Instruction text to add to the task"`
-	URL         string `json:"url,omitempty" jsonschema:"Optional URL associated with the instruction (e.g. GitHub issue, Jira ticket)"`
+	Message     string `json:"message,omitempty" jsonschema:"A message to add to the task, to its agent"`
 	Name        string `json:"name,omitempty" jsonschema:"A new name for the task"`
 	AutoArchive string `json:"auto_archive,omitempty" jsonschema:"A new auto-archive delay, as a Go duration string (e.g. \"30m\", \"1h\"). \"0\" = never, a negative value like \"-1s\" = archive immediately on terminal status, positive = delay. When omitted, the delay is unchanged."`
 	Start       bool   `json:"start,omitempty" jsonschema:"Start the task (non-interrupting if already running)"`
@@ -298,19 +297,16 @@ type updateTaskInput struct {
 
 func (h *handlers) updateTask(ctx context.Context, req *mcp.CallToolRequest, input updateTaskInput) (*mcp.CallToolResult, any, error) {
 	service := h.service()
-	if input.Instruction == "" && input.Name == "" && input.AutoArchive == "" && !input.Start {
-		return mcpx.ErrorResult("nothing to update: set at least one of instruction, name, auto_archive or start"), nil, nil
-	}
-	if input.URL != "" && input.Instruction == "" {
-		return mcpx.ErrorResult("url needs an instruction"), nil, nil
+	if input.Message == "" && input.Name == "" && input.AutoArchive == "" && !input.Start {
+		return mcpx.ErrorResult("nothing to update: set at least one of message, name, auto_archive or start"), nil, nil
 	}
 	updateReq := &gritzv1.UpdateTaskRequest{
 		Id:    input.ID,
 		Name:  input.Name,
 		Start: input.Start,
 	}
-	if input.Instruction != "" {
-		updateReq.AddInstructions = []*gritzv1.Instruction{{Text: input.Instruction, Url: input.URL}}
+	if input.Message != "" {
+		updateReq.AddMessages = []*gritzv1.MessageInput{{Text: input.Message}}
 	}
 	if input.AutoArchive != "" {
 		d, err := parseAutoArchive(input.AutoArchive)

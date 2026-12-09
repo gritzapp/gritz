@@ -55,6 +55,14 @@ func TestTaskScope_UpdateTask_OwnAllowed_OtherDenied(t *testing.T) {
 	assert.NilError(t, err)
 	_, err = token.Client.UpdateTask(t.Context(), &gritzv1.UpdateTaskRequest{Id: b.ID, Name: "hijack"})
 	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
+
+	// Act & Assert - even on its own task, a task adds no messages: it writes
+	// to its timeline with Reply.
+	_, err = token.Client.UpdateTask(t.Context(), &gritzv1.UpdateTaskRequest{
+		Id:          a.ID,
+		AddMessages: []*gritzv1.MessageInput{{Text: "as the task"}},
+	})
+	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
 }
 
 // A task token holds no create scope at all, so an agent cannot create tasks.

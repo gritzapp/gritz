@@ -3,27 +3,27 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Loader2, Send } from 'lucide-react'
 
-// TaskComposer is the instruction box at the bottom of a task's timeline. The
+// TaskComposer is the message box at the bottom of a task's timeline. The
 // text is cleared once onSend resolves, and kept when it rejects. `disabled`
 // blocks sending without locking the textarea, for a page that can't send yet.
-// initialInstruction pre-fills the box, and fills it when it changes while the
+// initialMessage pre-fills the box, and fills it when it changes while the
 // box is still empty, for a page whose pre-fill loads after it renders.
 export function TaskComposer({
   onSend,
   pending,
   disabled,
-  initialInstruction = '',
+  initialMessage = '',
 }: {
   onSend: (text: string) => Promise<unknown>
   pending: boolean
   disabled?: boolean
-  initialInstruction?: string
+  initialMessage?: string
 }) {
-  const [instruction, setInstruction] = useState(initialInstruction)
-  const [prevInitial, setPrevInitial] = useState(initialInstruction)
-  if (prevInitial !== initialInstruction) {
-    setPrevInitial(initialInstruction)
-    if (!instruction) setInstruction(initialInstruction)
+  const [message, setMessage] = useState(initialMessage)
+  const [prevInitial, setPrevInitial] = useState(initialMessage)
+  if (prevInitial !== initialMessage) {
+    setPrevInitial(initialMessage)
+    if (!message) setMessage(initialMessage)
   }
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -36,12 +36,12 @@ export function TaskComposer({
     el.style.height = 'auto'
     const borderY = el.offsetHeight - el.clientHeight
     el.style.height = `${el.scrollHeight + borderY}px`
-  }, [instruction])
+  }, [message])
 
   const submit = async () => {
-    if (!instruction.trim() || pending || disabled) return
-    await onSend(instruction)
-    setInstruction('')
+    if (!message.trim() || pending || disabled) return
+    await onSend(message)
+    setMessage('')
   }
 
   return (
@@ -54,12 +54,12 @@ export function TaskComposer({
     >
       <Textarea
         ref={textareaRef}
-        // Landing on a task is landing on the thing you type an instruction
+        // Landing on a task is landing on the thing you type a message
         // into: put the cursor there.
         autoFocus
-        placeholder="Send an instruction…  (Enter to send, Shift+Enter for newline)"
-        value={instruction}
-        onChange={(e) => setInstruction(e.target.value)}
+        placeholder="Send a message…  (Enter to send, Shift+Enter for newline)"
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
         // Enter sends, Shift+Enter inserts a newline (chat-style).
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.shiftKey) {
@@ -71,7 +71,7 @@ export function TaskComposer({
         className="max-h-60 min-h-[40px] flex-1 resize-none overflow-y-auto"
         required
       />
-      <Button type="submit" size="icon-lg" disabled={pending || disabled} title="Send instruction">
+      <Button type="submit" size="icon-lg" disabled={pending || disabled} title="Send message">
         {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
       </Button>
     </form>

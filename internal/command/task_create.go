@@ -10,13 +10,14 @@ import (
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"github.com/urfave/cli/v3"
 )
 
 var TaskCreateCommand = &cli.Command{
 	Name:  "create",
 	Usage: "Create a new task",
-	// --instruction values are free text: don't split them on commas.
+	// --message values are free text: don't split them on commas.
 	DisableSliceFlagSeparator: true,
 	Flags: slices.Concat(configfile.Flags(), []cli.Flag{
 		&cli.StringFlag{
@@ -31,9 +32,9 @@ var TaskCreateCommand = &cli.Command{
 			Required: true,
 		},
 		&cli.StringSliceFlag{
-			Name:    "instruction",
-			Aliases: []string{"i"},
-			Usage:   "Instruction to execute (can be specified multiple times)",
+			Name:    "message",
+			Aliases: []string{"m"},
+			Usage:   "Message to the task's agent (can be specified multiple times)",
 		},
 	}),
 	Action: func(ctx context.Context, cmd *cli.Command) error {
@@ -46,16 +47,12 @@ var TaskCreateCommand = &cli.Command{
 			TokenSource: cfg.TokenSource(ctx),
 		})
 
-		texts := cmd.StringSlice("instruction")
-		instructions := make([]*gritzv1.Instruction, len(texts))
-		for i, text := range texts {
-			instructions[i] = &gritzv1.Instruction{Text: text}
-		}
-
 		resp, err := client.CreateTask(ctx, &gritzv1.CreateTaskRequest{
-			Name:         cmd.String("name"),
-			AgentId:      cmd.Int64("agent"),
-			Instructions: instructions,
+			Name:    cmd.String("name"),
+			AgentId: cmd.Int64("agent"),
+			Messages: slicex.Map(cmd.StringSlice("message"), func(text string) *gritzv1.MessageInput {
+				return &gritzv1.MessageInput{Text: text}
+			}),
 		})
 		if err != nil {
 			return fmt.Errorf("failed to create task: %w", err)

@@ -54,7 +54,7 @@ export interface TriggerDraft {
   yieldTo: string
   // A link kind of the agent, or '' for none.
   link: string
-  // An instruction after the agent's prompt, or '' for none.
+  // A message after the agent's prompt, or '' for none.
   prompt: string
 }
 
