@@ -66,8 +66,8 @@ const (
 	// GritzServiceResetSandboxProcedure is the fully-qualified name of the GritzService's ResetSandbox
 	// RPC.
 	GritzServiceResetSandboxProcedure = "/gritz.v1.GritzService/ResetSandbox"
-	// GritzServiceUploadLogsProcedure is the fully-qualified name of the GritzService's UploadLogs RPC.
-	GritzServiceUploadLogsProcedure = "/gritz.v1.GritzService/UploadLogs"
+	// GritzServiceReplyProcedure is the fully-qualified name of the GritzService's Reply RPC.
+	GritzServiceReplyProcedure = "/gritz.v1.GritzService/Reply"
 	// GritzServiceAppendLogChunkProcedure is the fully-qualified name of the GritzService's
 	// AppendLogChunk RPC.
 	GritzServiceAppendLogChunkProcedure = "/gritz.v1.GritzService/AppendLogChunk"
@@ -205,10 +205,9 @@ type GritzServiceClient interface {
 	RestartTask(context.Context, *v1.RestartTaskRequest) (*v1.RestartTaskResponse, error)
 	OpenShell(context.Context, *v1.OpenShellRequest) (*v1.OpenShellResponse, error)
 	ResetSandbox(context.Context, *v1.ResetSandboxRequest) (*v1.ResetSandboxResponse, error)
-	// Called by the agent's `report` tool in a task's sandbox. Each entry of type
-	// `llm` is added to the task as a report event; entries of other types are
-	// ignored.
-	UploadLogs(context.Context, *v1.UploadLogsRequest) (*v1.UploadLogsResponse, error)
+	// Called by the `reply` tool of the agent in a task's sandbox. Adds a message
+	// from the task to its own timeline. Only the task's own token may call it.
+	Reply(context.Context, *v1.ReplyRequest) (*v1.ReplyResponse, error)
 	// Called by the driver in a task's sandbox to ship the task's log.
 	AppendLogChunk(context.Context, *v1.AppendLogChunkRequest) (*v1.AppendLogChunkResponse, error)
 	ListLogChunksByTask(context.Context, *v1.ListLogChunksByTaskRequest) (*v1.ListLogChunksByTaskResponse, error)
@@ -376,10 +375,10 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(gritzServiceMethods.ByName("ResetSandbox")),
 			connect.WithClientOptions(opts...),
 		),
-		uploadLogs: connect.NewClient[v1.UploadLogsRequest, v1.UploadLogsResponse](
+		reply: connect.NewClient[v1.ReplyRequest, v1.ReplyResponse](
 			httpClient,
-			baseURL+GritzServiceUploadLogsProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("UploadLogs")),
+			baseURL+GritzServiceReplyProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("Reply")),
 			connect.WithClientOptions(opts...),
 		),
 		appendLogChunk: connect.NewClient[v1.AppendLogChunkRequest, v1.AppendLogChunkResponse](
@@ -653,7 +652,7 @@ type gritzServiceClient struct {
 	restartTask                    *connect.Client[v1.RestartTaskRequest, v1.RestartTaskResponse]
 	openShell                      *connect.Client[v1.OpenShellRequest, v1.OpenShellResponse]
 	resetSandbox                   *connect.Client[v1.ResetSandboxRequest, v1.ResetSandboxResponse]
-	uploadLogs                     *connect.Client[v1.UploadLogsRequest, v1.UploadLogsResponse]
+	reply                          *connect.Client[v1.ReplyRequest, v1.ReplyResponse]
 	appendLogChunk                 *connect.Client[v1.AppendLogChunkRequest, v1.AppendLogChunkResponse]
 	listLogChunksByTask            *connect.Client[v1.ListLogChunksByTaskRequest, v1.ListLogChunksByTaskResponse]
 	createLink                     *connect.Client[v1.CreateLinkRequest, v1.CreateLinkResponse]
@@ -824,9 +823,9 @@ func (c *gritzServiceClient) ResetSandbox(ctx context.Context, req *v1.ResetSand
 	return nil, err
 }
 
-// UploadLogs calls gritz.v1.GritzService.UploadLogs.
-func (c *gritzServiceClient) UploadLogs(ctx context.Context, req *v1.UploadLogsRequest) (*v1.UploadLogsResponse, error) {
-	response, err := c.uploadLogs.CallUnary(ctx, connect.NewRequest(req))
+// Reply calls gritz.v1.GritzService.Reply.
+func (c *gritzServiceClient) Reply(ctx context.Context, req *v1.ReplyRequest) (*v1.ReplyResponse, error) {
+	response, err := c.reply.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1232,10 +1231,9 @@ type GritzServiceHandler interface {
 	RestartTask(context.Context, *v1.RestartTaskRequest) (*v1.RestartTaskResponse, error)
 	OpenShell(context.Context, *v1.OpenShellRequest) (*v1.OpenShellResponse, error)
 	ResetSandbox(context.Context, *v1.ResetSandboxRequest) (*v1.ResetSandboxResponse, error)
-	// Called by the agent's `report` tool in a task's sandbox. Each entry of type
-	// `llm` is added to the task as a report event; entries of other types are
-	// ignored.
-	UploadLogs(context.Context, *v1.UploadLogsRequest) (*v1.UploadLogsResponse, error)
+	// Called by the `reply` tool of the agent in a task's sandbox. Adds a message
+	// from the task to its own timeline. Only the task's own token may call it.
+	Reply(context.Context, *v1.ReplyRequest) (*v1.ReplyResponse, error)
 	// Called by the driver in a task's sandbox to ship the task's log.
 	AppendLogChunk(context.Context, *v1.AppendLogChunkRequest) (*v1.AppendLogChunkResponse, error)
 	ListLogChunksByTask(context.Context, *v1.ListLogChunksByTaskRequest) (*v1.ListLogChunksByTaskResponse, error)
@@ -1399,10 +1397,10 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(gritzServiceMethods.ByName("ResetSandbox")),
 		connect.WithHandlerOptions(opts...),
 	)
-	gritzServiceUploadLogsHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceUploadLogsProcedure,
-		svc.UploadLogs,
-		connect.WithSchema(gritzServiceMethods.ByName("UploadLogs")),
+	gritzServiceReplyHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceReplyProcedure,
+		svc.Reply,
+		connect.WithSchema(gritzServiceMethods.ByName("Reply")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gritzServiceAppendLogChunkHandler := connect.NewUnaryHandlerSimple(
@@ -1687,8 +1685,8 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceOpenShellHandler.ServeHTTP(w, r)
 		case GritzServiceResetSandboxProcedure:
 			gritzServiceResetSandboxHandler.ServeHTTP(w, r)
-		case GritzServiceUploadLogsProcedure:
-			gritzServiceUploadLogsHandler.ServeHTTP(w, r)
+		case GritzServiceReplyProcedure:
+			gritzServiceReplyHandler.ServeHTTP(w, r)
 		case GritzServiceAppendLogChunkProcedure:
 			gritzServiceAppendLogChunkHandler.ServeHTTP(w, r)
 		case GritzServiceListLogChunksByTaskProcedure:
@@ -1838,8 +1836,8 @@ func (UnimplementedGritzServiceHandler) ResetSandbox(context.Context, *v1.ResetS
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.ResetSandbox is not implemented"))
 }
 
-func (UnimplementedGritzServiceHandler) UploadLogs(context.Context, *v1.UploadLogsRequest) (*v1.UploadLogsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.UploadLogs is not implemented"))
+func (UnimplementedGritzServiceHandler) Reply(context.Context, *v1.ReplyRequest) (*v1.ReplyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.Reply is not implemented"))
 }
 
 func (UnimplementedGritzServiceHandler) AppendLogChunk(context.Context, *v1.AppendLogChunkRequest) (*v1.AppendLogChunkResponse, error) {

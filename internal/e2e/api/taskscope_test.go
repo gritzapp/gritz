@@ -205,10 +205,8 @@ func TestTaskScope_WrongInstanceDenied(t *testing.T) {
 			_, err := c.ListLinks(ctx, &gritzv1.ListLinksRequest{TaskId: id})
 			return err
 		}},
-		{"UploadLogs", func(ctx context.Context, c gritzclient.Client, id int64) error {
-			_, err := c.UploadLogs(ctx, &gritzv1.UploadLogsRequest{
-				TaskId: id, Entries: []*gritzv1.LogEntry{{Type: "llm", Content: "x"}},
-			})
+		{"Reply", func(ctx context.Context, c gritzclient.Client, id int64) error {
+			_, err := c.Reply(ctx, &gritzv1.ReplyRequest{TaskId: id, Text: "x"})
 			return err
 		}},
 		{"AppendLogChunk", func(ctx context.Context, c gritzclient.Client, id int64) error {

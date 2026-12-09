@@ -82,13 +82,12 @@ export const openShell = GritzService.method.openShell;
 export const resetSandbox = GritzService.method.resetSandbox;
 
 /**
- * Called by the agent's `report` tool in a task's sandbox. Each entry of type
- * `llm` is added to the task as a report event; entries of other types are
- * ignored.
+ * Called by the `reply` tool of the agent in a task's sandbox. Adds a message
+ * from the task to its own timeline. Only the task's own token may call it.
  *
- * @generated from rpc gritz.v1.GritzService.UploadLogs
+ * @generated from rpc gritz.v1.GritzService.Reply
  */
-export const uploadLogs = GritzService.method.uploadLogs;
+export const reply = GritzService.method.reply;
 
 /**
  * Called by the driver in a task's sandbox to ship the task's log.

@@ -145,31 +145,26 @@ func TestArchiveTask_Publishes(t *testing.T) {
 	assert.Assert(t, strings.Contains(n.ChannelMessage, "archived"), "expected archived in message, got %q", n.ChannelMessage)
 }
 
-func TestUploadLogs_Publishes(t *testing.T) {
+func TestReply_Publishes(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	h := harness.New(t, nil)
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "test", Draft: true})
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: task.ID})
 	notifications := h.Org.Subscribe()
 
 	// Act
-	_, err := h.Org.Client.UploadLogs(t.Context(), &gritzv1.UploadLogsRequest{
-		TaskId: task.ID,
-		Entries: []*gritzv1.LogEntry{
-			{Type: "llm", Content: "hello"},
-		},
-	})
+	_, err := token.Client.Reply(t.Context(), &gritzv1.ReplyRequest{TaskId: task.ID, Text: "hello"})
 	assert.NilError(t, err)
 
-	// Assert
+	// Assert - the reply only appends to the stream, with no channel message.
 	assert.DeepEqual(t, notifications.Next(), model.Notification{
 		Type: "change",
 		Resources: []model.NotificationResource{
 			{Action: "appended", Type: "task_events", ID: task.ID},
 		},
-		OrgID:  h.Org.ID,
-		UserID: h.Org.Owner.UserID,
-	}, cmpopts.IgnoreFields(model.Notification{}, "Time", "ChannelMessage"))
+		OrgID: h.Org.ID,
+	}, cmpopts.IgnoreFields(model.Notification{}, "Time"))
 }
 
 func TestCreateLink_Publishes(t *testing.T) {

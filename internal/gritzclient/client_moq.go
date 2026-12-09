@@ -157,6 +157,9 @@ var _ Client = &ClientMock{}
 //			RemoveOrgMemberFunc: func(contextMoqParam context.Context, removeOrgMemberRequest *gritzv1.RemoveOrgMemberRequest) (*gritzv1.RemoveOrgMemberResponse, error) {
 //				panic("mock out the RemoveOrgMember method")
 //			},
+//			ReplyFunc: func(contextMoqParam context.Context, replyRequest *gritzv1.ReplyRequest) (*gritzv1.ReplyResponse, error) {
+//				panic("mock out the Reply method")
+//			},
 //			ResetSandboxFunc: func(contextMoqParam context.Context, resetSandboxRequest *gritzv1.ResetSandboxRequest) (*gritzv1.ResetSandboxResponse, error) {
 //				panic("mock out the ResetSandbox method")
 //			},
@@ -186,9 +189,6 @@ var _ Client = &ClientMock{}
 //			},
 //			UpdateTaskFunc: func(contextMoqParam context.Context, updateTaskRequest *gritzv1.UpdateTaskRequest) (*gritzv1.UpdateTaskResponse, error) {
 //				panic("mock out the UpdateTask method")
-//			},
-//			UploadLogsFunc: func(contextMoqParam context.Context, uploadLogsRequest *gritzv1.UploadLogsRequest) (*gritzv1.UploadLogsResponse, error) {
-//				panic("mock out the UploadLogs method")
 //			},
 //		}
 //
@@ -335,6 +335,9 @@ type ClientMock struct {
 	// RemoveOrgMemberFunc mocks the RemoveOrgMember method.
 	RemoveOrgMemberFunc func(contextMoqParam context.Context, removeOrgMemberRequest *gritzv1.RemoveOrgMemberRequest) (*gritzv1.RemoveOrgMemberResponse, error)
 
+	// ReplyFunc mocks the Reply method.
+	ReplyFunc func(contextMoqParam context.Context, replyRequest *gritzv1.ReplyRequest) (*gritzv1.ReplyResponse, error)
+
 	// ResetSandboxFunc mocks the ResetSandbox method.
 	ResetSandboxFunc func(contextMoqParam context.Context, resetSandboxRequest *gritzv1.ResetSandboxRequest) (*gritzv1.ResetSandboxResponse, error)
 
@@ -364,9 +367,6 @@ type ClientMock struct {
 
 	// UpdateTaskFunc mocks the UpdateTask method.
 	UpdateTaskFunc func(contextMoqParam context.Context, updateTaskRequest *gritzv1.UpdateTaskRequest) (*gritzv1.UpdateTaskResponse, error)
-
-	// UploadLogsFunc mocks the UploadLogs method.
-	UploadLogsFunc func(contextMoqParam context.Context, uploadLogsRequest *gritzv1.UploadLogsRequest) (*gritzv1.UploadLogsResponse, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
@@ -692,6 +692,13 @@ type ClientMock struct {
 			// RemoveOrgMemberRequest is the removeOrgMemberRequest argument value.
 			RemoveOrgMemberRequest *gritzv1.RemoveOrgMemberRequest
 		}
+		// Reply holds details about calls to the Reply method.
+		Reply []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// ReplyRequest is the replyRequest argument value.
+			ReplyRequest *gritzv1.ReplyRequest
+		}
 		// ResetSandbox holds details about calls to the ResetSandbox method.
 		ResetSandbox []struct {
 			// ContextMoqParam is the contextMoqParam argument value.
@@ -762,13 +769,6 @@ type ClientMock struct {
 			// UpdateTaskRequest is the updateTaskRequest argument value.
 			UpdateTaskRequest *gritzv1.UpdateTaskRequest
 		}
-		// UploadLogs holds details about calls to the UploadLogs method.
-		UploadLogs []struct {
-			// ContextMoqParam is the contextMoqParam argument value.
-			ContextMoqParam context.Context
-			// UploadLogsRequest is the uploadLogsRequest argument value.
-			UploadLogsRequest *gritzv1.UploadLogsRequest
-		}
 	}
 	lockAddOrgMember                   sync.RWMutex
 	lockAddPagerDutyWebhook            sync.RWMutex
@@ -816,6 +816,7 @@ type ClientMock struct {
 	lockPing                           sync.RWMutex
 	lockRegisterWorkspaces             sync.RWMutex
 	lockRemoveOrgMember                sync.RWMutex
+	lockReply                          sync.RWMutex
 	lockResetSandbox                   sync.RWMutex
 	lockRestartTask                    sync.RWMutex
 	lockSetCustomEventTypes            sync.RWMutex
@@ -826,7 +827,6 @@ type ClientMock struct {
 	lockUnlinkGitHubAccount            sync.RWMutex
 	lockUpdateAgent                    sync.RWMutex
 	lockUpdateTask                     sync.RWMutex
-	lockUploadLogs                     sync.RWMutex
 }
 
 // AddOrgMember calls AddOrgMemberFunc.
@@ -2485,6 +2485,42 @@ func (mock *ClientMock) RemoveOrgMemberCalls() []struct {
 	return calls
 }
 
+// Reply calls ReplyFunc.
+func (mock *ClientMock) Reply(contextMoqParam context.Context, replyRequest *gritzv1.ReplyRequest) (*gritzv1.ReplyResponse, error) {
+	if mock.ReplyFunc == nil {
+		panic("ClientMock.ReplyFunc: method is nil but Client.Reply was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam context.Context
+		ReplyRequest    *gritzv1.ReplyRequest
+	}{
+		ContextMoqParam: contextMoqParam,
+		ReplyRequest:    replyRequest,
+	}
+	mock.lockReply.Lock()
+	mock.calls.Reply = append(mock.calls.Reply, callInfo)
+	mock.lockReply.Unlock()
+	return mock.ReplyFunc(contextMoqParam, replyRequest)
+}
+
+// ReplyCalls gets all the calls that were made to Reply.
+// Check the length with:
+//
+//	len(mockedClient.ReplyCalls())
+func (mock *ClientMock) ReplyCalls() []struct {
+	ContextMoqParam context.Context
+	ReplyRequest    *gritzv1.ReplyRequest
+} {
+	var calls []struct {
+		ContextMoqParam context.Context
+		ReplyRequest    *gritzv1.ReplyRequest
+	}
+	mock.lockReply.RLock()
+	calls = mock.calls.Reply
+	mock.lockReply.RUnlock()
+	return calls
+}
+
 // ResetSandbox calls ResetSandboxFunc.
 func (mock *ClientMock) ResetSandbox(contextMoqParam context.Context, resetSandboxRequest *gritzv1.ResetSandboxRequest) (*gritzv1.ResetSandboxResponse, error) {
 	if mock.ResetSandboxFunc == nil {
@@ -2842,41 +2878,5 @@ func (mock *ClientMock) UpdateTaskCalls() []struct {
 	mock.lockUpdateTask.RLock()
 	calls = mock.calls.UpdateTask
 	mock.lockUpdateTask.RUnlock()
-	return calls
-}
-
-// UploadLogs calls UploadLogsFunc.
-func (mock *ClientMock) UploadLogs(contextMoqParam context.Context, uploadLogsRequest *gritzv1.UploadLogsRequest) (*gritzv1.UploadLogsResponse, error) {
-	if mock.UploadLogsFunc == nil {
-		panic("ClientMock.UploadLogsFunc: method is nil but Client.UploadLogs was just called")
-	}
-	callInfo := struct {
-		ContextMoqParam   context.Context
-		UploadLogsRequest *gritzv1.UploadLogsRequest
-	}{
-		ContextMoqParam:   contextMoqParam,
-		UploadLogsRequest: uploadLogsRequest,
-	}
-	mock.lockUploadLogs.Lock()
-	mock.calls.UploadLogs = append(mock.calls.UploadLogs, callInfo)
-	mock.lockUploadLogs.Unlock()
-	return mock.UploadLogsFunc(contextMoqParam, uploadLogsRequest)
-}
-
-// UploadLogsCalls gets all the calls that were made to UploadLogs.
-// Check the length with:
-//
-//	len(mockedClient.UploadLogsCalls())
-func (mock *ClientMock) UploadLogsCalls() []struct {
-	ContextMoqParam   context.Context
-	UploadLogsRequest *gritzv1.UploadLogsRequest
-} {
-	var calls []struct {
-		ContextMoqParam   context.Context
-		UploadLogsRequest *gritzv1.UploadLogsRequest
-	}
-	mock.lockUploadLogs.RLock()
-	calls = mock.calls.UploadLogs
-	mock.lockUploadLogs.RUnlock()
 	return calls
 }

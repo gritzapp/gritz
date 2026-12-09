@@ -63,9 +63,9 @@ type ExternalPayload struct {
 func (*ExternalPayload) Type() string    { return EventTypeExternal }
 func (*ExternalPayload) isEventPayload() {}
 
-// ReportPayload is the body of a report event — a from-agent message written by
-// the agent's report tool. It is the stream replacement for the old logs rows
-// with type='llm'. Reports are not to-agent, so they never enter the brief.
+// ReportPayload is the body of a report event — a from-agent message. Nothing
+// writes it: the agent's replies are messages from the task. Reports are not
+// to-agent, so they never enter the brief.
 type ReportPayload struct {
 	Content string `json:"content"`
 }
