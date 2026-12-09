@@ -134,6 +134,7 @@ export function AgentForm({
   onSubmit,
 }: AgentFormProps) {
   const orgId = useOrgId()
+  const navigate = useNavigate()
   const [values, setValues] = useState<AgentFormValues>(initialValues)
   const [triggerKeys, setTriggerKeys] = useState(() => initialValues.triggers.map(newKey))
   const [scheduleKeys, setScheduleKeys] = useState(() => initialValues.schedules.map(newKey))
@@ -175,7 +176,13 @@ export function AgentForm({
     [agentId, values, initialValues],
   )
 
+  // Discarding a draft agent abandons it; discarding edits to a saved one
+  // resets the form.
   const discard = () => {
+    if (agentId === undefined) {
+      navigate({ to: '/agents', search: { org: orgId } })
+      return
+    }
     setValues(initialValues)
     setTriggerKeys(initialValues.triggers.map(newKey))
     setScheduleKeys(initialValues.schedules.map(newKey))
