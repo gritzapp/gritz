@@ -29,8 +29,7 @@ const (
 	AuthTypeKey    = "key"
 	AuthTypeApp    = "app"
 	AuthTypeCookie = "cookie"
-	// AuthTypeTask is a task token: the caller is the task's own sandbox.
-	AuthTypeTask = "task"
+	AuthTypeTask   = "task"
 )
 
 // UserInfo contains authenticated user information.
