@@ -297,6 +297,12 @@ func toEventPayload(typ string, data []byte) (model.EventPayload, error) {
 			return nil, fmt.Errorf("unmarshal report payload: %w", err)
 		}
 		return &p, nil
+	case model.EventTypeMessage:
+		var p model.MessagePayload
+		if err := json.Unmarshal(data, &p); err != nil {
+			return nil, fmt.Errorf("unmarshal message payload: %w", err)
+		}
+		return &p, nil
 	case model.EventTypeLifecycle:
 		var p model.LifecyclePayload
 		if err := json.Unmarshal(data, &p); err != nil {
