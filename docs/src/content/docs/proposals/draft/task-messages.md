@@ -34,7 +34,7 @@ split costs:
 
 - Two payloads with differently named fields (`text` vs `content`), two
   `events.type` values, two `event_types` filter values, two timeline rows, two
-  prompt renderers, two n8n projections.
+  prompt renderers.
 - No author on inbound text. `model.Actor` (`user`, `runner`, `router`) exists,
   but only lifecycle events carry it.
 - Uneven vocabulary: "instruction" on `CreateTask`/`UpdateTask`, the CLI, the
@@ -55,7 +55,7 @@ component doing the write. The actor alone decides how the message behaves:
 
 | Actor kind | Who | Direction | In the brief | Wakes |
 | --- | --- | --- | --- | --- |
-| `user` | A member from the web UI, the CLI, `gritz mcp`, n8n or any API key / app token caller of `CreateTask` and `UpdateTask` | inbound | yes | as instructions do today |
+| `user` | A member from the web UI, the CLI, `gritz mcp` or any API key / app token caller of `CreateTask` and `UpdateTask` | inbound | yes | as instructions do today |
 | `router` | The event router, writing the agent's and the trigger's `prompt` into a task it creates, whether the event came from a webhook, a custom event or a schedule | inbound | yes | yes |
 | unspecified | Instructions written before the switch, whose author was never recorded | inbound | yes | as stored |
 | `task` | The task's own coding agent, with its `reply` tool | outbound | never | never |
@@ -69,17 +69,17 @@ stream derives direction from type instead of storing it
 
 ### Actor kinds
 
-`model.Actor` keeps its shape (`kind`, `name`) and gains one kind. In the proto,
-`Actor.kind` becomes the `ActorKind` enum; in Postgres JSON and `model`, kinds
-stay strings, and the empty string is the unspecified kind.
+`model.Actor` and the proto's `Actor` keep their shape (`kind`, `name`), and
+`kind` stays a string. It gains one value, `"task"`, and the empty string is
+the unspecified kind.
 
-- **Unspecified** (`ACTOR_KIND_UNSPECIFIED`, `""` in `model`). The actor of every
+- **Unspecified** (`""`). The actor of every
   instruction written before the switch: nothing recorded who wrote one, and
   the migration doesn't guess. Readers render such a message with no author.
   Nothing writes it after the switch.
 - **`user`** (existing). `Name` is `apiauth.UserInfo.AuditName()`, so an API key
   caller reads `alice (API key)`. This covers every `CreateTask` caller: the
-  web UI, the CLI, `gritz mcp`, n8n and direct API use all authenticate as a
+  web UI, the CLI, `gritz mcp` and direct API use all authenticate as a
   user or a user's key.
 - **`router`** (existing). The router creates tasks for triggers, and schedules
   create tasks only through triggers (`schedule.fired` →
@@ -186,7 +186,7 @@ message Event {
 // InstructionPayload and ReportPayload stay, deprecated, for the arms above.
 
 // MessagePayload is text written to the task. Its actor decides its direction:
-// a message from the task itself (ACTOR_KIND_TASK) is the agent's reply and
+// a message from the task itself (actor kind "task") is the agent's reply and
 // never enters the agent's brief or wakes the task; every other message,
 // including one with an unspecified actor, is written to the agent.
 message MessagePayload {
@@ -194,23 +194,13 @@ message MessagePayload {
   Actor actor = 2;
 }
 
-// ActorKind is the kind of whoever wrote a message or caused a lifecycle event.
-enum ActorKind {
-  // No recorded author: messages written as instructions before messages
-  // carried an actor. Inbound.
-  ACTOR_KIND_UNSPECIFIED = 0;
-  ACTOR_KIND_USER = 1;
-  ACTOR_KIND_RUNNER = 2;
-  ACTOR_KIND_ROUTER = 3;
-  // The task's own coding agent. The only kind whose messages are outbound.
-  ACTOR_KIND_TASK = 4;
-}
-
 // Actor identifies who wrote a message or caused a lifecycle event.
 message Actor {
-  ActorKind kind = 3;  // was: string kind = 1
-  string name = 2;     // The user's name for a user actor; empty otherwise.
-  reserved 1;
+  // One of "user", "router", "runner" or "task" (the task's own coding agent,
+  // the only kind whose messages are outbound). Empty for messages written as
+  // instructions before messages carried an actor; those are inbound.
+  string kind = 1;
+  string name = 2;  // The user's name for a user actor; empty otherwise.
 }
 
 message ListEventsByTaskRequest {
@@ -237,15 +227,9 @@ The `message` arm gets a fresh field number (11), and `instruction` and
 `report` keep theirs, so blobs and protojson lines written before the switch
 still decode as what they are. Field 4 of the two request messages keeps its
 number; only its name and element type change, and there is nothing to stay
-compatible with.
-
-`Actor.kind` moves to a new field number (3) because the runner's replica and
-the event file hold lifecycle events whose actor has a string at 1. In a binary
-blob, the old field 1 is an unknown field and is skipped. In an event file
-line, the old `"kind": "user"` is an unknown enum name, which `eventfile` reads
-with `protojson.UnmarshalOptions{DiscardUnknown: true}` so the line still
-decodes. Neither the runner nor the driver reads lifecycle actors, so losing
-them in the local copies changes nothing.
+compatible with. `Actor` is unchanged on the wire: `kind` stays a string at
+field 1, so lifecycle events in the runner's replica and the event file decode
+as before.
 
 ### Database
 
@@ -309,7 +293,7 @@ proto as deprecated arms. Both read paths convert them on read with
 
 - an `instruction` becomes an inbound `message` with the same text and an
   unspecified actor; its URL is dropped;
-- a `report` becomes a `message` from `ACTOR_KIND_TASK`.
+- a `report` becomes a `message` from the `task` actor.
 
 The event's id, `xid` and `wake` are unchanged, so `PromptedEventID` and the
 runner's replication cursor stay valid.
@@ -320,8 +304,7 @@ empties the replica and a new event file path, so every runner resyncs and
 every sandbox gets its whole stream forwarded again. Keeping two arms and a
 converter is smaller and has no deploy-time cost. **A follow-up removes the
 deprecated arms, `InstructionPayload`, `ReportPayload`,
-`protoconv.UpgradeEvent` and `eventfile`'s `DiscardUnknown` once every task
-from before the switch is archived**, at which point neither copy holds an old
+and `protoconv.UpgradeEvent` once every task from before the switch is archived**, at which point neither copy holds an old
 event.
 
 ### Behaviour
@@ -368,14 +351,14 @@ Every place the terms appear, and what each becomes:
 
 | Where | Today | Becomes |
 | --- | --- | --- |
-| `proto/gritz/v1/gritz.proto` | `Instruction` (`text`, `url`), `CreateTaskRequest.instructions`, `UpdateTaskRequest.add_instructions`, `InstructionPayload`, `ReportPayload`, `Event.instruction`/`report`, `UploadLogs` + `LogEntry`, `Actor.kind` string, `UploadLogs` doc comment, `Actor` comment, `ListEventsByTaskRequest.types` comment, `Agent.prompt` and `AgentTrigger.prompt` comments | `MessageInput` (`text` only), `messages`, `add_messages`, `MessagePayload` (`text`, `actor`), `Event.message`; `instruction`/`report` deprecated, never written; `Reply` + `ReplyRequest` (no `url`); `ActorKind` enum; comments as above (see [Proto](#proto)) |
+| `proto/gritz/v1/gritz.proto` | `Instruction` (`text`, `url`), `CreateTaskRequest.instructions`, `UpdateTaskRequest.add_instructions`, `InstructionPayload`, `ReportPayload`, `Event.instruction`/`report`, `UploadLogs` + `LogEntry`, `Actor.kind` string, `UploadLogs` doc comment, `Actor` comment, `ListEventsByTaskRequest.types` comment, `Agent.prompt` and `AgentTrigger.prompt` comments | `MessageInput` (`text` only), `messages`, `add_messages`, `MessagePayload` (`text`, `actor`), `Event.message`; `instruction`/`report` deprecated, never written; `Reply` + `ReplyRequest` (no `url`); comments as above (see [Proto](#proto)) |
 | `internal/model/event.go` | `EventTypeInstruction`, `EventTypeReport`, `InstructionPayload`, `ReportPayload`, actor kinds `user`/`runner`/`router` | `EventTypeMessage`, `MessagePayload` with `Inbound`, `ToAgent`, `ActorKindTask`, `TaskActor`, `Actor.Label`; the empty kind is unspecified |
 | `internal/model/task.go`, `agent.go` | Comments: "instruction events", trigger `Prompt` "as an instruction" | "message events", "as a message" |
-| `internal/protoconv/event.go` | `instruction`/`report` arms both ways; `Actor.kind` as a string | `message` arm both ways; `ActorKind` ↔ model kind strings; `UpgradeEvent` converting the deprecated arms |
+| `internal/protoconv/event.go` | `instruction`/`report` arms both ways; `Actor.kind` as a string | `message` arm both ways; `UpgradeEvent` converting the deprecated arms |
 | `internal/store/event.go`, `sql/queries/event.sql` | `toEventPayload` instruction/report cases; comments naming the agent's brief as an instruction + external filter, stale since `get_my_task` was removed | `message` case; the comments name the timeline's `event_types` filter only |
 | `internal/store/sql/migrations` | — | The migration above |
 | `internal/runner/runnerstore` | Decodes event blobs as-is | Calls `protoconv.UpgradeEvent` on read; no migration |
-| `internal/runner/eventfile` | `protojson.Unmarshal` | Same path; `DiscardUnknown` and `protoconv.UpgradeEvent` on read |
+| `internal/runner/eventfile` | `protojson.Unmarshal` | Same path; `protoconv.UpgradeEvent` on read |
 | `internal/auth/apiauth` | Task tokens without identity | `AppClaims.TaskID`, `AuthTypeTask`, `UserInfo.TaskID` |
 | `internal/server/apiserver/task.go` | `req.Instructions`, `req.AddInstructions` → `InstructionPayload` with `URL` | `req.Messages`, `req.AddMessages` → `taskservice.Message`; task caller rejected on `add_messages` |
 | `internal/server/apiserver/log.go` | `UploadLogs`, `reportLogType = "llm"` | Removed; `Reply` in `apiserver/message.go` |
@@ -388,27 +371,25 @@ Every place the terms appear, and what each becomes:
 | `internal/server/mcpserver/agent.go` | `prompt` described as "the first instruction", "a second instruction" | "the first message", "a second message" |
 | `internal/command/task_create.go`, `task_update.go` | `--instruction, -i`; `--add-instruction, -i` | `--message, -m` on both |
 | `internal/gritzclient` | `UploadLogs` in the client and its moq | `Reply` |
-| `webui/src/lib/timeline.ts` | `TimelineItem` kinds `instruction`, `report`; lifecycle actor kind as a string | one `message` kind with `actor` and `inbound`; `ActorKind`; lifecycle `Updated instructions` renders `Updated messages` from the migrated fields |
+| `webui/src/lib/timeline.ts` | `TimelineItem` kinds `instruction`, `report` | one `message` kind with `actor` and `inbound`; lifecycle `Updated instructions` renders `Updated messages` from the migrated fields |
 | `webui/src/components/task-timeline.tsx` | `InstructionRow` ("Instruction", URL link), `ReportRow` (agent name) | `MessageRow`: inbound tinted, labelled with the actor (user name, "Trigger", none when unspecified); outbound labelled with the agent name, as reports are now |
 | `webui/src/components/task-composer.tsx` | "Send an instruction…", "Send instruction", `initialInstruction` | "Send a message…", "Send message", `initialMessage` |
 | `webui/src/routes/tasks.$id.tsx`, `tasks.new.tsx` | `addInstructions`, `instructions`, comments | `addMessages`, `messages` |
 | `webui/src/components/agent-form.tsx`, `agent-overview.tsx`, `lib/agents.ts` | Prompt hints "The first instruction …", "An instruction the created task gets …" | "The first message …", "A message the created task gets …" |
 | `webui/src/hooks/use-org-sse.ts` | Comment "Reports and lifecycle transitions" | "Replies and lifecycle transitions" |
-| `n8n-node/nodes/Gritz` | "Instruction" parameters `instruction`, `updateInstruction`; `instructions`/`addInstructions`; activity rows of type `report` | "Message" parameters `message`, `updateMessage`; `messages`/`addMessages`; activity rows of type `reply` from outbound messages |
 | `diagrams/src/scenes/create-task.tsx` | "instruction" labels | "message" |
 | Tests | e2e (`internal/e2e/api`, `scenario`), `agentmcp`, `agentprompt`, `driver`, `taskevents`, `runnerstore`, `eventfile`, `mcpserver`, `eventrouter`, `model`, `protoconv`, `testx/protovariants` | Renamed alongside each layer |
-| Docs (user) | `getting-started`, `index`, `concepts/tasks` ("Instructions and runs"), `concepts/agents`, `concepts/schedules`, `concepts/events-and-links`, `concepts/orgs-members-keys`, `concepts/workspaces`, `using/web-ui`, `using/cli`, `using/agent-tools` (`report`), `integrations/mcp` (`update_task`'s `url`), `reference/cli`, `reference/gritzrpc` (`"instruction"` events, `report` tool) | "message"; `concepts/tasks#messages-and-runs`; `reply`; no message URL; gritzrpc events carry `"message"` with `text` and `actor` |
+| Docs (user) | `getting-started`, `index`, `concepts/tasks` ("Instructions and runs"), `concepts/agents`, `concepts/schedules`, `concepts/events-and-links`, `concepts/orgs-members-keys`, `concepts/workspaces`, `using/web-ui`, `using/cli`, `using/agent-tools` (`report`), `integrations/mcp` (`update_task`'s `url`), `reference/cli`, `reference/gritzrpc` (`"instruction"` events, `report` tool) | "message"; `concepts/tasks#messages-and-runs`; `reply`; no message URL; gritzrpc events carry `"message"` with `text` and `actor`; `protocolVersion` stays `1` |
 
 ### gritzrpc
 
 The gritzrpc `run/start` `events` carry `Event` in its protojson form, so a
 custom agent sees
-`"message": {"text": …, "actor": {"kind": "ACTOR_KIND_USER", "name": …}}`
+`"message": {"text": …, "actor": {"kind": "user", "name": …}}`
 instead of `"instruction": {"text": …}`. Only inbound messages appear there,
 and once the last layer lands never an `instruction`, since the driver reads
-its events through `UpgradeEvent`. `protocolVersion` goes to `2`, so an agent
-written against version 1 fails with `-32000` instead of silently ignoring its
-messages.
+its events through `UpgradeEvent`. Nothing uses gritzrpc, so the events change
+shape and `protocolVersion` stays at `1`.
 
 ### API
 
@@ -535,63 +516,61 @@ proto arms. Every layer is deployable on its own, and while the move is in
 progress the prompt filter, prompt rendering, the timeline and protoconv
 handle all three types.
 
-1. **Task caller identity and the actor enum** — Delivers:
-   `AppClaims.TaskID`, `AuthTypeTask`, `UserInfo.TaskID`,
-   `NewTaskTokenClaims(orgID, taskID, …)`, `taskservice.Caller` replacing
-   `User`, `model.ActorKindTask`/`TaskActor`, `Actor.Label`; the `ActorKind`
-   proto enum at `Actor` field 3, its protoconv mapping, `eventfile`'s
-   `DiscardUnknown`, and the web UI's lifecycle rendering of the enum and of
-   `by task`. Depends on: nothing. Verifiable by: an e2e test where a task
-   renames itself with `update_my_task` and its `UPDATED` lifecycle event has a
-   `task` actor; an `eventfile` test reading a line with a string actor kind.
-2. **The `message` arm and its readers** — Delivers: `MessagePayload` at
+1. **Task caller identity** — Delivers: `AppClaims.TaskID`, `AuthTypeTask`,
+   `UserInfo.TaskID`, `NewTaskTokenClaims(orgID, taskID, …)`,
+   `taskservice.Caller` replacing `User`, `model.ActorKindTask`/`TaskActor`,
+   `Actor.Label`, the `Actor.kind` comment listing `"task"`, and the web UI's
+   lifecycle `by task` rendering. Depends on: nothing. Verifiable by: an e2e
+   test where a task renames itself with `update_my_task` and its `UPDATED`
+   lifecycle event has a `task` actor.
+2. **The `message` arm and its core readers** — Delivers: `MessagePayload` at
    `Event` field 11, `model.EventTypeMessage`/`MessagePayload`/`Inbound`,
    `ToAgent` (accepting instructions too), protoconv both ways, the store's
-   `message` case, `promptEvents` filtering with `ToAgent`, prompt rendering of
-   messages by actor, the web UI's `message` timeline item and `MessageRow`,
-   n8n's `reply` activity rows, `gritz mcp`'s `message` `event_types` value,
-   and gritzrpc `protocolVersion: 2`. Nothing writes a message yet. Depends
-   on: (1). Verifiable by: protoconv, store, `agentprompt` and driver tests
-   with hand-built message events of every actor kind; a timeline showing a
-   seeded message beside instructions and reports; `pnpm lint`.
-3. **Replies** — Delivers: `Reply` and `ReplyRequest`, `taskservice.Tx.Reply`,
+   `message` case, `promptEvents` filtering with `ToAgent`, and prompt
+   rendering of messages by actor. Nothing writes a message yet. Depends on:
+   (1). Verifiable by: protoconv, store, `agentprompt` and driver tests with
+   hand-built message events of every actor kind, the unspecified one
+   included.
+3. **The client readers** — Delivers: the web UI's `message` timeline item
+   and `MessageRow`, and `gritz mcp`'s `message` `event_types` value. Depends
+   on: (2). Verifiable by: a timeline showing a seeded message of each actor
+   kind beside instructions and reports; mcpserver tests; `pnpm lint`.
+4. **Replies** — Delivers: `Reply` and `ReplyRequest`, `taskservice.Tx.Reply`,
    `apiserver.Reply`, the `reply` agent tool and `PROMPT.md`'s "Use
    gritz:reply …"; `UploadLogs`, `LogEntry` and the `report` tool removed.
-   Depends on: (2). Verifiable by: an e2e test where the agent replies and the
+   Depends on: (3). Verifiable by: an e2e test where the agent replies and the
    message has a `task` actor, doesn't wake the task and isn't in the next
    brief; a reply from another task's token is `permission_denied`.
-4. **The router's prompts** — Delivers: `taskservice.CreateParams.Messages`
+5. **The router's prompts** — Delivers: `taskservice.CreateParams.Messages`
    beside `Instructions`, and `eventrouter.Router.create` writing the agent's
-   and the trigger's prompts as `router` messages. Depends on: (2).
+   and the trigger's prompts as `router` messages. Depends on: (3).
    Verifiable by: eventrouter and e2e tests where a trigger's prompt, and a
    schedule's, arrive as `router` messages in the task's first brief.
-5. **`CreateTask` and `UpdateTask` messages** — Delivers: `MessageInput`
+6. **`CreateTask` and `UpdateTask` messages** — Delivers: `MessageInput`
    (`text` only), `messages`/`add_messages`, `UpdateParams.AddMessages`,
    `CreateParams.Instructions` and `UpdateParams.AddInstructions` removed,
    `UpdateTask`'s task-caller rejection, the `messages` changed field, and the
    callers: `--message, -m` on `task create` and `task update`;
    `create_task.message` and `update_task.message` without `url` in
    `gritz mcp`; the web UI composer's "Send a message…", agent-form hints and
-   `addMessages`; n8n's "Message" parameters; `PROMPT.md`'s
-   "most recent event url". Depends on: (3), (4). Verifiable by: e2e tests for
-   a `user` message from `CreateTask` and `UpdateTask` with the caller's name,
-   and `add_messages` from a task token being `permission_denied`;
-   `gritz task create -m …` against `mise run dev`; mcpserver tests;
-   `pnpm lint`; the n8n node's build and tests.
-6. **Convert the stream and retire the old types** — Delivers: the Postgres
+   `addMessages`; `PROMPT.md`'s "most recent event url". Depends on: (4), (5).
+   Verifiable by: e2e tests for a `user` message from `CreateTask` and
+   `UpdateTask` with the caller's name, and `add_messages` from a task token
+   being `permission_denied`; `gritz task create -m …` against
+   `mise run dev`; mcpserver tests; `pnpm lint`.
+7. **Convert the stream and retire the old types** — Delivers: the Postgres
    migration; `instruction` and `report` marked deprecated in the proto;
    `protoconv.UpgradeEvent`, called by `runnerstore` and `eventfile` on read;
    `model.InstructionPayload`, `ReportPayload` and their event types removed,
    with their cases in protoconv's model mapping, the store, `ToAgent`,
-   prompt rendering, the timeline and n8n. Depends on: (5). Verifiable by:
-   the migration up and down on a copy of the stream (instructions become
+   prompt rendering and the timeline. Depends on: (6). Verifiable by: the
+   migration up and down on a copy of the stream (instructions become
    messages with an unspecified actor, reports become `task` messages, changed
    fields read `messages`); runnerstore and eventfile tests reading blobs and
    lines written with the old arms and getting messages back.
 
-A follow-up, once every task from before layer 6 is archived, removes the
-deprecated arms, `InstructionPayload`, `ReportPayload`, `UpgradeEvent` and
-`eventfile`'s `DiscardUnknown` (see
+A follow-up, once every task from before layer 7 is archived, removes the
+deprecated arms, `InstructionPayload`, `ReportPayload` and `UpgradeEvent` (see
 [the runner's and the driver's copies](#the-runners-and-the-drivers-copies)).
 
 The user docs follow through the docs task that reviews each push to `master`,
@@ -626,12 +605,13 @@ using the inventory above.
   instructions to their transaction's lifecycle event by xid, timestamp and id
   distance would recover most authors, but it is a heuristic over history,
   and it still leaves the instructions converted from `tasks.instructions`
-  without one. The enum's zero value gives those messages an honest "no
-  author" that every reader already handles as inbound.
+  without one. The empty kind gives those messages an honest "no author"
+  that every reader handles as inbound.
 - **No URL on messages.** The instruction URL is set only by `gritz mcp`'s
   `update_task` `url` input and direct API callers, renders as one `Source:`
-  line, and duplicates what links record. Dropping it leaves one field on every message and one way to
-  attach a resource: the text, or `create_link`.
+  line, and duplicates what links record. Dropping it leaves one field on
+  every message and one way to attach a resource: the text, or
+  `create_link`.
 - **Thin layers with three readable types vs. one switch.** Moving one writer
   per layer means the readers carry instruction, report and message handling
   for a few layers. In exchange, each writer's move is small, reviewable and
