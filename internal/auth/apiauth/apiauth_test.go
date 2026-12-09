@@ -104,9 +104,7 @@ func TestRequireBearerAuth_TaskToken(t *testing.T) {
 
 	// Assert
 	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, caller.Type, AuthTypeApp)
-	assert.Equal(t, caller.TaskID, int64(42))
-	assert.Equal(t, caller.OrgID, int64(7))
+	assert.DeepEqual(t, caller, &UserInfo{OrgID: 7, Type: AuthTypeApp, TaskID: 42})
 }
 
 func TestRequireBearerAuth_NoToken(t *testing.T) {
