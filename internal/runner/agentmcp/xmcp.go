@@ -44,7 +44,7 @@ func (s *Server) AddTools(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "reply",
-		Description: "Reply to whoever wrote to the task: what you did, found or need. Shown on the task's timeline.",
+		Description: "Post a reply on the task.",
 	}, s.reply)
 
 	mcp.AddTool(server, &mcp.Tool{
