@@ -29,7 +29,6 @@ const (
 	AuthTypeKey    = "key"
 	AuthTypeApp    = "app"
 	AuthTypeCookie = "cookie"
-	AuthTypeTask   = "task"
 )
 
 // UserInfo contains authenticated user information.
@@ -41,7 +40,7 @@ type UserInfo struct {
 	Type     string           // Auth type: one of AuthType* constants
 	ClientID string           // Per-tab client identifier from X-Client-ID header
 	Scopes   authscope.Scopes // Capabilities held by the caller within OrgID
-	TaskID   int64            // The task a task token is for; 0 otherwise
+	TaskID   int64            // The task a task token is for; 0 for any other caller
 }
 
 // DisplayName returns the best available display name for the user.
@@ -262,16 +261,12 @@ func (a *Auth) authenticate(r *http.Request) (*UserInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	typ := AuthTypeApp
-	if claims.TaskID != 0 {
-		typ = AuthTypeTask
-	}
 	return &UserInfo{
 		ID:       claims.Subject,
 		Email:    claims.Email,
 		Name:     claims.Name,
 		OrgID:    claims.OrgID,
-		Type:     typ,
+		Type:     AuthTypeApp,
 		ClientID: r.Header.Get("X-Client-ID"),
 		Scopes:   claims.Scopes,
 		TaskID:   claims.TaskID,

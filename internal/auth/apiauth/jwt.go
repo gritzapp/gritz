@@ -56,7 +56,7 @@ func NewAppClaims(user *UserInfo) *AppClaims {
 // docs/src/content/docs/proposals/implemented/eliminate-runner-socket-proxy.md
 // §2/§3). The token verifies on the normal VerifyAppToken path like any other app
 // JWT; its authority lives entirely in scopes. TaskID makes the caller a task
-// (AuthTypeTask).
+// (UserInfo.TaskID).
 func NewTaskTokenClaims(orgID, taskID int64, scopes authscope.Scopes) *AppClaims {
 	return &AppClaims{
 		RegisteredClaims: jwt.RegisteredClaims{

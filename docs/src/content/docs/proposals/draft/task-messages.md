@@ -108,8 +108,8 @@ Task tokens today are `AppClaims{OrgID, Scopes}` with no subject
 
 - `AppClaims.TaskID int64` (`json:"task_id,omitempty"`), set only on task
   tokens.
-- `apiauth.AuthTypeTask = "task"` and `UserInfo.TaskID`: a verified app token
-  with a `TaskID` is a task caller. `AuditName` is not used for it.
+- `UserInfo.TaskID`: a verified app token with a `TaskID` is a task caller;
+  its `Type` stays `app`. `AuditName` is not used for it.
 - `taskservice.User(u)` is renamed `taskservice.Caller(u)` and returns
   `TaskActor` for a task caller, a `user` actor otherwise.
 
@@ -359,7 +359,7 @@ Every place the terms appear, and what each becomes:
 | `internal/store/sql/migrations` | — | The migration above |
 | `internal/runner/runnerstore` | Decodes event blobs as-is | Calls `protoconv.UpgradeEvent` on read; no migration |
 | `internal/runner/eventfile` | `protojson.Unmarshal` | Same path; `protoconv.UpgradeEvent` on read |
-| `internal/auth/apiauth` | Task tokens without identity | `AppClaims.TaskID`, `AuthTypeTask`, `UserInfo.TaskID` |
+| `internal/auth/apiauth` | Task tokens without identity | `AppClaims.TaskID`, `UserInfo.TaskID` |
 | `internal/server/apiserver/task.go` | `req.Instructions`, `req.AddInstructions` → `InstructionPayload` with `URL` | `req.Messages`, `req.AddMessages` → `taskservice.Message`; task caller rejected on `add_messages` |
 | `internal/server/apiserver/log.go` | `UploadLogs`, `reportLogType = "llm"` | Removed; `Reply` in `apiserver/message.go` |
 | `internal/server/taskservice` | `CreateParams.Instructions`, `UpdateParams.AddInstructions`, field `"instructions"`, log attr `instructions_added`, `User` | `CreateParams.Messages`, `UpdateParams.AddMessages`, `"messages"`, `messages_added`, `Caller`, `TaskActor`, `Tx.Reply` |
@@ -438,9 +438,6 @@ func UpgradeEvent(ev *gritzv1.Event) // new
 ```go
 package apiauth // github.com/gritzapp/gritz/internal/auth/apiauth
 
-// AuthTypeTask is a task token: the caller is the task's own sandbox.
-const AuthTypeTask = "task" // new
-
 type UserInfo struct {
 	...
 	TaskID int64 // new: the task a task token is for; 0 otherwise
@@ -516,7 +513,7 @@ proto arms. Every layer is deployable on its own, and while the move is in
 progress the prompt filter, prompt rendering, the timeline and protoconv
 handle all three types.
 
-1. **Task caller identity** — Delivers: `AppClaims.TaskID`, `AuthTypeTask`,
+1. **Task caller identity** — Delivers: `AppClaims.TaskID`,
    `UserInfo.TaskID`, `NewTaskTokenClaims(orgID, taskID, …)`,
    `taskservice.Caller` replacing `User`, `model.ActorKindTask`/`TaskActor`,
    `Actor.Label`, the `Actor.kind` comment listing `"task"`, and the web UI's

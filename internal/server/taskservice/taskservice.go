@@ -148,7 +148,7 @@ type Actor struct {
 // token, a user otherwise.
 func Caller(u *apiauth.UserInfo) Actor {
 	actor := model.UserActor(u.AuditName())
-	if u.Type == apiauth.AuthTypeTask {
+	if u.TaskID != 0 {
 		actor = model.TaskActor
 	}
 	return Actor{
