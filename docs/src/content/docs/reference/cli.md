@@ -105,6 +105,18 @@ Changes a task. It needs at least one of `--add-instruction`, `--start`,
 | `--name`, `-n` | | | Rename the task. |
 | `--auto-archive` | | | Set the auto-archive delay. `0` is never; a negative value archives the task as soon as it finishes. Left out, the task keeps the delay it has. |
 
+### `gritz task wait <task-id>...`
+
+Waits until the first of the tasks stops, then prints its ID, status and name,
+separated by tabs. A task has stopped when it is completed, failed or cancelled,
+or archived; a task that has already stopped returns straight away. It exits
+with status 0 if that task completed, and non-zero otherwise. It also takes the
+[authentication](#authentication) flags.
+
+| Flag | Environment | Default | |
+| --- | --- | --- | --- |
+| `--timeout` | | | Give up after this long, such as `30m`, and exit non-zero. Left out, it waits until a task stops. |
+
 ### `gritz logs <task-id>`
 
 Prints a task's log. It also takes the [authentication](#authentication) flags.
