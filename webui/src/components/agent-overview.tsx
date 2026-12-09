@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 import {
   CalendarClock,
   CircleDot,
+  Copy,
   Ellipsis,
   GitPullRequest,
   Globe,
@@ -493,7 +494,21 @@ export function LinkKindItem({
   )
 }
 
-// AgentActions is Run, with editing and deleting behind a menu.
+// CloneAgentMenuItem opens the new-agent form prefilled with a copy of the
+// agent as last saved.
+export function CloneAgentMenuItem({ agentId }: { agentId: bigint }) {
+  const orgId = useOrgId()
+  return (
+    <DropdownMenuItem asChild>
+      <Link to="/agents/new" search={{ org: orgId, clone: String(agentId) }}>
+        <Copy />
+        Clone
+      </Link>
+    </DropdownMenuItem>
+  )
+}
+
+// AgentActions is Run, with editing, cloning and deleting behind a menu.
 export function AgentActions({ agent }: { agent: Agent }) {
   const orgId = useOrgId()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -518,6 +533,7 @@ export function AgentActions({ agent }: { agent: Agent }) {
               Edit
             </Link>
           </DropdownMenuItem>
+          <CloneAgentMenuItem agentId={agent.id} />
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setConfirmOpen(true)}>
             <Trash2 />

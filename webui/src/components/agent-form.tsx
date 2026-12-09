@@ -35,7 +35,13 @@ import { Badge } from '@/components/ui/badge'
 import { Combobox } from '@/components/combobox'
 import { EventTypePicker, SOURCE_LABELS } from '@/components/event-type-picker'
 import { FieldLabel, SaveBar, SectionHeading } from '@/components/form-layout'
-import { LinkKindItem, LinkTypeIcon, linkTypeName, TriggerItem } from '@/components/agent-overview'
+import {
+  CloneAgentMenuItem,
+  LinkKindItem,
+  LinkTypeIcon,
+  linkTypeName,
+  TriggerItem,
+} from '@/components/agent-overview'
 import { DeleteAgentDialog } from '@/components/delete-agent-dialog'
 import { TaskSwitcherDialog } from '@/components/task-switcher'
 import {
@@ -53,7 +59,6 @@ import {
   CalendarClock,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Ellipsis,
   FlaskConical,
   Link2,
@@ -648,8 +653,7 @@ function FeatureFields({
 }
 
 // AgentMenu is the agent page's overflow menu, which holds Clone and Delete.
-// Clone opens the new-agent form prefilled with a copy of the agent as last
-// saved; deleting returns to the agents list.
+// Deleting returns to the agents list.
 function AgentMenu({ agentId, name }: { agentId: bigint; name: string }) {
   const orgId = useOrgId()
   const navigate = useNavigate()
@@ -663,12 +667,7 @@ function AgentMenu({ agentId, name }: { agentId: bigint; name: string }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem asChild>
-            <Link to="/agents/new" search={{ org: orgId, clone: String(agentId) }}>
-              <Copy />
-              Clone
-            </Link>
-          </DropdownMenuItem>
+          <CloneAgentMenuItem agentId={agentId} />
           <DropdownMenuItem variant="destructive" onSelect={() => setConfirmOpen(true)}>
             <Trash2 />
             Delete
