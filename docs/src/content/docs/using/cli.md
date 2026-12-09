@@ -284,6 +284,22 @@ gritz task update 1234 --start -i "Also update the README."
 An instruction added without `--start` waits on the task until something else
 starts it, such as an event or a later `--start`.
 
+### `gritz task wait`
+
+Blocks until the first of the given tasks stops: completed, failed, cancelled
+or archived. It prints that task's ID, status and name, and exits with status 0
+only if it completed. A task that has already stopped returns straight away,
+so to wait for a task's next run, start it first and then wait.
+
+```bash
+gritz task update 1234 --start -m "Also update the README."
+gritz task wait 1234 1235 --timeout 1h
+```
+
+This is how a script, or a Claude Code session without
+[channels](/integrations/mcp/#channels), finds out that a task it started has
+finished. With `--timeout`, it gives up after that long and exits non-zero.
+
 Cancelling, restarting and archiving tasks, and resetting their sandboxes, are
 done in the
 [Web UI](/using/web-ui/#the-task-page).
