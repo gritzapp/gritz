@@ -82,6 +82,31 @@ func TestRequireBearerAuth(t *testing.T) {
 	assert.Equal(t, caller.Type, AuthTypeApp)
 }
 
+func TestRequireBearerAuth_TaskToken(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	key, err := CreateAppPrivateKey()
+	assert.NilError(t, err)
+	a, err := New(t.Context(), Config{AppKey: key, DevUser: &UserInfo{ID: "dev"}})
+	assert.NilError(t, err)
+	token, err := SignAppToken(key, NewTaskTokenClaims(7, 42, nil))
+	assert.NilError(t, err)
+	var caller *UserInfo
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		caller = MustCaller(r.Context())
+	})
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	// Act
+	a.RequireBearerAuth()(next).ServeHTTP(rec, req)
+
+	// Assert
+	assert.Equal(t, rec.Code, http.StatusOK)
+	assert.DeepEqual(t, caller, &UserInfo{OrgID: 7, Type: AuthTypeApp, TaskID: 42})
+}
+
 func TestRequireBearerAuth_NoToken(t *testing.T) {
 	t.Parallel()
 	// Arrange

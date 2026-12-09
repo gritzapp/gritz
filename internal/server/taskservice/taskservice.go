@@ -144,10 +144,15 @@ type Actor struct {
 	Scopes *authscope.Scopes
 }
 
-// User returns the Actor for an authenticated caller.
-func User(u *apiauth.UserInfo) Actor {
+// Caller returns the Actor for an authenticated caller: the task for a task
+// token, a user otherwise.
+func Caller(u *apiauth.UserInfo) Actor {
+	actor := model.UserActor(u.AuditName())
+	if u.TaskID != 0 {
+		actor = model.TaskActor
+	}
 	return Actor{
-		Actor:    model.UserActor(u.AuditName()),
+		Actor:    actor,
 		UserID:   u.ID,
 		ClientID: u.ClientID,
 		Scopes:   &u.Scopes,

@@ -20,6 +20,8 @@ type AppClaims struct {
 	OrgID  int64            `json:"org_id"`
 	Role   string           `json:"role,omitempty"`
 	Scopes authscope.Scopes `json:"scopes,omitempty"`
+	// TaskID is the task a task token is for, set only on task tokens.
+	TaskID int64 `json:"task_id,omitempty"`
 	// TokenType is set by the other JWTs signed with the app key (OAuth auth
 	// codes and refresh tokens) and never by app JWTs; VerifyAppToken rejects
 	// any token carrying it.
@@ -53,13 +55,15 @@ func NewAppClaims(user *UserInfo) *AppClaims {
 // predicate, not the clock (see
 // docs/src/content/docs/proposals/implemented/eliminate-runner-socket-proxy.md
 // §2/§3). The token verifies on the normal VerifyAppToken path like any other app
-// JWT; its authority lives entirely in scopes.
-func NewTaskTokenClaims(orgID int64, scopes authscope.Scopes) *AppClaims {
+// JWT; its authority lives entirely in scopes. TaskID makes the caller a task
+// (UserInfo.TaskID).
+func NewTaskTokenClaims(orgID, taskID int64, scopes authscope.Scopes) *AppClaims {
 	return &AppClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt: jwt.NewNumericDate(time.Now()),
 		},
 		OrgID:  orgID,
+		TaskID: taskID,
 		Scopes: scopes,
 	}
 }

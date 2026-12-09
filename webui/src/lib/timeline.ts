@@ -213,6 +213,7 @@ export function lifecycleSummary(p: LifecyclePayload): string {
   }
   if (p.actor?.kind === 'user' && p.actor.name) s += ` by ${p.actor.name}`
   else if (p.actor?.kind === 'router') s += ' by trigger'
+  else if (p.actor?.kind === 'task') s += ' by task'
   return s
 }
 

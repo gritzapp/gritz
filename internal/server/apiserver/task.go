@@ -94,7 +94,7 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 		instructions[i] = model.InstructionPayload{Text: inst.Text, URL: inst.Url}
 	}
 	task, err := s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.Task, error) {
-		return tx.Create(ctx, taskservice.User(caller), taskservice.CreateParams{
+		return tx.Create(ctx, taskservice.Caller(caller), taskservice.CreateParams{
 			Agent:        agent,
 			Name:         req.Name,
 			Variables:    variables,
@@ -158,7 +158,7 @@ func (s *Server) UpdateTask(ctx context.Context, req *gritzv1.UpdateTaskRequest)
 	}
 	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		_, err := tx.Update(ctx, taskservice.User(caller), ref, p)
+		_, err := tx.Update(ctx, taskservice.Caller(caller), ref, p)
 		return err
 	})
 	if err != nil {
@@ -177,7 +177,7 @@ func (s *Server) ArchiveTask(ctx context.Context, req *gritzv1.ArchiveTaskReques
 	}
 	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		_, err := tx.Archive(ctx, taskservice.User(caller), ref)
+		_, err := tx.Archive(ctx, taskservice.Caller(caller), ref)
 		return err
 	})
 	if err != nil {
@@ -196,7 +196,7 @@ func (s *Server) UnarchiveTask(ctx context.Context, req *gritzv1.UnarchiveTaskRe
 	}
 	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		_, err := tx.Unarchive(ctx, taskservice.User(caller), ref)
+		_, err := tx.Unarchive(ctx, taskservice.Caller(caller), ref)
 		return err
 	})
 	if err != nil {
@@ -215,7 +215,7 @@ func (s *Server) CancelTask(ctx context.Context, req *gritzv1.CancelTaskRequest)
 	}
 	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		_, err := tx.Cancel(ctx, taskservice.User(caller), ref)
+		_, err := tx.Cancel(ctx, taskservice.Caller(caller), ref)
 		return err
 	})
 	if err != nil {
@@ -234,7 +234,7 @@ func (s *Server) RestartTask(ctx context.Context, req *gritzv1.RestartTaskReques
 	}
 	ref := taskservice.Ref{ID: req.Id, OrgID: caller.OrgID}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		_, err := tx.Restart(ctx, taskservice.User(caller), ref)
+		_, err := tx.Restart(ctx, taskservice.Caller(caller), ref)
 		return err
 	})
 	if err != nil {
@@ -256,7 +256,7 @@ func (s *Server) ResetSandbox(ctx context.Context, req *gritzv1.ResetSandboxRequ
 	}
 	ref := taskservice.Ref{ID: req.TaskId, OrgID: caller.OrgID}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		_, err := tx.Reset(ctx, taskservice.User(caller), ref)
+		_, err := tx.Reset(ctx, taskservice.Caller(caller), ref)
 		return err
 	})
 	if err != nil {

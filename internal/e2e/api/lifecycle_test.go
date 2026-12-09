@@ -8,6 +8,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
 )
@@ -42,6 +43,37 @@ func TestLifecycle_CreateAppendsCreatedEvent(t *testing.T) {
 		}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+}
+
+// A task renaming itself with its own token, as update_my_task does, records
+// the UPDATED lifecycle event as the task, not as a user.
+func TestLifecycle_TaskUpdateRecordsTaskActor(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Task", Draft: true})
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: task.ID})
+
+	// Act
+	_, err := token.Client.UpdateTask(t.Context(), &gritzv1.UpdateTaskRequest{Id: task.ID, Name: "Renamed"})
+
+	// Assert
+	assert.NilError(t, err)
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
+		TaskId: task.ID,
+		Types:  []string{model.EventTypeLifecycle},
+	})
+	assert.DeepEqual(t,
+		slicex.At(events, -1).GetLifecycle(),
+		&gritzv1.LifecyclePayload{
+			Kind:       gritzv1.LifecycleKind_LIFECYCLE_KIND_UPDATED,
+			Actor:      &gritzv1.Actor{Kind: model.ActorKindTask},
+			FromStatus: "Draft",
+			ToStatus:   "Draft",
+			Fields:     []string{"name"},
+		},
+		protocmp.Transform(),
 	)
 }
 

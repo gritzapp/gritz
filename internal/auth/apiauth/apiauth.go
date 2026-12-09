@@ -40,6 +40,7 @@ type UserInfo struct {
 	Type     string           // Auth type: one of AuthType* constants
 	ClientID string           // Per-tab client identifier from X-Client-ID header
 	Scopes   authscope.Scopes // Capabilities held by the caller within OrgID
+	TaskID   int64            // The task a task token is for; 0 for any other caller
 }
 
 // DisplayName returns the best available display name for the user.
@@ -268,6 +269,7 @@ func (a *Auth) authenticate(r *http.Request) (*UserInfo, error) {
 		Type:     AuthTypeApp,
 		ClientID: r.Header.Get("X-Client-ID"),
 		Scopes:   claims.Scopes,
+		TaskID:   claims.TaskID,
 	}, nil
 }
 

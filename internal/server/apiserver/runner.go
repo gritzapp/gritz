@@ -26,7 +26,7 @@ func (s *Server) SubmitRunnerEvents(ctx context.Context, req *gritzv1.SubmitRunn
 	// One transaction per event: a partial-batch failure is acceptable (this RPC
 	// is runner-facing, and coarse/admin callers pass every instance check
 	// anyway).
-	actor := taskservice.User(caller)
+	actor := taskservice.Caller(caller)
 	for _, pbEvent := range req.Events {
 		event := protoconv.RunnerEventFromProto(pbEvent)
 		ref := taskservice.Ref{ID: event.TaskID, OrgID: caller.OrgID}

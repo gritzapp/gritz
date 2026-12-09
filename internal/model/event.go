@@ -107,18 +107,19 @@ func (*CommandPayload) isEventPayload() {}
 
 // Actor identifies who caused a lifecycle event. Kind is one of the ActorKind*
 // constants; Name is the human-readable name for user actors and empty for the
-// server-internal runner/router actors.
+// others.
 type Actor struct {
 	Kind string `json:"kind"`
 	Name string `json:"name,omitempty"`
 }
 
 // Actor kinds. user actions carry a Name; the server-internal
-// runner/router actors do not.
+// runner/router actors and the task actor do not.
 const (
 	ActorKindUser   = "user"
 	ActorKindRunner = "runner"
 	ActorKindRouter = "router"
+	ActorKindTask   = "task"
 )
 
 // UserActor returns a user Actor with the given display name.
@@ -130,6 +131,25 @@ var (
 	RunnerActor = Actor{Kind: ActorKindRunner}
 	RouterActor = Actor{Kind: ActorKindRouter}
 )
+
+// TaskActor is the actor of the task's own coding agent.
+var TaskActor = Actor{Kind: ActorKindTask}
+
+// Label names the actor for a timeline or prompt line, such as a user's name
+// or "trigger"; empty for the unspecified actor and for the runner, which
+// isn't named.
+func (a Actor) Label() string {
+	switch a.Kind {
+	case ActorKindUser:
+		return a.Name
+	case ActorKindRouter:
+		return "trigger"
+	case ActorKindTask:
+		return "task"
+	default:
+		return ""
+	}
+}
 
 // LifecycleKind is the closed set of lifecycle transitions, mapped 1:1 onto the
 // gritzv1.LifecycleKind enum (the TaskChange set, minus Woken). Importing the
@@ -222,11 +242,8 @@ func (p *LifecyclePayload) Summary() string {
 	default:
 		s = "Lifecycle event"
 	}
-	switch {
-	case p.Actor.Kind == ActorKindUser && p.Actor.Name != "":
-		s += " by " + p.Actor.Name
-	case p.Actor.Kind == ActorKindRouter:
-		s += " by trigger"
+	if l := p.Actor.Label(); l != "" {
+		s += " by " + l
 	}
 	return s
 }
