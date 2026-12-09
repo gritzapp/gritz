@@ -84,7 +84,7 @@ type Options struct {
 
 	// Events is the task's event stream, looped once by the shared template loop and
 	// rendered as markdown blocks via the renderEvent func. On a wake it is the
-	// instruction + external events drained since the saved cursor; on the first run
+	// to-agent events drained since the saved cursor; on the first run
 	// it is the brief's full event stream. It is empty on a wake with nothing
 	// pending, in which case nothing is injected.
 	Events []*gritzv1.Event

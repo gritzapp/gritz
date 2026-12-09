@@ -477,21 +477,24 @@ message Event {
   // The event's type and content. The field that is set is the event's type;
   // there is no separate type field.
   oneof payload {
-    InstructionPayload instruction = 5;
     ExternalPayload external = 6;
-    ReportPayload report = 7;
     LifecyclePayload lifecycle = 8;
     LinkPayload link = 9;
     CommandPayload command = 10;
     MessagePayload message = 11;
+    // Never written: instructions are messages. Events stored with this arm
+    // before the switch are converted on read into an inbound message with
+    // an unspecified actor.
+    InstructionPayload instruction = 5 [deprecated = true];
+    // Never written: the agent's replies are messages from the task. Events
+    // stored with this arm before the switch are converted on read into a
+    // message from the task actor.
+    ReportPayload report = 7 [deprecated = true];
   }
 }
 
-// The stream replacement for the old tasks.instructions JSON column. Kept
-// minimal (parity with the stored instruction); no actor, consistent with the
-// external-only trimming in #957.
-
-// InstructionPayload is an instruction to the task's agent.
+// InstructionPayload is the deprecated instruction arm's body. Nothing writes
+// it; it is converted on read (see Event.instruction).
 message InstructionPayload {
   string text = 1;
   string url = 2;
@@ -516,11 +519,8 @@ message ExternalPayload {
   string type = 6;
 }
 
-// The stream replacement for the old logs rows with type='llm'. Reports are not
-// to-agent, so they never enter the brief.
-
-// ReportPayload is a message from the task's agent. Nothing writes it: the
-// agent's replies are messages from the task (see Reply).
+// ReportPayload is the deprecated report arm's body. Nothing writes it; it is
+// converted on read (see Event.report).
 message ReportPayload {
   string content = 1;
 }
@@ -647,7 +647,7 @@ message ListEventsByTaskRequest {
   // newest page.
   string page_token = 3;
   // The event types to return, named after Event's payload fields (such as
-  // "instruction" or "external"); empty returns every type.
+  // "message" or "external"); empty returns every type.
   repeated string types = 4;
 }
 

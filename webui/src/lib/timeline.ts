@@ -5,10 +5,8 @@
 //
 // Every event is a typed union over the `payload` oneof — the set arm IS the
 // event type. The lane mapping is:
-//   instruction -> Instructions (to-agent)
 //   message     -> Messages (inbound to the agent, or outbound from it)
 //   external    -> Events
-//   report      -> Agent output (the report IS the agent's output)
 //   lifecycle   -> System
 //   link        -> Links
 import { LifecycleKind } from '@/gen/gritz/v1/gritz_pb'
@@ -31,14 +29,6 @@ export type LifecycleCategory =
 // A single entry in the unified task timeline. The discriminated `kind` decides
 // the visual treatment.
 export type TimelineItem =
-  | {
-      kind: 'instruction'
-      id: string
-      at: Date
-      text: string
-      url?: string
-      wakes?: boolean
-    }
   | {
       kind: 'message'
       id: string
@@ -68,12 +58,6 @@ export type TimelineItem =
       // no knowledge of any particular key.
       details?: Record<string, string>
       wakes?: boolean
-    }
-  | {
-      kind: 'report'
-      id: string
-      at: Date
-      content: string
     }
   | {
       kind: 'lifecycle'
@@ -271,27 +255,15 @@ function lifecycleCategory(p: LifecyclePayload): LifecycleCategory {
 }
 
 // eventsToTimeline projects the task's event stream into timeline items. Events
-// arrive in chronological stream order (ORDER BY id), which is preserved. Every
-// arm of the `payload` oneof is handled; command events and an event with no
-// arm set are skipped.
+// arrive in chronological stream order (ORDER BY id), which is preserved.
+// Command events, the deprecated instruction and report arms (never served:
+// the server converts them) and an event with no arm set are skipped.
 export function eventsToTimeline(events: Event[]): TimelineItem[] {
   const items: TimelineItem[] = []
   for (const e of events) {
     const id = String(e.id)
     const at = e.createdAt ? timestampDate(e.createdAt) : new Date(0)
     switch (e.payload.case) {
-      case 'instruction': {
-        const v = e.payload.value
-        items.push({
-          kind: 'instruction',
-          id,
-          at,
-          text: v.text,
-          url: v.url || undefined,
-          wakes: e.wake,
-        })
-        break
-      }
       case 'message': {
         const v = e.payload.value
         items.push({
@@ -321,10 +293,6 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           details: Object.keys(v.details).length > 0 ? v.details : undefined,
           wakes: e.wake,
         })
-        break
-      }
-      case 'report': {
-        items.push({ kind: 'report', id, at, content: e.payload.value.content })
         break
       }
       case 'lifecycle': {

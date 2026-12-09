@@ -38,7 +38,7 @@ function invalidateResource(
       })
       break
     case 'task_events':
-      // Reports and lifecycle transitions are events on the task's stream. A
+      // Messages and lifecycle transitions are events on the task's stream. A
       // task_events change means the stream grew. The
       // timeline is an append-only bidirectional infinite query, so instead of
       // invalidating (which would re-fetch every loaded page), drive its

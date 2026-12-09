@@ -71,7 +71,7 @@ func (s *Store) DeleteEvent(ctx context.Context, tx pgx.Tx, id int64, orgID int6
 
 // ListEventsByTask returns a task's events in chronological stream order. A nil
 // or empty types filter returns all events; a non-empty filter narrows to those
-// event types — e.g. the agent's brief passes instruction + external.
+// event types — e.g. the agent's brief passes message + external.
 func (s *Store) ListEventsByTask(ctx context.Context, tx pgx.Tx, taskID int64, orgID int64, types []string) ([]*model.Event, error) {
 	// A nil slice encodes as SQL NULL (cardinality(NULL) is NULL, not 0), which
 	// would filter everything out; coerce to an empty array so the "all types"
@@ -279,22 +279,10 @@ func toModelEvents(rows []sqlc.Event) ([]*model.Event, error) {
 // detail, not a field on the Event value.
 func toEventPayload(typ string, data []byte) (model.EventPayload, error) {
 	switch typ {
-	case model.EventTypeInstruction:
-		var p model.InstructionPayload
-		if err := json.Unmarshal(data, &p); err != nil {
-			return nil, fmt.Errorf("unmarshal instruction payload: %w", err)
-		}
-		return &p, nil
 	case model.EventTypeExternal:
 		var p model.ExternalPayload
 		if err := json.Unmarshal(data, &p); err != nil {
 			return nil, fmt.Errorf("unmarshal external payload: %w", err)
-		}
-		return &p, nil
-	case model.EventTypeReport:
-		var p model.ReportPayload
-		if err := json.Unmarshal(data, &p); err != nil {
-			return nil, fmt.Errorf("unmarshal report payload: %w", err)
 		}
 		return &p, nil
 	case model.EventTypeMessage:

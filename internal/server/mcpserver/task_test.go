@@ -158,8 +158,8 @@ func TestGetTask_EventNative(t *testing.T) {
 			assert.Equal(t, len(req.Types), 0)
 			return &gritzv1.ListEventsByTaskResponse{
 				Events: []*gritzv1.Event{
-					{Id: 1, TaskId: 7, Payload: &gritzv1.Event_Instruction{
-						Instruction: &gritzv1.InstructionPayload{Text: "do it"},
+					{Id: 1, TaskId: 7, Payload: &gritzv1.Event_Message{
+						Message: &gritzv1.MessagePayload{Text: "do it", Actor: &gritzv1.Actor{Kind: "user", Name: "alice"}},
 					}},
 					{Id: 2, TaskId: 7, Payload: &gritzv1.Event_Command{
 						Command: &gritzv1.CommandPayload{
@@ -168,8 +168,8 @@ func TestGetTask_EventNative(t *testing.T) {
 							Runner:  "r1",
 						},
 					}},
-					{Id: 3, TaskId: 7, Payload: &gritzv1.Event_Report{
-						Report: &gritzv1.ReportPayload{Content: "working"},
+					{Id: 3, TaskId: 7, Payload: &gritzv1.Event_Message{
+						Message: &gritzv1.MessagePayload{Text: "working", Actor: &gritzv1.Actor{Kind: "task"}},
 					}},
 				},
 			}, nil
@@ -222,17 +222,15 @@ func TestGetTask_EventNative(t *testing.T) {
 	assert.Assert(t, !enabledHasDisabledAt, "an enabled link should omit disabled_at")
 	assert.Equal(t, links[1].(map[string]any)["disabled_at"], "2026-12-08T22:30:00Z")
 
-	// The history stream, in stream order (instruction then report); the
+	// The history stream, in stream order (the message, then the reply); the
 	// command event is not history.
 	events, ok := got["events"].([]any)
 	assert.Assert(t, ok, "events should be a list")
 	assert.Equal(t, len(events), 2)
 	first := events[0].(map[string]any)
-	_, hasInstructionArm := first["instruction"]
-	assert.Assert(t, hasInstructionArm, "first event should carry the instruction arm")
+	assert.Equal(t, first["message"].(map[string]any)["text"], "do it")
 	second := events[1].(map[string]any)
-	_, hasReportArm := second["report"]
-	assert.Assert(t, hasReportArm, "second event should carry the report arm")
+	assert.Equal(t, second["message"].(map[string]any)["text"], "working")
 }
 
 func TestCreateTask_Draft(t *testing.T) {

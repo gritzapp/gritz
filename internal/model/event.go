@@ -13,13 +13,11 @@ import (
 // a storage detail used to pick the concrete payload on read. They are not a
 // field on the Event value; the type is Payload.Type().
 const (
-	EventTypeInstruction = "instruction"
-	EventTypeExternal    = "external"
-	EventTypeReport      = "report"
-	EventTypeLifecycle   = "lifecycle"
-	EventTypeLink        = "link"
-	EventTypeCommand     = "command"
-	EventTypeMessage     = "message"
+	EventTypeExternal  = "external"
+	EventTypeLifecycle = "lifecycle"
+	EventTypeLink      = "link"
+	EventTypeCommand   = "command"
+	EventTypeMessage   = "message"
 )
 
 // EventPayload is the sealed set of event bodies — one per arm of the
@@ -31,17 +29,6 @@ type EventPayload interface {
 	Type() string
 	isEventPayload()
 }
-
-// InstructionPayload is the body of an instruction event — a to-agent
-// instruction. It is the stream replacement for the old tasks.instructions JSON
-// column and carries the same text/url parity (no actor, per #957's trimming).
-type InstructionPayload struct {
-	Text string `json:"text"`
-	URL  string `json:"url,omitempty"`
-}
-
-func (*InstructionPayload) Type() string    { return EventTypeInstruction }
-func (*InstructionPayload) isEventPayload() {}
 
 // ExternalPayload is the body of an external event — a self-contained webhook
 // trigger.
@@ -63,16 +50,6 @@ type ExternalPayload struct {
 func (*ExternalPayload) Type() string    { return EventTypeExternal }
 func (*ExternalPayload) isEventPayload() {}
 
-// ReportPayload is the body of a report event — a from-agent message. Nothing
-// writes it: the agent's replies are messages from the task. Reports are not
-// to-agent, so they never enter the brief.
-type ReportPayload struct {
-	Content string `json:"content"`
-}
-
-func (*ReportPayload) Type() string    { return EventTypeReport }
-func (*ReportPayload) isEventPayload() {}
-
 // MessagePayload is the body of a message event: text written to the task.
 // Its actor decides its direction (see Inbound).
 type MessagePayload struct {
@@ -87,11 +64,11 @@ func (*MessagePayload) isEventPayload() {}
 // than by it: every actor but the task's own, the unspecified one included.
 func (p *MessagePayload) Inbound() bool { return p.Actor.Kind != ActorKindTask }
 
-// ToAgent reports whether an event belongs in the agent's brief: an
-// instruction, an external event or an inbound message.
+// ToAgent reports whether an event belongs in the agent's brief: an external
+// event or an inbound message.
 func ToAgent(p EventPayload) bool {
 	switch p := p.(type) {
-	case *InstructionPayload, *ExternalPayload:
+	case *ExternalPayload:
 		return true
 	case *MessagePayload:
 		return p.Inbound()

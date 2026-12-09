@@ -104,7 +104,7 @@ type ListEventsParams struct {
 // The org event feed. The optional types filter ($3) narrows to specific arms —
 // an empty/nil array matches all types — mirroring ListEventsByTask. The org
 // feed is external-only, so its handler passes types = ['external'] to filter
-// out non-external arms (instruction/link/...) that also carry an org_id but are
+// out non-external arms (message/link/...) that also carry an org_id but are
 // not org-feed rows.
 func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]Event, error) {
 	rows, err := q.db.Query(ctx, listEvents, arg.OrgID, arg.Limit, arg.Types)
@@ -152,7 +152,7 @@ type ListEventsByTaskParams struct {
 // A task's events in chronological stream order (ORDER BY id). The optional
 // types filter ($3) narrows to specific arms — an empty/nil array matches all
 // types — so the same query serves both the full timeline and the agent's brief
-// (instruction + external; see
+// (message + external; see
 // docs/src/content/docs/proposals/implemented/unified-task-event-stream.md
 // "The agent's brief").
 func (q *Queries) ListEventsByTask(ctx context.Context, arg ListEventsByTaskParams) ([]Event, error) {

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gotest.tools/v3/assert"
@@ -38,9 +39,9 @@ func TestRenderGolden(t *testing.T) {
 		{
 			Id:        43,
 			CreatedAt: timestamppb.New(time.Unix(1_700_000_100, 0).UTC()),
-			Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-				Text: "keep going",
-				Url:  "https://github.com/icholy/gritz/issues/2",
+			Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:  "keep going",
+				Actor: &gritzv1.Actor{Kind: model.ActorKindUser, Name: "alice"},
 			}},
 		},
 	}
@@ -54,16 +55,16 @@ func TestRenderGolden(t *testing.T) {
 		Url:       "https://gritz.dev/ui/tasks/1302?org=12",
 		BadgeUrl:  "https://img.shields.io/endpoint?url=https://gritz.dev/badge/1302.json",
 	}
-	// A field-complete brief: named task with url, an instruction event,
+	// A field-complete brief: named task with url, a message,
 	// an external event, an enabled link and a disabled one. Exercises every field the first-run brief
 	// renders (Task, Events, Links). The task reuses `task` above.
 	briefEvents := []*gritzv1.Event{
 		{
 			Id:        43,
 			CreatedAt: timestamppb.New(time.Unix(1_700_000_100, 0).UTC()),
-			Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-				Text: "Implement the first-run brief.",
-				Url:  "https://github.com/icholy/gritz/issues/1398",
+			Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:  "Implement the first-run brief.",
+				Actor: &gritzv1.Actor{Kind: model.ActorKindUser, Name: "alice"},
 			}},
 		},
 		{
@@ -145,10 +146,10 @@ func TestRenderGolden(t *testing.T) {
 			golden: "prompt-wake-empty.golden",
 		},
 		{
-			// A wake carrying only an instruction event: a flat single-block stream.
-			name:   "wake with only an instruction",
+			// A wake carrying only a message: a flat single-block stream.
+			name:   "wake with only a message",
 			opts:   Options{Started: true, Task: task, Events: events[1:]},
-			golden: "prompt-wake-instruction-only.golden",
+			golden: "prompt-wake-message-only.golden",
 		},
 		{
 			// A wake carrying only a context (external) event: a flat single-block stream.

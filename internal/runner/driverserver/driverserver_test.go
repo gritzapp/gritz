@@ -224,13 +224,12 @@ func none(id, version int64) *gritzv1.Event {
 	return command(id, gritzv1.TaskCommand_NONE, version)
 }
 
-// event returns event id of the test task, an instruction, which is no
-// command.
+// event returns event id of the test task, a message, which is no command.
 func event(id int64) *gritzv1.Event {
 	return &gritzv1.Event{
 		Id:      id,
 		TaskId:  testTaskID,
-		Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "hi"}},
+		Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "hi"}},
 	}
 }
 

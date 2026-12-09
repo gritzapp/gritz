@@ -55,14 +55,6 @@ func setupDriver(t *testing.T, cfg *Config) (*Driver, *gritzclient.ClientMock) {
 	return &Driver{TaskID: 1, Client: mock, Log: DiscardDriverLog, Config: store, Events: events}, mock
 }
 
-// instruction returns an instruction event with id and text.
-func instruction(id int64, text string) *gritzv1.Event {
-	return &gritzv1.Event{
-		Id:      id,
-		Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: text}},
-	}
-}
-
 // message returns a message event with id, text and actor.
 func message(id int64, text string, actor model.Actor) *gritzv1.Event {
 	return &gritzv1.Event{
@@ -88,11 +80,10 @@ func runPrompt(t *testing.T, driver *Driver) string {
 
 func TestDriverRun_PromptFromEventFile(t *testing.T) {
 	t.Parallel()
-	// Arrange - the first run's file holds an instruction, a message of every
-	// actor kind and a command event
+	// Arrange - the first run's file holds a message of every actor kind and a
+	// command event
 	driver, _ := setupDriver(t, &Config{Type: TypeDummy})
 	_, err := driver.Events.Append([]*gritzv1.Event{
-		instruction(5, "first-instruction"),
 		message(6, "user-message", model.UserActor("alice")),
 		message(7, "router-message", model.RouterActor),
 		message(8, "runner-message", model.RunnerActor),
@@ -105,11 +96,9 @@ func TestDriverRun_PromptFromEventFile(t *testing.T) {
 	// Act - the first run
 	first := runPrompt(t, driver)
 
-	// Assert - the brief carries the instruction and the inbound messages by
-	// their actor (the log quotes the prompt, so its newlines read \n), but
+	// Assert - the brief carries the inbound messages by their actor (the log quotes the prompt, so its newlines read \n), but
 	// not the task's own reply, and the cursor is the last stored event, of
 	// any type
-	assert.Assert(t, cmp.Contains(first, "first-instruction"))
 	assert.Assert(t, cmp.Contains(first, "### Message from alice — 1970-01-01 00:00 UTC\\nuser-message"))
 	assert.Assert(t, cmp.Contains(first, "### Message from trigger — 1970-01-01 00:00 UTC\\nrouter-message"))
 	assert.Assert(t, cmp.Contains(first, "### Message — 1970-01-01 00:00 UTC\\nrunner-message"))
@@ -119,17 +108,16 @@ func TestDriverRun_PromptFromEventFile(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, cfg.PromptedEventID, int64(11))
 
-	// Arrange - an instruction committed late is stored after the prompted
-	// events, with an id below them
-	_, err = driver.Events.Append([]*gritzv1.Event{instruction(4, "late-instruction")})
+	// Arrange - a message committed late is stored after the prompted events,
+	// with an id below them
+	_, err = driver.Events.Append([]*gritzv1.Event{message(4, "late-message", model.UserActor("bob"))})
 	assert.NilError(t, err)
 
 	// Act - the wake
 	wake := runPrompt(t, driver)
 
-	// Assert - the wake carries only the late instruction
-	assert.Assert(t, cmp.Contains(wake, "late-instruction"))
-	assert.Assert(t, !strings.Contains(wake, "first-instruction"), "wake re-prompted an event: %s", wake)
+	// Assert - the wake carries only the late message
+	assert.Assert(t, cmp.Contains(wake, "late-message"))
 	assert.Assert(t, !strings.Contains(wake, "user-message"), "wake re-prompted an event: %s", wake)
 	cfg, err = driver.Config.Load(1)
 	assert.NilError(t, err)
@@ -145,7 +133,7 @@ func TestDriverRun_PromptLinkKinds(t *testing.T) {
 			Kinds: []*gritzv1.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"}},
 		}, nil
 	}
-	_, err := driver.Events.Append([]*gritzv1.Event{instruction(5, "do the thing")})
+	_, err := driver.Events.Append([]*gritzv1.Event{message(5, "do the thing", model.UserActor("alice"))})
 	assert.NilError(t, err)
 
 	// Act
@@ -164,7 +152,7 @@ func TestDriverRun_PromptedEventNotAdvancedOnError(t *testing.T) {
 		Type:  TypeDummy,
 		Dummy: &DummyOptions{Error: "dummy agent failed on purpose"},
 	})
-	_, err := driver.Events.Append([]*gritzv1.Event{instruction(1, "do the thing")})
+	_, err := driver.Events.Append([]*gritzv1.Event{message(1, "do the thing", model.UserActor("alice"))})
 	assert.NilError(t, err)
 
 	// Act - the driver reports the failure and exits 0, but the run did not succeed.
@@ -481,7 +469,7 @@ func TestDriverRun_MasksSecretsInShippedLog(t *testing.T) {
 func TestDriverRun_GritzRPC(t *testing.T) {
 	t.Parallel()
 	// Arrange - the test binary as the ok gritzrpc agent, on a first run with
-	// an instruction, an external event, a standing link and an MCP server
+	// a message, an external event, a standing link and an MCP server
 	exe, err := os.Executable()
 	assert.NilError(t, err)
 	cwd := t.TempDir()
@@ -509,7 +497,7 @@ func TestDriverRun_GritzRPC(t *testing.T) {
 			Details: map[string]string{"path": "main.go"},
 		}},
 	}
-	_, err = driver.Events.Append([]*gritzv1.Event{instruction(5, "do the thing"), external})
+	_, err = driver.Events.Append([]*gritzv1.Event{message(5, "do the thing", model.UserActor("alice")), external})
 	assert.NilError(t, err)
 	logPath := filepath.Join(t.TempDir(), "log")
 	driver.Log = OpenDriverLog(logPath, nil)
@@ -539,7 +527,7 @@ func TestDriverRun_GritzRPC(t *testing.T) {
 			ProtocolVersion: gritzrpc.ProtocolVersion,
 			Cwd:             cwd,
 			Task:            &gritzv1.Task{Id: 1, Version: testTaskVersion},
-			Events:          []*gritzv1.Event{instruction(5, "do the thing"), external},
+			Events:          []*gritzv1.Event{message(5, "do the thing", model.UserActor("alice")), external},
 			Links:           []*gritzv1.TaskLink{link},
 			McpServers: map[string]gritzrpc.McpServer{
 				"gritz": {Type: "stdio", Command: "gritz", Args: []string{"tool", "agent-mcp"}},

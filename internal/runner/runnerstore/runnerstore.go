@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/runner/runnerstore/sqlc"
 	"github.com/gritzapp/gritz/internal/x/sqlite"
 )
@@ -144,7 +145,9 @@ func (s *Store) EventReplicationCursor(ctx context.Context) (string, error) {
 // yet returns no events rather than the whole log: once that event is
 // replicated, the next call returns what follows it. That happens when a
 // reader's position outlives the database, such as a driver's last event id
-// after the runner's database was rebuilt.
+// after the runner's database was rebuilt. Events stored with the deprecated
+// instruction and report arms are returned as messages (see
+// protoconv.UpgradeEvent).
 func (s *Store) TaskEventsAfter(ctx context.Context, taskID, afterID int64) ([]*gritzv1.Event, error) {
 	rows, err := s.q.ListTaskEventsAfter(ctx, sqlc.ListTaskEventsAfterParams{
 		TaskID:  taskID,
@@ -159,6 +162,7 @@ func (s *Store) TaskEventsAfter(ctx context.Context, taskID, afterID int64) ([]*
 		if err := proto.Unmarshal(data, e); err != nil {
 			return nil, fmt.Errorf("runnerstore: unmarshal task %d event: %w", taskID, err)
 		}
+		protoconv.UpgradeEvent(e)
 		events = append(events, e)
 	}
 	return events, nil

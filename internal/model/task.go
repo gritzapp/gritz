@@ -62,8 +62,8 @@ const (
 	TaskCommandReset   TaskCommand = TaskCommand(gritzv1.TaskCommand_RESET)
 )
 
-// Task represents a task in the system. Instructions are no longer a Task field —
-// they are instruction events in the task's stream (see InstructionPayload).
+// Task represents a task in the system. Messages to it are not a Task field —
+// they are message events in the task's stream (see MessagePayload).
 type Task struct {
 	ID        int64       `json:"id"`
 	Name      string      `json:"name"`
