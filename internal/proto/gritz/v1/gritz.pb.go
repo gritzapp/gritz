@@ -2869,13 +2869,13 @@ type Event struct {
 	//
 	// Types that are valid to be assigned to Payload:
 	//
-	//	*Event_Instruction
 	//	*Event_External
-	//	*Event_Report
 	//	*Event_Lifecycle
 	//	*Event_Link
 	//	*Event_Command
 	//	*Event_Message
+	//	*Event_Instruction
+	//	*Event_Report
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2946,30 +2946,10 @@ func (x *Event) GetPayload() isEvent_Payload {
 	return nil
 }
 
-// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
-func (x *Event) GetInstruction() *InstructionPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*Event_Instruction); ok {
-			return x.Instruction
-		}
-	}
-	return nil
-}
-
 func (x *Event) GetExternal() *ExternalPayload {
 	if x != nil {
 		if x, ok := x.Payload.(*Event_External); ok {
 			return x.External
-		}
-	}
-	return nil
-}
-
-// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
-func (x *Event) GetReport() *ReportPayload {
-	if x != nil {
-		if x, ok := x.Payload.(*Event_Report); ok {
-			return x.Report
 		}
 	}
 	return nil
@@ -3011,30 +2991,32 @@ func (x *Event) GetMessage() *MessagePayload {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
+func (x *Event) GetInstruction() *InstructionPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_Instruction); ok {
+			return x.Instruction
+		}
+	}
+	return nil
+}
+
+// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
+func (x *Event) GetReport() *ReportPayload {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_Report); ok {
+			return x.Report
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
 
-type Event_Instruction struct {
-	// Never written: instructions are messages. Events stored with this arm
-	// before the switch are converted on read into an inbound message with
-	// an unspecified actor.
-	//
-	// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
-	Instruction *InstructionPayload `protobuf:"bytes,5,opt,name=instruction,proto3,oneof"`
-}
-
 type Event_External struct {
 	External *ExternalPayload `protobuf:"bytes,6,opt,name=external,proto3,oneof"`
-}
-
-type Event_Report struct {
-	// Never written: the agent's replies are messages from the task. Events
-	// stored with this arm before the switch are converted on read into a
-	// message from the task actor.
-	//
-	// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
-	Report *ReportPayload `protobuf:"bytes,7,opt,name=report,proto3,oneof"`
 }
 
 type Event_Lifecycle struct {
@@ -3053,11 +3035,25 @@ type Event_Message struct {
 	Message *MessagePayload `protobuf:"bytes,11,opt,name=message,proto3,oneof"`
 }
 
-func (*Event_Instruction) isEvent_Payload() {}
+type Event_Instruction struct {
+	// Never written: instructions are messages. Events stored with this arm
+	// before the switch are converted on read into an inbound message with
+	// an unspecified actor.
+	//
+	// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
+	Instruction *InstructionPayload `protobuf:"bytes,5,opt,name=instruction,proto3,oneof"`
+}
+
+type Event_Report struct {
+	// Never written: the agent's replies are messages from the task. Events
+	// stored with this arm before the switch are converted on read into a
+	// message from the task actor.
+	//
+	// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
+	Report *ReportPayload `protobuf:"bytes,7,opt,name=report,proto3,oneof"`
+}
 
 func (*Event_External) isEvent_Payload() {}
-
-func (*Event_Report) isEvent_Payload() {}
 
 func (*Event_Lifecycle) isEvent_Payload() {}
 
@@ -3066,6 +3062,10 @@ func (*Event_Link) isEvent_Payload() {}
 func (*Event_Command) isEvent_Payload() {}
 
 func (*Event_Message) isEvent_Payload() {}
+
+func (*Event_Instruction) isEvent_Payload() {}
+
+func (*Event_Report) isEvent_Payload() {}
 
 // InstructionPayload is the deprecated instruction arm's body. Nothing writes
 // it; it is converted on read (see Event.instruction).
@@ -8901,15 +8901,15 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\atask_id\x18\x02 \x01(\x03R\x06taskId\x12\x12\n" +
 	"\x04wake\x18\x03 \x01(\bR\x04wake\x129\n" +
 	"\n" +
-	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12D\n" +
-	"\vinstruction\x18\x05 \x01(\v2\x1c.gritz.v1.InstructionPayloadB\x02\x18\x01H\x00R\vinstruction\x127\n" +
-	"\bexternal\x18\x06 \x01(\v2\x19.gritz.v1.ExternalPayloadH\x00R\bexternal\x125\n" +
-	"\x06report\x18\a \x01(\v2\x17.gritz.v1.ReportPayloadB\x02\x18\x01H\x00R\x06report\x12:\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x127\n" +
+	"\bexternal\x18\x06 \x01(\v2\x19.gritz.v1.ExternalPayloadH\x00R\bexternal\x12:\n" +
 	"\tlifecycle\x18\b \x01(\v2\x1a.gritz.v1.LifecyclePayloadH\x00R\tlifecycle\x12+\n" +
 	"\x04link\x18\t \x01(\v2\x15.gritz.v1.LinkPayloadH\x00R\x04link\x124\n" +
 	"\acommand\x18\n" +
 	" \x01(\v2\x18.gritz.v1.CommandPayloadH\x00R\acommand\x124\n" +
-	"\amessage\x18\v \x01(\v2\x18.gritz.v1.MessagePayloadH\x00R\amessageB\t\n" +
+	"\amessage\x18\v \x01(\v2\x18.gritz.v1.MessagePayloadH\x00R\amessage\x12D\n" +
+	"\vinstruction\x18\x05 \x01(\v2\x1c.gritz.v1.InstructionPayloadB\x02\x18\x01H\x00R\vinstruction\x125\n" +
+	"\x06report\x18\a \x01(\v2\x17.gritz.v1.ReportPayloadB\x02\x18\x01H\x00R\x06reportB\t\n" +
 	"\apayload\":\n" +
 	"\x12InstructionPayload\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x10\n" +
@@ -9597,13 +9597,13 @@ var file_gritz_v1_gritz_proto_depIdxs = []int32{
 	43,  // 26: gritz.v1.ListLinksResponse.links:type_name -> gritz.v1.TaskLink
 	143, // 27: gritz.v1.ListLinksResponse.kinds:type_name -> gritz.v1.AgentLink
 	162, // 28: gritz.v1.Event.created_at:type_name -> google.protobuf.Timestamp
-	51,  // 29: gritz.v1.Event.instruction:type_name -> gritz.v1.InstructionPayload
-	52,  // 30: gritz.v1.Event.external:type_name -> gritz.v1.ExternalPayload
-	53,  // 31: gritz.v1.Event.report:type_name -> gritz.v1.ReportPayload
-	57,  // 32: gritz.v1.Event.lifecycle:type_name -> gritz.v1.LifecyclePayload
-	55,  // 33: gritz.v1.Event.link:type_name -> gritz.v1.LinkPayload
-	56,  // 34: gritz.v1.Event.command:type_name -> gritz.v1.CommandPayload
-	54,  // 35: gritz.v1.Event.message:type_name -> gritz.v1.MessagePayload
+	52,  // 29: gritz.v1.Event.external:type_name -> gritz.v1.ExternalPayload
+	57,  // 30: gritz.v1.Event.lifecycle:type_name -> gritz.v1.LifecyclePayload
+	55,  // 31: gritz.v1.Event.link:type_name -> gritz.v1.LinkPayload
+	56,  // 32: gritz.v1.Event.command:type_name -> gritz.v1.CommandPayload
+	54,  // 33: gritz.v1.Event.message:type_name -> gritz.v1.MessagePayload
+	51,  // 34: gritz.v1.Event.instruction:type_name -> gritz.v1.InstructionPayload
+	53,  // 35: gritz.v1.Event.report:type_name -> gritz.v1.ReportPayload
 	157, // 36: gritz.v1.ExternalPayload.details:type_name -> gritz.v1.ExternalPayload.DetailsEntry
 	58,  // 37: gritz.v1.MessagePayload.actor:type_name -> gritz.v1.Actor
 	1,   // 38: gritz.v1.CommandPayload.command:type_name -> gritz.v1.TaskCommand
@@ -9791,13 +9791,13 @@ func file_gritz_v1_gritz_proto_init() {
 		return
 	}
 	file_gritz_v1_gritz_proto_msgTypes[47].OneofWrappers = []any{
-		(*Event_Instruction)(nil),
 		(*Event_External)(nil),
-		(*Event_Report)(nil),
 		(*Event_Lifecycle)(nil),
 		(*Event_Link)(nil),
 		(*Event_Command)(nil),
 		(*Event_Message)(nil),
+		(*Event_Instruction)(nil),
+		(*Event_Report)(nil),
 	}
 	file_gritz_v1_gritz_proto_msgTypes[135].OneofWrappers = []any{}
 	type x struct{}

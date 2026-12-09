@@ -477,19 +477,19 @@ message Event {
   // The event's type and content. The field that is set is the event's type;
   // there is no separate type field.
   oneof payload {
-    // Never written: instructions are messages. Events stored with this arm
-    // before the switch are converted on read into an inbound message with
-    // an unspecified actor.
-    InstructionPayload instruction = 5 [deprecated = true];
     ExternalPayload external = 6;
-    // Never written: the agent's replies are messages from the task. Events
-    // stored with this arm before the switch are converted on read into a
-    // message from the task actor.
-    ReportPayload report = 7 [deprecated = true];
     LifecyclePayload lifecycle = 8;
     LinkPayload link = 9;
     CommandPayload command = 10;
     MessagePayload message = 11;
+    // Never written: instructions are messages. Events stored with this arm
+    // before the switch are converted on read into an inbound message with
+    // an unspecified actor.
+    InstructionPayload instruction = 5 [deprecated = true];
+    // Never written: the agent's replies are messages from the task. Events
+    // stored with this arm before the switch are converted on read into a
+    // message from the task actor.
+    ReportPayload report = 7 [deprecated = true];
   }
 }
 
