@@ -12,6 +12,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/jackc/pgx/v5"
+	"go.uber.org/fx"
 )
 
 // Delivery is a task an event is delivered to through one of its subscribed
@@ -87,6 +88,23 @@ type Router struct {
 	// Registry holds the built-in event and link types; an org's custom event
 	// types are read from the store.
 	Registry *SchemaRegistry
+}
+
+// Params are the dependencies of a Router on the DefaultSchemaRegistry.
+type Params struct {
+	fx.In
+
+	Store *store.Store
+	Log   *slog.Logger `optional:"true"`
+}
+
+// New returns a Router on the DefaultSchemaRegistry.
+func New(params Params) *Router {
+	return &Router{
+		Log:      cmp.Or(params.Log, slog.With("component", "eventrouter")),
+		Store:    params.Store,
+		Registry: DefaultSchemaRegistry,
+	}
 }
 
 // resource returns the event's resource, the key Route locks with

@@ -5,9 +5,10 @@ package githubserver
 
 import (
 	"context"
+	"sync"
+
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/jackc/pgx/v5"
-	"sync"
 )
 
 // Ensure, that StoreMock does implement Store.

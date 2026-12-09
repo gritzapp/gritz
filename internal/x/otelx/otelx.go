@@ -17,6 +17,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/fx"
 )
 
 // Provider manages the OpenTelemetry trace and metric providers.
@@ -43,14 +44,26 @@ func (p *Provider) Shutdown(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// Setup initializes OpenTelemetry tracing and metrics.
+// Params are Setup's dependencies.
+type Params struct {
+	fx.In
+
+	// Context bounds the exporters' setup.
+	Context context.Context
+	// Lifecycle shuts the providers down on stop.
+	Lifecycle fx.Lifecycle
+}
+
+// Setup initializes OpenTelemetry tracing and metrics, and appends their
+// Shutdown to the Lifecycle.
 // The OTLP exporters are configured via standard OTel environment variables
 // (OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_INSECURE, etc.).
 // If OTEL_EXPORTER_OTLP_ENDPOINT is not set, Setup is a no-op.
-func Setup(ctx context.Context) (*Provider, error) {
+func Setup(params Params) (*Provider, error) {
 	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" {
 		return &Provider{}, nil
 	}
+	ctx := params.Context
 	traceExporter, err := otlptracehttp.New(ctx)
 	if err != nil {
 		return nil, err
@@ -83,7 +96,9 @@ func Setup(ctx context.Context) (*Provider, error) {
 	)
 	otel.SetMeterProvider(mp)
 
-	return &Provider{tp: tp, mp: mp}, nil
+	p := &Provider{tp: tp, mp: mp}
+	params.Lifecycle.Append(fx.StopHook(p.Shutdown))
+	return p, nil
 }
 
 // TraceResponseHeader is middleware that writes the OTel trace ID to a Traceresponse header.

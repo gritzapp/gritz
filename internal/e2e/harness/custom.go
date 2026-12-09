@@ -31,13 +31,12 @@ func (o *Org) CustomWebhook(key *Key) *CustomWebhook {
 }
 
 // Send submits env to the webhook, as an external system does: marshaled to
-// JSON and posted to its URL with the key as a bearer token. The harness
-// server has no BaseURL, so the webhook URL is only a path on it. It returns
+// JSON and posted to its URL with the key as a bearer token. It returns
 // once the event it enqueued is routed.
 func (w *CustomWebhook) Send(env customserver.Envelope) *WebhookResponse {
 	t := w.org.server.t
 	t.Helper()
-	req, err := customserver.NewWebhookRequest(t.Context(), w.org.server.URL+w.Resp.CustomWebhookUrl, w.token, env)
+	req, err := customserver.NewWebhookRequest(t.Context(), w.Resp.CustomWebhookUrl, w.token, env)
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}

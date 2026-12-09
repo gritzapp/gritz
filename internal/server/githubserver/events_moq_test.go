@@ -5,8 +5,9 @@ package githubserver
 
 import (
 	"context"
-	"github.com/gritzapp/gritz/internal/model"
 	"sync"
+
+	"github.com/gritzapp/gritz/internal/model"
 )
 
 // Ensure, that EventsMock does implement Events.

@@ -17,6 +17,8 @@ import (
 
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/gritzapp/gritz/internal/x/fxx"
+	"go.uber.org/fx"
 )
 
 // DefaultInterval is how often the archiver tick fires when no override is set.
@@ -34,28 +36,40 @@ type Archiver struct {
 	log       *slog.Logger
 }
 
-// Options configures the Archiver.
-type Options struct {
+// Params are the Archiver's dependencies.
+type Params struct {
+	fx.In
+
+	// Lifecycle runs the loop between start and stop.
+	Lifecycle fx.Lifecycle
+	Config    Config
 	Store     *store.Store
 	Tasks     *taskservice.Service
-	Interval  time.Duration
-	BatchSize int
-	Log       *slog.Logger
+	Log       *slog.Logger `optional:"true"`
 }
 
-// New returns a new Archiver. Store and Tasks are required. Interval and
-// BatchSize fall back to DefaultInterval / DefaultBatchSize when unset.
-func New(opts Options) *Archiver {
-	if opts.Store == nil || opts.Tasks == nil {
+// Config is the Archiver's settings. Interval and BatchSize fall back to
+// DefaultInterval / DefaultBatchSize when unset.
+type Config struct {
+	Interval  time.Duration
+	BatchSize int
+}
+
+// New returns a new Archiver, and appends its loop to the Lifecycle. Store
+// and Tasks are required.
+func New(params Params) *Archiver {
+	if params.Store == nil || params.Tasks == nil {
 		panic("archiver: New requires a Store and Tasks")
 	}
-	return &Archiver{
-		store:     opts.Store,
-		tasks:     opts.Tasks,
-		interval:  cmp.Or(opts.Interval, DefaultInterval),
-		batchSize: cmp.Or(opts.BatchSize, DefaultBatchSize),
-		log:       cmp.Or(opts.Log, slog.Default()),
+	a := &Archiver{
+		store:     params.Store,
+		tasks:     params.Tasks,
+		interval:  cmp.Or(params.Config.Interval, DefaultInterval),
+		batchSize: cmp.Or(params.Config.BatchSize, DefaultBatchSize),
+		log:       cmp.Or(params.Log, slog.With("component", "archiver")),
 	}
+	fxx.AppendLoop(params.Lifecycle, a.log, "archiver", a.Run)
+	return a
 }
 
 // Run blocks until ctx is cancelled, calling Tick at the configured interval.

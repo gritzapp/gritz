@@ -166,7 +166,7 @@ func TestRouteDeliversByKind(t *testing.T) {
 				Status:  model.TaskStatusCompleted,
 				Links:   []teststore.LinkOptions{tt.taskLink},
 			})
-			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 			// Act - a comment's URL names the PR it is on.
 			n, err := route(t.Context(), r, org.OrgID, model.InputEvent{
@@ -217,7 +217,7 @@ func TestRouteDeliversOncePerTask(t *testing.T) {
 			{URL: url, Kind: "owned-pr"},
 		},
 	})
-	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 	// Act
 	n, err := route(t.Context(), r, org.OrgID, model.InputEvent{
@@ -324,7 +324,7 @@ func TestRouteDeliveryWakeMessage(t *testing.T) {
 			pub := &pubsub.PublisherMock{
 				PublishFunc: func(_ context.Context, _ model.Notification) error { return nil },
 			}
-			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pub, LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pub, LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 			// Act
 			_, err := route(t.Context(), r, org.OrgID, model.InputEvent{
@@ -372,7 +372,7 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 		}},
 		Links: []model.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"}},
 	})
-	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 	// Act
 	n, err := route(t.Context(), r, org.OrgID, model.InputEvent{
@@ -481,7 +481,7 @@ func TestRouteTriggerLink(t *testing.T) {
 				Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment", Link: tt.link}},
 				Links:    []model.AgentLink{{Type: "github.pr"}},
 			})
-			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 			// Act
 			n, err := route(t.Context(), r, org.OrgID, model.InputEvent{
@@ -532,7 +532,7 @@ func TestRouteTriggerPrompt(t *testing.T) {
 				Prompt:   tt.agentPrompt,
 				Triggers: []model.AgentTrigger{{Source: "github", Type: "issue_comment", Prompt: tt.triggerPrompt}},
 			})
-			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 			// Act
 			_, err := route(t.Context(), r, org.OrgID, model.InputEvent{
@@ -610,7 +610,7 @@ func TestRouteTwoAgentsOnOneEvent(t *testing.T) {
 		Name:     "reviewer",
 		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_opened"}},
 	})
-	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 	// Act
 	n, err := route(t.Context(), r, org.OrgID, model.InputEvent{
@@ -670,7 +670,7 @@ func TestRouteTriggerYields(t *testing.T) {
 			responder := teststore.CreateAgent(t, s, org, &model.Agent{
 				Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment", YieldTo: []string{"pr-owner"}}},
 			})
-			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 			input := model.InputEvent{
 				Source: "github",
 				Type:   "pull_request_comment",
@@ -714,7 +714,7 @@ func TestRouteTriggerAndDeliveryAreIndependent(t *testing.T) {
 		Name:     "responder",
 		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment"}},
 	})
-	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 	input := model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_comment",
@@ -747,7 +747,7 @@ func TestRouteTriggerThenDeliveryThroughItsLink(t *testing.T) {
 		Links:    []model.AgentLink{{Type: "github.pr", Events: []model.AgentLinkEvent{{Type: "pull_request_review"}}}},
 	})
 	router := &eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}
-	r := jobqueue.NewRouting(router, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+	r := jobqueue.NewRouting(router, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 	_, err := route(t.Context(), r, org.OrgID, model.InputEvent{
 		Source: "github",
 		Type:   "pull_request_opened",
@@ -828,7 +828,7 @@ func TestRouteInternalEvent(t *testing.T) {
 		Status:  model.TaskStatusCompleted,
 		Links:   []teststore.LinkOptions{{URL: gritzevents.ScheduleURL(sched.ID), Kind: gritzevents.LinkTypeSchedule}},
 	})
-	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 	// Act - an internal event has no actor.
 	n, err := route(t.Context(), r, org.OrgID, gritzevents.ScheduleEvent(sched, time.Time{}))
@@ -869,7 +869,7 @@ func TestRouteOnlyInOrgs(t *testing.T) {
 	teststore.CreateAgent(t, s, orgB, &model.Agent{
 		Triggers: []model.AgentTrigger{{Source: "github", Type: "issue_comment"}},
 	})
-	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 	// Act
 	n, err := route(t.Context(), r, orgA.OrgID, model.InputEvent{
@@ -972,7 +972,7 @@ func TestRouteOutcomes(t *testing.T) {
 	teststore.CreateAgent(t, s, idle, &model.Agent{
 		Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_closed", Public: true}},
 	})
-	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Options{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}), nil)
+	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
 	input := model.InputEvent{
 		Source: "github",

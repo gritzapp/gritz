@@ -26,7 +26,9 @@ import (
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/gritzapp/gritz/internal/x/fxx"
 	"github.com/jackc/pgx/v5"
+	"go.uber.org/fx"
 )
 
 // Store is the subset of *store.Store the scheduler uses. *store.Store
@@ -60,31 +62,43 @@ type Scheduler struct {
 	log       *slog.Logger
 }
 
-// Options configures the Scheduler.
-type Options struct {
-	Store Store
-	Tasks *taskservice.Service
+// Params are the Scheduler's dependencies.
+type Params struct {
+	fx.In
+
+	// Lifecycle runs the loop between start and stop.
+	Lifecycle fx.Lifecycle
+	Config    Config
+	Store     Store
+	Tasks     *taskservice.Service
 	// Events enqueues each occurrence's schedule.fired event.
-	Events    Events
-	Interval  time.Duration
-	BatchSize int
-	Log       *slog.Logger
+	Events Events
+	Log    *slog.Logger `optional:"true"`
 }
 
-// New returns a new Scheduler. Store, Tasks and Events are required. Interval and
-// BatchSize fall back to DefaultInterval / DefaultBatchSize when unset.
-func New(opts Options) *Scheduler {
-	if opts.Store == nil || opts.Tasks == nil || opts.Events == nil {
+// Config is the Scheduler's settings. Interval and BatchSize fall back to
+// DefaultInterval / DefaultBatchSize when unset.
+type Config struct {
+	Interval  time.Duration
+	BatchSize int
+}
+
+// New returns a new Scheduler, and appends its loop to the Lifecycle. Store,
+// Tasks and Events are required.
+func New(params Params) *Scheduler {
+	if params.Store == nil || params.Tasks == nil || params.Events == nil {
 		panic("scheduler: New requires a Store, Tasks and Events")
 	}
-	return &Scheduler{
-		store:     opts.Store,
-		tasks:     opts.Tasks,
-		events:    opts.Events,
-		interval:  cmp.Or(opts.Interval, DefaultInterval),
-		batchSize: cmp.Or(opts.BatchSize, DefaultBatchSize),
-		log:       cmp.Or(opts.Log, slog.Default()),
+	s := &Scheduler{
+		store:     params.Store,
+		tasks:     params.Tasks,
+		events:    params.Events,
+		interval:  cmp.Or(params.Config.Interval, DefaultInterval),
+		batchSize: cmp.Or(params.Config.BatchSize, DefaultBatchSize),
+		log:       cmp.Or(params.Log, slog.With("component", "scheduler")),
 	}
+	fxx.AppendLoop(params.Lifecycle, s.log, "scheduler", s.Run)
+	return s
 }
 
 // Run blocks until ctx is cancelled, calling Tick at the configured interval.

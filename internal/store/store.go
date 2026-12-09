@@ -6,8 +6,10 @@ import (
 
 	"github.com/exaring/otelpgx"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
+	"github.com/gritzapp/gritz/internal/x/otelx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.uber.org/fx"
 )
 
 //go:embed sql/migrations/*.sql
@@ -47,6 +49,37 @@ func (s *Store) WithTx(ctx context.Context, tx pgx.Tx, f func(tx pgx.Tx) error) 
 	// After a commit, Rollback is a no-op that returns ErrTxClosed.
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	return f(tx)
+}
+
+// Params are OpenPool's dependencies.
+type Params struct {
+	fx.In
+
+	// Context bounds the migrations and the pool's setup.
+	Context context.Context
+	// Lifecycle closes the pool on stop.
+	Lifecycle fx.Lifecycle
+	Config    Config
+	// Telemetry is taken so that OpenTelemetry is set up before, and shut down
+	// after, the pool: the pool's tracer is otelpgx.
+	Telemetry *otelx.Provider
+}
+
+// Config is the database's settings.
+type Config struct {
+	// DSN is the PostgreSQL connection string.
+	DSN string
+}
+
+// OpenPool migrates the database and returns a pool on it, as Open does, and
+// appends the pool's Close to the Lifecycle.
+func OpenPool(params Params) (*pgxpool.Pool, error) {
+	db, err := Open(params.Context, params.Config.DSN, true)
+	if err != nil {
+		return nil, err
+	}
+	params.Lifecycle.Append(fx.StopHook(db.Close))
+	return db, nil
 }
 
 // Open runs the migrations when migrate is set and returns a connection

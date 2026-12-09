@@ -11,6 +11,7 @@ import (
 	"net/http"
 
 	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"go.uber.org/fx"
 )
 
 // OrgResolver validates that a user can subscribe to the requested org and
@@ -26,19 +27,21 @@ type Server struct {
 	orgResolver OrgResolver
 }
 
-// Options configures a Server.
-type Options struct {
-	Log         *slog.Logger
+// Params configures a Server.
+type Params struct {
+	fx.In
+
+	Log         *slog.Logger `optional:"true"`
 	Subscriber  pubsub.Subscriber
 	OrgResolver OrgResolver
 }
 
 // New returns a new Server.
-func New(opts Options) *Server {
+func New(params Params) *Server {
 	return &Server{
-		log:         cmp.Or(opts.Log, slog.Default()),
-		subscriber:  opts.Subscriber,
-		orgResolver: opts.OrgResolver,
+		log:         cmp.Or(params.Log, slog.Default()),
+		subscriber:  params.Subscriber,
+		orgResolver: params.OrgResolver,
 	}
 }
 

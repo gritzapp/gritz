@@ -54,7 +54,7 @@ services:
     environment:
       GRITZ_SERVER: http://server:6464
       # Matches the fixed dev key the --no-auth server injects on startup
-      # (internal/command/server.go: provisionDevKey).
+      # (internal/server/module.go: DevUserModule).
       GRITZ_API_KEY: xat_dev
       GRITZ_RUNNER_ID: dev-runner
       GRITZ_STATE_DB: /var/lib/gritz/runner.db

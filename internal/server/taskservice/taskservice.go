@@ -16,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/jackc/pgx/v5"
+	"go.uber.org/fx"
 )
 
 // ErrNotFound reports that the task, or what the change names on it, does
@@ -42,9 +43,11 @@ type LinkTypes interface {
 	LinkType(name string) (model.LinkTypeDef, bool)
 }
 
-// Options configures a Service.
-type Options struct {
-	Log       *slog.Logger
+// Params configures a Service.
+type Params struct {
+	fx.In
+
+	Log       *slog.Logger `optional:"true"`
 	Store     *store.Store
 	Publisher pubsub.Publisher
 	LinkTypes LinkTypes
@@ -59,15 +62,15 @@ type Service struct {
 }
 
 // New returns a Service. Store, Publisher and LinkTypes are required.
-func New(opts Options) *Service {
-	if opts.Store == nil || opts.Publisher == nil || opts.LinkTypes == nil {
+func New(params Params) *Service {
+	if params.Store == nil || params.Publisher == nil || params.LinkTypes == nil {
 		panic("taskservice: New requires a Store, a Publisher and LinkTypes")
 	}
 	return &Service{
-		log:       cmp.Or(opts.Log, slog.Default()),
-		store:     opts.Store,
-		publisher: opts.Publisher,
-		linkTypes: opts.LinkTypes,
+		log:       cmp.Or(params.Log, slog.Default()),
+		store:     params.Store,
+		publisher: params.Publisher,
+		linkTypes: params.LinkTypes,
 	}
 }
 

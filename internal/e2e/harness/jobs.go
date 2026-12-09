@@ -15,6 +15,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/gritzapp/gritz/internal/x/fxx"
 )
 
 // queueSuffix sets this test process's queues apart: test processes share the
@@ -34,12 +35,17 @@ var (
 // routeWorkers).
 func startProcessJobs(st *store.Store) (*jobqueue.Client, error) {
 	processOnce.Do(func() {
-		processJobs, processErr = jobqueue.New(context.Background(), jobqueue.Options{
-			Store:       st,
-			DSN:         os.Getenv("TEST_DATABASE_URL"),
-			Workers:     10,
-			Log:         slog.New(slog.DiscardHandler),
-			QueueSuffix: queueSuffix,
+		processJobs, processErr = jobqueue.New(jobqueue.Params{
+			Context: context.Background(),
+			// Started below and never stopped: no app owns it.
+			Lifecycle: fxx.NopLifecycle,
+			Config: jobqueue.Config{
+				DSN:         os.Getenv("TEST_DATABASE_URL"),
+				Workers:     10,
+				QueueSuffix: queueSuffix,
+			},
+			Store: st,
+			Log:   slog.New(slog.DiscardHandler),
 		})
 		if processErr != nil {
 			return

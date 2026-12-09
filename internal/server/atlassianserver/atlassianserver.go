@@ -16,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
+	"go.uber.org/fx"
 	"golang.org/x/oauth2"
 )
 
@@ -29,25 +30,34 @@ type Server struct {
 	jobs         *jobqueue.Client
 }
 
-// Options configures a Server.
-type Options struct {
-	Log          *slog.Logger
-	Store        *store.Store
+// Params configures a Server.
+type Params struct {
+	fx.In
+
+	Log    *slog.Logger `optional:"true"`
+	Config Config
+	Store  *store.Store
+	Jobs   *jobqueue.Client
+}
+
+// Config is the Atlassian OAuth client used for account linking.
+type Config struct {
+	// BaseURL is the server's public URL, which the OAuth redirect and the
+	// webhook URLs are built on.
 	BaseURL      string
 	ClientID     string
 	ClientSecret string
-	Jobs         *jobqueue.Client
 }
 
 // New returns a new Server.
-func New(opts Options) *Server {
+func New(params Params) *Server {
 	return &Server{
-		log:          cmp.Or(opts.Log, slog.Default()),
-		store:        opts.Store,
-		baseURL:      opts.BaseURL,
-		clientID:     opts.ClientID,
-		clientSecret: opts.ClientSecret,
-		jobs:         opts.Jobs,
+		log:          cmp.Or(params.Log, slog.Default()),
+		store:        params.Store,
+		baseURL:      params.Config.BaseURL,
+		clientID:     params.Config.ClientID,
+		clientSecret: params.Config.ClientSecret,
+		jobs:         params.Jobs,
 	}
 }
 

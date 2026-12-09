@@ -60,7 +60,7 @@ func TestRequireBearerAuth(t *testing.T) {
 	key, err := CreateAppPrivateKey()
 	assert.NilError(t, err)
 	// The dev user is never used: RequireBearerAuth has no fallback.
-	a, err := New(t.Context(), Config{AppKey: key, DevUser: &UserInfo{ID: "dev"}})
+	a, err := New(Params{Context: t.Context(), AppKey: key, Config: Config{DevUser: &UserInfo{ID: "dev"}}})
 	assert.NilError(t, err)
 	token, err := SignAppToken(key, NewAppClaims(&UserInfo{ID: "user-1", OrgID: 7, Scopes: authscope.Admin()}))
 	assert.NilError(t, err)
@@ -87,7 +87,7 @@ func TestRequireBearerAuth_TaskToken(t *testing.T) {
 	// Arrange
 	key, err := CreateAppPrivateKey()
 	assert.NilError(t, err)
-	a, err := New(t.Context(), Config{AppKey: key, DevUser: &UserInfo{ID: "dev"}})
+	a, err := New(Params{Context: t.Context(), AppKey: key, Config: Config{DevUser: &UserInfo{ID: "dev"}}})
 	assert.NilError(t, err)
 	claims := NewTaskTokenClaims(7, 42, nil)
 	assert.Equal(t, claims.ExpiresAt.Sub(claims.IssuedAt.Time), TaskTokenTTL)
@@ -115,7 +115,7 @@ func TestRequireBearerAuth_NoToken(t *testing.T) {
 	key, err := CreateAppPrivateKey()
 	assert.NilError(t, err)
 	// The dev user is never used: RequireBearerAuth has no fallback.
-	a, err := New(t.Context(), Config{AppKey: key, DevUser: &UserInfo{ID: "dev"}})
+	a, err := New(Params{Context: t.Context(), AppKey: key, Config: Config{DevUser: &UserInfo{ID: "dev"}}})
 	assert.NilError(t, err)
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("next called without a token")
@@ -138,7 +138,7 @@ func TestRequireBearerAuth_InvalidToken(t *testing.T) {
 	other, err := CreateAppPrivateKey()
 	assert.NilError(t, err)
 	// The dev user is never used: RequireBearerAuth has no fallback.
-	a, err := New(t.Context(), Config{AppKey: key, DevUser: &UserInfo{ID: "dev"}})
+	a, err := New(Params{Context: t.Context(), AppKey: key, Config: Config{DevUser: &UserInfo{ID: "dev"}}})
 	assert.NilError(t, err)
 	token, err := SignAppToken(other, NewAppClaims(&UserInfo{ID: "user-1", OrgID: 7}))
 	assert.NilError(t, err)
@@ -194,7 +194,7 @@ func TestRequireResourceAuth(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			// Arrange: the dev user is never used, RequireResourceAuth has no fallback.
-			a, err := New(t.Context(), Config{AppKey: key, DevUser: &UserInfo{ID: "dev"}})
+			a, err := New(Params{Context: t.Context(), AppKey: key, Config: Config{DevUser: &UserInfo{ID: "dev"}}})
 			assert.NilError(t, err)
 			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, MustCaller(r.Context()).ID, "user-1")
