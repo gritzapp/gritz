@@ -136,10 +136,10 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 		panic("taskservice: Update cannot add messages as the task's own actor; it replies with Reply")
 	}
 	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
-		var changed []string
+		rec := record{action: "updated"}
 		if p.Name != "" {
 			task.Name = p.Name
-			changed = append(changed, "name")
+			rec.fields = append(rec.fields, "name")
 		}
 		for _, m := range p.AddMessages {
 			if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
@@ -155,16 +155,14 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 		status := task.Status
 		started := p.Start && task.Start()
 		if task.Status != status && len(p.AddMessages) == 0 {
-			changed = append(changed, "status")
+			rec.fields = append(rec.fields, "status")
 		}
 		if p.AutoArchive != nil {
 			task.AutoArchive = *p.AutoArchive
-			changed = append(changed, "auto_archive")
+			rec.fields = append(rec.fields, "auto_archive")
 		}
-		rec := record{action: "updated"}
-		if len(changed) > 0 {
+		if len(rec.fields) > 0 {
 			rec.kind = model.LifecycleKindUpdated
-			rec.fields = changed
 		}
 		if started {
 			rec.message = fmt.Sprintf("Task %d queued.", task.ID)
