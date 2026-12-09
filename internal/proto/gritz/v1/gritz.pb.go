@@ -2946,6 +2946,7 @@ func (x *Event) GetPayload() isEvent_Payload {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
 func (x *Event) GetInstruction() *InstructionPayload {
 	if x != nil {
 		if x, ok := x.Payload.(*Event_Instruction); ok {
@@ -2964,6 +2965,7 @@ func (x *Event) GetExternal() *ExternalPayload {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
 func (x *Event) GetReport() *ReportPayload {
 	if x != nil {
 		if x, ok := x.Payload.(*Event_Report); ok {
@@ -3014,6 +3016,11 @@ type isEvent_Payload interface {
 }
 
 type Event_Instruction struct {
+	// Never written: instructions are messages. Events stored with this arm
+	// before the switch are converted on read into an inbound message with
+	// an unspecified actor.
+	//
+	// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
 	Instruction *InstructionPayload `protobuf:"bytes,5,opt,name=instruction,proto3,oneof"`
 }
 
@@ -3022,6 +3029,11 @@ type Event_External struct {
 }
 
 type Event_Report struct {
+	// Never written: the agent's replies are messages from the task. Events
+	// stored with this arm before the switch are converted on read into a
+	// message from the task actor.
+	//
+	// Deprecated: Marked as deprecated in gritz/v1/gritz.proto.
 	Report *ReportPayload `protobuf:"bytes,7,opt,name=report,proto3,oneof"`
 }
 
@@ -3055,7 +3067,8 @@ func (*Event_Command) isEvent_Payload() {}
 
 func (*Event_Message) isEvent_Payload() {}
 
-// InstructionPayload is an instruction to the task's agent.
+// InstructionPayload is the deprecated instruction arm's body. Nothing writes
+// it; it is converted on read (see Event.instruction).
 type InstructionPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
@@ -3199,8 +3212,8 @@ func (x *ExternalPayload) GetType() string {
 	return ""
 }
 
-// ReportPayload is a message from the task's agent. Nothing writes it: the
-// agent's replies are messages from the task (see Reply).
+// ReportPayload is the deprecated report arm's body. Nothing writes it; it is
+// converted on read (see Event.report).
 type ReportPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Content       string                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
@@ -3878,7 +3891,7 @@ type ListEventsByTaskRequest struct {
 	// newest page.
 	PageToken string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// The event types to return, named after Event's payload fields (such as
-	// "instruction" or "external"); empty returns every type.
+	// "message" or "external"); empty returns every type.
 	Types         []string `protobuf:"bytes,4,rep,name=types,proto3" json:"types,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -8882,16 +8895,16 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\"h\n" +
 	"\x11ListLinksResponse\x12(\n" +
 	"\x05links\x18\x01 \x03(\v2\x12.gritz.v1.TaskLinkR\x05links\x12)\n" +
-	"\x05kinds\x18\x02 \x03(\v2\x13.gritz.v1.AgentLinkR\x05kinds\"\x8d\x04\n" +
+	"\x05kinds\x18\x02 \x03(\v2\x13.gritz.v1.AgentLinkR\x05kinds\"\x95\x04\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\x03R\x06taskId\x12\x12\n" +
 	"\x04wake\x18\x03 \x01(\bR\x04wake\x129\n" +
 	"\n" +
-	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12@\n" +
-	"\vinstruction\x18\x05 \x01(\v2\x1c.gritz.v1.InstructionPayloadH\x00R\vinstruction\x127\n" +
-	"\bexternal\x18\x06 \x01(\v2\x19.gritz.v1.ExternalPayloadH\x00R\bexternal\x121\n" +
-	"\x06report\x18\a \x01(\v2\x17.gritz.v1.ReportPayloadH\x00R\x06report\x12:\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12D\n" +
+	"\vinstruction\x18\x05 \x01(\v2\x1c.gritz.v1.InstructionPayloadB\x02\x18\x01H\x00R\vinstruction\x127\n" +
+	"\bexternal\x18\x06 \x01(\v2\x19.gritz.v1.ExternalPayloadH\x00R\bexternal\x125\n" +
+	"\x06report\x18\a \x01(\v2\x17.gritz.v1.ReportPayloadB\x02\x18\x01H\x00R\x06report\x12:\n" +
 	"\tlifecycle\x18\b \x01(\v2\x1a.gritz.v1.LifecyclePayloadH\x00R\tlifecycle\x12+\n" +
 	"\x04link\x18\t \x01(\v2\x15.gritz.v1.LinkPayloadH\x00R\x04link\x124\n" +
 	"\acommand\x18\n" +

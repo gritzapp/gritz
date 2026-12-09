@@ -36,9 +36,9 @@ func TestAppendEvents(t *testing.T) {
 	// Act - the first page's cursor is read before the second page is stored.
 	_, err = store.AppendEvents(t.Context(),
 		[]*gritzv1.Event{
-			{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}},
-			{Id: 2, TaskId: 20, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "b"}}},
-			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "c"}}},
+			{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}},
+			{Id: 2, TaskId: 20, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "b"}}},
+			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "c"}}},
 		},
 		"page-1",
 	)
@@ -47,8 +47,8 @@ func TestAppendEvents(t *testing.T) {
 	assert.NilError(t, err)
 	_, err = store.AppendEvents(t.Context(),
 		[]*gritzv1.Event{
-			{Id: 4, TaskId: 20, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "d"}}},
-			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "e"}}},
+			{Id: 4, TaskId: 20, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "d"}}},
+			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "e"}}},
 		},
 		"page-2",
 	)
@@ -67,9 +67,9 @@ func TestAppendEvents(t *testing.T) {
 	assert.DeepEqual(t,
 		events,
 		[]*gritzv1.Event{
-			{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}},
-			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "c"}}},
-			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "e"}}},
+			{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}},
+			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "c"}}},
+			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "e"}}},
 		},
 		protocmp.Transform(),
 	)
@@ -78,8 +78,8 @@ func TestAppendEvents(t *testing.T) {
 	assert.DeepEqual(t,
 		events,
 		[]*gritzv1.Event{
-			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "c"}}},
-			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "e"}}},
+			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "c"}}},
+			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "e"}}},
 		},
 		protocmp.Transform(),
 	)
@@ -88,10 +88,49 @@ func TestAppendEvents(t *testing.T) {
 	assert.DeepEqual(t,
 		events,
 		[]*gritzv1.Event{
-			{Id: 4, TaskId: 20, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "d"}}},
+			{Id: 4, TaskId: 20, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "d"}}},
 		},
 		protocmp.Transform(),
 	)
+}
+
+func TestTaskEventsAfter_OldArms(t *testing.T) {
+	t.Parallel()
+	// Arrange - blobs a runner stored with the deprecated instruction and
+	// report arms
+	store, err := runnerstore.Open(filepath.Join(t.TempDir(), "runner.db"))
+	assert.NilError(t, err)
+	t.Cleanup(func() { assert.NilError(t, store.Close()) })
+	_, err = store.AppendEvents(t.Context(),
+		[]*gritzv1.Event{
+			{Id: 1, TaskId: 10, Wake: true, Payload: &gritzv1.Event_Instruction{
+				Instruction: &gritzv1.InstructionPayload{Text: "do it", Url: "https://example.com/1"}, //nolint:staticcheck // storing the deprecated arm
+			}},
+			{Id: 2, TaskId: 10, Payload: &gritzv1.Event_Report{
+				Report: &gritzv1.ReportPayload{Content: "done"}, //nolint:staticcheck // storing the deprecated arm
+			}},
+		},
+		"page-1",
+	)
+	assert.NilError(t, err)
+
+	// Act
+	events, err := store.TaskEventsAfter(t.Context(), 10, 0)
+
+	// Assert - the instruction reads back as an inbound message with an
+	// unspecified actor and the report as a message from the task, with
+	// their ids and wake
+	assert.NilError(t, err)
+	assert.DeepEqual(t, events, []*gritzv1.Event{
+		{Id: 1, TaskId: 10, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+			Text:  "do it",
+			Actor: &gritzv1.Actor{},
+		}}},
+		{Id: 2, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+			Text:  "done",
+			Actor: &gritzv1.Actor{Kind: "task"},
+		}}},
+	}, protocmp.Transform())
 }
 
 func TestAppendEvents_Tasks(t *testing.T) {
@@ -116,7 +155,7 @@ func TestAppendEvents_Tasks(t *testing.T) {
 	// which it archives.
 	changes, err := store.AppendEvents(t.Context(),
 		[]*gritzv1.Event{
-			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}},
+			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}},
 			{Id: 6, TaskId: 20, Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{Command: gritzv1.TaskCommand_STOP, Version: 2, Workspace: "ws-2"}}},
 			{Id: 7, TaskId: 30, Payload: &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{Kind: gritzv1.LifecycleKind_LIFECYCLE_KIND_ARCHIVED}}},
 			{Id: 8, TaskId: 40, Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{Command: gritzv1.TaskCommand_START, Version: 1, Workspace: "ws"}}},

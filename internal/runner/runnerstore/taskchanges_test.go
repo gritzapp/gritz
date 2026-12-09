@@ -32,7 +32,7 @@ func TestTaskChanges(t *testing.T) {
 			name: "no command or archive event",
 			events: []*gritzv1.Event{
 				{TaskId: 10, Payload: &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{Kind: gritzv1.LifecycleKind_LIFECYCLE_KIND_CREATED}}},
-				{TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}},
+				{TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}},
 			},
 		},
 		{

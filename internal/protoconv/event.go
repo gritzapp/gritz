@@ -18,11 +18,6 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 		CreatedAt: timestamppb.New(e.CreatedAt),
 	}
 	switch p := e.Payload.(type) {
-	case *model.InstructionPayload:
-		pb.Payload = &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-			Text: p.Text,
-			Url:  p.URL,
-		}}
 	case *model.ExternalPayload:
 		pb.Payload = &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 			Description: p.Description,
@@ -31,10 +26,6 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 			Details:     p.Details,
 			Source:      p.Source,
 			Type:        p.EventType,
-		}}
-	case *model.ReportPayload:
-		pb.Payload = &gritzv1.Event_Report{Report: &gritzv1.ReportPayload{
-			Content: p.Content,
 		}}
 	case *model.MessagePayload:
 		pb.Payload = &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
@@ -92,11 +83,6 @@ func EventFromProto(pb *gritzv1.Event) *model.Event {
 // is the only proto→model arm switch; it returns nil when no arm is set.
 func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 	switch arm := pb.Payload.(type) {
-	case *gritzv1.Event_Instruction:
-		return &model.InstructionPayload{
-			Text: arm.Instruction.Text,
-			URL:  arm.Instruction.Url,
-		}
 	case *gritzv1.Event_External:
 		return &model.ExternalPayload{
 			Description: arm.External.Description,
@@ -105,10 +91,6 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 			Details:     arm.External.Details,
 			Source:      arm.External.Source,
 			EventType:   arm.External.Type,
-		}
-	case *gritzv1.Event_Report:
-		return &model.ReportPayload{
-			Content: arm.Report.Content,
 		}
 	case *gritzv1.Event_Message:
 		return &model.MessagePayload{
@@ -156,4 +138,25 @@ func actorFromProto(pb *gritzv1.Actor) model.Actor {
 		return model.Actor{}
 	}
 	return model.Actor{Kind: pb.Kind, Name: pb.Name}
+}
+
+// UpgradeEvent converts e in place when it was stored with a deprecated arm:
+// an instruction becomes an inbound message with the same text and an
+// unspecified actor, dropping its URL, and a report becomes a message from the
+// task actor. The id and wake are unchanged. Every other event is left as it
+// is. The runner's replica and the driver's event file call it on read, so
+// nothing past them sees an old arm.
+func UpgradeEvent(e *gritzv1.Event) {
+	switch arm := e.Payload.(type) {
+	case *gritzv1.Event_Instruction:
+		e.Payload = &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+			Text:  arm.Instruction.GetText(), //nolint:staticcheck // converting the deprecated arm
+			Actor: actorToProto(model.Actor{}),
+		}}
+	case *gritzv1.Event_Report:
+		e.Payload = &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+			Text:  arm.Report.GetContent(), //nolint:staticcheck // converting the deprecated arm
+			Actor: actorToProto(model.TaskActor),
+		}}
+	}
 }

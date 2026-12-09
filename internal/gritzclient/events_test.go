@@ -34,7 +34,7 @@ func TestListAllEventsByTask(t *testing.T) {
 			return pages[req.GetPageToken()], nil
 		},
 	}
-	types := []string{"instruction", "external"}
+	types := []string{"message", "external"}
 
 	// Act
 	events, err := gritzclient.ListAllEventsByTask(t.Context(), client, 7, types)

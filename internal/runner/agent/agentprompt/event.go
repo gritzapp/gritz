@@ -23,13 +23,6 @@ func renderEvent(event *gritzv1.Event) string {
 	ts := formatEventTime(event.GetCreatedAt())
 	var b strings.Builder
 	switch arm := event.GetPayload().(type) {
-	case *gritzv1.Event_Instruction:
-		p := arm.Instruction
-		b.WriteString("### Instruction — " + ts + "\n")
-		b.WriteString(p.GetText())
-		if p.GetUrl() != "" {
-			b.WriteString("\nSource: " + p.GetUrl())
-		}
 	case *gritzv1.Event_Message:
 		b.WriteString("### " + messageHeading(event) + " — " + ts + "\n")
 		b.WriteString(arm.Message.GetText())
@@ -58,9 +51,6 @@ func renderEvent(event *gritzv1.Event) string {
 			heading = "Link disabled"
 		}
 		b.WriteString(linkBlock(heading, p.GetTitle(), ts, p.GetRelevance(), p.GetUrl(), p.GetLinkId(), p.GetKind(), p.GetDisabled()))
-	case *gritzv1.Event_Report:
-		b.WriteString("### Report — " + ts + "\n")
-		b.WriteString(arm.Report.GetContent())
 	default:
 		return ""
 	}

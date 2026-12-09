@@ -17,7 +17,7 @@ import (
 
 func TestListEventsByTaskPage(t *testing.T) {
 	t.Parallel()
-	// Arrange - seed 10 report events, recording their ids in insertion order.
+	// Arrange - seed 10 message events, recording their ids in insertion order.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
@@ -26,7 +26,7 @@ func TestListEventsByTaskPage(t *testing.T) {
 		event := &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
+			Payload: &model.MessagePayload{Text: fmt.Sprintf("message %d", i+1)},
 		}
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 		want = append(want, event.ID)
@@ -71,7 +71,7 @@ func TestListEventsByTaskPage_More(t *testing.T) {
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
+			Payload: &model.MessagePayload{Text: fmt.Sprintf("message %d", i+1)},
 		}))
 	}
 
@@ -110,7 +110,7 @@ func TestListEventsByTaskPage_LiveFollow(t *testing.T) {
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
+			Payload: &model.MessagePayload{Text: fmt.Sprintf("message %d", i+1)},
 		}))
 	}
 
@@ -140,7 +140,7 @@ func TestListEventsByTaskPage_LiveFollow(t *testing.T) {
 	newEvent := &model.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "report 4"},
+		Payload: &model.MessagePayload{Text: "message 4"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, newEvent))
 	page, err = s.ListEventsByTaskPage(t.Context(), nil, store.ListEventsByTaskPageParams{
@@ -161,7 +161,7 @@ func TestListEventsByTaskPage_LiveFollow(t *testing.T) {
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+5)},
+			Payload: &model.MessagePayload{Text: fmt.Sprintf("message %d", i+5)},
 		}))
 	}
 	backlog, err := s.ListEventsByTaskPage(t.Context(), nil, store.ListEventsByTaskPageParams{
@@ -190,7 +190,7 @@ func TestListEventsByTaskPage_FollowFromEmpty(t *testing.T) {
 	event := &model.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "report 1"},
+		Payload: &model.MessagePayload{Text: "message 1"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 
@@ -211,7 +211,7 @@ func TestListEventsByTaskPage_FollowFromEmpty(t *testing.T) {
 
 func TestListEventsByTaskPage_TypesFilter(t *testing.T) {
 	t.Parallel()
-	// Arrange - a report, an external event and a message of every actor kind,
+	// Arrange - a lifecycle event, an external event and a message of every actor kind,
 	// the unspecified one included, on the same task.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
@@ -219,7 +219,7 @@ func TestListEventsByTaskPage_TypesFilter(t *testing.T) {
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "report"},
+		Payload: &model.LifecyclePayload{Kind: model.LifecycleKindCreated},
 	}))
 	want := []model.EventPayload{
 		&model.ExternalPayload{Description: "external"},
@@ -245,7 +245,7 @@ func TestListEventsByTaskPage_TypesFilter(t *testing.T) {
 		PageSize: 50,
 	})
 
-	// Assert - the report is filtered out, and the external event and the
+	// Assert - the lifecycle event is filtered out, and the external event and the
 	// messages come back with their payloads intact.
 	assert.NilError(t, err)
 	assert.DeepEqual(t, testx.ExtractField(page.Items, "Payload"), want)
@@ -298,12 +298,12 @@ func TestListRunnerEvents_CommitOutOfIDOrder(t *testing.T) {
 	eventA := &model.Event{
 		TaskID:  taskA.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "a"},
+		Payload: &model.MessagePayload{Text: "a"},
 	}
 	eventB := &model.Event{
 		TaskID:  taskB.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "b"},
+		Payload: &model.MessagePayload{Text: "b"},
 	}
 	var heldBack *pagination.StreamPage[*model.Event]
 
@@ -347,7 +347,7 @@ func TestListRunnerEvents_EmptyPage(t *testing.T) {
 	event := &model.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "a"},
+		Payload: &model.MessagePayload{Text: "a"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 	_, token := teststore.WaitRunnerEvents(t, s, org, teststore.WaitRunnerEventsOptions{
@@ -379,7 +379,7 @@ func TestListRunnerEvents_Pages(t *testing.T) {
 		event := &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprint(i)},
+			Payload: &model.MessagePayload{Text: fmt.Sprint(i)},
 		}
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 		want = append(want, event.ID)
@@ -429,7 +429,7 @@ func TestListRunnerEvents_ScopedToRunner(t *testing.T) {
 		event := &model.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
-			Payload: &model.ReportPayload{Content: "x"},
+			Payload: &model.MessagePayload{Text: "x"},
 		}
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 		if task == mine {

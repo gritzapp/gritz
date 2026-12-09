@@ -157,7 +157,7 @@ func (h *handlers) createTask(ctx context.Context, _ *mcp.CallToolRequest, input
 
 type getTaskInput struct {
 	ID         int64    `json:"id" jsonschema:"The task ID"`
-	EventTypes []string `json:"event_types,omitempty" jsonschema:"Only return events of these types: \"instruction\", \"message\", \"external\", \"report\", \"lifecycle\" or \"link\". Empty returns every event."`
+	EventTypes []string `json:"event_types,omitempty" jsonschema:"Only return events of these types: \"message\", \"external\", \"lifecycle\" or \"link\". Empty returns every event."`
 }
 
 type taskLink struct {
@@ -190,10 +190,9 @@ func taskLinkOf(l *gritzv1.TaskLink) taskLink {
 func (h *handlers) getTask(ctx context.Context, req *mcp.CallToolRequest, input getTaskInput) (*mcp.CallToolResult, any, error) {
 	service := h.service()
 	// Event-native: compose the header, the full event stream (all arms, in
-	// stream order), and the links from the primitives. The old synthesized
-	// instructions/logs projections are dropped — a caller wanting just the
-	// instruction arm or just the report/lifecycle activity filters the raw
-	// events by type, matching the webui timeline shape.
+	// stream order), and the links from the primitives. A caller wanting just
+	// the messages or just the lifecycle activity filters the raw events by
+	// type, matching the webui timeline shape.
 	taskResp, err := service.GetTask(ctx, &gritzv1.GetTaskRequest{Id: input.ID})
 	if err != nil {
 		return mcpx.ErrorResult("failed to get task: %v", err), nil, nil

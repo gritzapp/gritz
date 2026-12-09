@@ -28,18 +28,6 @@ func TestRenderEvent(t *testing.T) {
 		golden string
 	}{
 		{
-			name: "instruction",
-			event: &gritzv1.Event{
-				Id:        43,
-				CreatedAt: at(100),
-				Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-					Text: "keep going",
-					Url:  "https://github.com/icholy/gritz/issues/2",
-				}},
-			},
-			golden: "event-instruction.golden",
-		},
-		{
 			name: "external without data or details",
 			event: &gritzv1.Event{
 				Id:        42,
@@ -117,17 +105,6 @@ func TestRenderEvent(t *testing.T) {
 				}},
 			},
 			golden: "event-link-disabled.golden",
-		},
-		{
-			name: "report",
-			event: &gritzv1.Event{
-				Id:        70,
-				CreatedAt: at(100),
-				Payload: &gritzv1.Event_Report{Report: &gritzv1.ReportPayload{
-					Content: "Looked into the failing test; root cause is a nil cursor.",
-				}},
-			},
-			golden: "event-report.golden",
 		},
 		{
 			name: "message from a user",

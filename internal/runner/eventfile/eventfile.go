@@ -6,7 +6,9 @@
 // The file holds one protojson-encoded gritz.v1.Event per line. Append fsyncs
 // before it returns, so a stored event survives a driver restart and a
 // suspended sandbox being booted again. A line torn by a crash mid-append is
-// the last one, and Open drops it.
+// the last one, and Open drops it. Lines stored with the deprecated
+// instruction and report arms are read back as messages (see
+// protoconv.UpgradeEvent).
 package eventfile
 
 import (
@@ -18,6 +20,7 @@ import (
 	"sync"
 
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -77,6 +80,7 @@ func decode(data []byte) ([]*gritzv1.Event, int64, error) {
 		if err := protojson.Unmarshal(data[:i], ev); err != nil {
 			return nil, 0, fmt.Errorf("eventfile: decode line at offset %d: %w", size, err)
 		}
+		protoconv.UpgradeEvent(ev)
 		events = append(events, ev)
 		size += int64(i) + 1
 		data = data[i+1:]

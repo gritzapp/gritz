@@ -4,7 +4,6 @@ import remarkGfm from 'remark-gfm'
 import {
   Bot,
   MessageSquare,
-  MessageSquarePlus,
   Play,
   RotateCcw,
   CheckCircle2,
@@ -30,8 +29,7 @@ import type { TimelineItem, LifecycleCategory } from '@/lib/timeline'
 
 // ----- top-level component ---------------------------------------------------
 
-// TaskTimeline is the task's activity in order: instructions, messages, agent
-// output, events and links as cards, and the task's lifecycle as slim lines on
+// TaskTimeline is the task's activity in order: messages, agent output, events and links as cards, and the task's lifecycle as slim lines on
 // the rail between them.
 export function TaskTimeline({ items, agentId }: { items: TimelineItem[]; agentId: bigint }) {
   // The agent may be deleted, for an archived task.
@@ -93,8 +91,6 @@ function Card({
 
 function TimelineRow({ item, agentName }: { item: TimelineItem; agentName: string }) {
   switch (item.kind) {
-    case 'instruction':
-      return <InstructionRow item={item} />
     case 'message':
       return <MessageRow item={item} agentName={agentName} />
     case 'external':
@@ -103,33 +99,14 @@ function TimelineRow({ item, agentName }: { item: TimelineItem; agentName: strin
       return <LifecycleRow item={item} />
     case 'link':
       return <LinkRow item={item} />
-    case 'report':
-      return <ReportRow item={item} agentName={agentName} />
   }
 }
 
 // ----- per-kind rows ---------------------------------------------------------
 
-// An instruction is what the task was told: tinted, so the asks stand out from
-// what came back.
-function InstructionRow({ item }: { item: Extract<TimelineItem, { kind: 'instruction' }> }) {
-  return (
-    <Card
-      icon={<MessageSquarePlus className="size-4" />}
-      label="Instruction"
-      meta={item.wakes && <WakeMark />}
-      at={item.at}
-      className="border-foreground/15 bg-secondary"
-    >
-      <Prose text={item.text} />
-      {item.url && <SourceLink url={item.url} />}
-    </Card>
-  )
-}
-
-// A message is text written to the task. An inbound one is tinted like an
-// instruction and headed by its author, if it has one; the task's own renders
-// like a report, under the agent's name.
+// A message is text written to the task. An inbound one is tinted, so the asks
+// stand out from what came back, and headed by its author, if it has one; the
+// task's own renders under the agent's name.
 function MessageRow({
   item,
   agentName,
@@ -280,20 +257,6 @@ function LinkRow({ item }: { item: Extract<TimelineItem, { kind: 'link' }> }) {
       {item.relevance && <p className="mt-0.5 text-xs text-muted-foreground">{item.relevance}</p>}
     </Card>
   )
-}
-
-// ----- report row ------------------------------------------------------------
-
-// Reports ARE the agent's output (its replies are messages from the task).
-// Each report renders as its own entry, under the agent's name.
-function ReportRow({
-  item,
-  agentName,
-}: {
-  item: Extract<TimelineItem, { kind: 'report' }>
-  agentName: string
-}) {
-  return <AgentCard agentName={agentName} at={item.at} text={item.content} />
 }
 
 // AgentCard is what the agent wrote, under its name.

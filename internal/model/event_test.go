@@ -9,19 +9,19 @@ import (
 func TestFilterPayloads(t *testing.T) {
 	t.Parallel()
 	events := []*Event{
-		{Payload: &InstructionPayload{Text: "first"}},
+		{Payload: &MessagePayload{Text: "first"}},
 		{Payload: &LinkPayload{URL: "https://example.com"}},
-		{Payload: &InstructionPayload{Text: "second"}},
+		{Payload: &MessagePayload{Text: "second"}},
 		{Payload: &ExternalPayload{Description: "webhook"}},
 	}
 
 	// Payloads whose type is in the filter come back in stream order; the
 	// LinkPayload, whose type isn't requested, is dropped.
 	assert.DeepEqual(t,
-		FilterPayloads(events, EventTypeInstruction, EventTypeExternal),
+		FilterPayloads(events, EventTypeMessage, EventTypeExternal),
 		[]EventPayload{
-			&InstructionPayload{Text: "first"},
-			&InstructionPayload{Text: "second"},
+			&MessagePayload{Text: "first"},
+			&MessagePayload{Text: "second"},
 			&ExternalPayload{Description: "webhook"},
 		},
 	)
@@ -34,14 +34,12 @@ func TestToAgent(t *testing.T) {
 		payload EventPayload
 		want    bool
 	}{
-		{name: "instruction", payload: &InstructionPayload{Text: "go"}, want: true},
 		{name: "external", payload: &ExternalPayload{Description: "webhook"}, want: true},
 		{name: "message from a user", payload: &MessagePayload{Actor: UserActor("alice")}, want: true},
 		{name: "message from the router", payload: &MessagePayload{Actor: RouterActor}, want: true},
 		{name: "message from the runner", payload: &MessagePayload{Actor: RunnerActor}, want: true},
 		{name: "message from an unspecified actor", payload: &MessagePayload{}, want: true},
 		{name: "message from the task", payload: &MessagePayload{Actor: TaskActor}, want: false},
-		{name: "report", payload: &ReportPayload{Content: "done"}, want: false},
 		{name: "lifecycle", payload: &LifecyclePayload{Kind: LifecycleKindCreated}, want: false},
 		{name: "link", payload: &LinkPayload{URL: "https://example.com"}, want: false},
 		{name: "command", payload: &CommandPayload{}, want: false},

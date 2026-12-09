@@ -319,16 +319,10 @@ func TestScheduler_Tick_DisablesInvalidSchedule(t *testing.T) {
 	assert.NilError(t, sc.Tick(ctx))
 	q.drain(t)
 
-	// The due occurrence still fired, and no report event was emitted.
+	// The due occurrence still fired.
 	tasks, err := st.ListTasks(ctx, nil, org.OrgID)
 	assert.NilError(t, err)
 	assert.Assert(t, is.Len(tasks, 1))
-	events, err := st.ListEventsByTask(ctx, nil, tasks[0].ID, org.OrgID, nil)
-	assert.NilError(t, err)
-	for _, ev := range events {
-		_, isReport := ev.Payload.(*model.ReportPayload)
-		assert.Assert(t, !isReport, "the invalid-fire path must not emit a report event")
-	}
 
 	// Disabled: advanced with no next occurrence.
 	got, err := st.GetAgent(ctx, nil, org.OrgID, agent.ID)

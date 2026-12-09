@@ -210,7 +210,7 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 	// Fetch the task's standing links for the first-run prompt. This runs only on
 	// the first run (!cfg.Started): the first-run branch of the template renders
 	// the brief, so the agent learns its task from the prompt alone. The brief's
-	// events are the instruction+external slice already read above (on the first run
+	// events are the to-agent slice already read above (on the first run
 	// cfg.PromptedEventID is 0, so the read starts at the head of the file and
 	// returns exactly that slice); only the links need a fresh read. A wake run
 	// leaves promptLinks nil and is completely unchanged (the wake branch renders
@@ -254,7 +254,7 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 	// Compose the prompt's event stream so the template loops it once, the same way
 	// on both paths. The events read are the same slice both times: on a wake
 	// they are the events pending since the last cursor; on the first run (zero
-	// cursor) they are the instruction+external brief from the head of the file.
+	// cursor) they are the to-agent brief from the head of the file.
 	// The links are attached only on the first run. A wake with nothing pending
 	// renders without either.
 	prompt, err := agentprompt.Render(agentprompt.Options{
