@@ -37,3 +37,26 @@ func TaskToProto(t *model.Task, baseURL string) *gritzv1.Task {
 		},
 	}
 }
+
+// TaskFromProto converts a protobuf Task to a model Task. OrgID is left zero:
+// the proto doesn't carry it. The URLs and actions are derived on the way out
+// and dropped on the way back.
+func TaskFromProto(pb *gritzv1.Task) *model.Task {
+	return &model.Task{
+		ID:           pb.Id,
+		Name:         pb.Name,
+		Runner:       pb.Runner,
+		Workspace:    pb.Workspace,
+		Status:       model.TaskStatus(pb.Status),
+		Command:      model.TaskCommand(pb.Command),
+		Version:      pb.Version,
+		Archived:     pb.Archived,
+		CreatedAt:    pb.CreatedAt.AsTime(),
+		UpdatedAt:    pb.UpdatedAt.AsTime(),
+		AgentID:      pb.AgentId,
+		AutoArchive:  pb.AutoArchive.AsDuration(),
+		ShellSession: pb.ShellSession,
+		Variables:    pb.Variables,
+		Features:     pb.Features,
+	}
+}
