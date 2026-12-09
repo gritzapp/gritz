@@ -119,8 +119,7 @@ const (
 	ActorKindUser   = "user"
 	ActorKindRunner = "runner"
 	ActorKindRouter = "router"
-	// ActorKindTask is the task's own coding agent.
-	ActorKindTask = "task"
+	ActorKindTask   = "task"
 )
 
 // UserActor returns a user Actor with the given display name.
