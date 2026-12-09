@@ -9,3 +9,12 @@ func Map[T, U any](s []T, f func(T) U) []U {
 	}
 	return out
 }
+
+// At returns the element of s at index i. A negative i counts back from the
+// end, so -1 is the last element. It panics when i is out of range.
+func At[T any](s []T, i int) T {
+	if i < 0 {
+		i += len(s)
+	}
+	return s[i]
+}

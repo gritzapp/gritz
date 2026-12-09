@@ -10,6 +10,7 @@ import (
 	"github.com/gritzapp/gritz/internal/runner/agentmcp"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"github.com/gritzapp/gritz/internal/x/mcptest"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
@@ -80,7 +81,7 @@ func TestLifecycle_UpdateMyTaskRecordsTaskActor(t *testing.T) {
 		Types:  []string{model.EventTypeLifecycle},
 	})
 	assert.DeepEqual(t,
-		events[len(events)-1].GetLifecycle(),
+		slicex.At(events, -1).GetLifecycle(),
 		&gritzv1.LifecyclePayload{
 			Kind:       gritzv1.LifecycleKind_LIFECYCLE_KIND_UPDATED,
 			Actor:      &gritzv1.Actor{Kind: model.ActorKindTask},
