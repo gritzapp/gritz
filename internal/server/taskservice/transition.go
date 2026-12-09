@@ -153,7 +153,9 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 			}
 		}
 		status := task.Status
-		started := p.Start && task.Start()
+		if p.Start && task.Start() {
+			rec.message = fmt.Sprintf("Task %d queued.", task.ID)
+		}
 		if task.Status != status && len(p.AddMessages) == 0 {
 			rec.fields = append(rec.fields, "status")
 		}
@@ -163,9 +165,6 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 		}
 		if len(rec.fields) > 0 {
 			rec.kind = model.LifecycleKindUpdated
-		}
-		if started {
-			rec.message = fmt.Sprintf("Task %d queued.", task.ID)
 		}
 		return rec, nil
 	})
