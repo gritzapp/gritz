@@ -139,24 +139,3 @@ func actorFromProto(pb *gritzv1.Actor) model.Actor {
 	}
 	return model.Actor{Kind: pb.Kind, Name: pb.Name}
 }
-
-// UpgradeEvent converts e in place when it was stored with a deprecated arm:
-// an instruction becomes an inbound message with the same text and an
-// unspecified actor, dropping its URL, and a report becomes a message from the
-// task actor. The id and wake are unchanged. Every other event is left as it
-// is. The runner's replica and the driver's event file call it on read, so
-// nothing past them sees an old arm.
-func UpgradeEvent(e *gritzv1.Event) {
-	switch arm := e.Payload.(type) {
-	case *gritzv1.Event_Instruction:
-		e.Payload = &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-			Text:  arm.Instruction.GetText(), //nolint:staticcheck // converting the deprecated arm
-			Actor: actorToProto(model.Actor{}),
-		}}
-	case *gritzv1.Event_Report:
-		e.Payload = &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-			Text:  arm.Report.GetContent(), //nolint:staticcheck // converting the deprecated arm
-			Actor: actorToProto(model.TaskActor),
-		}}
-	}
-}
