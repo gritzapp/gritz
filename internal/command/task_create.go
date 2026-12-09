@@ -10,6 +10,7 @@ import (
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"github.com/urfave/cli/v3"
 )
 
@@ -46,15 +47,12 @@ var TaskCreateCommand = &cli.Command{
 			TokenSource: cfg.TokenSource(ctx),
 		})
 
-		var messages []*gritzv1.MessageInput
-		for _, text := range cmd.StringSlice("message") {
-			messages = append(messages, &gritzv1.MessageInput{Text: text})
-		}
-
 		resp, err := client.CreateTask(ctx, &gritzv1.CreateTaskRequest{
-			Name:     cmd.String("name"),
-			AgentId:  cmd.Int64("agent"),
-			Messages: messages,
+			Name:    cmd.String("name"),
+			AgentId: cmd.Int64("agent"),
+			Messages: slicex.Map(cmd.StringSlice("message"), func(text string) *gritzv1.MessageInput {
+				return &gritzv1.MessageInput{Text: text}
+			}),
 		})
 		if err != nil {
 			return fmt.Errorf("failed to create task: %w", err)

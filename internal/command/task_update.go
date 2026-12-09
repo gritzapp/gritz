@@ -9,6 +9,7 @@ import (
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"github.com/urfave/cli/v3"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -56,20 +57,17 @@ var TaskUpdateCommand = &cli.Command{
 			return fmt.Errorf("nothing to update")
 		}
 
-		var messages []*gritzv1.MessageInput
-		for _, text := range texts {
-			messages = append(messages, &gritzv1.MessageInput{Text: text})
-		}
-
 		_, cfg, err := configfile.Resolve(cmd)
 		if err != nil {
 			return err
 		}
 		req := &gritzv1.UpdateTaskRequest{
-			Id:          taskID,
-			Name:        name,
-			Start:       start,
-			AddMessages: messages,
+			Id:    taskID,
+			Name:  name,
+			Start: start,
+			AddMessages: slicex.Map(texts, func(text string) *gritzv1.MessageInput {
+				return &gritzv1.MessageInput{Text: text}
+			}),
 		}
 		if cmd.IsSet("auto-archive") {
 			req.AutoArchive = durationpb.New(cmd.Duration("auto-archive"))

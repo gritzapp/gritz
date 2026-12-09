@@ -16,6 +16,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/taskvar"
 	"github.com/gritzapp/gritz/internal/x/pagination"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -95,7 +96,9 @@ func (s *Server) CreateTask(ctx context.Context, req *gritzv1.CreateTaskRequest)
 			Name:      req.Name,
 			Variables: variables,
 			Draft:     req.Draft,
-			Messages:  messages(req.Messages),
+			Messages: slicex.Map(req.Messages, func(m *gritzv1.MessageInput) taskservice.Message {
+				return taskservice.Message{Text: m.Text}
+			}),
 		})
 	})
 	if err != nil {
@@ -147,9 +150,11 @@ func (s *Server) UpdateTask(ctx context.Context, req *gritzv1.UpdateTaskRequest)
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("a task cannot add messages to a task; use Reply"))
 	}
 	p := taskservice.UpdateParams{
-		Name:        req.Name,
-		Start:       req.Start,
-		AddMessages: messages(req.AddMessages),
+		Name:  req.Name,
+		Start: req.Start,
+		AddMessages: slicex.Map(req.AddMessages, func(m *gritzv1.MessageInput) taskservice.Message {
+			return taskservice.Message{Text: m.Text}
+		}),
 	}
 	if req.AutoArchive != nil {
 		d := req.AutoArchive.AsDuration()
@@ -262,13 +267,4 @@ func (s *Server) ResetSandbox(ctx context.Context, req *gritzv1.ResetSandboxRequ
 		return nil, errconv.TaskChange(err)
 	}
 	return &gritzv1.ResetSandboxResponse{}, nil
-}
-
-// messages converts message inputs to the messages taskservice writes.
-func messages(in []*gritzv1.MessageInput) []taskservice.Message {
-	var out []taskservice.Message
-	for _, m := range in {
-		out = append(out, taskservice.Message{Text: m.Text})
-	}
-	return out
 }
