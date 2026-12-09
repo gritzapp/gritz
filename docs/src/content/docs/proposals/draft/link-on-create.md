@@ -6,13 +6,12 @@ description: A task can only be subscribed to a resource by the trigger that cre
 Issue: https://github.com/gritzapp/gritz/issues/2537
 
 Split out of the schedule-events proposal
-([#2535](https://github.com/gritzapp/gritz/pull/2535)). Everything here except
-[Schedule targets](#schedule-targets) works with the link types that exist
-today; that section depends on schedule-events.
+([implemented](/proposals/implemented/schedule-events/)), which points here for
+linking every task of an agent to a schedule.
 
 ## Problem
 
-A task receives the events of a resource only through a subscribed link to it,
+A task receives the events of a resource only through an enabled link to it,
 and gets one in two ways:
 
 - **A trigger's `link`.** `Router.create` links the task it creates to the
@@ -24,47 +23,62 @@ and gets one in two ways:
 
 So there is no way to say "every task of this agent listens to X": a tracking
 issue, a PagerDuty incident that every task of an on-call agent should hear
-about, or, once schedules emit events
-([#2535](https://github.com/gritzapp/gritz/pull/2535)), a
-schedule. Events on X that arrive before the task links it are lost to it, and
-a task created by a person or the API depends on its prompt telling it the
-URL.
+about, or one of the agent's schedules. Events on X that arrive before the
+task links it are lost to it, and a task created by a person or the API
+depends on its prompt telling it the URL.
 
-That is the gap behind [#2469](https://github.com/gritzapp/gritz/issues/2469):
-a task that a schedule didn't create has no way to be woken by that schedule.
-#2469 also asks for triggers that create drafts and for a waking delivery that
-starts a draft; neither is part of this proposal.
+Schedules make the gap concrete. A schedule emits `schedule.fired` on
+`gritz://schedule/<id>`, and a link kind with a waking `schedule.fired` entry
+wakes every task linked to it. But only a task that the schedule's own trigger
+created (with `link:`) or that calls `create_link` with the schedule's URL is
+linked. A task a GitHub trigger or a person created can't be woken by the
+agent's schedule from the start. That is the gap behind
+[#2469](https://github.com/gritzapp/gritz/issues/2469). #2469 also asks for
+triggers that create drafts and for a waking delivery that starts a draft;
+neither is part of this proposal.
 
 ### Today's code
 
 - **Link kinds** (`model.AgentLink`, stored in the `agents.links` JSONB column)
   have a `Type`, a `Kind`, a `Claim`, a `Description` and the `Events` they
-  deliver. `SchemaRegistry.ValidateAgent` checks them when the agent is saved.
-- **Links** (`task_links`, `model.Link`) carry a canonical `URL`, the `Kind` they
-  were created with and the kind's `Claim`. Each one is written with a link
-  event (`link.EventPayload()`) in the same transaction.
-- **Three paths create tasks**, each in its own transaction after
-  `LockLiveAgent`:
-  - [`apiserver.CreateTask`](https://github.com/gritzapp/gritz/blob/master/internal/server/apiserver/task.go):
-    the Web UI's **Run**, `gritz task create`, `gritz mcp`'s `create_task`.
-    It writes no links.
-  - [`eventrouter.Router.create`](https://github.com/gritzapp/gritz/blob/master/internal/server/eventrouter/eventrouter.go):
-    a trigger. It writes the trigger's link, if any.
-  - [`scheduler.fire`](https://github.com/gritzapp/gritz/blob/master/internal/server/scheduler/scheduler.go):
-    a schedule. It writes no links. The schedule-events proposal removes this
-    path and has schedules go through `Router.create`.
-- **`CreateLink`** (`apiserver.subscribeLink`) canonicalizes the URL with the
+  deliver. `SchemaRegistry.ValidateAgent` checks them when the agent is saved,
+  called from `apiserver.validateAgent`, which also validates the agent's
+  schedules.
+- **Links** (`task_links`, `model.Link`) carry a canonical `URL`, the `Kind`
+  they were created with and the kind's `Claim`. `AgentLink.NewLink` builds
+  one. Each is written with its link event (`link.EventPayload()`) in the same
+  transaction. A task can disable one with `disable_link`, which stops its
+  deliveries and releases its claim.
+- **One path creates tasks.**
+  [`taskservice.Tx.Create`](https://github.com/gritzapp/gritz/blob/master/internal/server/taskservice/create.go)
+  share-locks the agent with `LockLiveAgent`, inserts the task and seeds its
+  stream: the trigger's external event, the created lifecycle event, the start
+  command event, at most one link (`CreateParams.Link`) with its event, then
+  the instructions. Its callers are
+  [`apiserver.CreateTask`](https://github.com/gritzapp/gritz/blob/master/internal/server/apiserver/task.go)
+  (the Web UI's **Run**, `gritz task create`, `gritz mcp`'s `create_task`,
+  drafts included), which passes no link, and
+  [`eventrouter.Router.create`](https://github.com/gritzapp/gritz/blob/master/internal/server/eventrouter/eventrouter.go),
+  which passes the trigger's link when the kind's link type accepts the
+  event's URL. Schedules create tasks only through `Router.create`, from their
+  `schedule.fired` event.
+- **`CreateLink`** (`taskservice.Tx.CreateLink`) canonicalizes the URL with the
   kind's link type and rejects one that isn't of it. It doesn't check that the
   resource exists, and nothing stops a task from holding two links to the same
   URL.
+- **Schedules** (`model.Schedule`) are saved with the agent and keep their `ID`
+  across `UpdateAgent`; a new one gets its ID on save. Names are optional and
+  not unique within an agent. The `gritz.schedule` link type canonicalizes
+  `gritz://schedule/<id>` and doesn't check that the schedule exists.
 
 ## Design
 
 A link kind gets a **link on create** list of URLs. Every task of the agent
-gets a subscribed link of that kind to each one when the task is created,
-whatever creates it: a trigger, a person, the API, a schedule. From then on
-they are ordinary links: the kind's events reach the task through them, and
-the task holds the kind's claim on each URL while it is unarchived.
+gets a link of that kind to each one when the task is created, whatever
+creates it: a trigger, a person, the API. From then on they are ordinary
+links: the kind's events reach the task through them, the task holds the
+kind's claim on each URL while it is unarchived, and it can disable them with
+`disable_link`.
 
 ```yaml
 # agent "Release Shepherd"
@@ -92,56 +106,42 @@ Every task of the agent, whether the PR trigger created it or someone pressed
 type, rejects one that isn't of it (the same error `CreateLink` gives), and
 rejects duplicates within the kind. The canonical URL is what is saved, so the
 editor shows what will be linked. As with `CreateLink`, nothing checks that
-the resource exists.
+the resource exists, except for schedules (below).
 
 ### Writing the links
 
-`model.Agent` gets `CreateLinks`, which returns one `model.Link` per entry of
-every kind, in the agent's order: the entry's URL, the kind's name and claim,
-relevance `on create`. Every task-creation path writes them, with their link
-events, in the transaction that inserts the task, after the created lifecycle
-event and before the instructions, so the timeline reads Created, Link,
-Instruction as it does for a trigger's link.
+`model.AgentLink` gets `CreateLinks`, which returns one `model.Link` per entry,
+built with `NewLink`: the entry's URL, the kind's name and claim, relevance
+`on create`. `model.Agent.CreateLinks` concatenates them over the agent's
+kinds, in order.
 
-- `apiserver.CreateTask` writes them for drafts too. A delivery to a draft
-  adds the event to it, as for a draft's other links; whether a waking
-  delivery starts a draft is #2469's, and out of scope.
-- `Router.create` writes them beside the trigger's link.
-- `scheduler.fire` writes them, until schedule-events moves it onto
-  `Router.create`.
+`taskservice.Tx.Create` writes them from `p.Agent`, so both callers get them
+without passing anything. `CreateParams.Link` becomes `Links []*model.Link`:
+`Create` writes the caller's links (the trigger's, from `Router.create`) and
+then the agent's, each with its link event, after the start command event and
+before the instructions, so the timeline reads Created, Link, Instruction as
+it does for a trigger's link today. The loop that writes one link and its
+event moves into a `Tx.writeLink` helper that `CreateLink` uses too.
 
-A shared store method, `Store.CreateLinks(ctx, tx, taskID, links)`, inserts the
-rows and their events, so the three paths don't each repeat the loop. The
-trigger's link goes through it too.
+Drafts get them like any other task. A delivery to a draft adds the event to
+it, as for a draft's other links; whether a waking delivery starts a draft is
+#2469's, and out of scope.
 
 Links are written at creation only. Editing the list changes what new tasks
-get and leaves existing tasks' links as they are; a task that should drop one
-deletes it as it would any other.
+get and leaves existing tasks' links as they are; a task that should stop
+hearing one disables it with `disable_link` as it would any other.
 
-### Web UI
+### Schedules
 
-The link kind form in the agent editor gets a **Link on create** list, one row
-per URL with the link type's placeholder, edited as a kind's event entries are.
-The kind's summary on the agent page reads "Links every task to `<url>` on
-create". The task page shows these links like any other, with their relevance.
-
-### Schedule targets
-
-Depends on schedules as an event source
-([#2535](https://github.com/gritzapp/gritz/pull/2535)),
-which adds the `gritz.schedule` link type (`gritz://schedule/<id>`) and the
-`schedule.fired` event.
-
-For a `gritz.schedule` kind an entry is not a URL but the **name** of one of
-the agent's schedules, as a trigger's `schedule` condition is. A schedule has
-no ID until the agent is saved, so the editor couldn't otherwise link a new
-schedule in the same save; and names are required and unique within an agent
-under schedule-events.
+A `gritz.schedule` kind lists schedule URLs, `gritz://schedule/<id>`, like any
+other link type; nothing about the mechanism is special. With a waking
+`schedule.fired` entry, every occurrence wakes every unarchived task of the
+agent:
 
 ```yaml
 # agent "Issue Implementer"
 schedules:
-  - name: nightly
+  - name: nightly # saved as schedule 42
     cron_expr: "0 3 * * *"
 links:
   - type: github.issue
@@ -155,7 +155,8 @@ links:
     events:
       - type: schedule.fired
         wake: true
-    link_on_create: [nightly]
+    link_on_create:
+      - gritz://schedule/42
 triggers:
   - source: github
     type: issue_assigned
@@ -163,24 +164,33 @@ triggers:
     prompt: On each nightly wake, rebase the pull request and fix what CI reports.
 ```
 
-A GitHub trigger creates the tasks; each is linked to `nightly` on creation,
-so every occurrence wakes every unarchived task of the agent. No trigger fires
-on the schedule: it only wakes linked tasks, which schedule-events allows.
+A GitHub trigger creates the tasks; each is linked to schedule 42 on creation.
+The agent has no `schedule.fired` trigger, so the schedule creates nothing and
+only wakes linked tasks, which schedule-events allows.
 
 - **Validation.** `apiserver.validateAgent`, which has the agent's schedules,
-  checks that each entry of a `gritz.schedule` kind names one of them.
-  `ValidateAgent` skips canonicalizing those entries.
-- **Resolution.** The creation path resolves names to
-  `gritzevents.ScheduleURL(id)` in its transaction. Agents loaded for routing
-  carry no schedules, so `CreateLinks` takes a `map[string]int64` of the
-  agent's schedule IDs by name, loaded with a new
-  `Store.ScheduleIDs(ctx, tx, orgID, agentID)` only when the agent has a
-  `gritz.schedule` kind with entries. A name that no longer resolves can't
-  happen: the agent is locked, and saving it validates the names.
-- **Editor.** The row is a dropdown of the agent's schedules, a schedule
-  already listed isn't offered again, renaming a schedule renames its
-  entries, and removing a schedule removes them. Each schedule's routing line
-  (schedule-events) marks a kind that links every task to it on create.
+  requires each entry of a `gritz.schedule` kind to be the URL of one of the
+  agent's saved schedules (a non-zero `ID` in `agent.Schedules`). That rejects
+  a schedule removed in the same save and one of another agent or org. Since a
+  schedule can only be removed by saving its agent, no task is created with a
+  link to a schedule that doesn't exist.
+- **Not by name.** Schedule names are optional and not unique within an agent,
+  so an entry can't name a schedule. The cost of the ID is that a new schedule
+  has none until the agent is saved: the editor offers a schedule only once it
+  is saved, so linking a new one takes a second save.
+- **Editor.** For a `gritz.schedule` kind each row is a dropdown of the agent's
+  saved schedules, by name and cron (`schedule 42` when unnamed); one already
+  listed isn't offered again. Removing a schedule removes its entries. What
+  each schedule's occurrence reaches (schedule-events) also lists the kinds
+  that link every task to it on create.
+
+### Web UI
+
+The link kind form in the agent editor gets a **Link on create** list, one row
+per URL with the link type's placeholder, edited as a kind's event entries are
+(a dropdown for `gritz.schedule`, above). The kind's summary on the agent page
+reads "Links every task to `<url>` on create". The task page shows these links
+like any other, with their relevance.
 
 ### API
 
@@ -189,47 +199,57 @@ package model
 
 type AgentLink struct {
 	// ...
-	// LinkOnCreate are what every task of the agent is linked to with this
-	// kind when it is created: canonical URLs, or for a gritz.schedule kind
-	// the names of the agent's schedules. // new
+	// LinkOnCreate are the canonical URLs every task of the agent is linked
+	// to with this kind when it is created. // new
 	LinkOnCreate []string `json:"link_on_create,omitempty"`
 }
 
+// CreateLinks returns the links a new task gets from the kind's
+// LinkOnCreate. // new
+func (l AgentLink) CreateLinks() []*Link
+
 // CreateLinks returns the links a new task of the agent gets from its
-// kinds' LinkOnCreate, resolving schedule names with schedules. // new
-func (a *Agent) CreateLinks(schedules map[string]int64) []*Link
+// kinds' LinkOnCreate, in the agent's order. // new
+func (a *Agent) CreateLinks() []*Link
 ```
 
 ```go
-package store
+package taskservice
 
-// CreateLinks inserts links on task taskID, each with its link event. // new
-func (s *Store) CreateLinks(ctx context.Context, tx *sql.Tx, taskID int64, links []*model.Link) error
+type CreateParams struct {
+	// ...
+	// Links are linked to the task before its instructions, ahead of the
+	// agent's links on create. Create sets their task and IDs. // changed: was Link *model.Link
+	Links []*model.Link
+}
 
-// ScheduleIDs returns the IDs of the agent's schedules by name. // new
-func (s *Store) ScheduleIDs(ctx context.Context, tx *sql.Tx, orgID, agentID int64) (map[string]int64, error)
+// Create ... seeds its stream: the trigger's external event, the created
+// lifecycle event, the start command event, p.Links and then the agent's
+// links on create, each with its event, then the instructions. // changed
+func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task, error)
 ```
 
 ```go
 package eventrouter
 
-// ValidateAgent also canonicalizes every kind's LinkOnCreate. // changed
+// ValidateAgent also canonicalizes every kind's LinkOnCreate and rejects
+// duplicates within a kind. // changed
 func (r *SchemaRegistry) ValidateAgent(a *model.Agent) error
 ```
 
-**How it fits:** `PutAgent` validates and saves the list in `agents.links`.
-`apiserver.CreateTask`, `Router.create` and `scheduler.fire` call
-`agent.CreateLinks` and `Store.CreateLinks` in their transaction, after
-`LockLiveAgent`.
+**How it fits:** `PutAgent` validates and saves the list in `agents.links`;
+`apiserver.validateAgent` checks schedule entries against `agent.Schedules`.
+`Tx.Create` calls `p.Agent.CreateLinks()` in its transaction, after
+`LockLiveAgent`. `Router.create` passes its trigger's link in `Links`.
 
 Proto changes:
 
 ```proto
 message AgentLink {
   // ...
-  // What every task of the agent is linked to with this kind when it is
-  // created, whatever creates it: URLs of the kind's link type, or for a
-  // gritz.schedule kind the names of the agent's schedules. Editing it
+  // URLs of the kind's link type that every task of the agent is linked to
+  // with this kind when it is created, whatever creates it. For a
+  // gritz.schedule kind, they must be the agent's own schedules. Editing it
   // doesn't touch existing tasks.
   repeated string link_on_create = 7;
 }
@@ -240,21 +260,20 @@ No migration: `agents.links` is JSONB and the field is omitted when empty.
 ## Implementation Plan
 
 1. **Model and validation** — Delivers: `AgentLink.LinkOnCreate`, the proto
-   field, canonicalization and duplicate checks in `ValidateAgent`. Depends on:
-   nothing. Verifiable by: saving an agent with a URL of the wrong link type
-   fails; a valid one round-trips canonicalized.
-2. **Links on create** — Delivers: `Agent.CreateLinks`, `Store.CreateLinks`,
-   and the three creation paths writing them. Depends on: (1). Verifiable by:
-   e2e tests that a task created by `CreateTask`, by a trigger and by a
-   schedule is linked, and that an event on the URL is delivered to it.
-3. **Web UI** — Delivers: the **Link on create** list in the link kind form
-   and the summary line. Depends on: (1). Verifiable by: building the first
-   example in the editor.
-4. **Schedule targets** — Delivers: schedule names as entries,
-   `Store.ScheduleIDs`, the check in `validateAgent`, and the editor's
-   dropdown, rename and removal. Depends on: (2), (3), and schedule-events.
-   Verifiable by: an e2e test where a GitHub-triggered task linked to a
+   field, canonicalization and duplicate checks in `ValidateAgent`, and the
+   schedule check in `apiserver.validateAgent`. Depends on: nothing.
+   Verifiable by: saving an agent with a URL of the wrong link type, or of a
+   schedule that isn't the agent's, fails; a valid one round-trips
+   canonicalized.
+2. **Links on create** — Delivers: `AgentLink.CreateLinks`,
+   `Agent.CreateLinks`, `CreateParams.Links` and `Tx.Create` writing them.
+   Depends on: (1). Verifiable by: e2e tests that a task created by
+   `CreateTask` (draft or not) and by a trigger is linked, that an event on
+   the URL is delivered to it, and that a GitHub-triggered task linked to a
    schedule on create is woken by `FireSchedule`.
+3. **Web UI** — Delivers: the **Link on create** list in the link kind form,
+   the schedule dropdown, removal with the schedule, and the summary line.
+   Depends on: (1). Verifiable by: building both examples in the editor.
 
 ## Trade-offs
 
@@ -264,36 +283,45 @@ No migration: `agents.links` is JSONB and the field is omitted when empty.
   creates. Per kind covers every task and keeps one place that says what an
   agent's tasks listen to. It can't link only the tasks one trigger creates;
   see the open questions.
+- **In `Tx.Create` instead of its callers.** Every task is created by
+  `Tx.Create` and every task has an agent, so writing the links there can't be
+  missed by a future caller. The cost is that `Create` now does something the
+  caller didn't ask for; that is the point of the field.
 - **Agent-level subscriptions without links.** The router could deliver an
   event on a listed URL to every unarchived task of the agent without writing
   `task_links` rows. No rows to write, and editing the list would apply to
-  existing tasks. But delivery, claims and `yield_to` all work on links, the
-  task page and `get_my_task` list a task's links, and a task couldn't drop
-  one. Writing real links keeps one mechanism.
+  existing tasks. But delivery, claims, `yield_to` and `disable_link` all work
+  on links, and the task page lists a task's links. Writing real links keeps
+  one mechanism.
 - **Apply edits to existing tasks.** Adding an entry could link every
   unarchived task. It is a bulk write on save that no other agent edit does,
   and removing an entry would have to tell links on create from links a task
   made. Edits apply to new tasks, as every other agent field does.
-- **Schedule targets by ID or URL.** Stable across renames, but a new
-  schedule has no ID before the agent is saved, so the editor couldn't add a
-  schedule and link to it in one save.
+- **Schedules by name.** Readable, and a new schedule could be linked in the
+  save that adds it. But names are optional and not unique within an agent, so
+  a name doesn't identify a schedule; requiring unique names for this alone
+  was dropped from schedule-events for the same reason.
 
 ## Open Questions
 
 1. **The same link twice.** A trigger whose `link` names a kind that also
    links on create to the same resource, such as a `schedule.fired` trigger
-   with `link: schedule` on a kind that links `nightly` on create, would write
-   two identical links. Should `CreateLinks` skip an entry equal (kind and
-   URL) to the trigger's link, should `ValidateAgent` reject the
+   with `link: schedule` on a kind that links `gritz://schedule/42` on create,
+   would write two identical links. Should `Tx.Create` skip an agent link
+   equal (kind and URL) to one in `p.Links`, should `ValidateAgent` reject the
    configuration, or are two links harmless (the router delivers once per
    task)?
 2. **The claim every task holds.** If the kind carries a claim, every
    unarchived task of the agent holds it on each listed URL. A trigger on an
    event of that resource that yields to the claim then creates nothing while
-   any task of the agent is unarchived. That may be the point ("one at a
-   time") or a surprise. Should the editor warn when a kind with a claim links
-   on create and a trigger yields to that claim, or should link on create be
-   disallowed on kinds with a claim?
+   any task of the agent is unarchived, unless each task disables its link
+   when it is done. That may be the point ("one at a time") or a surprise.
+   Should the editor warn when a kind with a claim links on create and a
+   trigger yields to that claim, or should link on create be disallowed on
+   kinds with a claim?
 3. **Per agent or per trigger.** Is per kind enough, or does a trigger need a
    way to opt its tasks out (or in), for agents whose triggers create
    different kinds of task?
+4. **Other agents' schedules.** Should a `gritz.schedule` kind be able to link
+   to a schedule of another agent in the org, as `create_link` can, so several
+   agents share one clock?
