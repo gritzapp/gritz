@@ -416,3 +416,36 @@ func TestSSE_SubscriptionClosed(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, string(rest), "")
 }
+
+func TestSSE_SubscribeAfterCloseAll(t *testing.T) {
+	t.Parallel()
+
+	// Arrange - a pubsub that has ended its subscriptions, as a shutting down
+	// server's has
+	ps := pubsub.NewLocalPubSub()
+	ps.CloseAll()
+	srv := New(Params{Subscriber: ps})
+
+	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
+		ID:    "u",
+		OrgID: 1,
+		Type:  apiauth.AuthTypeApp,
+	}))
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, "GET", ts.URL+"/events", nil)
+	assert.NilError(t, err)
+
+	// Act
+	resp, err := http.DefaultClient.Do(req)
+	assert.NilError(t, err)
+	defer resp.Body.Close()
+
+	// Assert - the stream fails right away instead of staying open
+	assert.Equal(t, resp.StatusCode, http.StatusInternalServerError)
+	_, err = io.ReadAll(resp.Body)
+	assert.NilError(t, err)
+}

@@ -111,7 +111,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		),
 		apiauth.Module,
 		server.Module,
-		pubsub.Module,
+		pubsub.LocalModule,
 		taskservice.Module,
 		notifyserver.Module,
 		eventrouter.Module,

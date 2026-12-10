@@ -14,6 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/oauthflow"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
+	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/shellserver"
 	"github.com/gritzapp/gritz/internal/store"
 	"go.uber.org/fx"
@@ -69,8 +70,13 @@ var DevUserModule = fx.Module("devuser",
 // last, so that the server stops taking requests before anything else stops,
 // and its shell sessions are cleaned up while the database is still open.
 var HTTPModule = fx.Module("http",
-	fx.Invoke(func(lc fx.Lifecycle, sd fx.Shutdowner, cfg Config, srv *Server) {
+	fx.Invoke(func(lc fx.Lifecycle, sd fx.Shutdowner, cfg Config, srv *Server, sub pubsub.Subscriber) {
 		httpServer := &http.Server{Addr: cfg.Addr, Handler: srv.Handler()}
+		// Shutdown waits for every request to finish, and an SSE stream
+		// otherwise only ends when the pubsub stops, after this hook. Ending
+		// the subscriptions ends the streams, and one that opens later fails
+		// to subscribe.
+		httpServer.RegisterOnShutdown(sub.CloseAll)
 		lc.Append(fx.Hook{
 			OnStart: func(ctx context.Context) error {
 				// Listen here rather than in Serve's goroutine, so that an

@@ -107,6 +107,55 @@ func TestPostgresPubSub_ListenerTerminated(t *testing.T) {
 	}
 }
 
+func TestPostgresPubSub_CloseAll(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	pool := teststore.Pool(t)
+	lc := fxtest.NewLifecycle(t)
+	ps := NewPostgresPubSub(Params{Lifecycle: lc, Pool: pool})
+	lc.RequireStart()
+	t.Cleanup(func() { lc.RequireStop() })
+	orgID := rand.Int64()
+	ch, cancel, err := ps.Subscribe(t.Context(), orgID)
+	assert.NilError(t, err)
+	defer cancel()
+	ps.mu.RLock()
+	pid := ps.listenPID
+	ps.mu.RUnlock()
+
+	// Act
+	ps.CloseAll()
+
+	// Assert - the subscription is closed, later ones are rejected, and
+	// publishing still works
+	select {
+	case n, ok := <-ch:
+		assert.Assert(t, !ok, "expected channel to be closed, got %+v", n)
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for subscription to close")
+	}
+	_, _, err = ps.Subscribe(t.Context(), orgID)
+	assert.ErrorIs(t, err, ErrClosed)
+	err = ps.Publish(t.Context(), model.Notification{Type: "change", OrgID: orgID})
+	assert.NilError(t, err)
+
+	// Act - kill the listener's backend, and wait for it to reconnect
+	_, err = pool.Exec(t.Context(), "SELECT pg_terminate_backend($1)", pid)
+	assert.NilError(t, err)
+	poll.WaitOn(t, func(poll.LogT) poll.Result {
+		ps.mu.RLock()
+		defer ps.mu.RUnlock()
+		if ps.listenPID == 0 || ps.listenPID == pid {
+			return poll.Continue("listener has not reconnected")
+		}
+		return poll.Success()
+	}, poll.WithTimeout(10*time.Second))
+
+	// Assert - the reconnect doesn't admit subscriptions
+	_, _, err = ps.Subscribe(t.Context(), orgID)
+	assert.ErrorIs(t, err, ErrClosed)
+}
+
 func TestPostgresPubSub_Publish_Truncated(t *testing.T) {
 	t.Parallel()
 	// Arrange
