@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,9 @@ import (
 // init sets this test process's queues apart: test processes share the
 // database, and a client must not work another process's jobs.
 func init() {
+	if !testing.Testing() {
+		panic("harness: linked outside a test binary")
+	}
 	suffix := "-e2e-" + uuid.NewString()
 	jobqueue.QueueEvents += suffix
 	jobqueue.QueueReactions += suffix
