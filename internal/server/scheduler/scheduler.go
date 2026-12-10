@@ -114,10 +114,14 @@ func New(params Params) *Scheduler {
 	return s
 }
 
-// PeriodicJob returns the arguments of the jobqueue.Client AddPeriodicJob
-// call that adds the tick job, which the Scheduler works.
-func (s *Scheduler) PeriodicJob() (time.Duration, TickArgs) {
-	return s.interval, TickArgs{}
+// PeriodicJob returns the tick job, which inserts TickArgs, on their
+// InsertOpts, every interval. The Scheduler works it.
+func (s *Scheduler) PeriodicJob() *river.PeriodicJob {
+	return river.NewPeriodicJob(
+		river.PeriodicInterval(s.interval),
+		func() (river.JobArgs, *river.InsertOpts) { return TickArgs{}, nil },
+		nil,
+	)
 }
 
 // Work runs one Tick.

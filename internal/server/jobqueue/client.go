@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
-	"time"
 
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -114,27 +113,15 @@ func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T]) {
 	river.AddWorker(c.workers, w)
 }
 
-// PeriodicArgs are a periodic job's args, which name their queue.
-type PeriodicArgs interface {
-	river.JobArgs
-	river.JobArgsWithInsertOpts
-}
-
-// AddPeriodicJob adds a periodic job that inserts args, with their InsertOpts,
-// every interval; register the args' worker with AddWorker. River runs
-// periodic jobs on its elected leader only, so the cluster inserts one job per
-// interval whatever its number of replicas, and any replica may work it. Call
-// before Start.
-func (c *Client) AddPeriodicJob(interval time.Duration, args PeriodicArgs) {
+// AddPeriodicJob adds job; register its args' worker with AddWorker. River
+// runs periodic jobs on its elected leader only, so the cluster inserts one
+// job per interval whatever its number of replicas, and any replica may work
+// it. Call before Start.
+func (c *Client) AddPeriodicJob(job *river.PeriodicJob) {
 	if c.started {
 		panic("jobqueue: AddPeriodicJob after Start")
 	}
-	opts := args.InsertOpts()
-	c.river.PeriodicJobs().Add(river.NewPeriodicJob(
-		river.PeriodicInterval(interval),
-		func() (river.JobArgs, *river.InsertOpts) { return args, &opts },
-		nil,
-	))
+	c.river.PeriodicJobs().Add(job)
 }
 
 // Start works the queues. River refuses to start with no worker registered.
