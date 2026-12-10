@@ -70,6 +70,9 @@ func Setup(params Params) (*Provider, error) {
 	}
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithBatcher(traceExporter),
+		// River's periodic enqueuer inserts with no span, so its insert span
+		// would be a childless root per tick.
+		sdktrace.WithSampler(DropRoots("river.insert_many")),
 	)
 	otel.SetTracerProvider(tp)
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
