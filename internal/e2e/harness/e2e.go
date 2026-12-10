@@ -21,6 +21,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
+	"github.com/gritzapp/gritz/internal/server/jobqueue/testjobqueue"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
@@ -72,10 +73,7 @@ func New(t *testing.T, opts *Options) *Harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs, err := startProcessJobs(st)
-	if err != nil {
-		t.Fatal(err)
-	}
+	jobs := testjobqueue.New(t)
 	s := &Server{
 		t:       t,
 		Store:   st,
@@ -91,8 +89,8 @@ func New(t *testing.T, opts *Options) *Harness {
 	// The server's own modules, on the test's store and the process's job
 	// queue client, supplied in place of their modules. The webhooks
 	// enqueue their events, and the process's client routes them with this
-	// harness's route worker (see routeWorkers); TestEvent fire and
-	// FireSchedule route inline. The harness has no GitHub integration, so
+	// harness's route worker (see testjobqueue.HandleRoutes); TestEvent fire
+	// and FireSchedule route inline. The harness has no GitHub integration, so
 	// only gritz's outcome hook.
 	var srv *server.Server
 	app := fxtest.New(t,
