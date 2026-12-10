@@ -63,6 +63,17 @@ ALTER SEQUENCE public.agents_id_seq OWNED BY public.agents.id;
 
 
 --
+-- Name: auth_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.auth_sessions (
+    id uuid NOT NULL,
+    data bytea NOT NULL,
+    expires_at timestamp with time zone NOT NULL
+);
+
+
+--
 -- Name: events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -473,6 +484,14 @@ ALTER TABLE ONLY public.workspaces ALTER COLUMN id SET DEFAULT nextval('public.w
 
 ALTER TABLE ONLY public.agents
     ADD CONSTRAINT agents_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: auth_sessions auth_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_sessions
+    ADD CONSTRAINT auth_sessions_pkey PRIMARY KEY (id);
 
 
 --
@@ -973,4 +992,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261209000001'),
     ('20261210000001'),
     ('20261211000001'),
-    ('20261212000001');
+    ('20261212000001'),
+    ('20261213000001');

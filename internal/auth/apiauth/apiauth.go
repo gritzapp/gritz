@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
@@ -122,6 +123,9 @@ type Config struct {
 	PostLogoutURI string
 	EncryptionKey []byte
 	Scopes        []string
+	// SessionMaxAge is how long a web UI session lasts after its last login
+	// or refresh, both in the store and as the session cookie's Max-Age.
+	SessionMaxAge time.Duration
 	// SkipNonceVerify skips checking the ID token's nonce on login. gritz sends
 	// no nonce, so the check requires the token to carry none, which fails
 	// with providers that set one anyway (Cognito federating to another IdP).
@@ -143,6 +147,8 @@ type Params struct {
 	KeyValidator KeyValidator
 	// UserResolver provisions users on login and resolves orgs for token issuance.
 	UserResolver UserResolver
+	// SessionStore persists web UI sessions. Unused with a DevUser.
+	SessionStore SessionStore
 	// AppKey is the Ed25519 private key for signing/verifying app JWTs.
 	AppKey ed25519.PrivateKey
 }
@@ -196,6 +202,10 @@ func New(params Params) (*Auth, error) {
 		// a nil nonce func makes the ID token verifier skip the check
 		rpOpts = append(rpOpts, rp.WithVerifierOpts(rp.WithNonce(nil)))
 	}
+	sessions, err := NewSessions(params.SessionStore, cfg.EncryptionKey, cfg.SessionMaxAge)
+	if err != nil {
+		return nil, err
+	}
 	authN, err := authentication.New(params.Context,
 		// my zitadel instance domain
 		zitadel.New(cfg.Domain),
@@ -219,6 +229,9 @@ func New(params Params) (*Auth, error) {
 			// renew expired sessions with the refresh token
 			openid.WithRefresh(),
 		),
+		// keep sessions in the database, for as long as the session cookie
+		authentication.WithSessionStore[*openid.DefaultContext](sessions),
+		authentication.WithMaxAge[*openid.DefaultContext](cfg.SessionMaxAge),
 		// tell zitadel where to redirect to after logout
 		authentication.WithPostLogoutRedirectURI[*openid.DefaultContext](cfg.PostLogoutURI),
 		// provision user and default org on first login
