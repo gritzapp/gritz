@@ -7,11 +7,13 @@ import (
 	"log/slog"
 
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/gritzapp/gritz/internal/x/otelx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
+	"github.com/riverqueue/rivercontrib/otelriver"
 	"go.uber.org/fx"
 )
 
@@ -49,7 +51,10 @@ type Params struct {
 	Config    Config
 	// Store runs Enqueue's transactions.
 	Store *store.Store
-	Log   *slog.Logger `optional:"true"`
+	// Telemetry is taken so that OpenTelemetry is set up before, and shut
+	// down after, the client: the last jobs' spans are still exported.
+	Telemetry *otelx.Provider
+	Log       *slog.Logger `optional:"true"`
 }
 
 // Config is the River client's settings.
@@ -72,7 +77,11 @@ type Client struct {
 // Start and soft Stop to the Lifecycle. Its pool is its own,
 // for River's fetch polling, LISTEN and maintenance: untraced, so that those
 // queries don't each make a span, and capped. Jobs are still inserted and
-// completed in the caller's transactions. The pool connects lazily.
+// completed in the caller's transactions. River's OpenTelemetry plugin spans
+// each insert and each attempt, which the worker's store queries nest under,
+// and emits River's job and fetch metrics; it traces no River query. Each job
+// carries its inserter's trace context, and its work span links to it. The
+// pool connects lazily.
 func New(params Params) (*Client, error) {
 	cfg := params.Config
 	if cfg.Workers <= 0 {
@@ -98,7 +107,12 @@ func New(params Params) (*Client, error) {
 			QueueSweep:     {MaxWorkers: 1},
 		},
 		Workers: workers,
-		Logger:  cmp.Or(params.Log, slog.With("component", "jobs")),
+		Plugins: []rivertype.Plugin{otelriver.NewMiddleware(&otelriver.MiddlewareConfig{
+			DurationUnit:                "ms",
+			EnableTracePropagation:      true,
+			EnableWorkSpanJobKindSuffix: true,
+		})},
+		Logger: cmp.Or(params.Log, slog.With("component", "jobs")),
 	})
 	if err != nil {
 		pool.Close()
