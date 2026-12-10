@@ -44,7 +44,7 @@ require (
 	github.com/shurcooL/githubv4 v0.0.0-20260209031235-2402fdf4a9ed
 	github.com/urfave/cli/v3 v3.10.1
 	github.com/zitadel/oidc/v3 v3.49.2
-	github.com/zitadel/zitadel-go/v3 v3.30.0
+	github.com/zitadel/zitadel-go/v4 v4.0.0-20261210144753-cf91f3f0232d
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.70.0
 	go.opentelemetry.io/otel v1.45.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.45.0
@@ -218,4 +218,4 @@ tool (
 	gotest.tools/gotestsum
 )
 
-replace github.com/zitadel/zitadel-go/v3 => github.com/icholy/zitadel-go/v3 v3.28.1-0.20260929182302-513520092b41
+replace github.com/zitadel/zitadel-go/v4 => github.com/icholy/zitadel-go/v4 v4.0.0-20261210144753-cf91f3f0232d
