@@ -299,18 +299,6 @@ func (te *testEnv) dials() []string {
 	return te.dialed
 }
 
-func runnerEvents(events ...string) []*gritzv1.RunnerEvent {
-	var out []*gritzv1.RunnerEvent
-	for _, event := range events {
-		out = append(out, &gritzv1.RunnerEvent{
-			TaskId:  testTaskID,
-			Version: testVersion,
-			Event:   event,
-		})
-	}
-	return out
-}
-
 func TestRun_NothingToDo(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
