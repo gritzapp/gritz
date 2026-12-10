@@ -25,6 +25,9 @@ var (
 	// QueueSchedules fires due schedules, apart from routing so that a
 	// backlog of route jobs never delays a fire.
 	QueueSchedules = "schedules"
+	// QueueArchive auto-archives tasks, apart from routing so that a backlog
+	// of route jobs never delays an archive.
+	QueueArchive = "archive"
 )
 
 // poolMaxConns caps the connections River's own queries take.
@@ -86,6 +89,7 @@ func New(params Params) (*Client, error) {
 			QueueEvents:    {MaxWorkers: cfg.Workers},
 			QueueReactions: {MaxWorkers: cfg.Workers},
 			QueueSchedules: {MaxWorkers: 1},
+			QueueArchive:   {MaxWorkers: 1},
 		},
 		Workers: workers,
 		Logger:  cmp.Or(params.Log, slog.With("component", "jobs")),

@@ -29,6 +29,7 @@ func init() {
 	jobqueue.QueueEvents += suffix
 	jobqueue.QueueReactions += suffix
 	jobqueue.QueueSchedules += suffix
+	jobqueue.QueueArchive += suffix
 }
 
 var (

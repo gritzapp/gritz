@@ -62,9 +62,6 @@ func App(ctx context.Context, cfg *Config) fx.Option {
 	if cfg.Atlassian != nil {
 		opts = append(opts, fx.Supply(*cfg.Atlassian), atlassianserver.Module)
 	}
-	// After jobqueue.ClientModule, whose Invoke builds the client: the
-	// archiver loop's OnStart then runs after the client's Start, and its
-	// OnStop before the client's soft Stop.
 	if cfg.Archiver != nil {
 		opts = append(opts, fx.Supply(*cfg.Archiver), archiver.Module)
 	} else {

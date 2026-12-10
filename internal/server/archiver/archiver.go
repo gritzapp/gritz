@@ -1,34 +1,50 @@
-// Package archiver runs a periodic background loop that archives terminal
-// tasks whose auto_archive deadline has elapsed.
+// Package archiver archives terminal tasks whose auto_archive deadline has
+// elapsed, from a periodic tick job.
 //
-// The worker is a single goroutine; each tick it asks the store for a small
-// batch of due tasks and archives them through the task service, like the
-// manual ArchiveTask handler, so the same "change" notification fires and the
-// archive event reaches the task's runner, which destroys its sandbox.
+// Each tick job asks the store for a small batch of due tasks and archives
+// them through the task service, like the manual ArchiveTask handler, so the
+// same "change" notification fires and the archive event reaches the task's
+// runner, which destroys its sandbox.
 package archiver
 
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
-	"github.com/gritzapp/gritz/internal/x/fxx"
+	"github.com/riverqueue/river"
 	"go.uber.org/fx"
 )
 
-// DefaultInterval is how often the archiver tick fires when no override is set.
+// DefaultInterval is how often a tick job is inserted when no override is set.
 const DefaultInterval = time.Minute
 
 // DefaultBatchSize is the maximum number of tasks archived per tick.
 const DefaultBatchSize = 100
 
-// Archiver periodically archives terminal tasks past their auto_archive deadline.
+// TickArgs is the periodic tick job's args: a job archives one batch of due
+// tasks.
+type TickArgs struct{}
+
+// Kind names the job kind.
+func (TickArgs) Kind() string { return "archive_tasks" }
+
+// InsertOpts puts tick jobs on the archive queue with a single attempt: the
+// next tick is the retry, and the tasks a failed tick left stay due.
+func (TickArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobqueue.QueueArchive, MaxAttempts: 1}
+}
+
+// Archiver is the tick job's worker: it archives terminal tasks past their
+// auto_archive deadline.
 type Archiver struct {
+	river.WorkerDefaults[TickArgs]
+
 	store     *store.Store
 	tasks     *taskservice.Service
 	interval  time.Duration
@@ -40,12 +56,10 @@ type Archiver struct {
 type Params struct {
 	fx.In
 
-	// Lifecycle runs the loop between start and stop.
-	Lifecycle fx.Lifecycle
-	Config    Config
-	Store     *store.Store
-	Tasks     *taskservice.Service
-	Log       *slog.Logger `optional:"true"`
+	Config Config
+	Store  *store.Store
+	Tasks  *taskservice.Service
+	Log    *slog.Logger `optional:"true"`
 }
 
 // Config is the Archiver's settings. Interval and BatchSize fall back to
@@ -55,8 +69,7 @@ type Config struct {
 	BatchSize int
 }
 
-// New returns a new Archiver, and appends its loop to the Lifecycle. Store
-// and Tasks are required.
+// New returns a new Archiver. Store and Tasks are required.
 func New(params Params) *Archiver {
 	if params.Store == nil || params.Tasks == nil {
 		panic("archiver: New requires a Store and Tasks")
@@ -68,28 +81,29 @@ func New(params Params) *Archiver {
 		batchSize: cmp.Or(params.Config.BatchSize, DefaultBatchSize),
 		log:       cmp.Or(params.Log, slog.With("component", "archiver")),
 	}
-	fxx.AppendLoop(params.Lifecycle, a.log, "archiver", a.Run)
 	return a
 }
 
-// Run blocks until ctx is cancelled, calling Tick at the configured interval.
-func (a *Archiver) Run(ctx context.Context) error {
-	t := time.NewTicker(a.interval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-t.C:
-			if err := a.Tick(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				a.log.Error("archiver tick failed", "err", err)
-			}
-		}
-	}
+// PeriodicJob returns the tick job, which inserts TickArgs, on their
+// InsertOpts, every interval. The Archiver works it.
+func (a *Archiver) PeriodicJob() *river.PeriodicJob {
+	return river.NewPeriodicJob(
+		river.PeriodicInterval(a.interval),
+		func() (river.JobArgs, *river.InsertOpts) { return TickArgs{}, nil },
+		nil,
+	)
 }
 
-// Tick performs one batch of archive work. Exported so tests (and ad-hoc
-// callers) can drive the loop deterministically.
+// Work runs one Tick.
+func (a *Archiver) Work(ctx context.Context, _ *river.Job[TickArgs]) error {
+	return a.Tick(ctx)
+}
+
+// Timeout caps each tick job. A tick archives a bounded batch.
+func (a *Archiver) Timeout(*river.Job[TickArgs]) time.Duration { return time.Minute }
+
+// Tick performs one batch of archive work. Exported so tests can drive it
+// deterministically.
 func (a *Archiver) Tick(ctx context.Context) error {
 	due, err := a.store.ListTasksDueForArchive(ctx, nil, a.batchSize)
 	if err != nil {
