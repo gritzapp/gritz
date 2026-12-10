@@ -28,6 +28,7 @@ func init() {
 	suffix := "-e2e-" + uuid.NewString()
 	jobqueue.QueueEvents += suffix
 	jobqueue.QueueReactions += suffix
+	jobqueue.QueueSchedules += suffix
 }
 
 var (

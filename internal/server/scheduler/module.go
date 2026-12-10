@@ -6,8 +6,9 @@ import (
 	"go.uber.org/fx"
 )
 
-// Module runs the schedule loop between start and stop, with the supplied
-// Config. Include it only when the scheduler is enabled.
+// Module registers the Scheduler as the worker of a tick job that the job
+// queue's client inserts every Config.Interval. Include it only when the
+// scheduler is enabled.
 var Module = fx.Module("scheduler",
 	fx.Provide(
 		New,
@@ -17,6 +18,8 @@ var Module = fx.Module("scheduler",
 		func(st *store.Store) Store { return st },
 		func(c *jobqueue.Client) Events { return c },
 	),
-	// Nothing else takes the Scheduler: build it, so that its loop runs.
-	fx.Invoke(func(*Scheduler) {}),
+	fx.Invoke(func(c *jobqueue.Client, s *Scheduler) {
+		c.AddWorker(s)
+		c.AddPeriodicJob(s.PeriodicJob())
+	}),
 )

@@ -3,7 +3,6 @@ package jobqueue
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"log/slog"
 
 	"github.com/gritzapp/gritz/internal/store"
@@ -23,6 +22,9 @@ var (
 	// QueueReactions adds GitHub reactions, apart from routing so that a slow
 	// GitHub API never delays it.
 	QueueReactions = "reactions"
+	// QueueSchedules fires due schedules, apart from routing so that a
+	// backlog of route jobs never delays a fire.
+	QueueSchedules = "schedules"
 )
 
 // poolMaxConns caps the connections River's own queries take.
@@ -45,7 +47,7 @@ type Params struct {
 // Config is the River client's settings.
 type Config struct {
 	DSN     string
-	Workers int // max jobs worked at once per queue; above 0
+	Workers int // max jobs worked at once per queue, but for the schedules queue, which works one; above 0
 }
 
 // Client is the server's River client. It owns its pool, its worker bundle
@@ -83,6 +85,7 @@ func New(params Params) (*Client, error) {
 		Queues: map[string]river.QueueConfig{
 			QueueEvents:    {MaxWorkers: cfg.Workers},
 			QueueReactions: {MaxWorkers: cfg.Workers},
+			QueueSchedules: {MaxWorkers: 1},
 		},
 		Workers: workers,
 		Logger:  cmp.Or(params.Log, slog.With("component", "jobs")),
@@ -108,6 +111,17 @@ func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T]) {
 		panic("jobqueue: AddWorker after Start")
 	}
 	river.AddWorker(c.workers, w)
+}
+
+// AddPeriodicJob adds job; register its args' worker with AddWorker. River
+// runs periodic jobs on its elected leader only, so the cluster inserts one
+// job per interval whatever its number of replicas, and any replica may work
+// it. Call before Start.
+func (c *Client) AddPeriodicJob(job *river.PeriodicJob) {
+	if c.started {
+		panic("jobqueue: AddPeriodicJob after Start")
+	}
+	c.river.PeriodicJobs().Add(job)
 }
 
 // Start works the queues. River refuses to start with no worker registered.
@@ -139,9 +153,6 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 		if a, ok := args.(river.JobArgsWithInsertOpts); ok {
 			o.Queue = a.InsertOpts().Queue
 		}
-	}
-	if o.Queue != QueueEvents && o.Queue != QueueReactions {
-		panic(fmt.Sprintf("jobqueue: job kind %q inserted on queue %q, which no client works", args.Kind(), o.Queue))
 	}
 	_, err := c.river.InsertTx(ctx, tx, args, &o)
 	return err

@@ -1,33 +1,32 @@
-// Package scheduler runs a periodic background loop that fires recurring
-// schedules: each tick it claims the schedules whose next_run_at has passed and,
+// Package scheduler fires recurring schedules from a River periodic job: each
+// tick job it claims the schedules whose next_run_at has passed and,
 // for each, enqueues a schedule.fired event, which a route job delivers and
 // whose triggers create the tasks, then advances next_run_at to the following
 // occurrence.
 //
-// The worker is structurally the archiver (internal/server/archiver): a single
-// Run(ctx) goroutine ticking on a time.Ticker, each tick processing a bounded
-// batch. The one difference that matters is the claim: schedules are claimed with
+// River's elected leader inserts one tick job per interval, and any replica
+// works it, each tick processing a bounded batch. Schedules are claimed with
 // FOR UPDATE SKIP LOCKED and both the enqueued event and the advance commit in
-// the same transaction, so a schedule fires exactly once even with several schedulers
-// ticking at the same instant (a duplicated fire would be a duplicated real task
-// run, not an idempotent no-op). See
+// the same transaction, so a schedule fires exactly once even with several
+// ticks worked at the same instant (a duplicated fire would be a duplicated real
+// task run, not an idempotent no-op). See
 // docs/src/content/docs/proposals/implemented/scheduled-tasks.md.
 package scheduler
 
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
-	"github.com/gritzapp/gritz/internal/x/fxx"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 	"go.uber.org/fx"
 )
 
@@ -43,7 +42,7 @@ type Events interface {
 	EnqueueTx(ctx context.Context, tx pgx.Tx, orgID int64, events []model.InputEvent) error
 }
 
-// DefaultInterval is how often the scheduler tick fires when no override is set.
+// DefaultInterval is how often a tick job is inserted when no override is set.
 // A 10s tick bounds firing latency to well under the minute-resolution cron grid
 // while keeping DB load negligible (the partial index makes each scan
 // index-only).
@@ -52,8 +51,25 @@ const DefaultInterval = 10 * time.Second
 // DefaultBatchSize is the maximum number of distinct schedules fired per tick.
 const DefaultBatchSize = 100
 
-// Scheduler periodically fires due schedules into real task runs.
+// TickArgs is the periodic tick job's args: a job fires one batch of due
+// schedules.
+type TickArgs struct{}
+
+// Kind names the job kind.
+func (TickArgs) Kind() string { return "fire_schedules" }
+
+// InsertOpts puts tick jobs on the schedules queue with a single attempt: the
+// next tick is the retry, and a failed tick rolls back, leaving its schedules
+// due.
+func (TickArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobqueue.QueueSchedules, MaxAttempts: 1}
+}
+
+// Scheduler is the tick job's worker: it fires due schedules into real task
+// runs.
 type Scheduler struct {
+	river.WorkerDefaults[TickArgs]
+
 	store     Store
 	tasks     *taskservice.Service
 	events    Events
@@ -66,25 +82,23 @@ type Scheduler struct {
 type Params struct {
 	fx.In
 
-	// Lifecycle runs the loop between start and stop.
-	Lifecycle fx.Lifecycle
-	Config    Config
-	Store     Store
-	Tasks     *taskservice.Service
+	Config Config
+	Store  Store
+	Tasks  *taskservice.Service
 	// Events enqueues each occurrence's schedule.fired event.
 	Events Events
 	Log    *slog.Logger `optional:"true"`
 }
 
-// Config is the Scheduler's settings. Interval and BatchSize fall back to
-// DefaultInterval / DefaultBatchSize when unset.
+// Config is the Scheduler's settings. Interval (how often a tick job is
+// inserted) and BatchSize fall back to DefaultInterval / DefaultBatchSize when
+// unset.
 type Config struct {
 	Interval  time.Duration
 	BatchSize int
 }
 
-// New returns a new Scheduler, and appends its loop to the Lifecycle. Store,
-// Tasks and Events are required.
+// New returns a new Scheduler. Store, Tasks and Events are required.
 func New(params Params) *Scheduler {
 	if params.Store == nil || params.Tasks == nil || params.Events == nil {
 		panic("scheduler: New requires a Store, Tasks and Events")
@@ -97,36 +111,37 @@ func New(params Params) *Scheduler {
 		batchSize: cmp.Or(params.Config.BatchSize, DefaultBatchSize),
 		log:       cmp.Or(params.Log, slog.With("component", "scheduler")),
 	}
-	fxx.AppendLoop(params.Lifecycle, s.log, "scheduler", s.Run)
 	return s
 }
 
-// Run blocks until ctx is cancelled, calling Tick at the configured interval.
-func (s *Scheduler) Run(ctx context.Context) error {
-	t := time.NewTicker(s.interval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-t.C:
-			if err := s.Tick(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				s.log.Error("scheduler tick failed", "err", err)
-			}
-		}
-	}
+// PeriodicJob returns the tick job, which inserts TickArgs, on their
+// InsertOpts, every interval. The Scheduler works it.
+func (s *Scheduler) PeriodicJob() *river.PeriodicJob {
+	return river.NewPeriodicJob(
+		river.PeriodicInterval(s.interval),
+		func() (river.JobArgs, *river.InsertOpts) { return TickArgs{}, nil },
+		nil,
+	)
 }
+
+// Work runs one Tick.
+func (s *Scheduler) Work(ctx context.Context, _ *river.Job[TickArgs]) error {
+	return s.Tick(ctx)
+}
+
+// Timeout caps each tick job. A tick is one transaction over a bounded batch.
+func (s *Scheduler) Timeout(*river.Job[TickArgs]) time.Duration { return time.Minute }
 
 // Tick fires one bounded batch of due schedules. Claiming and firing happen in a
 // single transaction: ClaimDueSchedules holds a FOR UPDATE SKIP LOCKED lock on
 // each claimed row for the transaction's lifetime, and each fire advances the
 // row's next_run_at past now before commit, so on commit the locks release and
 // the rows are no longer due. A crash (or error) before commit rolls the whole
-// tick back and the rows stay due for the next tick — at-least-once claim, made
+// tick back and the rows stay due for the next tick job — at-least-once claim, made
 // exactly-once by pairing the advance with the enqueued event. Routing is the
 // route job's, so a failure to route is retried by the queue and never rolls
 // the tick back. The fires' notifications are published only after commit.
-// Exported so tests (and ad-hoc callers) can drive the loop deterministically.
+// Exported so tests (and ad-hoc callers) can fire schedules deterministically.
 func (s *Scheduler) Tick(ctx context.Context) error {
 	var fired int
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {

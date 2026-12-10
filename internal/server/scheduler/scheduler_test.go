@@ -20,7 +20,6 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/jackc/pgx/v5"
-	"go.uber.org/fx/fxtest"
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
 )
@@ -97,11 +96,10 @@ func newScheduler(t *testing.T, st *store.Store, agent *model.Agent, advanceErr 
 	routing.AddHook(gritzevents.Source, gritzevents.OutcomeHook(st))
 	q := &queue{routing: routing}
 	sc := New(Params{
-		// The tests tick by hand; the loop never runs.
-		Lifecycle: fxtest.NewLifecycle(t),
-		Store:     claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},
-		Tasks:     tasks,
-		Events:    q,
+		// The tests tick by hand; no tick job is inserted.
+		Store:  claimAgent{Store: st, orgID: agent.OrgID, agentID: agent.ID, advanceErr: advanceErr},
+		Tasks:  tasks,
+		Events: q,
 	})
 	return sc, q, pub
 }
