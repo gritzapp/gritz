@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
+	"time"
 
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -23,7 +25,16 @@ var (
 	// QueueReactions adds GitHub reactions, apart from routing so that a slow
 	// GitHub API never delays it.
 	QueueReactions = "reactions"
+	// QueueSchedules fires due schedules, apart from routing so that a
+	// backlog of route jobs never delays a fire.
+	QueueSchedules = "schedules"
 )
+
+// queues returns the queues every client works. A function, not a variable:
+// the names are read after init functions have set them.
+func queues() []string {
+	return []string{QueueEvents, QueueReactions, QueueSchedules}
+}
 
 // poolMaxConns caps the connections River's own queries take.
 const poolMaxConns = 10
@@ -78,12 +89,13 @@ func New(params Params) (*Client, error) {
 		return nil, err
 	}
 	workers := river.NewWorkers()
+	qs := map[string]river.QueueConfig{}
+	for _, q := range queues() {
+		qs[q] = river.QueueConfig{MaxWorkers: cfg.Workers}
+	}
 	rc, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Schema: store.RiverSchema,
-		Queues: map[string]river.QueueConfig{
-			QueueEvents:    {MaxWorkers: cfg.Workers},
-			QueueReactions: {MaxWorkers: cfg.Workers},
-		},
+		Schema:  store.RiverSchema,
+		Queues:  qs,
 		Workers: workers,
 		Logger:  cmp.Or(params.Log, slog.With("component", "jobs")),
 	})
@@ -108,6 +120,27 @@ func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T]) {
 		panic("jobqueue: AddWorker after Start")
 	}
 	river.AddWorker(c.workers, w)
+}
+
+// periodicArgs are a periodic job's args, which name their queue.
+type periodicArgs interface {
+	river.JobArgs
+	river.JobArgsWithInsertOpts
+}
+
+// AddPeriodicWorker registers w, and a periodic job that inserts args, with
+// their InsertOpts, every interval. River runs periodic jobs on its elected
+// leader only, so the cluster inserts one job per interval whatever its number
+// of replicas, and any replica may work it. Call before Start.
+func (c *Client) AddPeriodicWorker[T periodicArgs](interval time.Duration, args T, w river.Worker[T]) {
+	c.AddWorker(w)
+	opts := args.InsertOpts()
+	checkQueue(args.Kind(), opts.Queue)
+	c.river.PeriodicJobs().Add(river.NewPeriodicJob(
+		river.PeriodicInterval(interval),
+		func() (river.JobArgs, *river.InsertOpts) { return args, &opts },
+		nil,
+	))
 }
 
 // Start works the queues. River refuses to start with no worker registered.
@@ -140,11 +173,16 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 			o.Queue = a.InsertOpts().Queue
 		}
 	}
-	if o.Queue != QueueEvents && o.Queue != QueueReactions {
-		panic(fmt.Sprintf("jobqueue: job kind %q inserted on queue %q, which no client works", args.Kind(), o.Queue))
-	}
+	checkQueue(args.Kind(), o.Queue)
 	_, err := c.river.InsertTx(ctx, tx, args, &o)
 	return err
+}
+
+// checkQueue panics unless queue is one the clients work.
+func checkQueue(kind, queue string) {
+	if !slices.Contains(queues(), queue) {
+		panic(fmt.Sprintf("jobqueue: job kind %q inserted on queue %q, which no client works", kind, queue))
+	}
 }
 
 // CompleteTx completes job in tx, so that the job completes when the
