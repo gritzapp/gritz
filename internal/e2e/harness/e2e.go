@@ -111,9 +111,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		),
 		apiauth.Module,
 		server.Module,
-		// The local pubsub in place of pubsub.Module's Postgres one: the
-		// harness delivers notifications in process.
-		fx.Provide(fx.Annotate(pubsub.NewLocalPubSub, fx.As(new(pubsub.Publisher)), fx.As(new(pubsub.Subscriber)))),
+		pubsub.LocalModule,
 		taskservice.Module,
 		notifyserver.Module,
 		eventrouter.Module,
