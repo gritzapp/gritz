@@ -24,7 +24,9 @@ gritz server \
 | `--base-url` | `GRITZ_BASE_URL` | | The URL users reach the server at, such as `https://gritz.example.com`, without a trailing slash. |
 | `--cors` | `GRITZ_CORS` | off | Permissive CORS headers, for development only. |
 
-The server applies its database migrations itself when it starts.
+The server applies its database migrations itself when it starts. Its job
+queue lives in a `river` schema it creates in the same database, so its
+database user needs to be allowed to create schemas.
 
 `--base-url` builds every URL the server hands out or registers with a provider:
 the login callback (`/auth/callback`), the GitHub and Atlassian OAuth callbacks,
@@ -47,7 +49,8 @@ same code flow.
 | `--auth-client-secret` | `GRITZ_AUTH_CLIENT_SECRET` | The OIDC client secret. |
 | `--auth-scopes` | `GRITZ_AUTH_SCOPES` | Comma-separated scopes requested at login. Defaults to `openid,profile,email,offline_access`. |
 | `--auth-skip-nonce-verify` | `GRITZ_AUTH_SKIP_NONCE_VERIFY` | Skip the ID token nonce check, for providers that set a nonce gritz never sent. |
-| `--auth-encryption-key` | `GRITZ_AUTH_ENCRYPTION_KEY` | Hex-encoded 32-byte key that encrypts the session cookies. Required unless `--no-auth` is set. |
+| `--auth-encryption-key` | `GRITZ_AUTH_ENCRYPTION_KEY` | Hex-encoded 32-byte key that encrypts the session cookies and the Web UI sessions stored in the database. Required unless `--no-auth` is set. |
+| `--auth-session-max-age` | `GRITZ_AUTH_SESSION_MAX_AGE` | How long a Web UI session lasts after its last sign-in or token refresh. Defaults to `720h` (30 days). Match it to your provider's refresh token idle expiration. |
 | `--auth-app-key` | `GRITZ_AUTH_APP_KEY` | Hex-encoded 32-byte Ed25519 seed that signs the tokens gritz issues itself: task tokens and MCP OAuth tokens. |
 | `--no-auth` | | Disable sign-in, for development only. |
 
@@ -57,6 +60,12 @@ post-logout URI, with your provider.
 Generate both keys with `openssl rand -hex 32`. Set `--auth-app-key` in
 production: without it the server generates a new key on every start, and the
 tokens of running tasks and connected MCP clients stop working at each restart.
+
+Web UI sessions are stored in the database, encrypted with
+`--auth-encryption-key`, so they survive a restart and work on every replica.
+A session expires `--auth-session-max-age` after it was last refreshed, and
+the session cookie with it; expired sessions are deleted. Changing
+`--auth-encryption-key` signs everyone out.
 
 Amazon Cognito needs `--auth-scopes openid,email,profile`, and
 `--auth-skip-nonce-verify` when it federates to another identity provider.
@@ -152,10 +161,17 @@ URL per organisation.
 
 | Flag | Environment variable | Default | |
 | --- | --- | --- | --- |
+| `--jobs-workers` | `GRITZ_JOBS_WORKERS` | `10` | The most jobs each replica works at once in each of the event routing and GitHub reaction queues. |
 | `--archive-poll` | `GRITZ_ARCHIVE_POLL` | `0` (off) | How often to archive tasks past their auto-archive deadline. |
 | `--archive-batch` | `GRITZ_ARCHIVE_BATCH` | `100` | The most tasks archived per tick. |
-| `--schedule-poll` | `GRITZ_SCHEDULE_POLL` | `10s` | How often to fire due schedules into tasks. `0` turns schedules off. |
+| `--schedule-poll` | `GRITZ_SCHEDULE_POLL` | `10s` | How often to fire due schedules. `0` turns schedules off. |
 | `--schedule-batch` | `GRITZ_SCHEDULE_BATCH` | `100` | The most schedules fired per tick. |
+
+Webhook deliveries from GitHub, Jira, PagerDuty and custom events are answered
+`202 Accepted` once the event is queued in the database, and routed by a
+background job right after; a delivery that fails to route is retried. The
+archiver and the scheduler run as background jobs too, one at a time across
+every replica.
 
 Auto-archive only happens when `--archive-poll` is set, for example to `1m`.
 Archiving a task makes its runner destroy the task's sandbox.

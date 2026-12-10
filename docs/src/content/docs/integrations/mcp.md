@@ -7,7 +7,7 @@ sidebar:
 
 gritz is an MCP server, so the agent you work with locally, such as Claude Code
 or Cursor, can hand work off to gritz: list the workspaces, create tasks, follow
-them up with instructions, read what they did, and archive them. It can also
+them up with messages, read what they did, and archive them. It can also
 manage the organisation's agents and their schedules, events and custom event
 types, and read its members, API keys and settings.
 
@@ -155,10 +155,11 @@ up a `gritz login` made since.
 | `get_agent` | Gets an agent, with its triggers, link kinds and schedules. |
 | `put_agent` | Creates an agent, or replaces one. |
 | `delete_agent` | Deletes an agent and its schedules. |
+| `fire_schedule` | Fires one of an agent's schedules now. |
 | `create_task` | Creates a task of an agent and starts it, or creates a draft. |
 | `list_tasks` | Lists the organisation's tasks, newest first, a page at a time. |
-| `get_task` | Gets a task with its links, the actions it allows, and its timeline: instructions, events, reports and status changes. |
-| `update_task` | Adds an instruction to a task, renames it, changes its auto-archive delay, or starts it. |
+| `get_task` | Gets a task with its links, the actions it allows, and its timeline: messages, events, the agent's replies and status changes. |
+| `update_task` | Adds a message to a task, renames it, changes its auto-archive delay, or starts it. |
 | `cancel_task` | Cancels a task. |
 | `restart_task` | Restarts a task. |
 | `reset_sandbox` | Deletes a finished task's sandbox, so its next run starts in a fresh one. |
@@ -195,7 +196,7 @@ last updated. `list_tasks` returns the same for each task.
 | Argument | |
 | --- | --- |
 | `agent_id` | The ID of the [agent](#agents) the task belongs to. The task runs in the agent's workspace and runner, with its auto-archive delay, variables and features. Required. |
-| `instruction` | The task's instruction. Required unless `draft` is set. |
+| `message` | The task's first message, to its agent. Required unless `draft` is set. |
 | `name` | A name for the task. The task's agent names it if this is empty. |
 | `draft` | Create the task as a draft, which doesn't run until `update_task` starts it. |
 
@@ -204,14 +205,13 @@ last updated. `list_tasks` returns the same for each task.
 | Argument | |
 | --- | --- |
 | `id` | The task ID. Required. |
-| `instruction` | An instruction to add. |
-| `url` | A URL the instruction is about, such as an issue. Only with `instruction`. |
+| `message` | A message to add, to the task's agent. |
 | `name` | A new name for the task. |
 | `auto_archive` | A new [auto-archive](/concepts/tasks/#auto-archive) delay, such as `30m` or `24h`. `0` is never; a negative value, such as `-1s`, archives the task as soon as it finishes. |
 | `start` | Start the task. A running task isn't interrupted: it runs again when its current run ends. |
 
-A call sets at least one of `instruction`, `name`, `auto_archive` and `start`.
-An instruction added without `start` waits until something else starts the
+A call sets at least one of `message`, `name`, `auto_archive` and `start`.
+A message added without `start` waits until something else starts the
 task.
 
 ### `list_tasks`
@@ -229,10 +229,11 @@ It returns `tasks` and `next_page_token`, which is empty on the last page.
 | Argument | |
 | --- | --- |
 | `id` | The task ID. Required. |
-| `event_types` | Only return timeline events of these types: `instruction`, `external`, `report`, `lifecycle` or `link`. Empty returns all of them. |
+| `event_types` | Only return timeline events of these types: `message` (yours and the agent's replies alike), `external`, `lifecycle` or `link`. Empty returns all of them. |
 
 Besides the fields above, it returns the task's auto-archive delay, its links,
-its timeline, and `actions`: whether the task can be archived, cancelled,
+each with its ID and, once the task's agent has
+[disabled](/using/agent-tools/#disable_link) it, `disabled_at`, its timeline, and `actions`: whether the task can be archived, cancelled,
 restarted, started, unarchived or have its sandbox reset now.
 
 ### `cancel_task`, `restart_task`, `reset_sandbox`, `archive_task`, `unarchive_task`
@@ -274,7 +275,7 @@ request you opened by hand.
 
 An [agent](/concepts/agents/) is the organisation's template for a
 kind of task, together with the triggers that create its tasks from events, the
-schedules that create them on a cron schedule, and the kinds of subscribed link
+schedules that emit events on a cron schedule, and the kinds of subscribed link
 its tasks may create. `list_agents` returns every
 agent; `get_agent` takes an agent's `id` and returns it in full:
 
@@ -283,13 +284,13 @@ agent; `get_agent` takes an agent's `id` and returns it in full:
 | `id` | The agent's ID. |
 | `name` | The agent's name. |
 | `workspace`, `runner` | The [workspace](/concepts/workspaces/) its tasks run in, and the [runner](/concepts/runners/) that offers it. `list_workspaces` lists both. |
-| `prompt` | The first instruction of the tasks its triggers and schedules create, before the trigger's or schedule's own `prompt`. |
+| `prompt` | The first message of the tasks its triggers create, before the trigger's own `prompt`. |
 | `auto_archive` | The [auto-archive](/concepts/tasks/#auto-archive) delay of its tasks, in seconds, such as `"86400s"`. `0` never archives. |
 | `variables` | Values for the workspace's [variables](/operators/workspaces-yaml/#variables), an object of name to string value. Each must be declared by the workspace, and every required one set. |
 | `features` | Names of the workspace's [features](/operators/workspaces-yaml/#features) its tasks get, in order: where two set the same thing, the later one wins. Each must be declared by the workspace. |
 | `triggers` | Each creates a task of the agent when an event matches it. The first trigger that matches wins. |
 | `links` | The kinds of subscribed link its tasks may create, and the events each delivers. |
-| `schedules` | Each creates a task of the agent whenever its cron expression matches. |
+| `schedules` | Each emits a `schedule.fired` event whenever its cron expression matches, which the agent's triggers turn into tasks. |
 | `monogram_hue` | The hue of the agent's monogram in the Web UI, an angle in degrees. Unset derives it from the name. |
 | `monogram_text` | Shown in the agent's monogram in place of its initials, such as an emoji. Empty shows the initials. |
 
@@ -302,7 +303,7 @@ Each trigger has:
 | `public` | Also match events from people who aren't members of the organisation. Required on a custom event type: custom events have no actor. |
 | `yield_to` | Claim names: the trigger creates no task while an unarchived task holds a link with one of these claims on the event's resource. |
 | `link` | A link kind of the agent whose type the event type declares. The task it creates gets a subscribed link of that kind to the event's resource. |
-| `prompt` | A second instruction the task it creates gets, after the agent's `prompt`, or its only one when the agent has none. |
+| `prompt` | A second message the task it creates gets, after the agent's `prompt`, or its only one when the agent has none. |
 
 Each link kind has:
 
@@ -319,12 +320,15 @@ Each [schedule](/concepts/schedules/) has:
 | Field | |
 | --- | --- |
 | `id` | The schedule's ID. |
-| `name` | The name of every task it creates. |
-| `cron_expr` | When to create a task: a five-field [cron expression](/concepts/schedules/#cron-expressions) or a shorthand such as `@daily`. |
+| `name` | The `name` attribute of its `schedule.fired` events, which a trigger's condition can match to pick this schedule. |
+| `cron_expr` | When to fire: a five-field [cron expression](/concepts/schedules/#cron-expressions) or a shorthand such as `@daily`. |
 | `timezone` | The IANA timezone the cron expression is read in, such as `Europe/Paris`. Empty is `UTC`. |
 | `enabled` | Whether the schedule runs. |
-| `prompt` | A second instruction every task it creates gets, after the agent's `prompt`, or its only one when the agent has none. |
-| `next_run_at`, `last_run_at`, `last_task_id` | When it next runs (unset while disabled), when it last ran, and the task it last created. Set by the server. |
+| `next_run_at`, `last_run_at`, `last_task_id` | When it next runs (unset while disabled), when it last ran, and the task the agent's trigger created that time, unset when none did. Set by the server. |
+
+A schedule creates no task itself: give the agent a trigger with `source`
+`gritz` and `type` `schedule.fired`, with a condition on `name` to pick one
+schedule. See [Schedules](/concepts/schedules/).
 
 `put_agent` takes `agent`, in the shape `get_agent` returns. With an `id`, it
 replaces that agent; without one, it creates a new agent. Your agent reads an
@@ -340,6 +344,11 @@ the stored agent.
 `delete_agent` takes the agent's `id`, and deletes the agent and its schedules.
 It fails while an unarchived task belongs to the agent: archive its tasks
 first.
+
+`fire_schedule` takes a schedule's `schedule_id`, from its agent's `schedules`,
+and fires it now: its `schedule.fired` event reaches the same triggers and
+linked tasks a real run would, without moving its next or last run. It returns
+the IDs of the tasks the event created or was delivered to.
 
 ### `list_events`, `get_event`, `delete_event`
 
@@ -422,7 +431,7 @@ The `org` attribute is the name of the `.gritz.yml` entry of the task's
 organisation; a session started with `--key` sends `org=""`.
 
 It sends a message when a task is created (by anyone, by an agent's trigger or
-by a schedule), when one is queued with new instructions, woken from a finished
+by a schedule), when one is queued with new messages, woken from a finished
 state by an event, completed, failed, cancelled, restarted or archived, and when a shell is opened in one. It leaves out the changes made through the same `gritz mcp` process, so
 your Claude isn't told about the task it just created.
 

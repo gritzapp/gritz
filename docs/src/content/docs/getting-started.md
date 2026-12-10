@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Sign in to gritz, pick an organisation, create a task in the Web UI, watch it run, send a follow-up instruction and archive it.
+description: Sign in to gritz, pick an organisation, create a task in the Web UI, watch it run, send a follow-up message and archive it.
 ---
 
 This page walks through a first task on a gritz deployment such as
@@ -61,14 +61,14 @@ press Enter (Shift+Enter adds a new line):
 
 > Add a `--json` flag to the `list` command and open a pull request.
 
-Sending the first instruction creates the task. It moves to **pending** while
+Sending the first message creates the task. It moves to **pending** while
 the runner prepares its sandbox, then to **running** when the agent starts.
 
 ## 6. Watch it run
 
 The task page has three views, in the sidebar on the left:
 
-- **Timeline**: your instructions, the agent's reports, the links it creates
+- **Timeline**: your messages, the agent's replies, the links it creates
   (such as the pull request it opened), events from GitHub, Jira, PagerDuty and
   other systems, and status changes, in order.
 - **Logs**: the sandbox's log as it runs: setup commands, the agent's messages
@@ -81,10 +81,10 @@ every status.
 
 ## 7. Follow up
 
-Send another instruction from the same box: "Also update the README". A finished
+Send another message from the same box: "Also update the README". A finished
 task starts again, in the same sandbox, and the agent continues the same
 session, so it remembers what it did. If the task is still running, the
-instruction waits and the task runs again as soon as the current run ends.
+message waits and the task runs again as soon as the current run ends.
 
 Tasks can also come back by themselves. Give the agent a
 [link kind](/concepts/agents/#link-kinds) for pull requests that lists review

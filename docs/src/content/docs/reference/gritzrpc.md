@@ -13,7 +13,7 @@ program does its work, may send log lines while it does, and its response ends
 the run.
 
 The protocol only starts and ends runs. Everything the agent does to its task
-(reporting, creating and subscribing to links, renaming the task, reading it)
+(replying, creating and disabling links, renaming the task)
 goes through the `gritz` MCP server, whose config arrives in `run/start`. See
 [Agent tools](/using/agent-tools/).
 
@@ -74,7 +74,7 @@ for reading; on the wire it is one line.
            "createdAt":"2026-11-02T19:50:00Z","url":"https://gritz.dev/ui/tasks/2283?org=12"},
   "events": [
     {"id":"9101","taskId":"2283","wake":true,"createdAt":"2026-11-02T19:50:00Z",
-     "instruction":{"text":"Open a PR that bumps the version."}}
+     "message":{"text":"Open a PR that bumps the version.","actor":{"kind":"user","name":"Ada Lovelace"}}}
   ],
   "links": [
     {"id":"881","taskId":"2283","relevance":"Issue","url":"https://github.com/acme/app/issues/12",
@@ -93,12 +93,12 @@ for reading; on the wire it is one line.
 | `resume` | `false` on the task's first run, and on the first run after a [sandbox reset](/concepts/tasks/#resetting-the-sandbox). It stays `false` until a run succeeds, and is `true` on every run after that, wakes and restarts alike. |
 | `cwd` | The agent's working directory, the expanded agent `cwd`. |
 | `task` | The task. |
-| `events` | The task's instruction and external events that this run is for, oldest first. Always present; empty on a run with nothing new, such as a restart. |
-| `links` | The task's links. Sent only while `resume` is `false`, and omitted when the task has none. A later run that needs them calls `get_my_task`. |
+| `events` | The task's messages and external events that this run is for, oldest first. Always present; empty on a run with nothing new, such as a restart. |
+| `links` | The task's links, a disabled one with `disabledAt`. Sent only while `resume` is `false`, and omitted when the task has none. |
 | `mcpServers` | The agent's MCP servers by name: the workspace's [`mcp_servers`](/operators/workspaces-yaml/#mcp_servers) and the `gritz` server. Each has `type` and, as for the workspace config, `command`, `args` and `env`, or `url` and `headers`. |
 
-On the first run, `events` and `links` together are the task's brief, so the
-agent learns its task without calling `get_my_task`. On a wake, `events` holds
+On the first run, `events` and `links` together are the task's brief: the
+agent learns its whole task from them. On a wake, `events` holds
 the events that woke the task, such as an `external` event for a review comment
 on a pull request the task subscribed to.
 
@@ -113,11 +113,14 @@ in the standard JSON mapping of protocol buffers:
 - Timestamps are RFC 3339 strings, durations strings such as `"3600s"`, and
   enums their value's name, such as `"TASK_STATUS_RUNNING"`.
 - Fields with their zero value are omitted.
-- An event's kind is the one key it carries for it: `"instruction"`, with
-  `text` and `url`, or `"external"`, with `description`, `url`, `source`,
+- An event's kind is the one key it carries for it: `"message"`, with `text`
+  and `actor`, or `"external"`, with `description`, `url`, `source`,
   `type`, `details` and `data`. An event has no separate type field; the `type`
   inside `external` is the source's own event type, such as
   `pull_request_review_comment`. See [Event types](/reference/event-types/).
+- A message's `actor` says who sent it: `kind` is `"user"`, with the user's
+  `name`, or `"router"` for the prompts of the trigger that created the task.
+  The task's own replies are never sent to it.
 
 ```json
 {"id":"9120","taskId":"2283","wake":true,"createdAt":"2026-11-02T20:31:00Z",
@@ -180,7 +183,7 @@ result or an error, and exit. See [Cancellation](#cancellation).
 
 gritz writes the line to the task's log, with the attribute `agent=gritzrpc`
 added. A log line is not a task event: it doesn't show on the timeline. Use the
-`report` tool of the `gritz` MCP server for a message the user should see.
+`reply` tool of the `gritz` MCP server for a message the user should see.
 
 ### Anything else
 

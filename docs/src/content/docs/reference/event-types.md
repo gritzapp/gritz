@@ -1,6 +1,6 @@
 ---
 title: Event types
-description: Every built-in GitHub, Jira and PagerDuty event type, with its source and type, its label in the Web UI, and the attributes trigger conditions can match, and the link types each can deliver to.
+description: Every built-in GitHub, Jira, PagerDuty and gritz event type, with its source and type, its label in the Web UI, and the attributes trigger conditions can match, and the link types each can deliver to.
 sidebar:
   order: 2
 ---
@@ -14,13 +14,13 @@ name its link type; see [Link types](#link-types).
 
 This page lists the built-in types, from the [GitHub](/integrations/github/),
 [Jira](/integrations/jira/) and [PagerDuty](/integrations/pagerduty/)
-integrations. An organisation's own types have the
+integrations, and from gritz itself. An organisation's own types have the
 source `custom` and the attributes their schema defines; see
 [Custom events](/integrations/custom-events/).
 
 ## Attributes
 
-Every type has two attributes:
+Every type except `schedule.fired`, which has no `body`, has two attributes:
 
 - `body`: the event's text. For a comment or a review it is that text; for a
   push it is the newest commit's message; for a check run it is the check's
@@ -29,7 +29,8 @@ Every type has two attributes:
 - `url`: the event's own URL. For a comment or a review it is the comment's or
   review's URL; for a push it is the newest commit's URL; for a check run it is
   the check run's or the pull request's URL; for a PagerDuty event it is the
-  incident's URL; for the other types it is the issue's or pull request's URL.
+  incident's URL; for `schedule.fired` it is the schedule's URL; for the other
+  types it is the issue's or pull request's URL.
 
 Each type adds others. An attribute can hold several values, such as every user
 mentioned in a comment, and a condition holds if any of them satisfies it.
@@ -438,6 +439,25 @@ carries, for the agent but not for conditions, the incident's `number`, `title`,
 A note doesn't carry its incident's service, team or urgency. The event also
 carries the incident's `title`, for the agent.
 
+## gritz
+
+Source `gritz`: events gritz emits about its own resources. They come from gritz
+itself, so they always count as a member's, and triggers and link kinds on them
+have no **Public** switch.
+
+### `schedule.fired`
+
+**gritz: Schedule Fired.** One of the agent's
+[schedules](/concepts/schedules/) fired, on its cron schedule or with **Fire
+now**. Only the triggers of the schedule's own agent match it; any task with a
+link to the schedule can receive it. Its description is `Schedule "<name>"
+fired`, or `Schedule fired` for a schedule without a name.
+
+| Attribute | Label | Value |
+| --- | --- | --- |
+| `url` | Schedule URL | The schedule's URL, `gritz://schedule/<id>`. |
+| `name` | Name | The schedule's name. Empty for a schedule without one. |
+
 ## Link types
 
 A link type is a kind of resource that a [link kind](/concepts/agents/#link-kinds)
@@ -452,6 +472,7 @@ but is never delivered to a subscribed task.
 | `github.workflow_run` | A GitHub Actions workflow run, `https://github.com/{owner}/{repo}/actions/runs/{id}` | `check_run_completed` |
 | `jira.issue` | A Jira issue, `https://{site}.atlassian.net/browse/{KEY}` | every Jira type |
 | `pagerduty.incident` | A PagerDuty incident, `https://{subdomain}.pagerduty.com/incidents/{ID}` or `https://{subdomain}.eu.pagerduty.com/incidents/{ID}` | every PagerDuty type |
+| `gritz.schedule` | One of the organisation's [schedules](/concepts/schedules/), `gritz://schedule/{id}` | `schedule.fired` |
 | `custom.url` | A custom event's URL, exactly as sent | the [custom types](/integrations/custom-events/) that declare it |
 
 ## URLs and resources

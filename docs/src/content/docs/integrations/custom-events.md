@@ -92,15 +92,9 @@ Unknown fields are rejected. The
 [envelope reference](/reference/custom-event-envelope/) lists every field and
 its validation.
 
-A valid event gets a `200` response with the number of tasks it created or was
-delivered to:
-
-```json
-{"routed": 1}
-```
-
-`{"routed": 0}` is still a success: the event was valid, but nothing acted on it
-(see [Troubleshooting](#troubleshooting)).
+A valid event gets a `202 Accepted` response with an empty body, and is routed
+right after. A valid event can still reach no task: see
+[Troubleshooting](#troubleshooting).
 
 The `test_event` [MCP tool](/integrations/mcp/#test_event) with `fire` set sends
 the same event with the sign-in or API key the MCP client already uses. It is
@@ -179,4 +173,4 @@ system, and send exactly that string in every event about the alert.
 | `401` | `bearer token required` | No `Authorization: Bearer …` header. A browser session cookie isn't accepted. |
 | `401` | `invalid or expired token` | The key is wrong, deleted or expired. |
 | `403` | `permission denied` | The token can't create events, for example a task's own token. Use an API key. |
-| `200` | `{"routed": 0}` | No public trigger for the type matched the event, or the matching triggers yielded, and no task is subscribed to the `url` with a link kind that delivers the type and marks it public. |
+| `202` | (empty), but no task got the event | No public trigger for the type matched the event, or the matching triggers yielded, and no task is subscribed to the `url` with a link kind that delivers the type and marks it public. |

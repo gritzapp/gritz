@@ -34,13 +34,16 @@ to the resource of the event that created it.
 
 Links are listed in the task page's sidebar, with their kind and
 [claim](/concepts/agents/#claims), and appear on its timeline. They can't be
-removed: a task stays subscribed until it is archived.
+removed, but the task's agent can
+[disable](/using/agent-tools/#disable_link) one: a disabled link stays listed,
+greyed out, and receives no events and holds no claim. Otherwise a task stays
+subscribed until it is archived.
 
 ## Subscriptions
 
 A subscribed link names a resource of its kind's link type: a GitHub pull
 request or issue, a GitHub Actions workflow run, a Jira issue, a PagerDuty
-incident, or a custom event's URL. When an event arrives about the same resource, gritz delivers it to
+incident, a [schedule](/concepts/schedules/), or a custom event's URL. When an event arrives about the same resource, gritz delivers it to
 every task with a subscribed link to it whose kind lists the event's type,
 rather than starting a new task.
 
@@ -56,15 +59,16 @@ The resource has to match:
   different query string or a trailing slash is a different resource. See
   [The URL is the subscription key](/integrations/custom-events/#the-url-is-the-subscription-key).
 
-Archived tasks aren't subscribed to anything. An event about a resource whose
+Archived tasks, and disabled links, aren't subscribed to anything. An event about a resource whose
 only subscriber is archived is treated as if nobody were subscribed.
 
 ## How an event reaches a task
 
 Events come from the [GitHub](/integrations/github/),
 [Jira](/integrations/jira/) and [PagerDuty](/integrations/pagerduty/)
-integrations and from your own systems
-through [custom events](/integrations/custom-events/). For each event, in each
+integrations, from your own systems
+through [custom events](/integrations/custom-events/), and from your agents'
+[schedules](/concepts/schedules/). For each event, in each
 organisation it belongs to, gritz:
 
 1. **Delivers it to subscribed tasks.** Every task with a subscribed link to the
@@ -89,8 +93,8 @@ gets the event at the start of its next run.
 ## Where events show up
 
 - **The task's timeline** shows each event delivered to the task, with its
-  source, description, URL and text, next to the instructions and the agent's
-  reports.
+  source, description, URL and text, next to the messages and the agent's
+  replies.
 - **Events → Recent** in the [Web UI](/using/web-ui/#events) lists the
   organisation's latest delivered events. Each one's page shows the task it
   was delivered to. Events that

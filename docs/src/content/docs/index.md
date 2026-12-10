@@ -7,7 +7,7 @@ gritz is an orchestrator for coding agents. It runs agents such as Claude Code,
 Codex, Cursor, Copilot and OpenCode in parallel, each in its own sandbox, and keeps track of
 their work in one place.
 
-- **Tasks** are the unit of work. A task gives an agent its instructions and runs
+- **Tasks** are the unit of work. A task gives an agent its messages and runs
   it in a sandbox built from a workspace: the image, repositories, agent and MCP
   servers it needs.
 - **Runners** start the sandboxes, on Docker or Lambda MicroVMs, and stream each
