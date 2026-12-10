@@ -30,6 +30,12 @@ type Agent struct {
 	MonogramText string             `json:"monogram_text"`
 }
 
+type AuthSession struct {
+	ID        string    `json:"id"`
+	Data      []byte    `json:"data"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
 type Event struct {
 	ID        int64           `json:"id"`
 	OrgID     int64           `json:"org_id"`

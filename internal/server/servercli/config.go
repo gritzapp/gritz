@@ -69,8 +69,14 @@ var Flags = []cli.Flag{
 	},
 	&cli.StringFlag{
 		Name:    "auth-encryption-key",
-		Usage:   "Hex-encoded 32-byte key that encrypts session cookies (required unless --no-auth)",
+		Usage:   "Hex-encoded 32-byte key that encrypts session cookies and stored web UI sessions (required unless --no-auth)",
 		Sources: cli.EnvVars("GRITZ_AUTH_ENCRYPTION_KEY"),
+	},
+	&cli.DurationFlag{
+		Name:    "auth-session-max-age",
+		Usage:   "How long a web UI session lasts after its last login or refresh; match the IdP's refresh token idle expiration",
+		Value:   apiauth.DefaultSessionMaxAge,
+		Sources: cli.EnvVars("GRITZ_AUTH_SESSION_MAX_AGE"),
 	},
 	&cli.StringFlag{
 		Name:    "auth-app-key",
@@ -214,6 +220,7 @@ func Parse(cmd *cli.Command) (*Config, error) {
 			RedirectURI:     baseURL + "/auth/callback",
 			PostLogoutURI:   baseURL,
 			EncryptionKey:   key,
+			SessionMaxAge:   cmd.Duration("auth-session-max-age"),
 			Scopes:          cmd.StringSlice("auth-scopes"),
 			SkipNonceVerify: cmd.Bool("auth-skip-nonce-verify"),
 		},

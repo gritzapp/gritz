@@ -19,9 +19,9 @@ import (
 	"go.uber.org/fx"
 )
 
-// Module provides the store's user resolver and key validator, as the
-// interfaces auth, OAuth, notifications and the shell relay take, and the
-// Server from the supplied Config.
+// Module provides the store's user resolver, key validator and session
+// store, as the interfaces auth, OAuth, notifications and the shell relay
+// take, and the Server from the supplied Config.
 var Module = fx.Module("server",
 	fx.Provide(
 		fx.Annotate(NewStoreUserResolver,
@@ -32,6 +32,7 @@ var Module = fx.Module("server",
 			fx.As(new(shellserver.OrgResolver)),
 		),
 		fx.Annotate(NewStoreKeyValidator, fx.As(new(apiauth.KeyValidator))),
+		fx.Annotate(func(s *store.Store) *store.Store { return s }, fx.As(new(apiauth.SessionStore))),
 		New,
 	),
 )
