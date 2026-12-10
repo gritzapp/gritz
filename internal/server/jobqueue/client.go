@@ -14,8 +14,10 @@ import (
 	"go.uber.org/fx"
 )
 
-// Queue names.
-const (
+// Queue names. Set them only from an init function, before any client is
+// built or job inserted: a test process gives its queues a unique name so
+// that test processes sharing a database each work only their own jobs.
+var (
 	// QueueEvents routes events.
 	QueueEvents = "events"
 	// QueueReactions adds GitHub reactions, apart from routing so that a slow
@@ -44,10 +46,6 @@ type Params struct {
 type Config struct {
 	DSN     string
 	Workers int // max jobs worked at once per queue; above 0
-	// QueueSuffix is appended to every queue name, for the queues the client
-	// works and the jobs it inserts. Test processes that share a database
-	// each set their own, so a client works only its own process's jobs.
-	QueueSuffix string
 }
 
 // Client is the server's River client. It owns its pool, its worker bundle
@@ -57,7 +55,6 @@ type Client struct {
 	pool    *pgxpool.Pool
 	workers *river.Workers
 	river   *river.Client[pgx.Tx]
-	suffix  string
 	started bool
 }
 
@@ -84,8 +81,8 @@ func New(params Params) (*Client, error) {
 	rc, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Schema: store.RiverSchema,
 		Queues: map[string]river.QueueConfig{
-			QueueEvents + cfg.QueueSuffix:    {MaxWorkers: cfg.Workers},
-			QueueReactions + cfg.QueueSuffix: {MaxWorkers: cfg.Workers},
+			QueueEvents:    {MaxWorkers: cfg.Workers},
+			QueueReactions: {MaxWorkers: cfg.Workers},
 		},
 		Workers: workers,
 		Logger:  cmp.Or(params.Log, slog.With("component", "jobs")),
@@ -99,7 +96,6 @@ func New(params Params) (*Client, error) {
 		pool:    pool,
 		workers: workers,
 		river:   rc,
-		suffix:  cfg.QueueSuffix,
 	}
 	// Start runs after every fx Invoke, so after every AddWorker.
 	params.Lifecycle.Append(fx.StartStopHook(c.Start, c.Stop))
@@ -147,7 +143,6 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 	if o.Queue != QueueEvents && o.Queue != QueueReactions {
 		panic(fmt.Sprintf("jobqueue: job kind %q inserted on queue %q, which no client works", args.Kind(), o.Queue))
 	}
-	o.Queue += c.suffix
 	_, err := c.river.InsertTx(ctx, tx, args, &o)
 	return err
 }
