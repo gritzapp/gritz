@@ -10,6 +10,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/server/errconv"
+	"github.com/gritzapp/gritz/internal/server/shellserver"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/shell"
 )
@@ -51,6 +52,9 @@ func (s *Server) OpenShell(ctx context.Context, req *gritzv1.OpenShellRequest) (
 		}
 		return tx.OpenShell(ctx, taskservice.Caller(caller), ref, sessionID)
 	})
+	if errors.Is(err, shellserver.ErrClosed) {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
 	if err != nil {
 		return nil, errconv.TaskChange(err)
 	}

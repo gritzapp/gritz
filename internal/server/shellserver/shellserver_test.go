@@ -568,6 +568,22 @@ func TestSeedRejectsEmptyID(t *testing.T) {
 	assert.ErrorContains(t, err, "empty session id")
 }
 
+func TestSeedAfterClose(t *testing.T) {
+	t.Parallel()
+	// Arrange - a registry that has started shutting down
+	rec := &closeRecorder{}
+	reg := shellserver.New(shellserver.Options{EstablishTimeout: time.Minute, OnClose: rec.fn()})
+	reg.Close()
+
+	// Act - a late OpenShell seeds a session
+	err := reg.Seed("s1", testOrg, testTask)
+
+	// Assert - refused, nothing registered, and no teardown to wait for
+	assert.ErrorIs(t, err, shellserver.ErrClosed)
+	assert.Assert(t, !reg.Has("s1"))
+	assert.Equal(t, rec.count(), 0)
+}
+
 func TestOnCloseFiresOnLegDrop(t *testing.T) {
 	t.Parallel()
 	// Establish both legs, then drop one: teardown should fire onClose exactly once
