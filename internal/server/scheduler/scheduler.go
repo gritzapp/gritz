@@ -51,10 +51,6 @@ const DefaultInterval = 10 * time.Second
 // DefaultBatchSize is the maximum number of distinct schedules fired per tick.
 const DefaultBatchSize = 100
 
-// tickTimeout caps each tick job. A tick is one transaction over a bounded
-// batch.
-const tickTimeout = time.Minute
-
 // TickArgs is the periodic tick job's args: a job fires one batch of due
 // schedules.
 type TickArgs struct{}
@@ -129,8 +125,8 @@ func (s *Scheduler) Work(ctx context.Context, _ *river.Job[TickArgs]) error {
 	return s.Tick(ctx)
 }
 
-// Timeout caps each tick job.
-func (s *Scheduler) Timeout(*river.Job[TickArgs]) time.Duration { return tickTimeout }
+// Timeout caps each tick job. A tick is one transaction over a bounded batch.
+func (s *Scheduler) Timeout(*river.Job[TickArgs]) time.Duration { return time.Minute }
 
 // Tick fires one bounded batch of due schedules. Claiming and firing happen in a
 // single transaction: ClaimDueSchedules holds a FOR UPDATE SKIP LOCKED lock on
