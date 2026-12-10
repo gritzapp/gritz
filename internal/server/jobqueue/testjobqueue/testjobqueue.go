@@ -19,6 +19,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/fxx"
 	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/gritzapp/gritz/internal/x/syncx"
 )
 
 // init sets this test process's queues apart: test processes share the
@@ -75,7 +76,7 @@ func New(t *testing.T) *jobqueue.Client {
 }
 
 // routeWorkers holds, by org ID, the worker HandleRoutes registered.
-var routeWorkers sync.Map // int64 → *jobqueue.Worker
+var routeWorkers syncx.Map[int64, *jobqueue.Worker]
 
 // HandleRoutes makes w work the route jobs of orgID until t ends.
 func HandleRoutes(t *testing.T, orgID int64, w *jobqueue.Worker) {
@@ -95,7 +96,7 @@ func (dispatcher) Work(ctx context.Context, job *river.Job[jobqueue.RouteArgs]) 
 	if !ok {
 		return fmt.Errorf("testjobqueue: route job for org %d, which has no route worker", job.Args.OrgID)
 	}
-	return w.(*jobqueue.Worker).Work(ctx, job)
+	return w.Work(ctx, job)
 }
 
 // WaitRoutes waits until every route job enqueued in orgID is finished. A
