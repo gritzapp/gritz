@@ -120,12 +120,15 @@ type PeriodicArgs interface {
 	river.JobArgsWithInsertOpts
 }
 
-// AddPeriodicWorker registers w, and a periodic job that inserts args, with
-// their InsertOpts, every interval. River runs periodic jobs on its elected
-// leader only, so the cluster inserts one job per interval whatever its number
-// of replicas, and any replica may work it. Call before Start.
-func (c *Client) AddPeriodicWorker[T PeriodicArgs](interval time.Duration, args T, w river.Worker[T]) {
-	c.AddWorker(w)
+// AddPeriodicJob adds a periodic job that inserts args, with their InsertOpts,
+// every interval; register the args' worker with AddWorker. River runs
+// periodic jobs on its elected leader only, so the cluster inserts one job per
+// interval whatever its number of replicas, and any replica may work it. Call
+// before Start.
+func (c *Client) AddPeriodicJob(interval time.Duration, args PeriodicArgs) {
+	if c.started {
+		panic("jobqueue: AddPeriodicJob after Start")
+	}
 	opts := args.InsertOpts()
 	c.river.PeriodicJobs().Add(river.NewPeriodicJob(
 		river.PeriodicInterval(interval),
