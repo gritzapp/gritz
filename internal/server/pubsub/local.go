@@ -46,7 +46,8 @@ func (ps *LocalPubSub) Publish(ctx context.Context, n model.Notification) error 
 
 // Subscribe registers a new subscriber for the given org. It returns a channel
 // that receives notifications and a cancel func that removes the subscription
-// and closes the channel. The cancel func is safe to call multiple times.
+// and closes the channel. The cancel func is safe to call multiple times, and
+// after CloseAll has ended the subscription.
 // If the context is cancelled, the subscription is also removed.
 func (ps *LocalPubSub) Subscribe(ctx context.Context, orgID int64) (<-chan model.Notification, func(), error) {
 	ch := make(chan model.Notification, subscriberBufSize)
@@ -55,16 +56,17 @@ func (ps *LocalPubSub) Subscribe(ctx context.Context, orgID int64) (<-chan model
 	ps.subs[orgID] = append(ps.subs[orgID], ch)
 	ps.mu.Unlock()
 
-	var once sync.Once
+	// The channel is closed by whoever removes it from subs: this cancel func
+	// or CloseAll. Both hold the lock, so it is closed exactly once.
 	cancel := func() {
-		once.Do(func() {
-			ps.mu.Lock()
-			defer ps.mu.Unlock()
-			ps.subs[orgID] = slices.DeleteFunc(ps.subs[orgID], func(s chan model.Notification) bool {
-				return s == ch
-			})
-			close(ch)
-		})
+		ps.mu.Lock()
+		defer ps.mu.Unlock()
+		i := slices.Index(ps.subs[orgID], ch)
+		if i < 0 {
+			return
+		}
+		ps.subs[orgID] = slices.Delete(ps.subs[orgID], i, i+1)
+		close(ch)
 	}
 
 	go func() {
@@ -73,4 +75,17 @@ func (ps *LocalPubSub) Subscribe(ctx context.Context, orgID int64) (<-chan model
 	}()
 
 	return ch, cancel, nil
+}
+
+// CloseAll ends every current subscription, closing its channel. Later
+// subscriptions are unaffected.
+func (ps *LocalPubSub) CloseAll() {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	for _, chs := range ps.subs {
+		for _, ch := range chs {
+			close(ch)
+		}
+	}
+	clear(ps.subs)
 }

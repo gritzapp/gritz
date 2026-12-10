@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -372,4 +373,46 @@ func TestSSE_CookieAuthForbidden(t *testing.T) {
 	defer resp.Body.Close()
 
 	assert.Equal(t, resp.StatusCode, http.StatusForbidden)
+}
+
+func TestSSE_SubscriptionClosed(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	ps := pubsub.NewLocalPubSub()
+	const orgID int64 = 1
+	srv := New(Params{Subscriber: ps})
+
+	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
+		ID:    "u",
+		OrgID: orgID,
+		Type:  apiauth.AuthTypeApp,
+	}))
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, "GET", ts.URL+"/events", nil)
+	assert.NilError(t, err)
+
+	resp, err := http.DefaultClient.Do(req)
+	assert.NilError(t, err)
+	defer resp.Body.Close()
+
+	assert.Equal(t, resp.StatusCode, http.StatusOK)
+
+	r := sse.NewReader(resp.Body)
+
+	ev, err := r.Read()
+	assert.NilError(t, err)
+	assert.Equal(t, ev.Event, "ready")
+
+	// Act
+	ps.CloseAll()
+
+	// Assert - the response ends cleanly, well before the request timeout.
+	rest, err := io.ReadAll(resp.Body)
+	assert.NilError(t, err)
+	assert.Equal(t, string(rest), "")
 }
