@@ -167,8 +167,7 @@ commit SHAs before and after the push. A check run has `check "test" failed on m
 (or `on PR #42`), the check's output if the CI system reported any, and the
 repository, the branch, the check's name and conclusion, the app that reported
 it, the commit SHA, and links to the check run and its details page, so the
-agent can open the failing job's log. The agent gets all of it at the start of its next run, and through
-[`get_my_task`](/using/agent-tools/#get_my_task).
+agent can open the failing job's log. The agent gets all of it at the start of its next run.
 
 ## Reactions
 

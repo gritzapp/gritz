@@ -27,9 +27,9 @@ row. The filters are remembered per organisation.
 
 **+ Task** opens the page of a new task. Pick its [agent](/concepts/agents/);
 the name is optional. The task runs with the agent's runner, workspace,
-auto-archive delay, variables and features. Sending the first instruction creates the
+auto-archive delay, variables and features. Sending the first message creates the
 task and starts it. An agent's **Run** button, on the **Agents** page or the
-agent's page, opens it with that agent picked and its prompt in the instruction
+agent's page, opens it with that agent picked and its prompt in the message
 box.
 
 ## The task page
@@ -37,7 +37,8 @@ box.
 The sidebar on the left holds the task's status, its agent, name, ID, runner and
 workspace, its three views, its created and updated times, its variables, the
 links it **Follows** with their [kind and claim](/concepts/agents/#link-kinds),
-and its actions:
+and its actions. A link the agent [disabled](/using/agent-tools/#disable_link)
+is greyed out and marked **disabled**, with when in its tooltip.
 
 - **Archive** or **Unarchive**. When an auto-archive delay is counting down, the
   time left shows next to it.
@@ -52,14 +53,16 @@ The arrow at the top collapses the sidebar to icons.
 
 ### Timeline
 
-The timeline is everything that happened to the task, in order: your
-instructions, events from GitHub, Jira and custom sources, the agent's reports,
-links it created, and status changes with who caused them. It opens at the
+The timeline is everything that happened to the task, in order: messages, each
+headed with who sent it (a member's name, or **Trigger** for the prompts of the
+trigger that created the task), events from GitHub, Jira, custom sources and
+schedules, the agent's replies under the agent's name, links it created or
+disabled, and status changes with who caused them. It opens at the
 latest entry and loads older ones as you scroll up.
 
-The box at the bottom sends an instruction: Enter sends it, Shift+Enter adds a
+The box at the bottom sends a message: Enter sends it, Shift+Enter adds a
 new line. An archived task has no box. A finished task starts again with it; a running task picks it up when
-its current run ends. See [Instructions and runs](/concepts/tasks/#instructions-and-runs).
+its current run ends. See [Messages and runs](/concepts/tasks/#messages-and-runs).
 
 ### Logs
 
@@ -85,8 +88,8 @@ switch between the table, a card per agent with everything written out, and a
 diagram of which events reach which agents and link types.
 
 **+ Agent** creates an agent. Each row has a **Run** button, which opens a
-[new task](#tasks) of the agent with its prompt as the first instruction, and a
-**⋯** menu to **Edit** or **Delete** it; clicking anywhere else on the row
+[new task](#tasks) of the agent with its prompt as the first message, and a
+**⋯** menu to **Edit**, **Clone** or **Delete** it; clicking anywhere else on the row
 opens it.
 
 An agent's page is its form, with **Run**, **Test event** and **⋯** at the top.
@@ -94,21 +97,23 @@ An agent's page is its form, with **Run**, **Test event** and **⋯** at the top
 with a copy of this one, named `<name> (copy)`; the copy is created only when
 you save it. Click the agent's monogram to pick its colour, and an emoji to
 show in place of its initials; every monogram of the agent shows them. The form
-has three sections:
+has four sections:
 
 - **Template**: name, runner, workspace, variables,
   [features](/concepts/agents/#the-template), prompt and auto-archive delay.
+- **Schedules**: **Add schedule**. Each [schedule](/concepts/schedules/) has a
+  name, a cron expression and a timezone, and an on/off switch on its header.
+  A saved schedule shows its next run and its last run, with a link to the
+  task it created or "no task created", and a **Fire now** button. Adding the
+  agent's first schedule also adds a trigger on **gritz: Schedule Fired**.
+- **Starts on**: **Add trigger**. Each [trigger](/concepts/agents/#triggers)
+  has an event type, conditions, a link kind, claims to yield to, a prompt and
+  **Public** (except for gritz events). Triggers are checked from the top; the
+  arrows reorder them.
 - **Follows**: the [link kinds](/concepts/agents/#link-kinds), each with a link
   type, a kind name, a claim, a description, and a switch per event type it
   delivers. A switched-on event type has its conditions, **Public** and
   **Wake**.
-- **Starts on**: **Add trigger** and **Add schedule**.
-  - Each [trigger](/concepts/agents/#triggers) has an event type, conditions, a
-    link kind, claims to yield to, a prompt and **Public**. Triggers are checked
-    from the top; the arrows reorder them.
-  - Each schedule has a name, a cron expression, a timezone and a prompt, and
-    an on/off switch on its header. A saved schedule shows its next run and its
-    last run, with a link to the task it created.
 
 The bar at the bottom saves the agent, or discards the changes.
 

@@ -15,9 +15,10 @@ agent, and the agent decides four things about its tasks:
   arrives: a [GitHub](/integrations/github/) comment, a
   [Jira](/integrations/jira/) label, a
   [PagerDuty](/integrations/pagerduty/) incident, a
-  [custom event](/integrations/custom-events/).
-- **[Schedules](/concepts/schedules/)**, which create a new task of the agent on
-  a cron schedule.
+  [custom event](/integrations/custom-events/), or one of the agent's own
+  schedules firing.
+- **[Schedules](/concepts/schedules/)**, clocks that emit a `schedule.fired`
+  event on a cron schedule, for the agent's triggers to create tasks from.
 - **Link kinds**, the only links its tasks may subscribe to, and the events each
   one delivers to the task.
 
@@ -28,7 +29,7 @@ set by the task's [workspace](/concepts/workspaces/), or by one of the
 Agents are on the **Agents** page of the [Web UI](/using/web-ui/#agents).
 **+ Agent** creates one, clicking an agent's name opens it for editing, and its
 **Run** button opens a new task of the agent with its prompt filled in.
-**Clone**, in the **⋯** menu of an agent's page, opens a new agent's form filled
+**Clone**, in the **⋯** menu of an agent's page or its row, opens a new agent's form filled
 in with a copy of the agent, named `<name> (copy)`; nothing is created until
 you save it. MCP clients manage agents with
 [`put_agent`](/integrations/mcp/#agents) and the other agent tools.
@@ -55,13 +56,12 @@ no link kinds is just a template for tasks you create yourself.
   on in, and each feature that is on shows its position. To move a feature to
   the end, turn it off and on again. Changing the runner or workspace clears
   the features, as it clears the variables.
-- **Prompt**: the first instruction of the tasks its triggers and
-  [schedules](/concepts/schedules/) create. A trigger or schedule can add
-  [its own prompt](#the-triggers-prompt) as a second instruction. Left blank,
-  the tasks start with only the trigger's or schedule's prompt, or with no
-  instruction when that is blank too. A triggered task's first event is the one
-  that created it, so the agent gets the event's text either way. Tasks you
-  create by hand get their own instructions instead.
+- **Prompt**: the first message of the tasks its triggers create. A trigger can
+  add [its own prompt](#the-triggers-prompt) as a second message. Left blank,
+  the tasks start with only the trigger's prompt, or with no message when that
+  is blank too. A triggered task's first event is the one that created it, so
+  the agent gets the event's text either way. Tasks you create by hand get
+  your own message instead.
 - **Auto-archive**: the [auto-archive](/concepts/tasks/#auto-archive) delay of
   its tasks.
 
@@ -96,10 +96,10 @@ A trigger matches an event by:
   review comment, a Jira issue comment, or one of the organisation's custom
   types.
 - **Conditions**, each an attribute, an operator and a value, optionally
-  negated. The attributes on offer depend on the event type. Every type has `body`, the event's text, and
-  `url`, the event's own URL (a comment's URL rather than its issue's); built-in
-  types add others, such as the users mentioned in a comment, an issue's new
-  label or its new assignee. See [Event types](/reference/event-types/) for every
+  negated. The attributes on offer depend on the event type. Every type has `url`, the event's own URL (a
+  comment's URL rather than its issue's), and all but `schedule.fired` have
+  `body`, the event's text; built-in types add others, such as the users
+  mentioned in a comment, an issue's new label or its new assignee. See [Event types](/reference/event-types/) for every
   built-in type and its attributes.
 
 | Operator | Holds when the attribute's value |
@@ -166,8 +166,8 @@ creates links itself.
 
 ### The trigger's prompt
 
-A trigger can have its own **Prompt**, an instruction for the tasks it creates
-only. The task gets it after the agent's prompt, as a second instruction, or as
+A trigger can have its own **Prompt**, a message for the tasks it creates
+only. The task gets it after the agent's prompt, as a second message, or as
 its only one when the agent has none. Use it when an agent's triggers need
 different instructions, such as "Review the pull request" on one and "Answer
 the comment" on another, while the agent's prompt holds what they share.
@@ -206,8 +206,8 @@ link's kind lists the event's type and the event meets every condition on that
 type. When that event type has **Wake**, delivery wakes the task: a finished
 task starts a new run, and a running one runs again when its current run ends.
 Without it, the event is only added to the task, which is left as it is: the
-agent sees it the next time something else wakes the task, such as an
-instruction or an event that wakes. Use that for events worth knowing about but
+agent sees it the next time something else wakes the task, such as a
+message or an event that wakes. Use that for events worth knowing about but
 not worth a run, such as successful checks.
 A task with several links to the same resource gets each event once. Delivery
 doesn't depend on any trigger: an event can be delivered to one task and create
@@ -216,12 +216,16 @@ another through a trigger, of the same agent or another one.
 Which events a link receives is read from its kind on the agent each time an
 event arrives, so editing a kind's events or their conditions applies to
 existing links too.
-Removing a kind stops delivery to the links created with it.
+Removing a kind stops delivery to the links created with it. A task can also
+stop one of its links itself with
+[`disable_link`](/using/agent-tools/#disable_link): a disabled link receives no
+events and holds no claim.
 
 ## Claims
 
 A claim is a name, such as `pr-owner`, that a link kind gives its links. A task
-holds the claim on its link's resource while the task is unarchived. A trigger's
+holds the claim on its link's resource while the task is unarchived and the
+link isn't disabled. A trigger's
 **Yield to claims** lists claims: the trigger creates no task while any
 unarchived task in the organisation holds one of them on the event's resource.
 The event isn't passed to the holder by the trigger; the holder gets it only if
@@ -234,7 +238,7 @@ event shows which triggers yield.
 
 A link keeps the claim it was created with: changing a kind's claim only
 applies to links created after the change. A task holds its claims until it is
-archived.
+archived or disables the link.
 
 For example, an implementer agent's tasks link the pull requests they open with
 an `owned-pr` kind that has the claim `pr-owner`. A responder agent answers
@@ -262,6 +266,9 @@ event belongs to the organisation:
 - a Jira event sent to the organisation's Atlassian webhook;
 - a PagerDuty event sent to the organisation's PagerDuty webhook;
 - a custom event sent with one of the organisation's API keys.
+
+A `schedule.fired` event comes from gritz itself, so it always counts as a
+member's, and its triggers and link kind entries have no **Public** switch.
 
 Make a trigger or a link kind's event type public to let people outside the
 organisation, such as outside contributors or a team without gritz accounts,

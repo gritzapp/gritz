@@ -1,6 +1,6 @@
 ---
 title: Agent tools
-description: The gritz tools every agent gets (get_my_task, update_my_task, create_link, report and get_github_token), what gritz tells agents to do with them, and how to write instructions that use them.
+description: The gritz tools every agent gets (update_my_task, create_link, disable_link, reply and get_github_token), what gritz tells agents to do with them, and how to write messages that use them.
 sidebar:
   order: 3
 ---
@@ -13,7 +13,7 @@ that only grants access to that task (see
 
 ## What agents are told
 
-On a task's first run, before your instructions, gritz tells the agent to:
+On a task's first run, before your messages, gritz tells the agent to:
 
 - name the task with `update_my_task` if it has no name;
 - create a link with the fitting link kind of the task's agent for each
@@ -23,22 +23,16 @@ On a task's first run, before your instructions, gritz tells the agent to:
   [description](/concepts/agents/#link-kinds), or says the agent has none and
   so can't create links;
 - prefer URLs a person can open over API URLs;
-- use `report` for anything you should see, since its text replies aren't shown;
-- answer questions or problems on the platform the latest instruction or event
-  came from, such as the pull request, and say which task it is from;
-- call `get_my_task` if it needs to check for updates mid-run.
+- use `reply` for anything you should see, since its text responses aren't
+  shown;
+- answer questions or problems on the platform the latest event came from, such
+  as the pull request, and say which task it is from.
 
-Then it gives the agent the task: its instructions, events and links, so it
-doesn't need a tool call to start. On later runs the agent gets only what is new.
-See [Instructions and runs](/concepts/tasks/#instructions-and-runs).
+Then it gives the agent the task: its messages, events and links, each link
+with its ID, so it doesn't need a tool call to start. On later runs the agent
+gets only what is new. See [Messages and runs](/concepts/tasks/#messages-and-runs).
 
 ## Tools
-
-### `get_my_task`
-
-Returns the task: its ID, name, status, workspace and URL, its links with their
-kinds and claims, and its instructions and events in order. Reports and status
-changes aren't included.
 
 ### `update_my_task`
 
@@ -62,13 +56,23 @@ or replies on its Jira issue. Which events reach it is up to the kind, as
 defined on the task's [agent](/concepts/agents/#link-kinds). The URL must be a
 resource of the kind's link type, such as a pull request for a `github.pr` kind,
 and the link stores the resource's own URL; a missing or unknown kind fails,
-listing the agent's kinds. See [Events and links](/concepts/events-and-links/).
+listing the agent's kinds. The reply gives the link's ID, which `disable_link`
+takes. See [Events and links](/concepts/events-and-links/).
 
-### `report`
+### `disable_link`
 
-Posts `message` to the task's timeline. This is how an agent tells you what it
-did, what it found or what is blocking it: the agent's own replies only appear
-in the task's log.
+Stops one of the task's links, given its `link_id`: the link receives no more
+events and gives up its [claim](/concepts/agents/#claims), so other agents'
+triggers that yield to it can act on the resource again. The link stays on the
+task, shown as disabled. Disabling can't be undone: to receive the resource's
+events again, `create_link` adds a new link to it. An unknown or already disabled ID fails.
+
+### `reply`
+
+Posts `text` to the task's timeline as a reply from the task. This is how an
+agent tells you what it did, what it found or what is blocking it: the agent's
+own text responses only appear in the task's log. A reply doesn't wake the
+task.
 
 ### `get_github_token`
 
@@ -81,16 +85,18 @@ Agents get GitHub access today from their workspace instead: a token under
 `secrets:`, such as `GH_TOKEN`, which `gh`, git and the GitHub MCP server can
 use. See [`secrets`](/operators/secrets/).
 
-## Writing instructions that use them
+## Writing messages that use them
 
 The agent already uses these tools as above without being asked. Mention them
 when you want something specific:
 
-- **To get a summary where you'll see it**: "When you're done, report a summary
-  of the changes and anything you couldn't do."
+- **To get a summary where you'll see it**: "When you're done, reply with a
+  summary of the changes and anything you couldn't do."
 - **To keep a task listening**: "Open a draft pull request and link it with
   the `owned-pr` kind." The task finishes, and a review comment on the pull
   request wakes it if the kind lists that event.
+- **To let go of a resource**: "Once the pull request is merged, disable its
+  link." Other agents that yield to its claim can then pick the resource up.
 - **To name it predictably**: "Name this task `deps: bump <package>`."
 
 The agent's other tools, such as for GitHub or Jira, come from the MCP servers

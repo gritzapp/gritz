@@ -99,17 +99,13 @@ and in the Web UI. Triggers can't match on them.
 
 ## Response
 
-A valid event gets `200 OK` with a JSON body:
-
-```json
-{"routed": 1}
-```
-
-`routed` is the number of tasks the event reached: tasks created by agents'
-triggers, and existing tasks subscribed to the event's `url`. It is `0` when no
-public trigger for the type matches, or every matching trigger yields, and no
-task is subscribed to the `url` through a link kind that delivers the type and
-marks it public.
+A valid event gets `202 Accepted` with an empty body. The event is accepted for
+routing, and routed to agents' triggers and subscribed tasks right after, so the
+response doesn't say which tasks, if any, it reached. An event reaches nothing
+when no public trigger for the type matches, or every matching trigger yields,
+and no task is subscribed to the `url` through a link kind that delivers the
+type and marks it public. The event shows on the **Events** page with the tasks
+it reached.
 
 Errors are plain text.
 
@@ -117,7 +113,7 @@ Errors are plain text.
 
 | Status | Body | Cause |
 | --- | --- | --- |
-| `200` | `{"routed": n}` | The event was valid and routed to `n` tasks, possibly none. |
+| `202` | (empty) | The event was valid and is routed. |
 | `400` | `invalid envelope: …` | The body is not a JSON object matching the envelope: invalid JSON, an unknown field, a field of the wrong type, or more than 1 MiB. |
 | `400` | `unknown event type "…"` | `type` is empty or not one of the organisation's custom types. |
 | `400` | `url is required` | `url` is missing or empty. |
@@ -127,4 +123,4 @@ Errors are plain text.
 | `401` | `bearer token required` | No `Authorization: Bearer` header. |
 | `401` | `invalid or expired token` | The bearer token is not a valid, unexpired API key or gritz token. |
 | `403` | `permission denied` | The token lacks the `event:create` scope. |
-| `500` | `internal error` | The server failed to load the custom types or to route the event. |
+| `500` | `internal error` | The server failed to load the custom types or to accept the event. |

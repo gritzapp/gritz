@@ -85,7 +85,7 @@ Creates a task and starts it, then prints it as JSON. It also takes the [authent
 | Flag | Environment | Default | |
 | --- | --- | --- | --- |
 | `--agent`, `-a` | | | The ID of the [agent](/concepts/agents/) the task belongs to. The task runs with its runner, workspace, auto-archive delay, variables and features. Required. |
-| `--instruction`, `-i` | | | An instruction. Repeat it for several. |
+| `--message`, `-m` | | | A message to the task's agent. Repeat it for several. |
 | `--name`, `-n` | | | The task's name. |
 
 ### `gritz task list`
@@ -95,12 +95,12 @@ Prints the organisation's 50 newest unarchived tasks as JSON. It takes only the
 
 ### `gritz task update <task-id>`
 
-Changes a task. It needs at least one of `--add-instruction`, `--start`,
+Changes a task. It needs at least one of `--message`, `--start`,
 `--name` or `--auto-archive`. It also takes the [authentication](#authentication) flags.
 
 | Flag | Environment | Default | |
 | --- | --- | --- | --- |
-| `--add-instruction`, `-i` | | | Add an instruction. Repeat it for several. |
+| `--message`, `-m` | | | Add a message to the task. Repeat it for several. |
 | `--start`, `-r` | | | Start the task. A running task isn't interrupted: it runs again when its current run ends. |
 | `--name`, `-n` | | | Rename the task. |
 | `--auto-archive` | | | Set the auto-archive delay. `0` is never; a negative value archives the task as soon as it finishes. Left out, the task keeps the delay it has. |
@@ -171,6 +171,7 @@ Runs the server. Its flags are described in [Server](/operators/server/).
 | `--auth-scopes` | `GRITZ_AUTH_SCOPES` | `openid,profile,email,offline_access` |
 | `--auth-skip-nonce-verify` | `GRITZ_AUTH_SKIP_NONCE_VERIFY` | off |
 | `--auth-encryption-key` | `GRITZ_AUTH_ENCRYPTION_KEY` | required unless `--no-auth` |
+| `--auth-session-max-age` | `GRITZ_AUTH_SESSION_MAX_AGE` | `720h` |
 | `--auth-app-key` | `GRITZ_AUTH_APP_KEY` | generated at each start |
 | `--no-auth` | | off |
 | `--github-app-id` | `GRITZ_GITHUB_APP_ID` | |
@@ -181,6 +182,7 @@ Runs the server. Its flags are described in [Server](/operators/server/).
 | `--github-private-key` | `GRITZ_GITHUB_APP_PRIVATE_KEY` | |
 | `--atlassian-client-id` | `GRITZ_ATLASSIAN_CLIENT_ID` | |
 | `--atlassian-client-secret` | `GRITZ_ATLASSIAN_CLIENT_SECRET` | |
+| `--jobs-workers` | `GRITZ_JOBS_WORKERS` | `10` |
 | `--archive-poll` | `GRITZ_ARCHIVE_POLL` | `0` (off) |
 | `--archive-batch` | `GRITZ_ARCHIVE_BATCH` | `100` |
 | `--schedule-poll` | `GRITZ_SCHEDULE_POLL` | `10s` |
