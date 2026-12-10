@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -10,13 +11,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"gotest.tools/v3/poll"
 
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/fxx"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 // init sets this test process's queues apart: test processes share the
@@ -82,25 +83,31 @@ func (routeDispatcher) Work(ctx context.Context, job *river.Job[jobqueue.RouteAr
 	return w.(*jobqueue.Worker).Work(ctx, job)
 }
 
-// drainEvents waits until every route job enqueued for the server's orgs is
-// finished, so that what a webhook delivery routes can be asserted on.
-func (s *Server) drainEvents() {
+// drainEvents waits until every route job enqueued in the org is finished,
+// so that what a webhook delivery routes can be asserted on. A route job that
+// has failed an attempt fails the test with its error.
+func (o *Org) drainEvents() {
+	s := o.server
 	s.t.Helper()
-	s.mu.Lock()
-	orgs := s.orgs
-	s.mu.Unlock()
 	poll.WaitOn(s.t, func(poll.LogT) poll.Result {
-		var n int
-		err := s.Store.WithTx(s.t.Context(), nil, func(tx pgx.Tx) error {
-			return tx.QueryRow(s.t.Context(), `
-				SELECT count(*) FROM `+store.RiverSchema+`.river_job
-				WHERE kind = $1 AND queue = $2 AND (args->>'org_id')::bigint = ANY($3)
-				AND finalized_at IS NULL`,
-				jobqueue.RouteArgs{}.Kind(), jobqueue.QueueEvents, orgs,
-			).Scan(&n)
-		})
+		jobs, err := s.jobs.UnfinishedJobs(s.t.Context(), jobqueue.RouteArgs{}.Kind())
 		if err != nil {
 			return poll.Error(err)
+		}
+		var n int
+		for _, job := range jobs {
+			var args jobqueue.RouteArgs
+			if err := json.Unmarshal(job.EncodedArgs, &args); err != nil {
+				return poll.Error(err)
+			}
+			if args.OrgID != o.ID {
+				continue
+			}
+			if len(job.Errors) > 0 {
+				e := slicex.At(job.Errors, -1)
+				return poll.Error(fmt.Errorf("route job %d failed attempt %d: %s", job.ID, e.Attempt, e.Error))
+			}
+			n++
 		}
 		if n > 0 {
 			return poll.Continue("%d route jobs unfinished", n)

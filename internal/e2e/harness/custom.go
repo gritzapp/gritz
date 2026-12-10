@@ -49,6 +49,6 @@ func (w *CustomWebhook) Send(env customserver.Envelope) *WebhookResponse {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	w.org.server.drainEvents()
+	w.org.drainEvents()
 	return &WebhookResponse{StatusCode: resp.StatusCode, Body: string(body)}
 }

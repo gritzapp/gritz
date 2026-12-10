@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 	"go.uber.org/fx"
 )
 
@@ -172,4 +173,34 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job *river.Job[T]) error {
 	_, err := river.JobCompleteTx[*riverpgxv5.Driver](ctx, tx, job)
 	return err
+}
+
+// UnfinishedJobs returns the jobs of kind on the client's queues that River
+// has yet to finalize, oldest first. It exists for the e2e harness, which
+// waits on them.
+func (c *Client) UnfinishedJobs(ctx context.Context, kind string) ([]*rivertype.JobRow, error) {
+	const page = 1000
+	params := river.NewJobListParams().
+		Kinds(kind).
+		Queues(QueueEvents, QueueReactions, QueueSchedules, QueueArchive).
+		States(
+			rivertype.JobStateAvailable,
+			rivertype.JobStatePending,
+			rivertype.JobStateScheduled,
+			rivertype.JobStateRunning,
+			rivertype.JobStateRetryable,
+		).
+		First(page)
+	var jobs []*rivertype.JobRow
+	for {
+		res, err := c.river.JobList(ctx, params)
+		if err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, res.Jobs...)
+		if len(res.Jobs) < page {
+			return jobs, nil
+		}
+		params = params.After(res.LastCursor)
+	}
 }
