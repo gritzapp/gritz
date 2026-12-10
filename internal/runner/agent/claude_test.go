@@ -7,23 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/x/testx"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
-
-// writeScript writes an executable script to path. It holds syscall.ForkLock
-// for reading while the file is open for writing, so a parallel test's fork
-// can't inherit the write fd and make exec fail with "text file busy".
-func writeScript(t *testing.T, path, script string) {
-	t.Helper()
-	syscall.ForkLock.RLock()
-	defer syscall.ForkLock.RUnlock()
-	assert.NilError(t, os.WriteFile(path, []byte(script), 0o755))
-}
 
 // TestClaudePrompt_StderrTeed runs a fake `claude` binary that writes a marker
 // to stderr and a single stream-json line to stdout, and asserts the stderr
@@ -37,7 +27,7 @@ func TestClaudePrompt_StderrTeed(t *testing.T) {
 	script := "#!/bin/sh\n" +
 		"echo claude-stderr-marker >&2\n" +
 		`echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hi-from-claude"}]}}'` + "\n"
-	writeScript(t, bin, script)
+	testx.WriteFile(t, bin, []byte(script), 0o755)
 
 	// Separate the logger's output (logBuf) from the raw stderr sink so the
 	// assertions can tell parsed summaries apart from teed stderr.
@@ -77,7 +67,7 @@ func TestClaudePrompt_LongLine(t *testing.T) {
 		`echo '{"type":"assistant","message":{"content":[{"type":"text","text":"after-long-line"}]}}'` + "\n" +
 		`i=0; while [ $i -lt 2000 ]; do echo '{"type":"system","subtype":"status","padding":"` + strings.Repeat("p", 1000) + `"}'; i=$((i+1)); done` + "\n" +
 		`echo '{"type":"result","subtype":"success","is_error":false,"num_turns":3,"duration_ms":1234,"result":"done"}'` + "\n"
-	writeScript(t, bin, script)
+	testx.WriteFile(t, bin, []byte(script), 0o755)
 
 	var logBuf bytes.Buffer
 	a := &ClaudeAgent{
