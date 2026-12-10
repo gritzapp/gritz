@@ -77,6 +77,7 @@ type Scheduler struct {
 	store     Store
 	tasks     *taskservice.Service
 	events    Events
+	interval  time.Duration
 	batchSize int
 	log       *slog.Logger
 }
@@ -93,8 +94,9 @@ type Params struct {
 	Log    *slog.Logger `optional:"true"`
 }
 
-// Config is the Scheduler's settings. Interval is how often a tick job is
-// inserted; BatchSize falls back to DefaultBatchSize when unset.
+// Config is the Scheduler's settings. Interval (how often a tick job is
+// inserted) and BatchSize fall back to DefaultInterval / DefaultBatchSize when
+// unset.
 type Config struct {
 	Interval  time.Duration
 	BatchSize int
@@ -109,10 +111,16 @@ func New(params Params) *Scheduler {
 		store:     params.Store,
 		tasks:     params.Tasks,
 		events:    params.Events,
+		interval:  cmp.Or(params.Config.Interval, DefaultInterval),
 		batchSize: cmp.Or(params.Config.BatchSize, DefaultBatchSize),
 		log:       cmp.Or(params.Log, slog.With("component", "scheduler")),
 	}
 	return s
+}
+
+// Register adds the tick job to c. Call before c starts.
+func (s *Scheduler) Register(c *jobqueue.Client) {
+	c.AddPeriodicWorker(s.interval, TickArgs{}, s)
 }
 
 // Work runs one Tick.
