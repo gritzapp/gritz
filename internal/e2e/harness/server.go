@@ -15,6 +15,7 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
+	"github.com/gritzapp/gritz/internal/server/jobqueue/testjobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
@@ -85,8 +86,7 @@ func (s *Server) newOrg(id int64, ownerID, ownerEmail string, register bool) *Or
 		Client: owner.Client,
 		server: s,
 	}
-	routeWorkers.Store(id, s.routes)
-	s.t.Cleanup(func() { routeWorkers.Delete(id) })
+	testjobqueue.HandleRoutes(s.t, id, s.routes)
 	_, o.runnerKey = s.createKey(o.ID, "e2e-runner", authscope.Admin())
 	o.runner = s.Client(o.runnerKey)
 	if register {
