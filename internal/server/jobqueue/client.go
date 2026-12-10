@@ -114,8 +114,8 @@ func (c *Client) AddWorker[T river.JobArgs](w river.Worker[T]) {
 	river.AddWorker(c.workers, w)
 }
 
-// periodicArgs are a periodic job's args, which name their queue.
-type periodicArgs interface {
+// PeriodicArgs are a periodic job's args, which name their queue.
+type PeriodicArgs interface {
 	river.JobArgs
 	river.JobArgsWithInsertOpts
 }
@@ -124,7 +124,7 @@ type periodicArgs interface {
 // their InsertOpts, every interval. River runs periodic jobs on its elected
 // leader only, so the cluster inserts one job per interval whatever its number
 // of replicas, and any replica may work it. Call before Start.
-func (c *Client) AddPeriodicWorker[T periodicArgs](interval time.Duration, args T, w river.Worker[T]) {
+func (c *Client) AddPeriodicWorker[T PeriodicArgs](interval time.Duration, args T, w river.Worker[T]) {
 	c.AddWorker(w)
 	opts := args.InsertOpts()
 	c.river.PeriodicJobs().Add(river.NewPeriodicJob(
