@@ -61,10 +61,10 @@ func TestValidate_InProgressRunsOnce(t *testing.T) {
 	// Arrange: the script records each start, then waits for release.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "validate")
-	testx.WriteFile(t, path, []byte(`#!/bin/sh
+	testx.WriteExecutable(t, path, []byte(`#!/bin/sh
 echo run >> "$DIR/runs"
 while [ ! -e "$DIR/release" ]; do sleep 0.01; done
-`), 0o755)
+`))
 	s, err := New(t.Context(), Options{Path: path, Environ: []string{"DIR=" + dir, "PATH=" + os.Getenv("PATH")}})
 	assert.NilError(t, err)
 
@@ -86,7 +86,7 @@ while [ ! -e "$DIR/release" ]; do sleep 0.01; done
 func TestValidate_ExitZero(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "validate")
-	testx.WriteFile(t, path, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	testx.WriteExecutable(t, path, []byte("#!/bin/sh\nexit 0\n"))
 	s, err := New(t.Context(), Options{Path: path})
 	assert.NilError(t, err)
 
@@ -100,7 +100,7 @@ func TestValidate_ExitZero(t *testing.T) {
 func TestValidate_ExitOne(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "validate")
-	testx.WriteFile(t, path, []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	testx.WriteExecutable(t, path, []byte("#!/bin/sh\nexit 1\n"))
 	s, err := New(t.Context(), Options{Path: path})
 	assert.NilError(t, err)
 
