@@ -17,6 +17,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/scheduler"
+	"github.com/gritzapp/gritz/internal/server/sessionsweeper"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/otelx"
@@ -55,6 +56,8 @@ func App(ctx context.Context, cfg *Config) fx.Option {
 	}
 	if cfg.NoAuth {
 		opts = append(opts, server.DevUserModule)
+	} else {
+		opts = append(opts, sessionsweeper.Module)
 	}
 	if cfg.GitHub != nil {
 		opts = append(opts, fx.Supply(*cfg.GitHub), githubserver.Module)
