@@ -64,6 +64,6 @@ func (w *AtlassianWebhook) Send(payload *atlassian.WebhookPayload) *WebhookRespo
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	w.org.server.drainEvents()
+	w.org.drainEvents()
 	return &WebhookResponse{StatusCode: resp.StatusCode, Body: string(body)}
 }

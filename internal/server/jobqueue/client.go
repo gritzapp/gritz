@@ -179,6 +179,7 @@ func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job
 // has yet to finalize, oldest first. It exists for the e2e harness, which
 // waits on them.
 func (c *Client) UnfinishedJobs(ctx context.Context, kind string) ([]*rivertype.JobRow, error) {
+	const page = 1000
 	params := river.NewJobListParams().
 		Kinds(kind).
 		Queues(QueueEvents, QueueReactions, QueueSchedules, QueueArchive).
@@ -189,7 +190,7 @@ func (c *Client) UnfinishedJobs(ctx context.Context, kind string) ([]*rivertype.
 			rivertype.JobStateRunning,
 			rivertype.JobStateRetryable,
 		).
-		First(jobListPage)
+		First(page)
 	var jobs []*rivertype.JobRow
 	for {
 		res, err := c.river.JobList(ctx, params)
@@ -197,12 +198,9 @@ func (c *Client) UnfinishedJobs(ctx context.Context, kind string) ([]*rivertype.
 			return nil, err
 		}
 		jobs = append(jobs, res.Jobs...)
-		if len(res.Jobs) < jobListPage {
+		if len(res.Jobs) < page {
 			return jobs, nil
 		}
 		params = params.After(res.LastCursor)
 	}
 }
-
-// jobListPage is UnfinishedJobs' page size.
-const jobListPage = 1000

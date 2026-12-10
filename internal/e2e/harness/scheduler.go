@@ -25,7 +25,7 @@ func (o *Org) FireSchedule(agentID, id int64) {
 	if err := sched.Tick(t.Context()); err != nil {
 		t.Fatalf("fire schedule %d: %v", id, err)
 	}
-	o.server.drainEvents()
+	o.drainEvents()
 }
 
 // claimOne is the server's store with the scheduler's claim narrowed to one

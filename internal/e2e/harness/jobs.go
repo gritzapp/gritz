@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/fxx"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 // init sets this test process's queues apart: test processes share the
@@ -83,14 +83,12 @@ func (routeDispatcher) Work(ctx context.Context, job *river.Job[jobqueue.RouteAr
 	return w.(*jobqueue.Worker).Work(ctx, job)
 }
 
-// drainEvents waits until every route job enqueued for the server's orgs is
-// finished, so that what a webhook delivery routes can be asserted on. A
-// route job that has failed an attempt fails the test with its error.
-func (s *Server) drainEvents() {
+// drainEvents waits until every route job enqueued in the org is finished,
+// so that what a webhook delivery routes can be asserted on. A route job that
+// has failed an attempt fails the test with its error.
+func (o *Org) drainEvents() {
+	s := o.server
 	s.t.Helper()
-	s.mu.Lock()
-	orgs := s.orgs
-	s.mu.Unlock()
 	poll.WaitOn(s.t, func(poll.LogT) poll.Result {
 		jobs, err := s.jobs.UnfinishedJobs(s.t.Context(), jobqueue.RouteArgs{}.Kind())
 		if err != nil {
@@ -102,12 +100,12 @@ func (s *Server) drainEvents() {
 			if err := json.Unmarshal(job.EncodedArgs, &args); err != nil {
 				return poll.Error(err)
 			}
-			if !slices.Contains(orgs, args.OrgID) {
+			if args.OrgID != o.ID {
 				continue
 			}
 			if len(job.Errors) > 0 {
-				e := job.Errors[len(job.Errors)-1]
-				return poll.Error(fmt.Errorf("route job %d for org %d failed attempt %d: %s", job.ID, args.OrgID, e.Attempt, e.Error))
+				e := slicex.At(job.Errors, -1)
+				return poll.Error(fmt.Errorf("route job %d failed attempt %d: %s", job.ID, e.Attempt, e.Error))
 			}
 			n++
 		}

@@ -61,6 +61,6 @@ func (w *PagerDutyWebhook) Send(body string) *WebhookResponse {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	w.org.server.drainEvents()
+	w.org.drainEvents()
 	return &WebhookResponse{StatusCode: resp.StatusCode, Body: string(data)}
 }
