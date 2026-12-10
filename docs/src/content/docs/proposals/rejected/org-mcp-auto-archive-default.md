@@ -5,6 +5,8 @@ description: "The server-hosted HTTP MCP has no default auto-archive timeout, so
 
 Issue: https://github.com/icholy/gritz/issues/948
 
+> **Status: rejected.** Superseded by [Agents](/proposals/implemented/agents/): an HTTP MCP `create_task` call names an agent, and the task copies that agent's auto-archive delay, so no org-level default is needed.
+
 ## Problem
 
 The local stdio MCP bridge (`gritz mcp`) accepts an `--auto-archive` flag that
