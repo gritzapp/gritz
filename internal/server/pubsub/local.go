@@ -15,6 +15,8 @@ const subscriberBufSize = 64
 type LocalPubSub struct {
 	mu   sync.RWMutex
 	subs map[int64][]chan model.Notification
+	// closed is set by CloseAll; Subscribe fails once it is.
+	closed bool
 }
 
 // NewLocalPubSub returns a new LocalPubSub.
@@ -47,17 +49,22 @@ func (ps *LocalPubSub) Publish(ctx context.Context, n model.Notification) error 
 // Subscribe registers a new subscriber for the given org. It returns a channel
 // that receives notifications and a cancel func that removes the subscription
 // and closes the channel. The cancel func is safe to call multiple times, and
-// after CloseAll has ended the subscription.
-// If the context is cancelled, the subscription is also removed.
+// after CloseAll or endAll has ended the subscription.
+// If the context is cancelled, the subscription is also removed. It fails with
+// ErrClosed after CloseAll.
 func (ps *LocalPubSub) Subscribe(ctx context.Context, orgID int64) (<-chan model.Notification, func(), error) {
 	ch := make(chan model.Notification, subscriberBufSize)
 
 	ps.mu.Lock()
+	if ps.closed {
+		ps.mu.Unlock()
+		return nil, nil, ErrClosed
+	}
 	ps.subs[orgID] = append(ps.subs[orgID], ch)
 	ps.mu.Unlock()
 
 	// The channel is closed by whoever removes it from subs: this cancel func
-	// or CloseAll. Both hold the lock, so it is closed exactly once.
+	// or endAllLocked. Both hold the lock, so it is closed exactly once.
 	cancel := func() {
 		ps.mu.Lock()
 		defer ps.mu.Unlock()
@@ -77,11 +84,25 @@ func (ps *LocalPubSub) Subscribe(ctx context.Context, orgID int64) (<-chan model
 	return ch, cancel, nil
 }
 
-// CloseAll ends every current subscription, closing its channel. Later
-// subscriptions are unaffected.
+// CloseAll ends every subscription, closing its channel, and rejects later
+// ones with ErrClosed. Publish keeps working, delivering to no one.
 func (ps *LocalPubSub) CloseAll() {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
+	ps.closed = true
+	ps.endAllLocked()
+}
+
+// endAll ends every current subscription, closing its channel. Later
+// subscriptions are unaffected: PostgresPubSub ends them on a listen gap and
+// takes new ones once it listens again.
+func (ps *LocalPubSub) endAll() {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	ps.endAllLocked()
+}
+
+func (ps *LocalPubSub) endAllLocked() {
 	for _, chs := range ps.subs {
 		for _, ch := range chs {
 			close(ch)

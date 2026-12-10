@@ -214,23 +214,9 @@ func TestCloseAll(t *testing.T) {
 	cancel2()
 	cancel3()
 
-	// A later subscription still receives notifications.
-	ch, cancel, err := ps.Subscribe(context.Background(), 1)
+	// A later subscription is rejected, and publishing still works.
+	_, _, err = ps.Subscribe(context.Background(), 1)
+	assert.ErrorIs(t, err, ErrClosed)
+	err = ps.Publish(context.Background(), model.Notification{Type: "change", OrgID: 1})
 	assert.NilError(t, err)
-	defer cancel()
-
-	want := model.Notification{
-		Type:      "change",
-		Resources: []model.NotificationResource{{Action: "created", Type: "task", ID: 1}},
-		OrgID:     1,
-	}
-	err = ps.Publish(context.Background(), want)
-	assert.NilError(t, err)
-
-	select {
-	case got := <-ch:
-		assert.DeepEqual(t, got, want)
-	case <-time.After(time.Second):
-		t.Fatal("timed out waiting for notification")
-	}
 }

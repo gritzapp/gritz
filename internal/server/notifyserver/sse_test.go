@@ -417,22 +417,21 @@ func TestSSE_SubscriptionClosed(t *testing.T) {
 	assert.Equal(t, string(rest), "")
 }
 
-func TestSSE_ClosedOnShutdown(t *testing.T) {
+func TestSSE_SubscribeAfterCloseAll(t *testing.T) {
 	t.Parallel()
 
-	// Arrange - a server that closes the streams on shutdown, as the HTTP
-	// module's does, with an open stream
+	// Arrange - a pubsub that has ended its subscriptions, as a shutting down
+	// server's has
 	ps := pubsub.NewLocalPubSub()
-	const orgID int64 = 1
+	ps.CloseAll()
 	srv := New(Params{Subscriber: ps})
 
 	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "u",
-		OrgID: orgID,
+		OrgID: 1,
 		Type:  apiauth.AuthTypeApp,
 	}))
 	defer ts.Close()
-	ts.Config.RegisterOnShutdown(srv.Close)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -440,26 +439,13 @@ func TestSSE_ClosedOnShutdown(t *testing.T) {
 	req, err := http.NewRequestWithContext(ctx, "GET", ts.URL+"/events", nil)
 	assert.NilError(t, err)
 
+	// Act
 	resp, err := http.DefaultClient.Do(req)
 	assert.NilError(t, err)
 	defer resp.Body.Close()
 
-	assert.Equal(t, resp.StatusCode, http.StatusOK)
-
-	r := sse.NewReader(resp.Body)
-
-	ev, err := r.Read()
+	// Assert - the stream fails right away instead of staying open
+	assert.Equal(t, resp.StatusCode, http.StatusInternalServerError)
+	_, err = io.ReadAll(resp.Body)
 	assert.NilError(t, err)
-	assert.Equal(t, ev.Event, "ready")
-
-	// Act - Shutdown waits for the stream's handler to return
-	shutdownCtx, shutdownCancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer shutdownCancel()
-	err = ts.Config.Shutdown(shutdownCtx)
-
-	// Assert - the stream ended, letting Shutdown return
-	assert.NilError(t, err)
-	rest, err := io.ReadAll(resp.Body)
-	assert.NilError(t, err)
-	assert.Equal(t, string(rest), "")
 }

@@ -25,9 +25,6 @@ type Server struct {
 	log         *slog.Logger
 	subscriber  pubsub.Subscriber
 	orgResolver OrgResolver
-
-	// closing is closed by Close, ending every stream.
-	closing chan struct{}
 }
 
 // Params configures a Server.
@@ -45,14 +42,7 @@ func New(params Params) *Server {
 		log:         cmp.Or(params.Log, slog.Default()),
 		subscriber:  params.Subscriber,
 		orgResolver: params.OrgResolver,
-		closing:     make(chan struct{}),
 	}
-}
-
-// Close ends every current and later stream, so that a server shutting down
-// doesn't wait on them; clients reconnect and resync. Call it once.
-func (s *Server) Close() {
-	close(s.closing)
 }
 
 // Handler returns the Server-Sent Events HTTP handler. The caller is

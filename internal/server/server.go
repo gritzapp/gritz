@@ -160,13 +160,6 @@ func New(params Params) *Server {
 	}
 }
 
-// closeStreams ends the SSE streams.
-func (s *Server) closeStreams() {
-	if s.notify != nil {
-		s.notify.Close()
-	}
-}
-
 func (s *Server) Handler() http.Handler {
 	mux := otelx.NewMux("gritz")
 	// Health check for load balancers (public)

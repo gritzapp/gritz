@@ -59,6 +59,8 @@ type PostgresPubSub struct {
 	// rejected or made before the gap closes every subscription.
 	mu        sync.RWMutex
 	listening bool
+	// closed is set by CloseAll: a reconnect no longer admits subscriptions.
+	closed bool
 	// listenPID is the backend PID of the current listen connection.
 	listenPID uint32
 
@@ -123,11 +125,14 @@ func (ps *PostgresPubSub) Publish(ctx context.Context, n model.Notification) err
 }
 
 // Subscribe subscribes to this replica's notifications for the org; it fails
-// with ErrNotListening while the listener is reconnecting. A listen gap ends
-// the subscription, closing its channel.
+// with ErrNotListening while the listener is reconnecting, and with ErrClosed
+// after CloseAll. A listen gap ends the subscription, closing its channel.
 func (ps *PostgresPubSub) Subscribe(ctx context.Context, orgID int64) (<-chan model.Notification, func(), error) {
 	ps.mu.RLock()
 	defer ps.mu.RUnlock()
+	if ps.closed {
+		return nil, nil, ErrClosed
+	}
 	if !ps.listening {
 		return nil, nil, ErrNotListening
 	}
@@ -149,6 +154,17 @@ func (ps *PostgresPubSub) start(ctx context.Context) error {
 	return nil
 }
 
+// CloseAll ends every subscription and rejects later ones with ErrClosed, even
+// after the listener reconnects. Publish keeps working.
+func (ps *PostgresPubSub) CloseAll() {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	ps.closed = true
+	ps.listening = false
+	ps.listenPID = 0
+	ps.local.CloseAll()
+}
+
 // stop stops the listener and ends every subscription.
 func (ps *PostgresPubSub) stop(ctx context.Context) error {
 	ps.cancel()
@@ -157,7 +173,7 @@ func (ps *PostgresPubSub) stop(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	ps.endSubscriptions()
+	ps.CloseAll()
 	return nil
 }
 
@@ -234,12 +250,12 @@ func (ps *PostgresPubSub) reconnect(ctx context.Context) (*pgx.Conn, error) {
 }
 
 // setListening records conn as the listen connection and admits
-// subscriptions.
+// subscriptions, unless CloseAll has run.
 func (ps *PostgresPubSub) setListening(conn *pgx.Conn) {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
-	ps.listening = true
 	ps.listenPID = conn.PgConn().PID()
+	ps.listening = !ps.closed
 }
 
 // endSubscriptions rejects new subscriptions and closes every current one.
@@ -248,5 +264,5 @@ func (ps *PostgresPubSub) endSubscriptions() {
 	defer ps.mu.Unlock()
 	ps.listening = false
 	ps.listenPID = 0
-	ps.local.CloseAll()
+	ps.local.endAll()
 }
