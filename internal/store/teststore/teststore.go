@@ -34,6 +34,13 @@ var openDB = sync.OnceValues(func() (*pgxpool.Pool, error) {
 // pool. It skips the test if TEST_DATABASE_URL is not set.
 func New(t *testing.T) *store.Store {
 	t.Helper()
+	return store.New(Pool(t))
+}
+
+// Pool returns the test database's pool, which every test of the process
+// shares. It skips the test if TEST_DATABASE_URL is not set.
+func Pool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	if os.Getenv("TEST_DATABASE_URL") == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
@@ -41,7 +48,7 @@ func New(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return store.New(db)
+	return db
 }
 
 // Org holds the user and org created by CreateOrg.
