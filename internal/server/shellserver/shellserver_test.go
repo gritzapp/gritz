@@ -643,18 +643,29 @@ func TestOnCloseFiresOnEstablishTimeout(t *testing.T) {
 	assert.DeepEqual(t, rec.calls[0], [2]any{"s1", testOrg})
 }
 
-func TestOnCloseFiresOnRegistryClose(t *testing.T) {
+func TestCloseWaitsForOnClose(t *testing.T) {
 	t.Parallel()
-	// A never-connected session torn down by Close (server shutdown) still fires
-	// onClose once.
+	// Arrange - two live sessions, never connected, whose OnClose is slow (like
+	// the database write that clears the task's shell_session)
 	rec := &closeRecorder{}
-	reg := shellserver.New(shellserver.Options{EstablishTimeout: time.Minute, OnClose: rec.fn()})
+	record := rec.fn()
+	reg := shellserver.New(shellserver.Options{
+		EstablishTimeout: time.Minute,
+		OnClose: func(session string, orgID int64) {
+			time.Sleep(50 * time.Millisecond)
+			record(session, orgID)
+		},
+	})
 	assert.NilError(t, reg.Seed("s1", testOrg, testTask))
+	assert.NilError(t, reg.Seed("s2", testOrg, testTask))
 
+	// Act - server shutdown
 	reg.Close()
 
-	waitFor(t, 3*time.Second, func() bool { return rec.count() == 1 })
+	// Assert - OnClose has already run once for each session, and both are evicted
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	assert.DeepEqual(t, rec.calls[0], [2]any{"s1", testOrg})
+	assert.Assert(t, cmp.Len(rec.calls, 2))
+	assert.Assert(t, !reg.Has("s1"))
+	assert.Assert(t, !reg.Has("s2"))
 }

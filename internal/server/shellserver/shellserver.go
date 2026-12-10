@@ -55,6 +55,9 @@ type Registry struct {
 
 	mu       sync.Mutex
 	sessions map[string]*entry
+	// teardowns counts the sessions whose teardown goroutine (eviction plus
+	// onClose) has not finished. Close waits on it.
+	teardowns sync.WaitGroup
 }
 
 // entry is a registered session plus the identity that owns it: the attach leg
@@ -158,18 +161,20 @@ func (r *Registry) Seed(id string, orgID, taskID int64) error {
 	// Evict the session from the map once it tears down — regardless of which path
 	// (establishment timeout with zero or one leg, a dropped leg, or Close) got
 	// there. This is the single place a session leaves the map.
-	go func() {
+	r.teardowns.Go(func() {
 		<-session.Done()
 		r.remove(id)
 		if r.onClose != nil {
 			r.onClose(id, orgID)
 		}
-	}()
+	})
 	return nil
 }
 
-// Close tears down every live session, disconnecting any connected legs. It is
-// the registry-level cleanup hook for server shutdown.
+// Close tears down every live session, disconnecting any connected legs, and
+// returns once each session's OnClose has run, including sessions that were
+// already tearing down. It is the registry-level cleanup hook for server
+// shutdown: nothing may Seed once it has been called.
 func (r *Registry) Close() {
 	r.mu.Lock()
 	var sessions []*shellrelay.Session
@@ -180,6 +185,7 @@ func (r *Registry) Close() {
 	for _, s := range sessions {
 		s.Close()
 	}
+	r.teardowns.Wait()
 }
 
 // Has reports whether a session with the given id is registered. Used by tests.
