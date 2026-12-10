@@ -112,40 +112,45 @@ The gated RPCs:
 | `DeleteOrg` | `org.delete` | `owner` | Checked against `req.id`, not `caller.OrgID` |
 | `AddOrgMember` | `org.write` | `admin` | New members are always `member` |
 | `RemoveOrgMember` | `org.write` | `admin` | Target can't be the owner; target must be a member |
-| `UpdateOrgMemberRole` (new) | `org.write` | `admin` | See below |
+| `UpdateOrgMember` (new) | `org.write` | `admin` | See [Updating a member](#updating-a-member) |
 
 Everything else stays open to every member, as the issue asks. Whether integration settings, PagerDuty webhooks or API keys should also need `admin` is left as an [open question](#open-questions).
 
 An admin may remove or demote themselves. Neither leaves the org without someone who can manage it: the owner can't be removed.
 
-### Changing a member's role
+### Updating a member
+
+The RPC is `UpdateOrgMember`, not a role-specific one, so later member fields join it instead of each adding an RPC. A request changes only the fields it sets: every updatable field is `optional`, and an unset field is left as it is.
 
 ```protobuf
 service GritzService {
   // ...
-  rpc UpdateOrgMemberRole(UpdateOrgMemberRoleRequest) returns (UpdateOrgMemberRoleResponse);
+  rpc UpdateOrgMember(UpdateOrgMemberRequest) returns (UpdateOrgMemberResponse);
 }
 
-message UpdateOrgMemberRoleRequest {
+message UpdateOrgMemberRequest {
   string user_id = 1;
-  // "admin" or "member". The owner's role can't be set or changed.
-  string role = 2;
+  // "admin" or "member"; unset leaves the role as it is. The owner's role
+  // can't be set or changed.
+  optional string role = 2;
 }
 
-message UpdateOrgMemberRoleResponse {
+message UpdateOrgMemberResponse {
   OrgMember member = 1;
 }
 ```
 
-`UpdateOrgMemberRole` acts on `caller.OrgID`:
+`UpdateOrgMember` acts on `caller.OrgID`:
 
-- `InvalidArgument` unless `role` is `admin` or `member`. `owner` is refused: there is no ownership transfer.
-- `PermissionDenied` unless the caller is an admin or the owner.
+- `InvalidArgument` when the request sets no field, or sets `role` to anything but `admin` or `member`. `owner` is refused: there is no ownership transfer.
+- `PermissionDenied` unless the caller is an admin or the owner. Every field `UpdateOrgMember` has needs `admin`; a later field with a different rule (one a member may set on their own row, say) checks it per field.
 - `NotFound` when `user_id` isn't a member.
-- `FailedPrecondition` when `user_id` is the owner.
+- `FailedPrecondition` when `role` is set and `user_id` is the owner.
 - Setting the role a member already has succeeds and changes nothing.
 
 On success it publishes the same `org_members` change notification as add and remove (action `updated`), so open members pages refresh.
+
+`optional` fields rather than a `google.protobuf.FieldMask`: with explicit presence, the request itself says what it changes, so a mask would only repeat it, and a mask naming a field the request leaves empty would be one more case to reject. The proto already uses `optional` for presence (`monogram_hue`) and has no field masks.
 
 `role` stays a `string`, as `OrgMember.role` already is. An enum was considered; proto enum values share the package scope, and the existing enums here (`TaskStatus`, `TaskCommand`) use unprefixed values, so a new one would need a prefix style the file doesn't use. The server validates the three values at the boundary and converts to `model.OrgRole`.
 
@@ -172,9 +177,9 @@ One new tool in `internal/server/mcpserver/org.go`, beside `list_members`:
 
 | Tool | Input | Calls |
 | --- | --- | --- |
-| `update_member_role` | `user_id` (from `list_members`), `role`: `admin` or `member` | `UpdateOrgMemberRole` |
+| `update_member` | `user_id` (from `list_members`); optional `role`: `admin` or `member` | `UpdateOrgMember` |
 
-It returns the updated member in the `member` shape `list_members` uses. Its description says only admins and the owner can use it and that the owner's role can't change. There are no `add_member` / `remove_member` tools today and this proposal doesn't add them.
+It returns the updated member in the `member` shape `list_members` uses. Like the RPC, it changes only the fields given and leaves the rest. Its description says only admins and the owner can use it and that the owner's role can't change. There are no `add_member` / `remove_member` tools today and this proposal doesn't add them.
 
 ### Web UI
 
@@ -250,8 +255,8 @@ func (s *Store) RemoveOrgMember(ctx context.Context, tx pgx.Tx, orgID int64, use
 ```go
 package apiserver // github.com/gritzapp/gritz/internal/server/apiserver
 
-// UpdateOrgMemberRole makes a member an admin or a member. // new
-func (s *Server) UpdateOrgMemberRole(ctx context.Context, req *gritzv1.UpdateOrgMemberRoleRequest) (*gritzv1.UpdateOrgMemberRoleResponse, error)
+// UpdateOrgMember changes the member fields the request sets. // new
+func (s *Server) UpdateOrgMember(ctx context.Context, req *gritzv1.UpdateOrgMemberRequest) (*gritzv1.UpdateOrgMemberResponse, error)
 ```
 
 ```go
@@ -263,14 +268,14 @@ type AppClaims struct {
 }
 ```
 
-**How it fits:** `DeleteOrg`, `AddOrgMember`, `RemoveOrgMember` and `UpdateOrgMemberRole` call `requireRole`, which calls `store.GetOrgMemberRole`. `UpdateOrgMemberRole` then calls `store.SetOrgMemberRole`, mapping `ErrNoRows` to `NotFound` or `FailedPrecondition` after a second `GetOrgMemberRole` on the target. `mcpserver`'s `update_member_role` calls the RPC through its `ServiceFunc` (the in-process handler for `/mcp`, the Connect client for `gritz mcp`). `CreateOrg`, `Provision` and `teststore` insert the creator's membership with `model.OrgRoleOwner` and no longer set `Org.Owner`.
+**How it fits:** `DeleteOrg`, `AddOrgMember`, `RemoveOrgMember` and `UpdateOrgMember` call `requireRole`, which calls `store.GetOrgMemberRole`. When `role` is set, `UpdateOrgMember` then calls `store.SetOrgMemberRole`, mapping `ErrNoRows` to `NotFound` or `FailedPrecondition` after a second `GetOrgMemberRole` on the target. `mcpserver`'s `update_member` calls the RPC through its `ServiceFunc` (the in-process handler for `/mcp`, the Connect client for `gritz mcp`). `CreateOrg`, `Provision` and `teststore` insert the creator's membership with `model.OrgRoleOwner` and no longer set `Org.Owner`.
 
 ## Implementation Plan
 
 1. **Typed role, owner from the membership** — Delivers: `model.OrgRole`; `CreateOrg`, `Provision`, `AddOrgMember` and `teststore` use the constants; `DeleteOrg`, `AddOrgMember` and `RemoveOrgMember` check the caller's role with `requireRole` (minimum `owner` for all three, so behaviour is unchanged) instead of `orgs.owner`; `Org.role` in the proto, filled by `ListOrgs`/`GetProfile`/`GetCaller`; the web UI reads `org.role`. `AppClaims.Role` and `ResolveOrgOwner` go. Depends on: nothing. Verifiable by: existing org tests pass; a removed member's token is refused by `AddOrgMember`.
 2. **Migration: drop `orgs.owner`** — Delivers: the migration above, `CreateOrg`/`GetOrg` without `owner`, `Org.owner` removed from the proto and `model.Org`. Depends on: (1), which left nothing reading `orgs.owner`. Verifiable by: migration up/down against a seeded database; a second `owner` insert fails the unique index.
-3. **Admin role in member management** — Delivers: `AddOrgMember` and `RemoveOrgMember` lowered to `admin`; the owner guard in `RemoveOrgMember`'s SQL; `SetOrgMemberRole` and the `UpdateOrgMemberRole` RPC. Depends on: (2). Verifiable by: apiserver tests for every row of the table above, including an admin trying to remove or demote the owner and to delete the org.
-4. **MCP tool** — Delivers: `update_member_role`. Depends on: (3). Verifiable by: `mcpserver` tests against the fake client.
+3. **Admin role in member management** — Delivers: `AddOrgMember` and `RemoveOrgMember` lowered to `admin`; the owner guard in `RemoveOrgMember`'s SQL; `SetOrgMemberRole` and the `UpdateOrgMember` RPC. Depends on: (2). Verifiable by: apiserver tests for every row of the table above, including an admin trying to remove or demote the owner and to delete the org.
+4. **MCP tool** — Delivers: `update_member`. Depends on: (3). Verifiable by: `mcpserver` tests against the fake client.
 5. **Web UI** — Delivers: `canManage`, the **Make admin** / **Remove admin** actions and the admin icon. Depends on: (3). Verifiable by: the dev stack with a second user — promote them, sign in as them, add and remove a member, and see no menu on the owner's row.
 
 The `concepts/orgs-members-keys` docs table gains an Admin column once (5) lands, in the effort's single `docs:` PR.
