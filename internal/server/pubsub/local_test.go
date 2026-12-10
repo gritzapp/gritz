@@ -188,3 +188,49 @@ func TestSubscribe_ContextCancellation(t *testing.T) {
 		t.Fatal("timed out waiting for channel close after context cancel")
 	}
 }
+
+func TestCloseAll(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ps := NewLocalPubSub()
+	ch1, cancel1, err := ps.Subscribe(context.Background(), 1)
+	assert.NilError(t, err)
+	ch2, cancel2, err := ps.Subscribe(context.Background(), 1)
+	assert.NilError(t, err)
+	ch3, cancel3, err := ps.Subscribe(context.Background(), 2)
+	assert.NilError(t, err)
+
+	// Act
+	ps.CloseAll()
+
+	// Assert - every subscriber's channel is closed
+	for _, ch := range []<-chan model.Notification{ch1, ch2, ch3} {
+		_, ok := <-ch
+		assert.Assert(t, !ok, "expected channel to be closed")
+	}
+
+	// Cancelling an ended subscription must not panic.
+	cancel1()
+	cancel2()
+	cancel3()
+
+	// A later subscription still receives notifications.
+	ch, cancel, err := ps.Subscribe(context.Background(), 1)
+	assert.NilError(t, err)
+	defer cancel()
+
+	want := model.Notification{
+		Type:      "change",
+		Resources: []model.NotificationResource{{Action: "created", Type: "task", ID: 1}},
+		OrgID:     1,
+	}
+	err = ps.Publish(context.Background(), want)
+	assert.NilError(t, err)
+
+	select {
+	case got := <-ch:
+		assert.DeepEqual(t, got, want)
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for notification")
+	}
+}
