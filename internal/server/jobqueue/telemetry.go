@@ -29,7 +29,11 @@ func newTelemetry() *telemetry {
 // InsertMany spans only inserts made under a span. The one inserter without
 // one is River's periodic enqueuer, on River's untraced pool: its span would
 // be a childless root per tick.
-func (t *telemetry) InsertMany(ctx context.Context, params []*rivertype.JobInsertParams, doInner func(context.Context) ([]*rivertype.JobInsertResult, error)) ([]*rivertype.JobInsertResult, error) {
+func (t *telemetry) InsertMany(
+	ctx context.Context,
+	params []*rivertype.JobInsertParams,
+	doInner func(context.Context) ([]*rivertype.JobInsertResult, error),
+) ([]*rivertype.JobInsertResult, error) {
 	if !trace.SpanContextFromContext(ctx).IsValid() {
 		return doInner(ctx)
 	}
