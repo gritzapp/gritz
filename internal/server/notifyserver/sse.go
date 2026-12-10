@@ -103,6 +103,8 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 			}); err != nil {
 				return
 			}
+		case <-s.closing:
+			return
 		case <-ctx.Done():
 			return
 		}

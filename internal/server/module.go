@@ -71,6 +71,9 @@ var DevUserModule = fx.Module("devuser",
 var HTTPModule = fx.Module("http",
 	fx.Invoke(func(lc fx.Lifecycle, sd fx.Shutdowner, cfg Config, srv *Server) {
 		httpServer := &http.Server{Addr: cfg.Addr, Handler: srv.Handler()}
+		// Shutdown waits for every request to finish, and an SSE stream
+		// otherwise only ends when the pubsub stops, after this hook.
+		httpServer.RegisterOnShutdown(srv.closeStreams)
 		lc.Append(fx.Hook{
 			OnStart: func(ctx context.Context) error {
 				// Listen here rather than in Serve's goroutine, so that an
