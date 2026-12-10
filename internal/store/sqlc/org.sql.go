@@ -170,6 +170,25 @@ func (q *Queries) GetOrgCustomEventTypes(ctx context.Context, id int64) (json.Ra
 	return custom_event_types, err
 }
 
+const getOrgMemberRole = `-- name: GetOrgMemberRole :one
+SELECT om.role
+FROM org_members om
+JOIN orgs o ON o.id = om.org_id
+WHERE om.org_id = $1 AND om.user_id = $2 AND o.archived = FALSE
+`
+
+type GetOrgMemberRoleParams struct {
+	OrgID  int64  `json:"org_id"`
+	UserID string `json:"user_id"`
+}
+
+func (q *Queries) GetOrgMemberRole(ctx context.Context, arg GetOrgMemberRoleParams) (string, error) {
+	row := q.db.QueryRow(ctx, getOrgMemberRole, arg.OrgID, arg.UserID)
+	var role string
+	err := row.Scan(&role)
+	return role, err
+}
+
 const isOrgMember = `-- name: IsOrgMember :one
 SELECT EXISTS(
     SELECT 1 FROM org_members om
@@ -296,7 +315,7 @@ func (q *Queries) ListOrgMembersWithUsers(ctx context.Context, orgID int64) ([]L
 }
 
 const listOrgsByMember = `-- name: ListOrgsByMember :many
-SELECT o.id, o.name, o.owner, o.created_at, o.updated_at, o.archived, o.github_installation_id
+SELECT o.id, o.name, o.owner, o.created_at, o.updated_at, o.archived, o.github_installation_id, om.role
 FROM orgs o
 JOIN org_members om ON o.id = om.org_id
 WHERE om.user_id = $1 AND o.archived = FALSE
@@ -311,6 +330,7 @@ type ListOrgsByMemberRow struct {
 	UpdatedAt            time.Time   `json:"updated_at"`
 	Archived             bool        `json:"archived"`
 	GithubInstallationID pgtype.Int8 `json:"github_installation_id"`
+	Role                 string      `json:"role"`
 }
 
 func (q *Queries) ListOrgsByMember(ctx context.Context, userID string) ([]ListOrgsByMemberRow, error) {
@@ -330,6 +350,7 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, userID string) ([]ListOr
 			&i.UpdatedAt,
 			&i.Archived,
 			&i.GithubInstallationID,
+			&i.Role,
 		); err != nil {
 			return nil, err
 		}

@@ -14,5 +14,6 @@ func OrgToProto(o *model.Org) *gritzv1.Org {
 		Owner:     o.Owner,
 		CreatedAt: timestamppb.New(o.CreatedAt),
 		UpdatedAt: timestamppb.New(o.UpdatedAt),
+		Role:      string(o.Role),
 	}
 }

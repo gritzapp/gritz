@@ -674,8 +674,7 @@ function LinkInstallationForm({ onLinked }: { onLinked: () => void }) {
 
 function OrgsSection() {
   const { data: profileData, refetch } = useQuery(getProfile, {})
-  const userId = profileData?.profile?.id
-  const orgs = (profileData?.orgs ?? []).filter((org) => org.owner === userId)
+  const orgs = (profileData?.orgs ?? []).filter((org) => org.role === 'owner')
 
   return (
     <section className="space-y-5">

@@ -18,7 +18,6 @@ type AppClaims struct {
 	Email  string           `json:"email"`
 	Name   string           `json:"name"`
 	OrgID  int64            `json:"org_id"`
-	Role   string           `json:"role,omitempty"`
 	Scopes authscope.Scopes `json:"scopes,omitempty"`
 	// TaskID is the task a task token is for, set only on task tokens.
 	TaskID int64 `json:"task_id,omitempty"`

@@ -22,6 +22,7 @@ import (
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/version"
 	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 //go:generate go tool moq -out github_moq_test.go . GithubServer
@@ -127,13 +128,21 @@ func (s *Server) Ping(ctx context.Context, req *gritzv1.PingRequest) (*gritzv1.P
 	}, nil
 }
 
-// GetCaller returns the org the request is authenticated against. It reads no
-// user, so it serves every kind of caller, API keys included.
+// GetCaller returns the org the request is authenticated against, with the
+// caller's role in it for user callers. It serves every kind of caller, API
+// keys included.
 func (s *Server) GetCaller(ctx context.Context, req *gritzv1.GetCallerRequest) (*gritzv1.GetCallerResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	org, err := s.store.GetOrg(ctx, nil, caller.OrgID)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if caller.ID != "" {
+		role, err := s.store.GetOrgMemberRole(ctx, nil, caller.OrgID, caller.ID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		org.Role = role
 	}
 	return &gritzv1.GetCallerResponse{Org: protoconv.OrgToProto(org)}, nil
 }

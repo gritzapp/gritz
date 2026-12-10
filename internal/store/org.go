@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
@@ -60,6 +59,7 @@ func (s *Store) ListOrgsByMember(ctx context.Context, tx pgx.Tx, userID string) 
 			CreatedAt:            row.CreatedAt,
 			UpdatedAt:            row.UpdatedAt,
 			GitHubInstallationID: row.GithubInstallationID.Int64,
+			Role:                 model.OrgRole(row.Role),
 		}
 	}
 	return orgs, nil
@@ -95,13 +95,13 @@ func (s *Store) AddOrgMember(ctx context.Context, tx pgx.Tx, member *model.OrgMe
 	row, err := s.q(tx).AddOrgMember(ctx, sqlc.AddOrgMemberParams{
 		OrgID:     member.OrgID,
 		UserID:    member.UserID,
-		Role:      member.Role,
+		Role:      string(member.Role),
 		CreatedAt: time.Now().UTC(),
 	})
 	if err != nil {
 		return err
 	}
-	member.Role = row.Role
+	member.Role = model.OrgRole(row.Role)
 	member.CreatedAt = row.CreatedAt
 	return nil
 }
@@ -136,7 +136,7 @@ func (s *Store) ListOrgMembersWithUsers(ctx context.Context, tx pgx.Tx, orgID in
 			OrgMember: model.OrgMember{
 				OrgID:     row.OrgID,
 				UserID:    row.UserID,
-				Role:      row.Role,
+				Role:      model.OrgRole(row.Role),
 				CreatedAt: row.CreatedAt,
 			},
 			Email: row.Email,
@@ -153,17 +153,17 @@ func (s *Store) IsOrgMember(ctx context.Context, tx pgx.Tx, orgID int64, userID 
 	})
 }
 
-// ResolveOrgOwner verifies that the user is a member of the given org and
-// returns the org ID. Returns an error if the user is not a member.
-func (s *Store) ResolveOrgOwner(ctx context.Context, tx pgx.Tx, orgID int64, userID string) (int64, error) {
-	ok, err := s.IsOrgMember(ctx, tx, orgID, userID)
+// GetOrgMemberRole returns userID's role in orgID, or pgx.ErrNoRows when the
+// user isn't a member of that unarchived org.
+func (s *Store) GetOrgMemberRole(ctx context.Context, tx pgx.Tx, orgID int64, userID string) (model.OrgRole, error) {
+	role, err := s.q(tx).GetOrgMemberRole(ctx, sqlc.GetOrgMemberRoleParams{
+		OrgID:  orgID,
+		UserID: userID,
+	})
 	if err != nil {
-		return 0, err
+		return "", err
 	}
-	if !ok {
-		return 0, fmt.Errorf("user %s is not a member of org %d", userID, orgID)
-	}
-	return orgID, nil
+	return model.OrgRole(role), nil
 }
 
 func (s *Store) GetOrgAtlassianWebhookSecret(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
@@ -199,7 +199,7 @@ func toModelOrgMember(row sqlc.OrgMember) *model.OrgMember {
 	return &model.OrgMember{
 		OrgID:     row.OrgID,
 		UserID:    row.UserID,
-		Role:      row.Role,
+		Role:      model.OrgRole(row.Role),
 		CreatedAt: row.CreatedAt,
 	}
 }

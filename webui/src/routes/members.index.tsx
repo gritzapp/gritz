@@ -41,9 +41,7 @@ function MembersPage() {
 
   const orgId = useOrgId()
   const isOwner =
-    profileData?.orgs.some(
-      (org) => String(org.id) === orgId && org.owner === profileData.profile?.id,
-    ) ?? false
+    profileData?.orgs.some((org) => String(org.id) === orgId && org.role === 'owner') ?? false
 
   if (isLoading) {
     return (

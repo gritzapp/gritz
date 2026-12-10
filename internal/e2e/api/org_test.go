@@ -28,7 +28,7 @@ func TestCreateOrg(t *testing.T) {
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
 		resp.Org,
-		&gritzv1.Org{Name: "my-org", Owner: h.Org.Owner.UserID},
+		&gritzv1.Org{Name: "my-org", Owner: h.Org.Owner.UserID, Role: "owner"},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Org{}, "id", "created_at", "updated_at"),
 	)
@@ -89,7 +89,7 @@ func TestDeleteOrg_Permissions(t *testing.T) {
 	_, err := other.Client.DeleteOrg(t.Context(), &gritzv1.DeleteOrgRequest{Id: created.ID})
 
 	// Assert
-	assert.ErrorContains(t, err, "only the org owner can delete it")
+	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
 }
 
 func TestDeleteOrg_DefaultOrg(t *testing.T) {
@@ -120,6 +120,75 @@ func TestAddAndListOrgMembers(t *testing.T) {
 	assert.Equal(t, resp.Member.Role, "member")
 	assert.Assert(t, resp.Member.CreatedAt != nil)
 	assert.Assert(t, cmp.Len(h.Org.ListOrgMembers(&gritzv1.ListOrgMembersRequest{}), 2))
+}
+
+func TestListOrgs_Role(t *testing.T) {
+	t.Parallel()
+	// Arrange - the other user is the owner of their org and a member of ours.
+	h := harness.New(t, nil)
+	other := h.Server.CreateOrg()
+	h.Org.AddOrgMember(&gritzv1.AddOrgMemberRequest{Email: other.Owner.Email})
+
+	// Act
+	resp, err := other.Client.ListOrgs(t.Context(), &gritzv1.ListOrgsRequest{})
+
+	// Assert
+	assert.NilError(t, err)
+	roles := map[int64]string{}
+	for _, org := range resp.Orgs {
+		roles[org.Id] = org.Role
+	}
+	assert.DeepEqual(t, roles, map[int64]string{other.ID: "owner", h.Org.ID: "member"})
+}
+
+func TestGetCaller_Role(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	other := h.Server.CreateOrg()
+	member := h.Org.AddOrgMember(&gritzv1.AddOrgMemberRequest{Email: other.Owner.Email})
+
+	// Act
+	ownerResp, err := h.Org.Client.GetCaller(t.Context(), &gritzv1.GetCallerRequest{})
+	assert.NilError(t, err)
+	memberResp, err := member.Client.GetCaller(t.Context(), &gritzv1.GetCallerRequest{})
+	assert.NilError(t, err)
+
+	// Assert
+	assert.Equal(t, ownerResp.Org.Role, "owner")
+	assert.Equal(t, memberResp.Org.Role, "member")
+}
+
+func TestAddOrgMember_RefusedForMember(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	other := h.Server.CreateOrg()
+	third := h.Server.CreateOrg()
+	member := h.Org.AddOrgMember(&gritzv1.AddOrgMemberRequest{Email: other.Owner.Email})
+
+	// Act
+	_, err := member.Client.AddOrgMember(t.Context(), &gritzv1.AddOrgMemberRequest{Email: third.Owner.Email})
+
+	// Assert
+	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
+}
+
+func TestAddOrgMember_RefusedForRemovedMember(t *testing.T) {
+	t.Parallel()
+	// Arrange - the member's token outlives their membership.
+	h := harness.New(t, nil)
+	other := h.Server.CreateOrg()
+	third := h.Server.CreateOrg()
+	member := h.Org.AddOrgMember(&gritzv1.AddOrgMemberRequest{Email: other.Owner.Email})
+	_, err := h.Org.Client.RemoveOrgMember(t.Context(), &gritzv1.RemoveOrgMemberRequest{UserId: member.UserID})
+	assert.NilError(t, err)
+
+	// Act
+	_, err = member.Client.AddOrgMember(t.Context(), &gritzv1.AddOrgMemberRequest{Email: third.Owner.Email})
+
+	// Assert
+	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
 }
 
 func TestAddOrgMember_MaxOrgsPerUser(t *testing.T) {

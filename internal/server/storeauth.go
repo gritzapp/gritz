@@ -71,7 +71,7 @@ func (r *StoreUserResolver) Provision(ctx context.Context, user *apiauth.UserInf
 			if err := r.store.AddOrgMember(ctx, tx, &model.OrgMember{
 				OrgID:  org.ID,
 				UserID: user.ID,
-				Role:   "owner",
+				Role:   model.OrgRoleOwner,
 			}); err != nil {
 				return err
 			}

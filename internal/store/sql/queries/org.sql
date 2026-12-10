@@ -9,7 +9,7 @@ FROM orgs
 WHERE id = $1;
 
 -- name: ListOrgsByMember :many
-SELECT o.id, o.name, o.owner, o.created_at, o.updated_at, o.archived, o.github_installation_id
+SELECT o.id, o.name, o.owner, o.created_at, o.updated_at, o.archived, o.github_installation_id, om.role
 FROM orgs o
 JOIN org_members om ON o.id = om.org_id
 WHERE om.user_id = $1 AND o.archived = FALSE
@@ -83,6 +83,12 @@ WHERE github_installation_id = sqlc.arg(github_installation_id)::BIGINT
 
 -- name: DestroyOrg :exec
 DELETE FROM orgs WHERE id = $1;
+
+-- name: GetOrgMemberRole :one
+SELECT om.role
+FROM org_members om
+JOIN orgs o ON o.id = om.org_id
+WHERE om.org_id = $1 AND om.user_id = $2 AND o.archived = FALSE;
 
 -- name: IsOrgMember :one
 SELECT EXISTS(

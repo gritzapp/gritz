@@ -1,12 +1,53 @@
 package model
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
+
+// OrgRole is a member's role in an org.
+type OrgRole string
+
+const (
+	OrgRoleOwner  OrgRole = "owner"
+	OrgRoleAdmin  OrgRole = "admin"
+	OrgRoleMember OrgRole = "member"
+)
+
+// ParseOrgRole returns the role named s, or an error for any other value.
+func ParseOrgRole(s string) (OrgRole, error) {
+	switch r := OrgRole(s); r {
+	case OrgRoleOwner, OrgRoleAdmin, OrgRoleMember:
+		return r, nil
+	}
+	return "", fmt.Errorf("invalid org role %q", s)
+}
+
+// rank orders the roles: owner > admin > member.
+func (r OrgRole) rank() int {
+	switch r {
+	case OrgRoleOwner:
+		return 3
+	case OrgRoleAdmin:
+		return 2
+	case OrgRoleMember:
+		return 1
+	}
+	panic(fmt.Sprintf("model: invalid org role %q", string(r)))
+}
+
+// AtLeast reports whether r ranks at or above min (owner > admin > member).
+func (r OrgRole) AtLeast(min OrgRole) bool {
+	return r.rank() >= min.rank()
+}
 
 // Org represents an organisation that owns resources.
 type Org struct {
-	ID                     int64     `json:"id"`
-	Name                   string    `json:"name"`
-	Owner                  string    `json:"owner"`
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Owner string `json:"owner"`
+	// Role is the requesting user's role, set only by ListOrgsByMember.
+	Role                   OrgRole   `json:"role,omitempty"`
 	Archived               bool      `json:"archived"`
 	CreatedAt              time.Time `json:"created_at"`
 	UpdatedAt              time.Time `json:"updated_at"`
@@ -18,7 +59,7 @@ type Org struct {
 type OrgMember struct {
 	OrgID     int64     `json:"org_id"`
 	UserID    string    `json:"user_id"`
-	Role      string    `json:"role"`
+	Role      OrgRole   `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

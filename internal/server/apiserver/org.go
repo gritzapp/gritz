@@ -44,7 +44,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		if err := s.store.AddOrgMember(ctx, tx, &model.OrgMember{
 			OrgID:  org.ID,
 			UserID: caller.ID,
-			Role:   "owner",
+			Role:   model.OrgRoleOwner,
 		}); err != nil {
 			return err
 		}
@@ -57,7 +57,29 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "org created", "id", org.ID, "name", org.Name, "owner", caller.ID)
+	org.Role = model.OrgRoleOwner
 	return &gritzv1.CreateOrgResponse{Org: protoconv.OrgToProto(org)}, nil
+}
+
+// requireRole returns the caller's role in orgID, or PermissionDenied when the
+// caller isn't a member of it or its role ranks below min. Callers without a
+// user (API keys, task tokens) have no membership and are always refused.
+func (s *Server) requireRole(ctx context.Context, caller *apiauth.UserInfo, orgID int64, min model.OrgRole) (model.OrgRole, error) {
+	denied := connect.NewError(connect.CodePermissionDenied, fmt.Errorf("requires the org %s role", min))
+	if caller.ID == "" {
+		return "", denied
+	}
+	role, err := s.store.GetOrgMemberRole(ctx, nil, orgID, caller.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", denied
+	}
+	if err != nil {
+		return "", connect.NewError(connect.CodeInternal, err)
+	}
+	if !role.AtLeast(min) {
+		return "", denied
+	}
+	return role, nil
 }
 
 func (s *Server) ListOrgs(ctx context.Context, req *gritzv1.ListOrgsRequest) (*gritzv1.ListOrgsResponse, error) {
@@ -77,15 +99,8 @@ func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (
 	if !caller.Scopes.Allow(authscope.OpOrgDelete) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot delete org"))
 	}
-	org, err := s.store.GetOrg(ctx, nil, req.Id)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, connect.NewError(connect.CodeNotFound, errors.New("org not found"))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if org.Owner != caller.ID {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the org owner can delete it"))
+	if _, err := s.requireRole(ctx, caller, req.Id, model.OrgRoleOwner); err != nil {
+		return nil, err
 	}
 	user, err := s.store.GetUser(ctx, nil, caller.ID)
 	if err != nil {
@@ -128,12 +143,8 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
-	org, err := s.store.GetOrg(ctx, nil, caller.OrgID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if org.Owner != caller.ID {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the org owner can add members"))
+	if _, err := s.requireRole(ctx, caller, caller.OrgID, model.OrgRoleOwner); err != nil {
+		return nil, err
 	}
 	if req.Email == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("email is required"))
@@ -148,7 +159,7 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 	member := &model.OrgMember{
 		OrgID:  caller.OrgID,
 		UserID: user.ID,
-		Role:   "member",
+		Role:   model.OrgRoleMember,
 	}
 	err = s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		// Not locked: concurrent adds can overshoot the cap slightly.
@@ -193,14 +204,11 @@ func (s *Server) RemoveOrgMember(ctx context.Context, req *gritzv1.RemoveOrgMemb
 	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
-	org, err := s.store.GetOrg(ctx, nil, caller.OrgID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+	if _, err := s.requireRole(ctx, caller, caller.OrgID, model.OrgRoleOwner); err != nil {
+		return nil, err
 	}
-	if org.Owner != caller.ID {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the org owner can remove members"))
-	}
-	if req.UserId == org.Owner {
+	// Only the owner passes the check above, so the owner is the caller.
+	if req.UserId == caller.ID {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("cannot remove the org owner"))
 	}
 	if err := s.store.RemoveOrgMember(ctx, nil, caller.OrgID, req.UserId); err != nil {

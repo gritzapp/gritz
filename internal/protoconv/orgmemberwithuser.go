@@ -14,7 +14,7 @@ func OrgMemberWithUserToProto(m *model.OrgMemberWithUser) *gritzv1.OrgMember {
 		UserId:    m.UserID,
 		Email:     m.Email,
 		Name:      m.Name,
-		Role:      m.Role,
+		Role:      string(m.Role),
 		CreatedAt: timestamppb.New(m.CreatedAt),
 	}
 }

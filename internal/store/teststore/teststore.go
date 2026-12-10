@@ -181,7 +181,7 @@ func CreateOrg(t *testing.T, s *store.Store, opts *OrgOptions) *Org {
 	if err := s.AddOrgMember(ctx, nil, &model.OrgMember{
 		OrgID:  org.ID,
 		UserID: userID,
-		Role:   "owner",
+		Role:   model.OrgRoleOwner,
 	}); err != nil {
 		t.Fatal(err)
 	}
