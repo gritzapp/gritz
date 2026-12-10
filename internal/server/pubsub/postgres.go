@@ -14,9 +14,6 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/metric/noop"
 	"go.uber.org/fx"
 )
 
@@ -58,9 +55,6 @@ type PostgresPubSub struct {
 	pool  *pgxpool.Pool
 	log   *slog.Logger
 
-	reconnects metric.Int64Counter
-	truncated  metric.Int64Counter
-
 	// mu orders Subscribe against a listen gap: a subscription is either
 	// rejected or made before the gap closes every subscription.
 	mu        sync.RWMutex
@@ -84,36 +78,8 @@ func NewPostgresPubSub(params Params) *PostgresPubSub {
 		pool:  params.Pool,
 		log:   log.With("component", "pubsub"),
 	}
-	ps.registerMetrics()
 	params.Lifecycle.Append(fx.StartStopHook(ps.start, ps.stop))
 	return ps
-}
-
-// registerMetrics registers the listener reconnect and payload truncation
-// counters. Registration failures are logged rather than fatal: metrics are
-// best-effort and must not block notifications.
-// A counter that fails to register is replaced by a no-op.
-func (ps *PostgresPubSub) registerMetrics() {
-	meter := otel.Meter("github.com/gritzapp/gritz/internal/server/pubsub")
-	var err error
-	ps.reconnects, err = meter.Int64Counter(
-		"gritz.pubsub.listener_reconnects",
-		metric.WithDescription("Number of times the pubsub listener re-established LISTEN after its connection failed."),
-		metric.WithUnit("{reconnect}"),
-	)
-	if err != nil {
-		ps.log.Warn("failed to register listener reconnects metric", "err", err)
-		ps.reconnects = noop.Int64Counter{}
-	}
-	ps.truncated, err = meter.Int64Counter(
-		"gritz.pubsub.truncated_payloads",
-		metric.WithDescription("Number of notifications whose channel message was truncated to fit the NOTIFY payload limit."),
-		metric.WithUnit("{notification}"),
-	)
-	if err != nil {
-		ps.log.Warn("failed to register truncated payloads metric", "err", err)
-		ps.truncated = noop.Int64Counter{}
-	}
 }
 
 // Publish sends n to the subscribers of its org on every replica, this one
@@ -148,7 +114,6 @@ func (ps *PostgresPubSub) Publish(ctx context.Context, n model.Notification) err
 		}
 	}
 	if truncated {
-		ps.truncated.Add(ctx, 1)
 		ps.log.Warn("truncated notification channel message", "org_id", n.OrgID, "type", n.Type)
 	}
 	if _, err := ps.pool.Exec(ctx, "SELECT pg_notify($1, $2)", Channel, string(b)); err != nil {
@@ -229,7 +194,6 @@ func (ps *PostgresPubSub) run(ctx context.Context, conn *pgx.Conn) {
 			return
 		}
 		ps.setListening(conn)
-		ps.reconnects.Add(ctx, 1)
 		ps.log.Info("pubsub listener reconnected")
 	}
 }

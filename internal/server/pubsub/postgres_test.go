@@ -1,11 +1,9 @@
 package pubsub
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,41 +11,10 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/teststore"
-	"go.opentelemetry.io/otel"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.uber.org/fx/fxtest"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/poll"
 )
-
-// metricReader collects the counters PostgresPubSub registers on the global
-// meter.
-var metricReader = sdkmetric.NewManualReader()
-
-func TestMain(m *testing.M) {
-	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(metricReader)))
-	os.Exit(m.Run())
-}
-
-// counterValue returns the current sum of the named counter.
-func counterValue(t *testing.T, name string) int64 {
-	t.Helper()
-	var rm metricdata.ResourceMetrics
-	assert.NilError(t, metricReader.Collect(context.Background(), &rm))
-	var total int64
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if m.Name != name {
-				continue
-			}
-			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
-				total += dp.Value
-			}
-		}
-	}
-	return total
-}
 
 func TestPostgresPubSub_CrossInstance(t *testing.T) {
 	t.Parallel()
@@ -95,7 +62,6 @@ func TestPostgresPubSub_ListenerTerminated(t *testing.T) {
 	ch, cancel, err := ps.Subscribe(t.Context(), orgID)
 	assert.NilError(t, err)
 	defer cancel()
-	reconnects := counterValue(t, "gritz.pubsub.listener_reconnects")
 	ps.mu.RLock()
 	pid := ps.listenPID
 	ps.mu.RUnlock()
@@ -139,7 +105,6 @@ func TestPostgresPubSub_ListenerTerminated(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for notification")
 	}
-	assert.Equal(t, counterValue(t, "gritz.pubsub.listener_reconnects"), reconnects+1)
 }
 
 func TestPostgresPubSub_Publish_Truncated(t *testing.T) {
@@ -154,7 +119,6 @@ func TestPostgresPubSub_Publish_Truncated(t *testing.T) {
 	ch, cancel, err := ps.Subscribe(t.Context(), orgID)
 	assert.NilError(t, err)
 	defer cancel()
-	truncated := counterValue(t, "gritz.pubsub.truncated_payloads")
 
 	// Act - publish a notification whose message is over the payload limit
 	sent := model.Notification{
@@ -167,7 +131,7 @@ func TestPostgresPubSub_Publish_Truncated(t *testing.T) {
 	err = ps.Publish(t.Context(), sent)
 	assert.NilError(t, err)
 
-	// Assert - delivered with the message cut to fit, and counted
+	// Assert - delivered with the message cut to fit
 	var got model.Notification
 	select {
 	case got = <-ch:
@@ -180,5 +144,4 @@ func TestPostgresPubSub_Publish_Truncated(t *testing.T) {
 	assert.Assert(t, len(b) <= maxPayload, "payload is %d bytes", len(b))
 	assert.Assert(t, len(b) > maxPayload-len(ellipsis), "payload is %d bytes, truncated more than needed", len(b))
 	assert.Equal(t, got.ChannelMessage, strings.Repeat("x", len(got.ChannelMessage)-len(ellipsis))+ellipsis)
-	assert.Equal(t, counterValue(t, "gritz.pubsub.truncated_payloads"), truncated+1)
 }
