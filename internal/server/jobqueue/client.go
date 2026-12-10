@@ -3,9 +3,7 @@ package jobqueue
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/store"
@@ -30,12 +28,6 @@ var (
 	QueueSchedules = "schedules"
 )
 
-// queues returns the queues every client works. A function, not a variable:
-// the names are read after init functions have set them.
-func queues() []string {
-	return []string{QueueEvents, QueueReactions, QueueSchedules}
-}
-
 // poolMaxConns caps the connections River's own queries take.
 const poolMaxConns = 10
 
@@ -56,7 +48,7 @@ type Params struct {
 // Config is the River client's settings.
 type Config struct {
 	DSN     string
-	Workers int // max jobs worked at once per queue; above 0
+	Workers int // max jobs worked at once per queue, but for the schedules queue, which works one; above 0
 }
 
 // Client is the server's River client. It owns its pool, its worker bundle
@@ -89,13 +81,13 @@ func New(params Params) (*Client, error) {
 		return nil, err
 	}
 	workers := river.NewWorkers()
-	qs := map[string]river.QueueConfig{}
-	for _, q := range queues() {
-		qs[q] = river.QueueConfig{MaxWorkers: cfg.Workers}
-	}
 	rc, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Schema:  store.RiverSchema,
-		Queues:  qs,
+		Schema: store.RiverSchema,
+		Queues: map[string]river.QueueConfig{
+			QueueEvents:    {MaxWorkers: cfg.Workers},
+			QueueReactions: {MaxWorkers: cfg.Workers},
+			QueueSchedules: {MaxWorkers: 1},
+		},
 		Workers: workers,
 		Logger:  cmp.Or(params.Log, slog.With("component", "jobs")),
 	})
@@ -135,7 +127,6 @@ type periodicArgs interface {
 func (c *Client) AddPeriodicWorker[T periodicArgs](interval time.Duration, args T, w river.Worker[T]) {
 	c.AddWorker(w)
 	opts := args.InsertOpts()
-	checkQueue(args.Kind(), opts.Queue)
 	c.river.PeriodicJobs().Add(river.NewPeriodicJob(
 		river.PeriodicInterval(interval),
 		func() (river.JobArgs, *river.InsertOpts) { return args, &opts },
@@ -173,16 +164,8 @@ func (c *Client) InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, op
 			o.Queue = a.InsertOpts().Queue
 		}
 	}
-	checkQueue(args.Kind(), o.Queue)
 	_, err := c.river.InsertTx(ctx, tx, args, &o)
 	return err
-}
-
-// checkQueue panics unless queue is one the clients work.
-func checkQueue(kind, queue string) {
-	if !slices.Contains(queues(), queue) {
-		panic(fmt.Sprintf("jobqueue: job kind %q inserted on queue %q, which no client works", kind, queue))
-	}
 }
 
 // CompleteTx completes job in tx, so that the job completes when the
