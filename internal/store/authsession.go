@@ -32,3 +32,9 @@ func (s *Store) PutAuthSession(ctx context.Context, id string, data []byte, expi
 func (s *Store) DeleteAuthSession(ctx context.Context, id string) error {
 	return s.q(nil).DeleteAuthSession(ctx, id)
 }
+
+// DeleteExpiredAuthSessions deletes every session past its expiry and returns
+// how many it deleted. Reads already treat those sessions as missing.
+func (s *Store) DeleteExpiredAuthSessions(ctx context.Context) (int64, error) {
+	return s.q(nil).DeleteExpiredAuthSessions(ctx)
+}

@@ -99,3 +99,32 @@ func TestDeleteAuthSession_Missing(t *testing.T) {
 	// Assert
 	assert.NilError(t, err)
 }
+
+func TestDeleteExpiredAuthSessions(t *testing.T) {
+	t.Parallel()
+	// Arrange - an expired session and a live one
+	s := teststore.New(t)
+	expired := uuid.NewString()
+	err := s.PutAuthSession(t.Context(), expired, []byte("expired"), time.Now().Add(-time.Second))
+	assert.NilError(t, err)
+	live := uuid.NewString()
+	err = s.PutAuthSession(t.Context(), live, []byte("live"), time.Now().Add(time.Hour))
+	assert.NilError(t, err)
+
+	// Act
+	_, err = s.DeleteExpiredAuthSessions(t.Context())
+
+	// Assert - the expired row is gone and the live one is kept
+	assert.NilError(t, err)
+	var kept []string
+	err = s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
+		rows, err := tx.Query(t.Context(), "SELECT id::text FROM auth_sessions WHERE id = ANY($1::uuid[])", []string{expired, live})
+		if err != nil {
+			return err
+		}
+		kept, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	assert.NilError(t, err)
+	assert.DeepEqual(t, kept, []string{live})
+}

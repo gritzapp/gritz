@@ -8,3 +8,6 @@ ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, expires_at = EXCLUDED.expir
 
 -- name: DeleteAuthSession :exec
 DELETE FROM auth_sessions WHERE id = $1;
+
+-- name: DeleteExpiredAuthSessions :execrows
+DELETE FROM auth_sessions WHERE expires_at <= now();

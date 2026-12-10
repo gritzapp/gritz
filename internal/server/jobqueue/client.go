@@ -30,6 +30,9 @@ var (
 	// QueueArchive auto-archives tasks, apart from routing so that a backlog
 	// of route jobs never delays an archive.
 	QueueArchive = "archive"
+	// QueueSweep deletes expired rows, apart from routing so that a backlog
+	// of route jobs never delays a sweep.
+	QueueSweep = "sweep"
 )
 
 // poolMaxConns caps the connections River's own queries take.
@@ -92,6 +95,7 @@ func New(params Params) (*Client, error) {
 			QueueReactions: {MaxWorkers: cfg.Workers},
 			QueueSchedules: {MaxWorkers: 1},
 			QueueArchive:   {MaxWorkers: 1},
+			QueueSweep:     {MaxWorkers: 1},
 		},
 		Workers: workers,
 		Logger:  cmp.Or(params.Log, slog.With("component", "jobs")),
@@ -185,7 +189,7 @@ func (c *Client) UnfinishedJobs(ctx context.Context, kind string) iter.Seq2[*riv
 		const page = 1000
 		params := river.NewJobListParams().
 			Kinds(kind).
-			Queues(QueueEvents, QueueReactions, QueueSchedules, QueueArchive).
+			Queues(QueueEvents, QueueReactions, QueueSchedules, QueueArchive, QueueSweep).
 			States(
 				rivertype.JobStateAvailable,
 				rivertype.JobStatePending,
