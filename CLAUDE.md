@@ -126,7 +126,7 @@ Design proposals are docs pages too, in `docs/src/content/docs/proposals/{draft,
 
 `docs-pages.yml` deploys master to the `gh-pages` root, and `docs-preview.yml` builds every PR that touches `docs/` or `diagrams/` under `/pr/<n>/` (diagrams included) and comments a preview link. Both publish through `.github/scripts/deploy-gh-pages.sh`, which force-pushes `gh-pages` as a single orphan commit, so the branch carries no history.
 
-**Code PRs don't update the user docs.** An agent with a push trigger creates a task for every push to `master` that changes code. The task reviews the push and opens a `docs:` PR when a page no longer describes behaviour a user or operator can see: a flag, a workspace field, an envelope field, a trigger or link-kind semantic, an MCP tool. Where the matching page doesn't exist yet, there is nothing to update. The table below and "What belongs in the docs" are that task's guide.
+**Code PRs don't update the user docs; docs are the last step of a piece of work.** Once all of an effort's code has landed on `master`, one task reviews everything the effort changed and opens a single `docs:` PR when a page no longer describes behaviour a user or operator can see: a flag, a workspace field, an envelope field, a trigger or link-kind semantic, an MCP tool. Where the matching page doesn't exist yet, there is nothing to update, and when nothing needs changing the task opens no PR and says so. The table below and "What belongs in the docs" are that task's guide.
 
 | Code | Docs |
 | --- | --- |

@@ -223,6 +223,8 @@ You pick up a top-level issue the human has moved into **Ready**. Two cases:
   ordered list of thin slices, each with *Delivers / Depends on / Verifiable by*. If there is
   no such breakdown, produce the ordered slice list yourself and **confirm it with the user**.
 - **Confirm the order and the first slice** with the user.
+- **Add the docs layer last:** `<proposal-slug> LN: docs`, after the code layers (see [The
+  docs step](#the-docs-step)). Don't fold docs changes into the code layers.
 - **Move the parent to In progress**, and **create one sub-issue per layer** under it —
   titled `<proposal-slug> LN: <description>`, linked as a GitHub sub-issue, body `Part of
   #<parent>`. All layer sub-issues start in **Ready**.
@@ -249,8 +251,8 @@ You pick up a top-level issue the human has moved into **Ready**. Two cases:
    progress ticks up), then return to step 1 for the next layer, which is waiting in *Ready*.
 7. **Track.** Tell the user which layers are done, which is in flight, and what's next.
 
-When the final layer is Done, **move the parent to Done and close it**, and report the plan
-complete. If the user wants normal notifications back afterward, `channel_unmute(org=<org>, all=true)`.
+When the final code layer is Done, run the [docs step](#the-docs-step) as the last layer. When
+it is Done, **move the parent to Done and close it**, and report the plan complete. If the user wants normal notifications back afterward, `channel_unmute(org=<org>, all=true)`.
 
 ### Notification discipline
 
@@ -364,12 +366,29 @@ moves to Done only when the user says the refactor is finished.
 5. **Merge, then go back to step 1.** The user merges. Tell them what landed, then look at the
    code again and decide the next step together.
 
-**Ending.** The loop ends when the user says the goal holds (or drops it). Move the issue to
-Done and close it.
+**Ending.** The loop ends when the user says the goal holds (or drops it). Run [the docs
+step](#the-docs-step) over the step PRs, then move the issue to Done and close it.
 
 **Resuming.** A refactoring-loop issue in In progress with no sub-issues: find its linked PRs.
 An open one is the step in review; if all are merged, you are at step 1 — read the code and
 ask the user what's next. Never invent the next step from an old conversation.
+
+## The docs step
+
+Code PRs don't touch the user docs (see "Docs" in `CLAUDE.md`). Docs come last, once all of a
+piece of work's code is on `master`: the final layer of a layer cake, after the last step of a
+refactoring loop, or after a single-PR effort's PR merges.
+
+- **One task, one PR, over the whole effort.** Delegate a task that reads every PR of the
+  effort (list them by number), and checks the pages the code-to-docs table in `CLAUDE.md`
+  names against what a user or operator now sees. It edits pages in place, builds with
+  `cd docs && pnpm build`, and opens one PR titled `docs: <what changed>`, body `Part of
+  #<layer or issue>`.
+- **No change is a valid outcome.** Most refactors and internal changes need no docs. The task
+  then opens no PR and reports why in a line; the docs layer moves straight to Done.
+- **Don't ask it to document history** ("now", "previously") or internals; `CLAUDE.md`'s "What
+  belongs in the docs" is the guide. Never touch the proposals.
+- Review and merge it like any other layer.
 
 ## Handling task notifications
 
