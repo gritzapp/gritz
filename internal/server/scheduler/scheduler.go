@@ -118,9 +118,10 @@ func New(params Params) *Scheduler {
 	return s
 }
 
-// Register adds the tick job to c. Call before c starts.
-func (s *Scheduler) Register(c *jobqueue.Client) {
-	c.AddPeriodicWorker(s.interval, TickArgs{}, s)
+// PeriodicWorkerArgs returns the arguments of the jobqueue.Client
+// AddPeriodicWorker call that registers the tick job.
+func (s *Scheduler) PeriodicWorkerArgs() (time.Duration, TickArgs, river.Worker[TickArgs]) {
+	return s.interval, TickArgs{}, s
 }
 
 // Work runs one Tick.

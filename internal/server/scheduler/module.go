@@ -18,5 +18,5 @@ var Module = fx.Module("scheduler",
 		func(st *store.Store) Store { return st },
 		func(c *jobqueue.Client) Events { return c },
 	),
-	fx.Invoke(func(c *jobqueue.Client, s *Scheduler) { s.Register(c) }),
+	fx.Invoke(func(c *jobqueue.Client, s *Scheduler) { c.AddPeriodicWorker(s.PeriodicWorkerArgs()) }),
 )
