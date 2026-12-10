@@ -44,25 +44,29 @@ func (s *Store) GetOrg(ctx context.Context, tx pgx.Tx, id int64) (*model.Org, er
 	}, nil
 }
 
-func (s *Store) ListOrgsByMember(ctx context.Context, tx pgx.Tx, userID string) ([]*model.Org, error) {
+// ListOrgsByMember returns the non-archived orgs userID is a member of, each
+// with the user's role in it.
+func (s *Store) ListOrgsByMember(ctx context.Context, tx pgx.Tx, userID string) ([]*model.OrgMembership, error) {
 	rows, err := s.q(tx).ListOrgsByMember(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	orgs := make([]*model.Org, len(rows))
+	memberships := make([]*model.OrgMembership, len(rows))
 	for i, row := range rows {
-		orgs[i] = &model.Org{
-			ID:                   row.ID,
-			Name:                 row.Name,
-			Owner:                row.Owner,
-			Archived:             row.Archived,
-			CreatedAt:            row.CreatedAt,
-			UpdatedAt:            row.UpdatedAt,
-			GitHubInstallationID: row.GithubInstallationID.Int64,
-			Role:                 model.OrgRole(row.Role),
+		memberships[i] = &model.OrgMembership{
+			Org: model.Org{
+				ID:                   row.ID,
+				Name:                 row.Name,
+				Owner:                row.Owner,
+				Archived:             row.Archived,
+				CreatedAt:            row.CreatedAt,
+				UpdatedAt:            row.UpdatedAt,
+				GitHubInstallationID: row.GithubInstallationID.Int64,
+			},
+			Role: model.OrgRole(row.Role),
 		}
 	}
-	return orgs, nil
+	return memberships, nil
 }
 
 // CountOrgMembershipsByUser returns the number of non-archived orgs the user

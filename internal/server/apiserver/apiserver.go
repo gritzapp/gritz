@@ -137,14 +137,14 @@ func (s *Server) GetCaller(ctx context.Context, req *gritzv1.GetCallerRequest) (
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	var role model.OrgRole
 	if caller.ID != "" {
-		role, err := s.store.GetOrgMemberRole(ctx, nil, caller.OrgID, caller.ID)
+		role, err = s.store.GetOrgMemberRole(ctx, nil, caller.OrgID, caller.ID)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
-		org.Role = role
 	}
-	return &gritzv1.GetCallerResponse{Org: protoconv.OrgToProto(org)}, nil
+	return &gritzv1.GetCallerResponse{Org: protoconv.OrgToProto(org, role)}, nil
 }
 
 func (s *Server) GetProfile(ctx context.Context, req *gritzv1.GetProfileRequest) (*gritzv1.GetProfileResponse, error) {
@@ -169,6 +169,6 @@ func (s *Server) GetProfile(ctx context.Context, req *gritzv1.GetProfileRequest)
 		DefaultOrgId:     user.DefaultOrgID,
 		GithubAccount:    protoconv.UserToGitHubAccountProto(user),
 		AtlassianAccount: protoconv.UserToAtlassianAccountProto(user),
-		Orgs:             slicex.Map(orgs, protoconv.OrgToProto),
+		Orgs:             slicex.Map(orgs, protoconv.OrgMembershipToProto),
 	}, nil
 }

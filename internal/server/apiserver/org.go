@@ -57,8 +57,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "org created", "id", org.ID, "name", org.Name, "owner", caller.ID)
-	org.Role = model.OrgRoleOwner
-	return &gritzv1.CreateOrgResponse{Org: protoconv.OrgToProto(org)}, nil
+	return &gritzv1.CreateOrgResponse{Org: protoconv.OrgToProto(org, model.OrgRoleOwner)}, nil
 }
 
 // requireRole returns the caller's role in orgID, or PermissionDenied when the
@@ -91,7 +90,7 @@ func (s *Server) ListOrgs(ctx context.Context, req *gritzv1.ListOrgsRequest) (*g
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.ListOrgsResponse{Orgs: slicex.Map(orgs, protoconv.OrgToProto)}, nil
+	return &gritzv1.ListOrgsResponse{Orgs: slicex.Map(orgs, protoconv.OrgMembershipToProto)}, nil
 }
 
 func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (*gritzv1.DeleteOrgResponse, error) {

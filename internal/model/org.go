@@ -43,16 +43,20 @@ func (r OrgRole) AtLeast(min OrgRole) bool {
 
 // Org represents an organisation that owns resources.
 type Org struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Owner string `json:"owner"`
-	// Role is the requesting user's role, set only by ListOrgsByMember.
-	Role                   OrgRole   `json:"role,omitempty"`
+	ID                     int64     `json:"id"`
+	Name                   string    `json:"name"`
+	Owner                  string    `json:"owner"`
 	Archived               bool      `json:"archived"`
 	CreatedAt              time.Time `json:"created_at"`
 	UpdatedAt              time.Time `json:"updated_at"`
 	GitHubInstallationID   int64     `json:"github_installation_id"`
 	AtlassianWebhookSecret string    `json:"atlassian_webhook_secret"`
+}
+
+// OrgMembership is an org together with one user's role in it.
+type OrgMembership struct {
+	Org  Org
+	Role OrgRole
 }
 
 // OrgMember represents a user's membership in an organisation.
