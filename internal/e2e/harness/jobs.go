@@ -18,9 +18,13 @@ import (
 	"github.com/gritzapp/gritz/internal/x/fxx"
 )
 
-// queueSuffix sets this test process's queues apart: test processes share the
+// init sets this test process's queues apart: test processes share the
 // database, and a client must not work another process's jobs.
-var queueSuffix = "-e2e-" + uuid.NewString()
+func init() {
+	suffix := "-e2e-" + uuid.NewString()
+	jobqueue.QueueEvents += suffix
+	jobqueue.QueueReactions += suffix
+}
 
 var (
 	processOnce sync.Once
@@ -40,9 +44,8 @@ func startProcessJobs(st *store.Store) (*jobqueue.Client, error) {
 			// Started below and never stopped: no app owns it.
 			Lifecycle: fxx.NopLifecycle,
 			Config: jobqueue.Config{
-				DSN:         os.Getenv("TEST_DATABASE_URL"),
-				Workers:     10,
-				QueueSuffix: queueSuffix,
+				DSN:     os.Getenv("TEST_DATABASE_URL"),
+				Workers: 10,
 			},
 			Store: st,
 			Log:   slog.New(slog.DiscardHandler),
@@ -87,7 +90,7 @@ func (s *Server) drainEvents() {
 				SELECT count(*) FROM `+store.RiverSchema+`.river_job
 				WHERE kind = $1 AND queue = $2 AND (args->>'org_id')::bigint = ANY($3)
 				AND finalized_at IS NULL`,
-				jobqueue.RouteArgs{}.Kind(), jobqueue.QueueEvents+queueSuffix, orgs,
+				jobqueue.RouteArgs{}.Kind(), jobqueue.QueueEvents, orgs,
 			).Scan(&n)
 		})
 		if err != nil {
