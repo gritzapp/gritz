@@ -17,11 +17,8 @@ import (
 	"go.uber.org/fx"
 )
 
-// Channel is the Postgres channel notifications are sent on. Set it only from
-// an init function, before any PostgresPubSub is built: a test process gives
-// its channel a unique name so that test processes sharing a database each
-// receive only their own notifications.
-var Channel = "gritz_notify"
+// Channel is the Postgres channel notifications are sent on.
+const Channel = "gritz_notify"
 
 // maxPayload is the largest NOTIFY payload Postgres accepts: it must be
 // shorter than 8000 bytes.

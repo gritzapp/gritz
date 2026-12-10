@@ -16,7 +16,6 @@ import (
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/jobqueue/testjobqueue"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
@@ -45,9 +44,6 @@ type Server struct {
 	// jobs enqueues the scheduler's events and lists the route jobs
 	// drainEvents waits on.
 	jobs *jobqueue.Client
-	// pubsub is the server's Publisher; Subscribe publishes its sync marker
-	// on it.
-	pubsub pubsub.Publisher
 }
 
 // Client returns a client that calls the server with token.

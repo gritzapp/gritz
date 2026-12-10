@@ -25,7 +25,6 @@ import (
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
 	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
-	"github.com/gritzapp/gritz/internal/server/pubsub/testpubsub"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 )
@@ -75,14 +74,12 @@ func New(t *testing.T, opts *Options) *Harness {
 		t.Fatal(err)
 	}
 	jobs := testjobqueue.New(t)
-	ps := testpubsub.New(t)
 	s := &Server{
 		t:       t,
 		Store:   st,
 		appKey:  appKey,
 		timeout: cmp.Or(opts.Timeout, 30*time.Second),
 		jobs:    jobs,
-		pubsub:  ps,
 	}
 	// The server needs its own URL (the Atlassian webhook URL is built from
 	// it); an unstarted test server has already bound its listener.
@@ -90,7 +87,7 @@ func New(t *testing.T, opts *Options) *Harness {
 	t.Cleanup(ts.Close)
 	baseURL := "http://" + ts.Listener.Addr().String()
 	// The server's own modules, on the test's store and the process's job
-	// queue client and pubsub, supplied in place of their modules. The webhooks
+	// queue client, supplied in place of their modules. The webhooks
 	// enqueue their events, and the process's client routes them with this
 	// harness's route worker (see testjobqueue.HandleRoutes); TestEvent fire
 	// and FireSchedule route inline. The harness has no GitHub integration, so
@@ -101,9 +98,6 @@ func New(t *testing.T, opts *Options) *Harness {
 		fx.Supply(
 			fx.Annotate(t.Context(), fx.As(new(context.Context))),
 			st,
-			// The process's pubsub: notifications go through the test
-			// database's LISTEN/NOTIFY, on the process's own channel.
-			fx.Annotate(ps, fx.As(new(pubsub.Publisher)), fx.As(new(pubsub.Subscriber))),
 			appKey,
 			jobs,
 			server.WrapAPI(s.route),
@@ -117,6 +111,9 @@ func New(t *testing.T, opts *Options) *Harness {
 		),
 		apiauth.Module,
 		server.Module,
+		// The local pubsub in place of pubsub.Module's Postgres one: the
+		// harness delivers notifications in process.
+		fx.Provide(fx.Annotate(pubsub.NewLocalPubSub, fx.As(new(pubsub.Publisher)), fx.As(new(pubsub.Subscriber)))),
 		taskservice.Module,
 		notifyserver.Module,
 		eventrouter.Module,
