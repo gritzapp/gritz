@@ -1,11 +1,17 @@
 package archiver
 
-import "go.uber.org/fx"
+import (
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
+	"go.uber.org/fx"
+)
 
-// Module runs the auto-archive loop between start and stop, with the supplied
-// Config. Include it only when the archiver is enabled.
+// Module registers the Archiver as the worker of a tick job that the job
+// queue's client inserts every Config.Interval. Include it only when the
+// archiver is enabled.
 var Module = fx.Module("archiver",
 	fx.Provide(New),
-	// Nothing else takes the Archiver: build it, so that its loop runs.
-	fx.Invoke(func(*Archiver) {}),
+	fx.Invoke(func(c *jobqueue.Client, a *Archiver) {
+		c.AddWorker(a)
+		c.AddPeriodicJob(a.PeriodicJob())
+	}),
 )
