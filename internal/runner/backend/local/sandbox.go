@@ -108,8 +108,9 @@ func (s *sandbox) Status(context.Context) (backend.Status, error) {
 	return backend.StatusSuspended, nil
 }
 
-// Suspend sends SIGTERM to the driver, which stops its run and reports it, as
-// `docker stop` does, and waits for it to exit. A driver still running after
+// Suspend sends SIGTERM to the driver, which exits without stopping its run,
+// as `docker stop` does, and waits for it to exit. The runner only suspends a
+// sandbox with no run in progress. A driver still running after
 // suspendTimeout has its process group killed. The directory stays.
 // Suspending a sandbox whose driver is down is a no-op.
 func (s *sandbox) Suspend(ctx context.Context) error {

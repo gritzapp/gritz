@@ -83,11 +83,6 @@ func setup(t *testing.T, cfg *agent.Config) *testEnv {
 	hs.EnableHTTP2 = true
 	hs.StartTLS()
 	t.Cleanup(hs.Close)
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		assert.NilError(t, srv.Shutdown(ctx))
-	})
 
 	te.cloud = newFakeCloud(hs.URL)
 	te.be, err = New(Options{

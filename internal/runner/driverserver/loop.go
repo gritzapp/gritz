@@ -1,7 +1,6 @@
 package driverserver
 
 import (
-	"context"
 	"log/slog"
 	"sync"
 
@@ -38,8 +37,6 @@ type loop struct {
 	// spec is what runs are started with: the latest a Run stream brought,
 	// or nil before the first.
 	spec *driverv1.RunSpec
-	// closed is set by shutdown; no run starts after it.
-	closed bool
 	// changed is closed and replaced whenever the loop may have become idle.
 	changed chan struct{}
 }
@@ -81,7 +78,7 @@ func (l *loop) observeLocked(events []*gritzv1.Event) {
 // actLocked does what the latest command asks for, given the run record.
 // l.mu is held.
 func (l *loop) actLocked() {
-	if l.closed || l.cmd == nil {
+	if l.cmd == nil {
 		return
 	}
 	rec, hasRec := l.exec.State()
@@ -151,8 +148,8 @@ func (l *loop) changedLocked() {
 
 // idle returns the run record, whether the loop is idle, and a channel closed
 // once that may have changed. The loop is idle when no run is in progress and
-// no newer start or restart is pending, or none can start: the driver is
-// shutting down, or has no spec.
+// no newer start or restart is pending, or none can start because the driver
+// has no spec.
 func (l *loop) idle() (rec runrecord.Record, idle bool, changed <-chan struct{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -165,22 +162,5 @@ func (l *loop) idle() (rec runrecord.Record, idle bool, changed <-chan struct{})
 	case gritzv1.TaskCommand_START, gritzv1.TaskCommand_RESTART:
 		pending = !hasRec || l.cmd.GetVersion() > rec.Version
 	}
-	return rec, !pending || l.closed || l.spec == nil, l.changed
-}
-
-// closing reports whether shutdown has been called.
-func (l *loop) closing() bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.closed
-}
-
-// shutdown stops the run in progress, if any, and waits for it to finish and
-// report, or for ctx to expire. No run starts after shutdown is called.
-func (l *loop) shutdown(ctx context.Context) error {
-	l.mu.Lock()
-	l.closed = true
-	l.changedLocked()
-	l.mu.Unlock()
-	return l.exec.Shutdown(ctx)
+	return rec, !pending || l.spec == nil, l.changed
 }

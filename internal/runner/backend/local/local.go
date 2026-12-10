@@ -44,8 +44,8 @@ const (
 // is 108 bytes, including the terminating NUL.
 const maxSocketPath = 107
 
-// suspendTimeout is how long Suspend lets the driver shut down gracefully after
-// SIGTERM before it kills the driver's process group.
+// suspendTimeout is how long Suspend lets the driver exit after SIGTERM before
+// it kills the driver's process group.
 const suspendTimeout = 30 * time.Second
 
 // exitPoll is how often a signalled driver is checked for having exited.

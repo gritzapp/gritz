@@ -106,13 +106,22 @@ func setup(t *testing.T, cfg *agent.Config, opts testOptions) *testEnv {
 	hs.EnableHTTP2 = true
 	hs.StartTLS()
 	t.Cleanup(hs.Close)
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		assert.NilError(t, srv.Shutdown(ctx))
-	})
+	t.Cleanup(te.halt)
 	te.client = driverv1connect.NewDriverServiceClient(hs.Client(), hs.URL)
 	return te
+}
+
+// halt stops the run in progress, if any, and waits for it to finish and
+// report, and keeps the loop from starting another, as a killed driver
+// process would leave the sandbox.
+func (te *testEnv) halt() {
+	l := te.srv.loop
+	l.mu.Lock()
+	l.cmd = nil
+	l.exec.Stop()
+	done := l.exec.Done()
+	l.mu.Unlock()
+	<-done
 }
 
 func testSpec() *driverv1.RunSpec {
@@ -477,7 +486,7 @@ func TestRun_EventsSurviveRestart(t *testing.T) {
 	te := setup(t, sleepForever, testOptions{})
 	stream := te.run(t, start(1, testVersion), event(5), event(3))
 	te.waitStored(t, 1, 5, 3)
-	assert.NilError(t, te.srv.Shutdown(t.Context()))
+	te.halt()
 	idle(t, stream)
 
 	// Act - a new driver process on the same sandbox
@@ -534,49 +543,6 @@ func TestNew_PendingAfterRestart(t *testing.T) {
 	// Assert - the stored start ran
 	assert.DeepEqual(t, idle(t, stream), &driverv1.Idle{
 		Version:  testVersion,
-		Reported: true,
-	}, protocmp.Transform())
-	assert.Equal(t, len(te.dials()), 1)
-}
-
-func TestShutdown(t *testing.T) {
-	t.Parallel()
-	// Arrange - a running run with its stream open
-	te := setup(t, sleepForever, testOptions{})
-	stream := te.run(t, start(1, testVersion))
-	te.waitRecord(t, testVersion, runrecord.Running)
-
-	// Act
-	assert.NilError(t, te.srv.Shutdown(t.Context()))
-
-	// Assert - the run was stopped and reported before Shutdown returned
-	assert.DeepEqual(t, te.gritz.SubmittedRunnerEvents(), runnerEvents("started", "stopped"), protocmp.Transform())
-	assert.DeepEqual(t, idle(t, stream), &driverv1.Idle{
-		Version:  testVersion,
-		Reported: true,
-	}, protocmp.Transform())
-
-	// Assert - no stream opens afterwards
-	_, _, err := te.call(t, specReq(testSpec()))
-	assert.Equal(t, connect.CodeOf(err), connect.CodeUnavailable)
-	assert.ErrorContains(t, err, "shutting down")
-}
-
-func TestShutdown_Pending(t *testing.T) {
-	t.Parallel()
-	// Arrange - run 5 in progress with run 6 pending
-	te := setup(t, sleepForever, testOptions{})
-	stream := te.run(t, start(1, 5))
-	te.waitRecord(t, 5, runrecord.Running)
-	send(t, stream, start(2, 6))
-	te.waitStored(t, 1, 2)
-
-	// Act
-	assert.NilError(t, te.srv.Shutdown(t.Context()))
-
-	// Assert - run 6 never starts, and the stream goes idle
-	assert.DeepEqual(t, idle(t, stream), &driverv1.Idle{
-		Version:  5,
 		Reported: true,
 	}, protocmp.Transform())
 	assert.Equal(t, len(te.dials()), 1)

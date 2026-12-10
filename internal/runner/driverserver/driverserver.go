@@ -40,10 +40,6 @@ import (
 // how long a dead stream blocks the next Run.
 const DefaultKeepAlive = 15 * time.Second
 
-// httpShutdownTimeout bounds the HTTP server's shutdown once the active run
-// has finished, which leaves only streams sending their Idle.
-const httpShutdownTimeout = 5 * time.Second
-
 // ProvisionedPath is the marker a sandbox gets once a run has written its
 // RunSpec files. Like the files, it lives under Options.PrefixPath.
 const ProvisionedPath = "/gritz/.provisioned"
@@ -121,12 +117,11 @@ func (s *Server) Handler() (string, http.Handler) {
 }
 
 // ListenAndServe serves the service on addr, a TCP address or unix:///path,
-// over HTTP/1.1 and unencrypted HTTP/2, until ctx is cancelled or the listener
-// fails. A socket file left at a unix path is removed before listening, and the
-// socket is removed again on shutdown. Once ctx is cancelled it stops the
-// active run, waits for it to stop and report, however long that takes (the
-// platform's stop timeout bounds it), and shuts down the HTTP server.
-func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
+// over HTTP/1.1 and unencrypted HTTP/2, until the listener fails. A socket file
+// left at a unix path is removed before listening. There is no graceful
+// shutdown: runs are stopped over the Run stream, and a driver that is killed
+// leaves its run record Running, which the next process reconciles.
+func (s *Server) ListenAndServe(addr string) error {
 	mux := http.NewServeMux()
 	mux.Handle(s.Handler())
 	protocols := new(http.Protocols)
@@ -137,30 +132,12 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 		Handler:   mux,
 		Protocols: protocols,
 	}
-	// Closing a unix listener removes its socket file, so the listener is
-	// closed on the way out, through the server.
 	l, err := netx.Listen(addr)
 	if err != nil {
 		return err
 	}
-	errCh := make(chan error, 1)
-	go func() {
-		s.log.Info("driver server listening", "addr", addr)
-		errCh <- hs.Serve(l)
-	}()
-	select {
-	case err := <-errCh:
-		_ = hs.Close()
-		return err
-	case <-ctx.Done():
-	}
-	s.log.Info("shutting down driver server")
-	if err := s.Shutdown(context.Background()); err != nil {
-		return err
-	}
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), httpShutdownTimeout)
-	defer cancel()
-	return hs.Shutdown(shutdownCtx)
+	s.log.Info("driver server listening", "addr", addr)
+	return hs.Serve(l)
 }
 
 // Run serves the runner's stream for one busy period. The first message
@@ -269,14 +246,11 @@ func receive(stream *connect.BidiStream[driverv1.RunRequest, driverv1.RunRespons
 	}
 }
 
-// claim claims the stream: at most one is open at a time, and none once the
-// driver is shutting down. On success the caller must release it.
+// claim claims the stream: at most one is open at a time. On success the
+// caller must release it.
 func (s *Server) claim() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.loop.closing() {
-		return connect.NewError(connect.CodeUnavailable, errors.New("driver is shutting down"))
-	}
 	if s.streaming {
 		return connect.NewError(connect.CodeUnavailable, errors.New("another Run stream is open"))
 	}
@@ -288,12 +262,6 @@ func (s *Server) release() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.streaming = false
-}
-
-// Shutdown stops the current run, if any, and waits for it to finish and
-// report, or for ctx to expire. No run starts after Shutdown is called.
-func (s *Server) Shutdown(ctx context.Context) error {
-	return s.loop.shutdown(ctx)
 }
 
 // Env returns a run's environment: environ, then spec's env, then its

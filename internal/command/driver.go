@@ -51,8 +51,19 @@ var DriverCommand = &cli.Command{
 		if err != nil {
 			return err
 		}
-		ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
-		defer stop()
+		// A signal kills the driver: stops arrive over the Run stream, so a
+		// signal means the sandbox is going away (a suspend with no run in
+		// progress, a host shutdown) or something hit the driver by mistake.
+		// It exits without stopping the run, so a run cut off this way is not
+		// reported as stopped: its record stays Running, and the next driver
+		// process or the runner's lost-report backstop reports it failed.
+		sigs := make(chan os.Signal, 1)
+		signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+		go func() {
+			sig := <-sigs
+			slog.Warn("driver killed by signal", "signal", sig)
+			os.Exit(128 + int(sig.(syscall.Signal)))
+		}()
 		if cmd.Bool("aws-lambda-hooks") {
 			// Lambda calls the MicroVM lifecycle hooks on their own port. The run
 			// arrives over driver.v1 and the runner drives suspend and resume, so
@@ -77,6 +88,6 @@ var DriverCommand = &cli.Command{
 				slog.Error("lambda hooks stopped", "err", err)
 			}()
 		}
-		return srv.ListenAndServe(ctx, cmd.String("addr"))
+		return srv.ListenAndServe(cmd.String("addr"))
 	},
 }

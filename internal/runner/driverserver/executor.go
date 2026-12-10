@@ -51,10 +51,6 @@ type Executor struct {
 	newClient  func(serverURL, token string) gritzclient.Client
 	log        *slog.Logger
 
-	// runs tracks the goroutine of the current run, so Shutdown can wait for
-	// it.
-	runs sync.WaitGroup
-
 	mu sync.Mutex
 	// rec mirrors the run record on disk; hasRec is false until the sandbox
 	// has started its first run. rec.State is Running exactly while a run
@@ -68,8 +64,6 @@ type Executor struct {
 	// done is closed once the current run has finished and its record is
 	// written. It starts closed.
 	done chan struct{}
-	// closed is set by Shutdown; no run starts after it.
-	closed bool
 }
 
 // NewExecutor returns an executor, reconciling the run record first: a record
@@ -125,29 +119,26 @@ func (e *Executor) Done() <-chan struct{} {
 // which provisions the spec's files first. The record is written before
 // anything else, so a run that fails to provision is still a run of version:
 // it finishes unreported. Start must not be called while a run is in
-// progress, or once Shutdown has been called.
+// progress.
 func (e *Executor) Start(version int64, spec *driverv1.RunSpec) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.hasRec && e.rec.State == runrecord.Running {
 		panic("driverserver: Executor.Start called while a run is in progress")
 	}
-	if e.closed {
-		panic("driverserver: Executor.Start called after Shutdown")
-	}
 	rec := runrecord.Record{Version: version, State: runrecord.Running}
 	if err := runrecord.Write(e.recordPath, rec); err != nil {
 		return err
 	}
 	e.rec, e.hasRec = rec, true
-	// Only Stop and Shutdown cancel a run; no request's context reaches it.
+	// Only Stop cancels a run; no request's context reaches it.
 	ctx, cancel := context.WithCancelCause(context.Background())
 	done := make(chan struct{})
 	e.cancel, e.done, e.stopping = cancel, done, false
-	e.runs.Go(func() {
+	go func() {
 		defer cancel(nil)
 		e.execute(ctx, version, spec, done)
-	})
+	}()
 	return nil
 }
 
@@ -274,24 +265,4 @@ func (e *Executor) stop() {
 	e.log.Info("stopping run", "version", e.rec.Version)
 	e.stopping = true
 	e.cancel(agent.ErrStop)
-}
-
-// Shutdown stops the current run, if any, and waits for it to finish and
-// report, or for ctx to expire. No run may start after Shutdown is called.
-func (e *Executor) Shutdown(ctx context.Context) error {
-	e.mu.Lock()
-	e.closed = true
-	e.stop()
-	e.mu.Unlock()
-	done := make(chan struct{})
-	go func() {
-		e.runs.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
 }
