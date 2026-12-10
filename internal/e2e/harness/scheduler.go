@@ -18,7 +18,6 @@ func (o *Org) FireSchedule(agentID, id int64) {
 	t := o.server.t
 	t.Helper()
 	sched := scheduler.New(scheduler.Params{
-		// The tick is driven below; no tick job is inserted.
 		Store:  claimOne{Store: o.server.Store, orgID: o.ID, agentID: agentID, id: id},
 		Tasks:  o.server.tasks,
 		Events: o.server.jobs,
