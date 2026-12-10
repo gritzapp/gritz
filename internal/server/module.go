@@ -66,7 +66,8 @@ var DevUserModule = fx.Module("devuser",
 )
 
 // HTTPModule serves the Server on Config.Addr between start and stop. List it
-// last, so that the server stops taking requests before anything else stops.
+// last, so that the server stops taking requests before anything else stops,
+// and its shell sessions are cleaned up while the database is still open.
 var HTTPModule = fx.Module("http",
 	fx.Invoke(func(lc fx.Lifecycle, sd fx.Shutdowner, cfg Config, srv *Server) {
 		httpServer := &http.Server{Addr: cfg.Addr, Handler: srv.Handler()}
@@ -91,7 +92,14 @@ var HTTPModule = fx.Module("http",
 			},
 			OnStop: func(ctx context.Context) error {
 				slog.Info("shutdown signal received")
-				return httpServer.Shutdown(ctx)
+				err := httpServer.Shutdown(ctx)
+				// Shutdown doesn't track the shell legs' hijacked WebSocket
+				// connections, so tear the sessions down here. Close returns
+				// once each one's OnClose has cleared its task's
+				// shell_session, so the task's next start runs the agent
+				// instead of serving a shell for a session that is gone.
+				srv.shell.Close()
+				return err
 			},
 		})
 	}),

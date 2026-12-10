@@ -34,6 +34,9 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
+// ErrClosed is returned by Seed once Close has been called.
+var ErrClosed = errors.New("shell registry is shutting down")
+
 // OrgResolver validates that a user can attach to the requested org and returns
 // the resolved org id (e.g. the user's default if 0 was passed). It is the same
 // interface notifyserver declares for its SSE handler; the browser attach leg
@@ -55,6 +58,11 @@ type Registry struct {
 
 	mu       sync.Mutex
 	sessions map[string]*entry
+	// closed is set by Close; Seed refuses new sessions once it is.
+	closed bool
+	// teardowns counts the sessions whose teardown goroutine (eviction plus
+	// onClose) has not finished. Close waits on it.
+	teardowns sync.WaitGroup
 }
 
 // entry is a registered session plus the identity that owns it: the attach leg
@@ -146,6 +154,9 @@ func (r *Registry) Seed(id string, orgID, taskID int64) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closed {
+		return ErrClosed
+	}
 	if _, ok := r.sessions[id]; ok {
 		return fmt.Errorf("shellserver: session %q already exists", id)
 	}
@@ -158,20 +169,23 @@ func (r *Registry) Seed(id string, orgID, taskID int64) error {
 	// Evict the session from the map once it tears down — regardless of which path
 	// (establishment timeout with zero or one leg, a dropped leg, or Close) got
 	// there. This is the single place a session leaves the map.
-	go func() {
+	r.teardowns.Go(func() {
 		<-session.Done()
 		r.remove(id)
 		if r.onClose != nil {
 			r.onClose(id, orgID)
 		}
-	}()
+	})
 	return nil
 }
 
-// Close tears down every live session, disconnecting any connected legs. It is
-// the registry-level cleanup hook for server shutdown.
+// Close tears down every live session, disconnecting any connected legs, and
+// returns once each session's OnClose has run, including sessions that were
+// already tearing down. It is the registry-level cleanup hook for server
+// shutdown. Once it has been called, Seed fails with ErrClosed.
 func (r *Registry) Close() {
 	r.mu.Lock()
+	r.closed = true
 	var sessions []*shellrelay.Session
 	for _, e := range r.sessions {
 		sessions = append(sessions, e.session)
@@ -180,6 +194,7 @@ func (r *Registry) Close() {
 	for _, s := range sessions {
 		s.Close()
 	}
+	r.teardowns.Wait()
 }
 
 // Has reports whether a session with the given id is registered. Used by tests.
