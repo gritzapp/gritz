@@ -28,8 +28,10 @@ sessions are stored in Postgres "so they … work on every replica"
 behind a load balancer, a mutation served by replica A never reaches a runner
 or browser whose SSE stream is held by replica B: the runner falls back to its
 poll interval and the web UI goes stale until something else refetches. That
-rules out running more than one replica, and so rules out overlapping deploys
-and failover.
+rules out running more than one replica, and it bites today: dokku's
+zero-downtime deploys run the old and the new container side by side until the
+old one is retired, and during that window a notification published on one is
+lost to the SSE streams held by the other.
 
 The server already depends on Postgres, and Postgres `LISTEN`/`NOTIFY` is a
 cross-session pub/sub bus: any session can `NOTIFY` a channel and every session
@@ -37,8 +39,11 @@ cross-session pub/sub bus: any session can `NOTIFY` a channel and every session
 infrastructure.
 
 The shell relay registry (`shellserver.Registry`) is also in-memory and
-documented as single-instance. Cross-replica shell rendezvous is out of scope
-here; see Open Questions.
+documented as single-instance: the driver leg and the attach leg of a
+`gritz shell` must reach the same server. Cross-replica `gritz shell` stays
+unsupported and is out of scope for this proposal, so the server still runs as
+one replica in steady state. This change still pays off now, because it makes
+the deploy overlap above deliver notifications across both containers.
 
 ## Design
 
@@ -114,6 +119,23 @@ while the listener is down, and the SSE handler already answers that with
 The SSE handler reads `case n := <-ch` without checking for a closed channel;
 it changes to `case n, ok := <-ch` and returns when `!ok`, ending the response.
 
+`/healthz` is unchanged and doesn't look at the listener. A replica whose
+listener is down refuses subscriptions until it is back, and clients retry, so
+there is nothing for a health check to add.
+
+#### Metrics
+
+`PostgresPubSub` registers two counters on the global meter
+(`otel.Meter("github.com/gritzapp/gritz/internal/server/pubsub")`, the pattern
+`shellserver` uses), so delivery gaps are visible:
+
+- `gritz.pubsub.listener_reconnects` (`{reconnect}`): incremented each time the
+  listener re-establishes `LISTEN` after its connection failed.
+- `gritz.pubsub.truncated_payloads` (`{notification}`): incremented each time
+  `Publish` truncates a `ChannelMessage` to fit the payload limit.
+
+As in `shellserver`, failing to register a counter is logged, not fatal.
+
 ### API
 
 ```go
@@ -175,24 +197,28 @@ per-process suffix the River queues use (`jobqueue`'s queue names).
 
 2. **`PostgresPubSub`** — Delivers: `NewPostgresPubSub`, `Publish` with the
    payload truncation, the dedicated listen connection feeding `LocalPubSub`,
-   reconnect with backoff, `CloseAll` on a gap and `Subscribe` failing while
-   down. Not wired in. Depends on: (1). Verifiable by: tests against the test
+   reconnect with backoff, `CloseAll` on a gap, `Subscribe` failing while
+   down, and the `gritz.pubsub.listener_reconnects` and
+   `gritz.pubsub.truncated_payloads` counters. Not wired in. Depends on: (1). Verifiable by: tests against the test
    Postgres: a notification published through one `PostgresPubSub` reaches a
    subscriber of a second instance on the same database; terminating the
    listener's backend (`pg_terminate_backend`) closes subscriptions, and
-   delivery resumes after reconnect; an oversized `ChannelMessage` is
-   truncated and delivered.
+   delivery resumes after reconnect and the reconnect counter is incremented;
+   an oversized `ChannelMessage` is truncated and delivered, and the
+   truncation counter is incremented.
 
 3. **Wire it in** — Delivers: `pubsub.Module` provides `PostgresPubSub`.
    Depends on: (2). Verifiable by: the e2e suite, which subscribes to `/events`
    and asserts on notifications, passes unchanged; locally, a mutation still
    wakes the dev runner and updates the web UI.
 
-4. **Operator docs** — Delivers: `operators/overview` and `operators/server`
-   say the server can run as several replicas behind a load balancer (with the
-   shell caveat while that remains). Depends on: (3). Verifiable by:
-   `cd docs && pnpm build`. Raising the replica count in production is an ops
-   change in the infra repo, not part of this stack.
+4. **Operator docs** — Delivers: `operators/server` notes, beside `--db`,
+   that the server holds one long-lived connection that `LISTEN`s, so the
+   connection string must reach Postgres directly or through a pooler in
+   session mode (not PgBouncer's transaction mode). It keeps describing one
+   server: the shell relay still needs a single replica. No operator page
+   covers metrics, so the counters get no page. Depends on: (3). Verifiable by:
+   `cd docs && pnpm build`.
 
 ## Trade-offs
 
@@ -225,15 +251,3 @@ Alternatives considered:
   every payload under the limit.
 - **River's own LISTEN connection.** River already listens on Postgres for job
   wake-ups, but its notifier isn't a public API for arbitrary channels.
-
-## Open Questions
-
-- **The shell relay.** `shellserver.Registry` holds rendezvous sessions in
-  memory, so with several replicas the driver leg and the attach leg of a
-  `gritz shell` must land on the same one. Is that a separate proposal (sticky
-  routing on the session ID, or relaying between replicas), and does running
-  several replicas wait for it?
-- **Health.** Should `/health` report unhealthy while the listener is
-  reconnecting, so a load balancer stops sending SSE clients to that replica?
-- **Observability.** A counter for listener reconnects and one for truncated
-  payloads would make delivery gaps visible.
