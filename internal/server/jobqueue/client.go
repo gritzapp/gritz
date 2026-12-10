@@ -3,6 +3,7 @@ package jobqueue
 import (
 	"cmp"
 	"context"
+	"iter"
 	"log/slog"
 
 	"github.com/gritzapp/gritz/internal/store"
@@ -175,32 +176,39 @@ func (c *Client) CompleteTx[T river.JobArgs](ctx context.Context, tx pgx.Tx, job
 	return err
 }
 
-// UnfinishedJobs returns the jobs of kind on the client's queues that River
-// has yet to finalize, oldest first. It exists for the e2e harness, which
+// UnfinishedJobs yields the jobs of kind on the client's queues that River
+// has yet to finalize, oldest first, fetching them a page at a time. An error
+// is yielded once and ends the sequence. It exists for the e2e harness, which
 // waits on them.
-func (c *Client) UnfinishedJobs(ctx context.Context, kind string) ([]*rivertype.JobRow, error) {
-	const page = 1000
-	params := river.NewJobListParams().
-		Kinds(kind).
-		Queues(QueueEvents, QueueReactions, QueueSchedules, QueueArchive).
-		States(
-			rivertype.JobStateAvailable,
-			rivertype.JobStatePending,
-			rivertype.JobStateScheduled,
-			rivertype.JobStateRunning,
-			rivertype.JobStateRetryable,
-		).
-		First(page)
-	var jobs []*rivertype.JobRow
-	for {
-		res, err := c.river.JobList(ctx, params)
-		if err != nil {
-			return nil, err
+func (c *Client) UnfinishedJobs(ctx context.Context, kind string) iter.Seq2[*rivertype.JobRow, error] {
+	return func(yield func(*rivertype.JobRow, error) bool) {
+		const page = 1000
+		params := river.NewJobListParams().
+			Kinds(kind).
+			Queues(QueueEvents, QueueReactions, QueueSchedules, QueueArchive).
+			States(
+				rivertype.JobStateAvailable,
+				rivertype.JobStatePending,
+				rivertype.JobStateScheduled,
+				rivertype.JobStateRunning,
+				rivertype.JobStateRetryable,
+			).
+			First(page)
+		for {
+			res, err := c.river.JobList(ctx, params)
+			if err != nil {
+				yield(nil, err)
+				return
+			}
+			for _, job := range res.Jobs {
+				if !yield(job, nil) {
+					return
+				}
+			}
+			if len(res.Jobs) < page {
+				return
+			}
+			params = params.After(res.LastCursor)
 		}
-		jobs = append(jobs, res.Jobs...)
-		if len(res.Jobs) < page {
-			return jobs, nil
-		}
-		params = params.After(res.LastCursor)
 	}
 }

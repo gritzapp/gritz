@@ -90,12 +90,11 @@ func (o *Org) drainEvents() {
 	s := o.server
 	s.t.Helper()
 	poll.WaitOn(s.t, func(poll.LogT) poll.Result {
-		jobs, err := s.jobs.UnfinishedJobs(s.t.Context(), jobqueue.RouteArgs{}.Kind())
-		if err != nil {
-			return poll.Error(err)
-		}
 		var n int
-		for _, job := range jobs {
+		for job, err := range s.jobs.UnfinishedJobs(s.t.Context(), jobqueue.RouteArgs{}.Kind()) {
+			if err != nil {
+				return poll.Error(err)
+			}
 			var args jobqueue.RouteArgs
 			if err := json.Unmarshal(job.EncodedArgs, &args); err != nil {
 				return poll.Error(err)
