@@ -26,6 +26,7 @@ FROM alpine:3.24 AS server
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
 COPY --from=builder /app/gritz .
+COPY app.json /app/app.json
 EXPOSE 6464
 CMD ["./gritz", "server"]
 
