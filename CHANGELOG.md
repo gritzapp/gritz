@@ -1,5 +1,109 @@
 # Changelog
 
+## [6.0.0](https://github.com/gritzapp/gritz/compare/v5.10.0...v6.0.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove the get_my_task agent tool ([#2655](https://github.com/gritzapp/gritz/issues/2655))
+* rename the schedule.fired schedule attr to name ([#2618](https://github.com/gritzapp/gritz/issues/2618))
+* **scheduler:** AgentSchedule.prompt is removed; a schedule's instruction is the prompt of a trigger on schedule.fired.
+
+### Features
+
+* add the message event arm and its core readers ([#2680](https://github.com/gritzapp/gritz/issues/2680)) ([003cfb3](https://github.com/gritzapp/gritz/commit/003cfb3b9b8e471de4f03f38f1d9191890673a39))
+* add the Reply RPC and the agent's reply tool ([#2683](https://github.com/gritzapp/gritz/issues/2683)) ([f279947](https://github.com/gritzapp/gritz/commit/f27994732540d2a323a561915f87c2d195e30e81))
+* **agentmcp:** add the disable_link agent tool and show link ids ([#2664](https://github.com/gritzapp/gritz/issues/2664)) ([723c4df](https://github.com/gritzapp/gritz/commit/723c4dfc42a29f77744ad1d7bbdb0b8751341aea))
+* **api:** add the DisableLink RPC ([#2663](https://github.com/gritzapp/gritz/issues/2663)) ([04ea42c](https://github.com/gritzapp/gritz/commit/04ea42c1bb008d6ed72bf38b74299b8213e2e81a))
+* **apiserver:** route TestEvent fire and FireSchedule through eventqueue.Routing ([#2635](https://github.com/gritzapp/gritz/issues/2635)) ([460f6f1](https://github.com/gritzapp/gritz/commit/460f6f1a302fcfcf524964238b04f7d5d8916f4e))
+* **auth:** store web UI sessions in Postgres ([#2711](https://github.com/gritzapp/gritz/issues/2711)) ([c999471](https://github.com/gritzapp/gritz/commit/c9994713862a78a4b4389af9316475183034b4e3))
+* **auth:** sweep expired web UI sessions ([#2712](https://github.com/gritzapp/gritz/issues/2712)) ([7b1ba1b](https://github.com/gritzapp/gritz/commit/7b1ba1b9bfdc95f57cc5a1bfa516efc94579a752))
+* **cli:** add gritz task wait ([#2694](https://github.com/gritzapp/gritz/issues/2694)) ([ac5028a](https://github.com/gritzapp/gritz/commit/ac5028a069c973ef074f8df962acdd7adc5a4505))
+* convert instructions and reports to messages and retire the old types ([#2687](https://github.com/gritzapp/gritz/issues/2687)) ([f9beb2e](https://github.com/gritzapp/gritz/commit/f9beb2e9008fca86cd1a2668415a809fd2ce88ff))
+* **eventqueue:** add the route worker ([#2633](https://github.com/gritzapp/gritz/issues/2633)) ([e0fd6d1](https://github.com/gritzapp/gritz/commit/e0fd6d13f3eed275454db5d5f8d776195d29cc9b))
+* **eventqueue:** enqueue webhook events and add GitHub reactions as jobs ([#2634](https://github.com/gritzapp/gritz/issues/2634)) ([1d9028e](https://github.com/gritzapp/gritz/commit/1d9028e341434fec1e043a44ff0a19c33fe75ca0))
+* **eventrouter:** add the gritz event source with schedule.fired ([#2608](https://github.com/gritzapp/gritz/issues/2608)) ([1371ebc](https://github.com/gritzapp/gritz/commit/1371ebc50dd7bd13faadfb3ce5e76e9838e78990))
+* expire task tokens after 8 hours ([#2679](https://github.com/gritzapp/gritz/issues/2679)) ([a8d4320](https://github.com/gritzapp/gritz/commit/a8d43204cc4a039156ca753d52f99addb364d87e))
+* fire a schedule now with FireSchedule and fire_schedule ([#2614](https://github.com/gritzapp/gritz/issues/2614)) ([0dedece](https://github.com/gritzapp/gritz/commit/0dedece0316626c84cb496916779aca423bd532e))
+* identify task callers and record them as task actors ([#2677](https://github.com/gritzapp/gritz/issues/2677)) ([9f6a9c6](https://github.com/gritzapp/gritz/commit/9f6a9c6272b7db1617d2fb1823b13826a36766e5))
+* **jobqueue:** add OpenTelemetry instrumentation for River ([#2717](https://github.com/gritzapp/gritz/issues/2717)) ([bc74731](https://github.com/gritzapp/gritz/commit/bc74731f4d8f73104cbb4b07dbccf7c905f087a9))
+* **pubsub:** add LocalPubSub.CloseAll and end SSE streams on close ([#2723](https://github.com/gritzapp/gritz/issues/2723)) ([b2d5870](https://github.com/gritzapp/gritz/commit/b2d5870a75d50d0e120611e1bd9c80ada40e43ec))
+* **pubsub:** add PostgresPubSub ([#2727](https://github.com/gritzapp/gritz/issues/2727)) ([22ad1b8](https://github.com/gritzapp/gritz/commit/22ad1b87f3303ada3a48d0d8f4fce75bac948509))
+* **pubsub:** deliver notifications over Postgres LISTEN/NOTIFY ([#2728](https://github.com/gritzapp/gritz/issues/2728)) ([3dedd74](https://github.com/gritzapp/gritz/commit/3dedd743fddf0c9138e2ba3dd6deeb831c966b79))
+* remove the get_my_task agent tool ([#2655](https://github.com/gritzapp/gritz/issues/2655)) ([cfbe310](https://github.com/gritzapp/gritz/commit/cfbe3102dcd1bbf04e4833d3e8400b9d9c6ac8b4))
+* render messages in the task timeline and filter them in gritz mcp ([#2681](https://github.com/gritzapp/gritz/issues/2681)) ([044ab4e](https://github.com/gritzapp/gritz/commit/044ab4e1b64d4cd0e14a66fd810c6c7325362e52))
+* **scheduler:** enqueue schedule.fired events instead of routing them in the tick ([#2637](https://github.com/gritzapp/gritz/issues/2637)) ([778ea8d](https://github.com/gritzapp/gritz/commit/778ea8dd1ba69af4db411c644b355905c6fdc34d))
+* **scheduler:** route schedule.fired through the agent's triggers ([#2612](https://github.com/gritzapp/gritz/issues/2612)) ([caa7d19](https://github.com/gritzapp/gritz/commit/caa7d195249eca31f2a7feb504f4504a68bf4e75))
+* send CreateTask and UpdateTask text as user messages ([#2686](https://github.com/gritzapp/gritz/issues/2686)) ([05ba0c1](https://github.com/gritzapp/gritz/commit/05ba0c16244a0d1943f03f7a0da66ba0a39f04f0))
+* **server:** wire the server with fx ([#2651](https://github.com/gritzapp/gritz/issues/2651)) ([178f931](https://github.com/gritzapp/gritz/commit/178f931157c17ef550e71c075bebcf92189bbd0d)), closes [#2649](https://github.com/gritzapp/gritz/issues/2649)
+* **server:** wire the server's River client ([#2631](https://github.com/gritzapp/gritz/issues/2631)) ([edcf5f6](https://github.com/gritzapp/gritz/commit/edcf5f6a90d7f24abf5e6f8e47696aec9e1eedb2))
+* **store:** add task_links.disabled_at and DisableLinks ([#2662](https://github.com/gritzapp/gritz/issues/2662)) ([56f2021](https://github.com/gritzapp/gritz/commit/56f202123c8ac4f8b37f79cf59d190604425b731))
+* **store:** run River's migrator after the dbmate migrations ([#2630](https://github.com/gritzapp/gritz/issues/2630)) ([46f39f0](https://github.com/gritzapp/gritz/commit/46f39f071759ea9889898eb2c2b85bca770f7db4))
+* **webui:** add Clone to the agents list row menu ([#2668](https://github.com/gritzapp/gritz/issues/2668)) ([aa3ab30](https://github.com/gritzapp/gritz/commit/aa3ab302e1d62030379b59e8b4d062dd18d39ca3))
+* **webui:** open the tasks a schedule fire reached ([#2619](https://github.com/gritzapp/gritz/issues/2619)) ([667fae2](https://github.com/gritzapp/gritz/commit/667fae21c7cc2a463440e70ddfb8b99e05beb9a8))
+* **webui:** schedules section, schedule triggers and fire now ([#2615](https://github.com/gritzapp/gritz/issues/2615)) ([e9bc444](https://github.com/gritzapp/gritz/commit/e9bc4444aef621a30aa5b5944199a062006985f9))
+* **webui:** show disabled links in the task page and get_task ([#2665](https://github.com/gritzapp/gritz/issues/2665)) ([7012021](https://github.com/gritzapp/gritz/commit/701202135682cd2df21fe1ec71161971797a36f6))
+* **webui:** show switcher tasks like the task list ([#2620](https://github.com/gritzapp/gritz/issues/2620)) ([dcd1bde](https://github.com/gritzapp/gritz/commit/dcd1bde25bdc2ce7a93ca5ff1409226244d4a387))
+* write the router's prompts as router messages ([#2685](https://github.com/gritzapp/gritz/issues/2685)) ([8470f16](https://github.com/gritzapp/gritz/commit/8470f16e73a436306786c7198e3eb0432b6f5d37))
+
+
+### Bug Fixes
+
+* **apiserver:** return FailedPrecondition for rejected task transitions ([#2569](https://github.com/gritzapp/gritz/issues/2569)) ([3e10246](https://github.com/gritzapp/gritz/commit/3e10246b96ba35f7c83395884d7ba6a1501d1131))
+* describe an unnamed schedule's event as "Schedule fired" ([#2617](https://github.com/gritzapp/gritz/issues/2617)) ([b9d3f9d](https://github.com/gritzapp/gritz/commit/b9d3f9d545486dfa70bce05d84856e9c3112af75))
+* **eventqueue:** route events only in InputEvent.Orgs ([#2643](https://github.com/gritzapp/gritz/issues/2643)) ([0754c18](https://github.com/gritzapp/gritz/commit/0754c18df3bdebd55766d621f84edf7e4b3f5fa7))
+* return created_at from AddOrgMember and restore proto enum casts ([#2584](https://github.com/gritzapp/gritz/issues/2584)) ([0e78d42](https://github.com/gritzapp/gritz/commit/0e78d42b681157e5a4c2b0cbd3fc9d3511b26983))
+* **server:** drop redundant UPDATED lifecycle entry on message wake ([#2692](https://github.com/gritzapp/gritz/issues/2692)) ([c8f2edd](https://github.com/gritzapp/gritz/commit/c8f2eddc033e82c0c30cdd5f16f4449bd5bb8b15))
+* **shell:** clean up shell sessions when the server stops ([#2726](https://github.com/gritzapp/gritz/issues/2726)) ([084866b](https://github.com/gritzapp/gritz/commit/084866bcdd932a0f798eaa5daa28e09ae0eb4648))
+* **webui:** discard on the new agent page returns to the agent list ([#2669](https://github.com/gritzapp/gritz/issues/2669)) ([55dfa46](https://github.com/gritzapp/gritz/commit/55dfa462a2436fc87bf9908b6acb8dc9f50ff687))
+
+
+### Miscellaneous
+
+* add a mise task for cutting a beta release ([6aad69f](https://github.com/gritzapp/gritz/commit/6aad69f06db8c886056d95c5d6dab315cfeb5026))
+* add dokku healthcheck app.json to server image ([#2736](https://github.com/gritzapp/gritz/issues/2736)) ([48fee41](https://github.com/gritzapp/gritz/commit/48fee41878004b00ecca3d45cdd7d762018bbf1e))
+* add manually dispatched beta releases ([6206156](https://github.com/gritzapp/gritz/commit/6206156d4d79b2204994c856ca2bb16821e9f57b))
+* add taskservice with Create, for the API ([#2566](https://github.com/gritzapp/gritz/issues/2566)) ([4013ba4](https://github.com/gritzapp/gritz/commit/4013ba45b6a3f0d3f8718fded662bbee423091e5))
+* **archiver:** auto-archive through taskservice ([#2579](https://github.com/gritzapp/gritz/issues/2579)) ([bed237b](https://github.com/gritzapp/gritz/commit/bed237b904ba40708a9d27071a361bdde107ecdf))
+* **archiver:** drive the archive tick from a River periodic job ([#2701](https://github.com/gritzapp/gritz/issues/2701)) ([a3fcc61](https://github.com/gritzapp/gritz/commit/a3fcc6172424a768fa3ec0ecb3fddaa0920849ae))
+* catch up on changes since [#2551](https://github.com/gritzapp/gritz/issues/2551) ([#2715](https://github.com/gritzapp/gritz/issues/2715)) ([7b3b956](https://github.com/gritzapp/gritz/commit/7b3b9568b3016cc56f652b60f9e4aba723fe859c))
+* **deps:** move to zitadel-go v4 fork ([#2710](https://github.com/gritzapp/gritz/issues/2710)) ([90ef49a](https://github.com/gritzapp/gritz/commit/90ef49adf4580ca5e2c0f58f7c8a68ed424cd9ef))
+* **e2e:** drain route jobs through River's JobList ([#2703](https://github.com/gritzapp/gritz/issues/2703)) ([160d9c0](https://github.com/gritzapp/gritz/commit/160d9c025b9fdb809e308293f75f5abc6aae5259))
+* **eventqueue:** route one event per job ([#2639](https://github.com/gritzapp/gritz/issues/2639)) ([29af16f](https://github.com/gritzapp/gritz/commit/29af16f285d752fa5387c6030ac73bf82b8eaeba))
+* **eventqueue:** take the org as an argument and the key from the event ([#2645](https://github.com/gritzapp/gritz/issues/2645)) ([fdb7c16](https://github.com/gritzapp/gritz/commit/fdb7c16e6c9fb6776af8112ffe6fe5a98aa0095f)), closes [#2644](https://github.com/gritzapp/gritz/issues/2644)
+* **eventrouter:** add Trigger type with Admits, Match and YieldedTo ([#2578](https://github.com/gritzapp/gritz/issues/2578)) ([60cf335](https://github.com/gritzapp/gritz/commit/60cf335e900e082c18d50467a7d509bb3c96437b))
+* **eventrouter:** apply a plan in the caller's transaction ([#2607](https://github.com/gritzapp/gritz/issues/2607)) ([13e9a76](https://github.com/gritzapp/gritz/commit/13e9a76a8ba00019c2ca6c90ba1a9bbe94116581))
+* **eventrouter:** inline Router.attach ([#2576](https://github.com/gritzapp/gritz/issues/2576)) ([690e2b4](https://github.com/gritzapp/gritz/commit/690e2b403859dcd43cecdc61222d367b9734ca2e))
+* **eventrouter:** route deliveries and creations through taskservice ([#2571](https://github.com/gritzapp/gritz/issues/2571)) ([c34e4be](https://github.com/gritzapp/gritz/commit/c34e4bee3f934c93bc3384c4653df7ace8e08d3e))
+* **eventrouter:** route each org in the caller's transaction under a resource lock ([#2632](https://github.com/gritzapp/gritz/issues/2632)) ([1924390](https://github.com/gritzapp/gritz/commit/19243902b40250c15a53ff8b30237e5532f0410e))
+* **eventrouter:** split Apply into Apply and ApplyTx ([#2609](https://github.com/gritzapp/gritz/issues/2609)) ([5d62dd5](https://github.com/gritzapp/gritz/commit/5d62dd5d825dcb7fb5ef028ddc36165e67cb40ef))
+* **jobqueue:** add testjobqueue package ([#2705](https://github.com/gritzapp/gritz/issues/2705)) ([5e2ecf3](https://github.com/gritzapp/gritz/commit/5e2ecf36753cbed7ad1189f9e3f01dced2659312))
+* **jobqueue:** make queue names variables tests can set ([#2700](https://github.com/gritzapp/gritz/issues/2700)) ([ec6bc7c](https://github.com/gritzapp/gritz/commit/ec6bc7c126d6d92199db5aa0d27892f7db227dba))
+* **jobqueue:** merge the jobs and eventqueue packages into jobqueue ([#2647](https://github.com/gritzapp/gritz/issues/2647)) ([ce33bf2](https://github.com/gritzapp/gritz/commit/ce33bf26165a6cc205d4268c89ff367d37eefe48))
+* **jobqueue:** return an iterator from UnfinishedJobs ([#2704](https://github.com/gritzapp/gritz/issues/2704)) ([39c785e](https://github.com/gritzapp/gritz/commit/39c785e5afe8e1c9ee2e32be2e4d10318ef2d748))
+* make docs updates the last step of a piece of work ([db63813](https://github.com/gritzapp/gritz/commit/db63813f26e0e9a7bba109ff2997d2504d567706))
+* move first matching trigger onto Agent ([#2590](https://github.com/gritzapp/gritz/issues/2590)) ([deae7f9](https://github.com/gritzapp/gritz/commit/deae7f99214e9dc95352d1cc2f3b6d8d31728b1c))
+* move link kind admission onto AgentLinkEvent ([#2589](https://github.com/gritzapp/gritz/issues/2589)) ([40905af](https://github.com/gritzapp/gritz/commit/40905af12b6d12aafcfe88ce268395c36be3a45c))
+* move model proto conversions into protoconv ([#2582](https://github.com/gritzapp/gritz/issues/2582)) ([c444024](https://github.com/gritzapp/gritz/commit/c444024185f57bea198f2e1481c37fc268b771af))
+* move router matching rules onto model types ([#2588](https://github.com/gritzapp/gritz/issues/2588)) ([3ffe904](https://github.com/gritzapp/gritz/commit/3ffe9045e623884c17aa35b7c4b6df9a66c0ebdd))
+* move trigger link construction onto AgentLink ([#2591](https://github.com/gritzapp/gritz/issues/2591)) ([a3ce6d6](https://github.com/gritzapp/gritz/commit/a3ce6d601c10c3a7d10bdd5e7e5b06297f77983f))
+* move user task transitions into taskservice ([#2568](https://github.com/gritzapp/gritz/issues/2568)) ([f9af129](https://github.com/gritzapp/gritz/commit/f9af129a4934f158d1e788a3960f7785c1996332))
+* **pagerdutyserver:** default logger with cmp.Or ([#2556](https://github.com/gritzapp/gritz/issues/2556)) ([01352ad](https://github.com/gritzapp/gritz/commit/01352ad53c310f1c86c46e901446170759035ce6))
+* remove TestEvent created_event_id ([#2574](https://github.com/gritzapp/gritz/issues/2574)) ([480416b](https://github.com/gritzapp/gritz/commit/480416bc66e948e69c68fb95e6b8be0e54547b55)), closes [#2573](https://github.com/gritzapp/gritz/issues/2573)
+* remove the deprecated instruction and report event arms ([#2690](https://github.com/gritzapp/gritz/issues/2690)) ([39c1d3e](https://github.com/gritzapp/gritz/commit/39c1d3e0a7189af3923105508d7ed7999d12d17d))
+* rename the schedule.fired schedule attr to name ([#2618](https://github.com/gritzapp/gritz/issues/2618)) ([6d414df](https://github.com/gritzapp/gritz/commit/6d414df735b17d0120202526e65e8f16b112a98e))
+* **scheduler:** create scheduled tasks through taskservice ([#2570](https://github.com/gritzapp/gritz/issues/2570)) ([a857a73](https://github.com/gritzapp/gritz/commit/a857a73a33857b3befafd4244eba1741e4bf14f8))
+* **scheduler:** drive the schedule tick from a River periodic job ([#2699](https://github.com/gritzapp/gritz/issues/2699)) ([c523739](https://github.com/gritzapp/gritz/commit/c523739a9b0faa306df332012c2d5b52b184b977))
+* **scheduler:** range over notifications by value ([#2554](https://github.com/gritzapp/gritz/issues/2554)) ([0854ad7](https://github.com/gritzapp/gritz/commit/0854ad71160b5199ba754f14ac7b0b5b322343e5))
+* share a ForkLock-holding testx.WriteExecutable helper ([#2702](https://github.com/gritzapp/gritz/issues/2702)) ([a4bb791](https://github.com/gritzapp/gritz/commit/a4bb7919f948abc8808129bc45cf134c73c2f19e))
+* skip checks on draft PRs ([#2613](https://github.com/gritzapp/gritz/issues/2613)) ([2c1f14b](https://github.com/gritzapp/gritz/commit/2c1f14be91c301f894d10e31fff28ec7f4099479))
+* **store:** use pgtype for nullable columns ([#2605](https://github.com/gritzapp/gritz/issues/2605)) ([02edbeb](https://github.com/gritzapp/gritz/commit/02edbebaab716e4cff65f170994fde90965fcbb2))
+* **store:** use pgx v5 natively instead of database/sql ([#2604](https://github.com/gritzapp/gritz/issues/2604)) ([eca6b56](https://github.com/gritzapp/gritz/commit/eca6b5619bf5b0e0c883d14b235647a863cb246f))
+* **taskservice:** add InTxValue ([#2575](https://github.com/gritzapp/gritz/issues/2575)) ([ef71e9c](https://github.com/gritzapp/gritz/commit/ef71e9c59910a0eb230f98974b976bb221f21baf))
+* **taskservice:** move runner events and shell into taskservice ([#2577](https://github.com/gritzapp/gritz/issues/2577)) ([fb075b8](https://github.com/gritzapp/gritz/commit/fb075b840b517f1044056ecac9f805b67cff65b1))
+* use cmp.Or for zero-value defaults ([#2557](https://github.com/gritzapp/gritz/issues/2557)) ([fe0ec81](https://github.com/gritzapp/gritz/commit/fe0ec814bb50be40c2f874520a62543e29eb3536))
+* version betas with git-cliff in the local release:beta task ([7491e8e](https://github.com/gritzapp/gritz/commit/7491e8e411a0975a70825dbf5c748a6504658602))
+
 ## [5.10.0](https://github.com/gritzapp/gritz/compare/v5.9.0...v5.10.0) (2026-12-03)
 
 
