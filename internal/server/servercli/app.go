@@ -7,6 +7,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthflow"
 	"github.com/gritzapp/gritz/internal/server"
+	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/archiver"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
@@ -47,6 +48,7 @@ func App(ctx context.Context, cfg *Config) fx.Option {
 		server.Module,
 		pubsub.Module,
 		taskservice.Module,
+		agentservice.Module,
 		notifyserver.Module,
 		eventrouter.Module,
 		jobqueue.Module,
