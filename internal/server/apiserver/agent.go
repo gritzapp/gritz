@@ -27,7 +27,7 @@ func (s *Server) CreateAgent(ctx context.Context, req *gritzv1.CreateAgentReques
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
 	agent := protoconv.AgentFromProto(caller.OrgID, req.GetAgent())
-	if err := s.agents.Create(ctx, agentActor(caller), agent); err != nil {
+	if err := s.agents.Create(ctx, agentservice.Actor{UserID: caller.ID, ClientID: caller.ClientID}, agent); err != nil {
 		return nil, errconv.AgentChange(err, agent.ID)
 	}
 	return &gritzv1.CreateAgentResponse{Agent: protoconv.AgentToProto(agent)}, nil
@@ -68,7 +68,7 @@ func (s *Server) UpdateAgent(ctx context.Context, req *gritzv1.UpdateAgentReques
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
 	agent := protoconv.AgentFromProto(caller.OrgID, req.GetAgent())
-	if err := s.agents.Update(ctx, agentActor(caller), agent); err != nil {
+	if err := s.agents.Update(ctx, agentservice.Actor{UserID: caller.ID, ClientID: caller.ClientID}, agent); err != nil {
 		return nil, errconv.AgentChange(err, agent.ID)
 	}
 	return &gritzv1.UpdateAgentResponse{Agent: protoconv.AgentToProto(agent)}, nil
@@ -79,15 +79,10 @@ func (s *Server) DeleteAgent(ctx context.Context, req *gritzv1.DeleteAgentReques
 	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
-	if err := s.agents.Delete(ctx, agentActor(caller), caller.OrgID, req.Id); err != nil {
+	if err := s.agents.Delete(ctx, agentservice.Actor{UserID: caller.ID, ClientID: caller.ClientID}, caller.OrgID, req.Id); err != nil {
 		return nil, errconv.AgentChange(err, req.Id)
 	}
 	return &gritzv1.DeleteAgentResponse{}, nil
-}
-
-// agentActor returns the agentservice actor for an authenticated caller.
-func agentActor(caller *apiauth.UserInfo) agentservice.Actor {
-	return agentservice.Actor{UserID: caller.ID, ClientID: caller.ClientID}
 }
 
 // FireSchedule routes one schedule.fired event of the caller's schedule, as an
