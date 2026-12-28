@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useOrgId } from '@/hooks/use-org-id'
 import { taskLabel } from '@/lib/task'
+import { scheduleDraft } from '@/lib/agents'
 import {
   AgentActions,
   AgentName,
@@ -95,6 +96,7 @@ export function AgentsList({ agents, eventTypes, linkTypes }: AgentsViewProps) {
                           link={agent.links[0]}
                           eventTypes={eventTypes}
                           linkTypes={linkTypes}
+                          schedules={agent.schedules.map(scheduleDraft)}
                         />
                       ),
                     },
@@ -115,7 +117,14 @@ export function AgentsList({ agents, eventTypes, linkTypes }: AgentsViewProps) {
                         />
                       </MarkTile>
                     ),
-                    full: <LinkKindItem link={l} eventTypes={eventTypes} linkTypes={linkTypes} />,
+                    full: (
+                      <LinkKindItem
+                        link={l}
+                        eventTypes={eventTypes}
+                        linkTypes={linkTypes}
+                        schedules={agent.schedules.map(scheduleDraft)}
+                      />
+                    ),
                   }))}
                 />
               )}
