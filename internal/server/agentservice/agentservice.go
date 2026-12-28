@@ -149,9 +149,6 @@ func (s *Service) Update(ctx context.Context, actor Actor, agent *model.Agent) e
 		return tx.Commit(ctx)
 	})
 	if err != nil {
-		if _, ok := errors.AsType[*InvalidError](err); ok {
-			return err
-		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("%w: %d", ErrNotFound, agent.ID)
 		}
