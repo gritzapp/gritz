@@ -818,7 +818,7 @@ func TestRouteInternalEvent(t *testing.T) {
 		Name:     "listener",
 		Triggers: []model.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
 		Links: []model.AgentLink{{
-			Type:   gritzevents.LinkTypeSchedule,
+			Type:   model.LinkTypeSchedule,
 			Events: []model.AgentLinkEvent{{Type: gritzevents.EventTypeScheduleFired, Wake: true}},
 		}},
 	})
@@ -826,7 +826,7 @@ func TestRouteInternalEvent(t *testing.T) {
 	linked := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
 		AgentID: listener.ID,
 		Status:  model.TaskStatusCompleted,
-		Links:   []teststore.LinkOptions{{URL: gritzevents.ScheduleURL(sched.ID), Kind: gritzevents.LinkTypeSchedule}},
+		Links:   []teststore.LinkOptions{{URL: model.ScheduleURL(sched.ID), Kind: model.LinkTypeSchedule}},
 	})
 	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 

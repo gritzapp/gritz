@@ -451,7 +451,7 @@ func TestDisableLink_Schedule(t *testing.T) {
 			YieldTo: []string{"checkin"},
 		}},
 		Links: []*gritzv1.AgentLink{{
-			Type:   gritzevents.LinkTypeSchedule,
+			Type:   model.LinkTypeSchedule,
 			Claim:  "checkin",
 			Events: []*gritzv1.AgentLinkEvent{{Type: gritzevents.EventTypeScheduleFired, Wake: true}},
 		}},
@@ -459,7 +459,7 @@ func TestDisableLink_Schedule(t *testing.T) {
 	}})
 	sched := agent.Schedules[0]
 	linked := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
-	link := h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: linked.ID, Url: gritzevents.ScheduleURL(sched.Id), Kind: gritzevents.LinkTypeSchedule})
+	link := h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: linked.ID, Url: model.ScheduleURL(sched.Id), Kind: model.LinkTypeSchedule})
 	fired, err := h.Org.Client.FireSchedule(t.Context(), &gritzv1.FireScheduleRequest{ScheduleId: sched.Id})
 	assert.NilError(t, err)
 	assert.DeepEqual(t, fired.TaskIds, []int64{linked.ID})

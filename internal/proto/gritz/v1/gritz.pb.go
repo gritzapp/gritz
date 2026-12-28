@@ -7704,9 +7704,14 @@ type AgentSchedule struct {
 	// Output only; CreateAgent and UpdateAgent ignore them. Saving an agent
 	// only moves next_run_at when the schedule's cron_expr, timezone or
 	// enabled changed.
-	NextRunAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=next_run_at,json=nextRunAt,proto3" json:"next_run_at,omitempty"`     // Unset when disabled.
-	LastRunAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=last_run_at,json=lastRunAt,proto3" json:"last_run_at,omitempty"`     // Unset when it has never run.
-	LastTaskId    int64                  `protobuf:"varint,8,opt,name=last_task_id,json=lastTaskId,proto3" json:"last_task_id,omitempty"` // 0 when no task was created.
+	NextRunAt  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=next_run_at,json=nextRunAt,proto3" json:"next_run_at,omitempty"`     // Unset when disabled.
+	LastRunAt  *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=last_run_at,json=lastRunAt,proto3" json:"last_run_at,omitempty"`     // Unset when it has never run.
+	LastTaskId int64                  `protobuf:"varint,8,opt,name=last_task_id,json=lastTaskId,proto3" json:"last_task_id,omitempty"` // 0 when no task was created.
+	// Input only: names the schedule within the request, for
+	// "gritz://reference/<ref>" entries of autolink, which is how a new schedule
+	// (id 0) is linked in the save that adds it. Unique within the request;
+	// never stored or returned.
+	Ref           string `protobuf:"bytes,10,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7795,6 +7800,13 @@ func (x *AgentSchedule) GetLastTaskId() int64 {
 		return x.LastTaskId
 	}
 	return 0
+}
+
+func (x *AgentSchedule) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
 }
 
 type FireScheduleRequest struct {
@@ -8001,7 +8013,14 @@ type AgentLink struct {
 	Events []*AgentLinkEvent `protobuf:"bytes,4,rep,name=events,proto3" json:"events,omitempty"`
 	// Free text on what the kind is for and when a task should create a link of
 	// it. Shown to the agent's tasks with their link kinds.
-	Description   string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
+	Description string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
+	// URLs of the kind's link type that every task of the agent is linked to
+	// with this kind when it is created, whatever creates it. For a
+	// gritz.schedule kind, they must be the agent's own schedules; in a request
+	// an entry may instead be exactly "gritz://reference/<ref>", naming a
+	// schedule of the request by its ref, and the save replaces it with that
+	// schedule's URL. Editing it doesn't touch existing tasks.
+	Autolink      []string `protobuf:"bytes,7,rep,name=autolink,proto3" json:"autolink,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8069,6 +8088,13 @@ func (x *AgentLink) GetDescription() string {
 		return x.Description
 	}
 	return ""
+}
+
+func (x *AgentLink) GetAutolink() []string {
+	if x != nil {
+		return x.Autolink
+	}
+	return nil
 }
 
 // AgentLinkEvent is an event type a link kind delivers.
@@ -9078,7 +9104,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +
-	"\r_monogram_hue\"\xa6\x02\n" +
+	"\r_monogram_hue\"\xb8\x02\n" +
 	"\rAgentSchedule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
@@ -9088,7 +9114,9 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\vnext_run_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tnextRunAt\x12:\n" +
 	"\vlast_run_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tlastRunAt\x12 \n" +
 	"\flast_task_id\x18\b \x01(\x03R\n" +
-	"lastTaskIdJ\x04\b\t\x10\n" +
+	"lastTaskId\x12\x10\n" +
+	"\x03ref\x18\n" +
+	" \x01(\tR\x03refJ\x04\b\t\x10\n" +
 	"\"6\n" +
 	"\x13FireScheduleRequest\x12\x1f\n" +
 	"\vschedule_id\x18\x01 \x01(\x03R\n" +
@@ -9104,13 +9132,14 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x06public\x18\x04 \x01(\bR\x06public\x12\x19\n" +
 	"\byield_to\x18\x05 \x03(\tR\ayieldTo\x12\x12\n" +
 	"\x04link\x18\x06 \x01(\tR\x04link\x12\x16\n" +
-	"\x06prompt\x18\a \x01(\tR\x06prompt\"\xab\x01\n" +
+	"\x06prompt\x18\a \x01(\tR\x06prompt\"\xc7\x01\n" +
 	"\tAgentLink\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05claim\x18\x03 \x01(\tR\x05claim\x120\n" +
 	"\x06events\x18\x04 \x03(\v2\x18.gritz.v1.AgentLinkEventR\x06events\x12 \n" +
-	"\vdescription\x18\x06 \x01(\tR\vdescriptionJ\x04\b\x05\x10\x06R\x06public\"\x89\x01\n" +
+	"\vdescription\x18\x06 \x01(\tR\vdescription\x12\x1a\n" +
+	"\bautolink\x18\a \x03(\tR\bautolinkJ\x04\b\x05\x10\x06R\x06public\"\x89\x01\n" +
 	"\x0eAgentLinkEvent\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x127\n" +
 	"\n" +

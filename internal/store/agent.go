@@ -191,6 +191,15 @@ func (s *Store) UpdateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) erro
 	return nil
 }
 
+// UpdateAgentLinks writes a's links to its row, written earlier in tx.
+func (s *Store) UpdateAgentLinks(ctx context.Context, tx pgx.Tx, a *model.Agent) error {
+	links, err := json.Marshal(a.Links)
+	if err != nil {
+		return fmt.Errorf("marshal agent links: %w", err)
+	}
+	return s.q(tx).UpdateAgentLinks(ctx, sqlc.UpdateAgentLinksParams{Links: links, ID: a.ID, OrgID: a.OrgID})
+}
+
 // insertAgentSchedule inserts sched as the schedule at position i of a, and
 // sets its ID.
 func (s *Store) insertAgentSchedule(ctx context.Context, tx pgx.Tx, a *model.Agent, i int, sched *model.Schedule) error {

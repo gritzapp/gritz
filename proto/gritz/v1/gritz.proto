@@ -1084,6 +1084,11 @@ message AgentSchedule {
   google.protobuf.Timestamp last_run_at = 7;  // Unset when it has never run.
   int64 last_task_id = 8;                     // 0 when no task was created.
   reserved 9;  // prompt: moved to the trigger on schedule.fired
+  // Input only: names the schedule within the request, for
+  // "gritz://reference/<ref>" entries of autolink, which is how a new schedule
+  // (id 0) is linked in the save that adds it. Unique within the request;
+  // never stored or returned.
+  string ref = 10;
 }
 
 message FireScheduleRequest {
@@ -1130,6 +1135,13 @@ message AgentLink {
   // Free text on what the kind is for and when a task should create a link of
   // it. Shown to the agent's tasks with their link kinds.
   string description = 6;
+  // URLs of the kind's link type that every task of the agent is linked to
+  // with this kind when it is created, whatever creates it. For a
+  // gritz.schedule kind, they must be the agent's own schedules; in a request
+  // an entry may instead be exactly "gritz://reference/<ref>", naming a
+  // schedule of the request by its ref, and the save replaces it with that
+  // schedule's URL. Editing it doesn't touch existing tasks.
+  repeated string autolink = 7;
 }
 
 // AgentLinkEvent is an event type a link kind delivers.

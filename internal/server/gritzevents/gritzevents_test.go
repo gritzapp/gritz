@@ -18,7 +18,7 @@ func TestSchemaRegistration(t *testing.T) {
 	def, ok := reg.EventTypeFor(Source, EventTypeScheduleFired)
 	assert.Assert(t, ok)
 	assert.Equal(t, def.Public, false)
-	assert.DeepEqual(t, def.LinkTypes, []string{LinkTypeSchedule})
+	assert.DeepEqual(t, def.LinkTypes, []string{model.LinkTypeSchedule})
 	var keys []string
 	for _, attr := range def.Attrs {
 		keys = append(keys, attr.Key)
@@ -29,10 +29,10 @@ func TestSchemaRegistration(t *testing.T) {
 func TestScheduleCanonical(t *testing.T) {
 	reg := eventrouter.NewSchemaRegistry()
 	RegisterSchemas(reg)
-	lt, ok := reg.LinkType(LinkTypeSchedule)
+	lt, ok := reg.LinkType(model.LinkTypeSchedule)
 	assert.Assert(t, ok)
 
-	got, ok := lt.Canonical(ScheduleURL(42))
+	got, ok := lt.Canonical(model.ScheduleURL(42))
 	assert.Assert(t, ok)
 	assert.Equal(t, got, "gritz://schedule/42")
 	for _, raw := range []string{

@@ -111,7 +111,7 @@ func TestAgentSchedule_Fire(t *testing.T) {
 		[]*gritzv1.Event{
 			{Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 				Description: `Schedule "nightly" fired`,
-				Url:         gritzevents.ScheduleURL(agent.Schedules[0].Id),
+				Url:         model.ScheduleURL(agent.Schedules[0].Id),
 				Source:      gritzevents.Source,
 				Type:        gritzevents.EventTypeScheduleFired,
 			}}},
@@ -230,15 +230,15 @@ func TestFireSchedule(t *testing.T) {
 		Runner:    harness.DefaultRunner,
 		Triggers:  []*gritzv1.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
 		Links: []*gritzv1.AgentLink{{
-			Type:   gritzevents.LinkTypeSchedule,
+			Type:   model.LinkTypeSchedule,
 			Events: []*gritzv1.AgentLinkEvent{{Type: gritzevents.EventTypeScheduleFired, Wake: true}},
 		}},
 		Schedules: []*gritzv1.AgentSchedule{{Name: "nightly", CronExpr: "0 9 * * *", Enabled: true}},
 	}})
 	sched := agent.Schedules[0]
-	url := gritzevents.ScheduleURL(sched.Id)
+	url := model.ScheduleURL(sched.Id)
 	linked := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
-	h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: linked.ID, Url: url, Kind: gritzevents.LinkTypeSchedule})
+	h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: linked.ID, Url: url, Kind: model.LinkTypeSchedule})
 
 	// Act
 	resp, err := h.Org.Client.FireSchedule(t.Context(), &gritzv1.FireScheduleRequest{ScheduleId: sched.Id})

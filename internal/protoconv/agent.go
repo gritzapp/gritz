@@ -40,6 +40,7 @@ func AgentToProto(a *model.Agent) *gritzv1.Agent {
 			Kind:        l.Kind,
 			Claim:       l.Claim,
 			Description: l.Description,
+			Autolink:    l.Autolink,
 		}
 		for _, e := range l.Events {
 			link.Events = append(link.Events, &gritzv1.AgentLinkEvent{
@@ -89,6 +90,7 @@ func AgentFromProto(orgID int64, pb *gritzv1.Agent) *model.Agent {
 			Kind:        l.GetKind(),
 			Claim:       l.GetClaim(),
 			Description: l.GetDescription(),
+			Autolink:    l.GetAutolink(),
 		}
 		for _, e := range l.GetEvents() {
 			link.Events = append(link.Events, model.AgentLinkEvent{
@@ -111,6 +113,7 @@ func AgentFromProto(orgID int64, pb *gritzv1.Agent) *model.Agent {
 			CronExpr: sched.GetCronExpr(),
 			Timezone: cmp.Or(sched.GetTimezone(), "UTC"),
 			Enabled:  sched.GetEnabled(),
+			Ref:      sched.GetRef(),
 		})
 	}
 	return a

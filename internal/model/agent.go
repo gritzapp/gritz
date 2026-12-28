@@ -1,7 +1,9 @@
 package model
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -153,6 +155,77 @@ type AgentLink struct {
 	// Events are the event types a link of this kind delivers, each with
 	// the conditions its events must meet. With none, it delivers nothing.
 	Events []AgentLinkEvent `json:"events,omitempty"`
+	// Autolink are the canonical URLs every task of the agent is linked to
+	// with this kind when it is created. Before a save resolves them, an
+	// entry of a gritz.schedule kind may be a reference URL (see
+	// ParseReference).
+	Autolink []string `json:"autolink,omitempty"`
+}
+
+const referencePrefix = "gritz://reference/"
+
+// ParseReference returns the ref of an Autolink entry that is exactly
+// "gritz://reference/<ref>", and false for any other entry. The ref may be
+// empty.
+func ParseReference(entry string) (ref string, ok bool) {
+	return strings.CutPrefix(entry, referencePrefix)
+}
+
+// ResolveReferences checks that every autolink entry of the agent's
+// gritz.schedule kinds is one of its schedules, by URL or by ref. With update,
+// it also replaces each reference with its schedule's URL, which needs the
+// schedules to have their IDs, and reports whether it replaced any.
+//
+// A URL must be that of one of the agent's schedules with an ID, and a
+// reference must match the Ref of one of its schedules; refs must be unique
+// within the agent. Two entries of a kind that name the same schedule, one by
+// URL and one by ref, are rejected as duplicates. The entries must already be
+// canonical.
+func (a *Agent) ResolveReferences(update bool) (updated bool, err error) {
+	byURL := map[string]*Schedule{}
+	byRef := map[string]*Schedule{}
+	for i, sched := range a.Schedules {
+		if sched.ID != 0 {
+			byURL[ScheduleURL(sched.ID)] = sched
+		}
+		if sched.Ref == "" {
+			continue
+		}
+		if byRef[sched.Ref] != nil {
+			return false, fmt.Errorf("schedule %d: duplicate ref %q", i+1, sched.Ref)
+		}
+		byRef[sched.Ref] = sched
+	}
+	for _, l := range a.Links {
+		if l.Type != LinkTypeSchedule {
+			continue
+		}
+		seen := map[*Schedule]string{}
+		for i, entry := range l.Autolink {
+			var sched *Schedule
+			ref, isRef := ParseReference(entry)
+			if isRef {
+				if sched = byRef[ref]; sched == nil {
+					return false, fmt.Errorf("link kind %q: autolink: reference %q matches no schedule's ref", l.Name(), entry)
+				}
+			} else if sched = byURL[entry]; sched == nil {
+				return false, fmt.Errorf("link kind %q: autolink: %q is not a schedule of this agent", l.Name(), entry)
+			}
+			if prev, ok := seen[sched]; ok {
+				return false, fmt.Errorf("link kind %q: autolink: %q and %q are the same schedule", l.Name(), prev, entry)
+			}
+			seen[sched] = entry
+			if !isRef || !update {
+				continue
+			}
+			if sched.ID == 0 {
+				panic(fmt.Sprintf("model: agent %d autolink reference %q resolved before its schedule was saved", a.ID, entry))
+			}
+			l.Autolink[i] = ScheduleURL(sched.ID)
+			updated = true
+		}
+	}
+	return updated, nil
 }
 
 // AgentLinkEvent is an event type a link kind delivers, and the conditions,

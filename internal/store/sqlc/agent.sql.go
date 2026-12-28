@@ -252,3 +252,21 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (int64
 	}
 	return result.RowsAffected(), nil
 }
+
+const updateAgentLinks = `-- name: UpdateAgentLinks :exec
+UPDATE agents SET links = $1
+WHERE id = $2 AND org_id = $3
+`
+
+type UpdateAgentLinksParams struct {
+	Links json.RawMessage `json:"links"`
+	ID    int64           `json:"id"`
+	OrgID int64           `json:"org_id"`
+}
+
+// Rewrites the links of an agent written earlier in the same transaction,
+// once its references are resolved.
+func (q *Queries) UpdateAgentLinks(ctx context.Context, arg UpdateAgentLinksParams) error {
+	_, err := q.db.Exec(ctx, updateAgentLinks, arg.Links, arg.ID, arg.OrgID)
+	return err
+}

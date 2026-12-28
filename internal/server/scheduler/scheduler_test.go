@@ -214,7 +214,7 @@ func TestScheduler_Tick_FiresDueSchedule(t *testing.T) {
 					OrgID:  org.OrgID,
 					Payload: &model.ExternalPayload{
 						Description: `Schedule "nightly" fired`,
-						URL:         gritzevents.ScheduleURL(sched.ID),
+						URL:         model.ScheduleURL(sched.ID),
 						Source:      gritzevents.Source,
 						EventType:   gritzevents.EventTypeScheduleFired,
 					},
