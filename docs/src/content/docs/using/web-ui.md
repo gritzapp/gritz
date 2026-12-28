@@ -111,9 +111,11 @@ has four sections:
   **Public** (except for gritz events). Triggers are checked from the top; the
   arrows reorder them.
 - **Follows**: the [link kinds](/concepts/agents/#link-kinds), each with a link
-  type, a kind name, a claim, a description, and a switch per event type it
-  delivers. A switched-on event type has its conditions, **Public** and
-  **Wake**.
+  type, a kind name, a claim, a description, a switch per event type it
+  delivers, and its [**Autolink**](/concepts/agents/#autolinks) list, URLs
+  every new task is linked to, or for a **gritz: Schedule** kind a pick of the
+  agent's schedules. A switched-on event type has its conditions, **Public**
+  and **Wake**.
 
 The bar at the bottom saves the agent, or discards the changes.
 

@@ -314,6 +314,7 @@ Each link kind has:
 | `claim` | A claim stamped on every link of this kind, which triggers can `yield_to`. |
 | `description` | Free text on what the kind is for, shown to the agent's tasks beside the kind. |
 | `events` | The event types a link of this kind delivers to its task, each `{type, conditions, public, wake}`: an event type that declares the link type; conditions its events must all meet, in a trigger's shape; `public` to also deliver its events from people who aren't members of the organisation, required on a custom event type; and `wake` to start the task when one is delivered, without which the event is only added to the task. With none, it delivers nothing. |
+| `autolink` | URLs of the kind's link type that every task of the agent is [linked to](/concepts/agents/#autolinks) with this kind when it is created, each listed once. For a `gritz.schedule` kind, each must be one of the agent's schedules, `gritz://schedule/<id>`, or `gritz://reference/<ref>` to name one of the call's schedules by its `ref`, such as one the call adds; the stored agent has the schedule's URL in its place. |
 
 Each [schedule](/concepts/schedules/) has:
 
@@ -324,6 +325,7 @@ Each [schedule](/concepts/schedules/) has:
 | `cron_expr` | When to fire: a five-field [cron expression](/concepts/schedules/#cron-expressions) or a shorthand such as `@daily`. |
 | `timezone` | The IANA timezone the cron expression is read in, such as `Europe/Paris`. Empty is `UTC`. |
 | `enabled` | Whether the schedule runs. |
+| `ref` | Input only: a name you make up, unique within the call, that `gritz://reference/<ref>` entries of a link kind's `autolink` use to name this schedule. Never stored or returned. |
 | `next_run_at`, `last_run_at`, `last_task_id` | When it next runs (unset while disabled), when it last ran, and the task the agent's trigger created that time, unset when none did. Set by the server. |
 
 A schedule creates no task itself: give the agent a trigger with `source`
@@ -337,8 +339,9 @@ it already created. A schedule that keeps its `id` keeps its last run, and its
 next run only moves when its cron expression, timezone or `enabled` changed; a
 schedule without an `id` is added, and one left out is deleted. An agent with an
 unknown workspace, event type or link type, a schedule `id` that isn't one of
-its schedules, a cron expression or timezone gritz can't parse, variables the
-workspace doesn't accept, or a feature it doesn't declare, fails the call. It returns
+its schedules, an `autolink` entry that isn't of its kind's link type, is listed
+twice or names no schedule of the agent, a cron expression or timezone gritz
+can't parse, variables the workspace doesn't accept, or a feature it doesn't declare, fails the call. It returns
 the stored agent.
 
 `delete_agent` takes the agent's `id`, and deletes the agent and its schedules.

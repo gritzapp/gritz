@@ -161,8 +161,8 @@ An event whose URL isn't a resource of the kind's type, such as a check run
 outside GitHub Actions for a workflow run kind, still creates the task, without
 the link.
 
-Without a link, the created task isn't subscribed to anything unless its agent
-creates links itself.
+Without a link, the created task is subscribed only to its agent's
+[autolinks](#autolinks), unless its agent creates links itself.
 
 ### The trigger's prompt
 
@@ -200,6 +200,8 @@ Each link kind has:
     type.
   - **Public**: also deliver its events from people who aren't members of the
     organisation. See [Members and public](#members-and-public).
+- **Autolink**: resources every task of the agent is linked to with this kind.
+  See [Autolinks](#autolinks).
 
 An event on a subscribed link's resource is delivered to the task when the
 link's kind lists the event's type and the event meets every condition on that
@@ -220,6 +222,34 @@ Removing a kind stops delivery to the links created with it. A task can also
 stop one of its links itself with
 [`disable_link`](/using/agent-tools/#disable_link): a disabled link receives no
 events and holds no claim.
+
+### Autolinks
+
+A link kind's **Autolink** list names resources, by URL, that every task of the
+agent is linked to with that kind when the task is created, whatever creates
+it: a trigger, a person with **Run**, the CLI or the API, drafts included. Use
+it for a resource every task should hear about from the start, such as a
+release tracking issue or one of the agent's
+[schedules](/concepts/schedules/#waking-every-task).
+
+Each URL must be a resource of the kind's link type, and a kind can't list the
+same resource twice; gritz saves the resource's own URL, as for
+`create_link`. Nothing checks that the resource exists, except for schedules: a
+**gritz: Schedule** kind can only list the agent's own schedules, picked from a
+list of them in the agent form. **Clone** points the copy's schedule autolinks
+at its own copies of the schedules.
+
+An autolink is an ordinary link of its kind, with the relevance `autolink`: it
+receives the events the kind lists, holds the kind's claim while the task is
+unarchived, and the task can disable it. A kind with a claim that autolinks a
+resource therefore holds that claim for as long as any task of the agent is
+unarchived, and a trigger that yields to it creates nothing on that resource in
+the meantime. A trigger whose link names the same resource as an autolink gives
+the task both links.
+
+Links are made only when a task is created: editing the list changes what the
+agent's new tasks get, and existing tasks keep the links they have. The kind's
+summary on the agent page reads "Autolinks every task to …".
 
 ## Claims
 
