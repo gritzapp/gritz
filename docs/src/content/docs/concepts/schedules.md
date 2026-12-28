@@ -105,6 +105,19 @@ The agent form shows each saved schedule's next run, and its last run with a
 link to the task it created, or "no task created". The **Agents** list shows an
 agent's schedules, with their next runs, under **Starts on**.
 
+## Waking every task
+
+To have a schedule wake every task of its agent, however it was created, give
+the agent a link kind of type **gritz: Schedule** with `schedule.fired` and
+**Wake**, and add the schedule to the kind's
+[**Autolink**](/concepts/agents/#autolinks) list. Each task the agent creates
+from then on is linked to the schedule, and each time the schedule fires it
+wakes every one of them that is unarchived. The agent needs no trigger on
+`schedule.fired` for this: without one, the schedule creates nothing and only
+wakes its linked tasks. A schedule can be autolinked in the same save that adds
+it. Removing a schedule in the agent form removes it from the kinds that
+autolink it, and each schedule lists those kinds.
+
 ## Fire now
 
 **Fire now**, on each saved schedule in the agent form, fires the schedule at

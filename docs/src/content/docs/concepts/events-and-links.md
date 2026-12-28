@@ -30,7 +30,9 @@ tool, and gritz tells every agent to create a subscribed link for each resource
 it creates, such as a pull request, an issue or a comment, with one of its
 agent's link kinds. A task created by an agent's
 [trigger](/concepts/agents/#the-triggers-link) can also get a subscribed link
-to the resource of the event that created it.
+to the resource of the event that created it, and every task gets a link to
+each of its agent's [autolinks](/concepts/agents/#autolinks) when it is
+created.
 
 Links are listed in the task page's sidebar, with their kind and
 [claim](/concepts/agents/#claims), and appear on its timeline. They can't be
