@@ -1,0 +1,10 @@
+# Generated files: GitHub collapses their diffs.
+*.pb.go                    linguist-generated=true
+*.connect.go               linguist-generated=true
+*_moq.go                   linguist-generated=true
+*_moq_test.go              linguist-generated=true
+*_string.go                linguist-generated=true
+**/sqlc/*.go               linguist-generated=true
+webui/src/gen/**           linguist-generated=true
+webui/src/routeTree.gen.ts linguist-generated=true
+n8n-node/gen/**            linguist-generated=true
