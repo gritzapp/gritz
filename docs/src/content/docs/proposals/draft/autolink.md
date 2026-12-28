@@ -251,17 +251,20 @@ links:
   `ValidateAgent` leaves it as is, and anywhere else it is rejected as a URL
   that isn't of the kind's link type.
 - **Validation.** `apiserver.validateAgent` rejects with `InvalidArgument` a
-  reference whose ref matches no schedule in the request, a ref that appears
-  twice, and a ref on a schedule with an ID. Two equal references are
+  reference with an empty ref (`gritz://reference/`), so it can't match a
+  schedule that has no ref; a reference whose ref matches no schedule in the
+  request; a ref that appears twice, a check that skips schedules without
+  one; and a ref on a schedule with an ID. Two equal references are
   duplicates within the kind, like two equal URLs. A reference can't resolve
   to a schedule URL entry of the same kind, since it names a schedule that
   has no ID yet.
-- **Saving.** The save is one transaction. `store.CreateAgent` and
-  `store.UpdateAgent` write the agent's row and then insert the new schedules,
-  which sets their IDs. When a kind has a reference, the API handler then
-  calls `Agent.ResolveReferences`, which replaces each one with
-  `gritz://schedule/<id>` of the schedule with that ref, and writes the
-  resolved `links` with `store.UpdateAgentLinks` before committing. The
+- **Saving.** The save is one transaction, and the store resolves the
+  references. `store.CreateAgent` and `store.UpdateAgent` write the agent's
+  row and then insert the new schedules, which sets their IDs. When a kind has
+  a reference, they then call `Agent.ResolveReferences`, which replaces each
+  one with `gritz://schedule/<id>` of the schedule with that ref, and write
+  the resolved `links` to the agent's row with the unexported
+  `updateAgentLinks`, before returning. The API handlers don't change. The
   stored and returned agent never holds a reference, so `Tx.Create`,
   `create_link` and the router never see one.
 - **Editor.** For a `gritz.schedule` kind each row is a dropdown of the
@@ -274,6 +277,12 @@ links:
   editor shows the returned agent, whose entries are all URLs. What each
   schedule's occurrence reaches (schedule-events) also lists the kinds that
   autolink it.
+- **Clone.** The web UI's **Clone** copies `links` as they are and clears
+  the schedules' IDs, so a clone that kept an autolink to the original's
+  `gritz://schedule/<id>` would be rejected as not its own schedule. It gives
+  each copied schedule a generated `ref` and rewrites every autolink entry
+  that points at its old ID to `gritz://reference/<ref>`, so the clone
+  autolinks its own copy. No backend change.
 
 ### Web UI
 
@@ -351,16 +360,23 @@ func (r *SchemaRegistry) ValidateAgent(a *model.Agent) error
 ```go
 package store
 
-// UpdateAgentLinks writes a.Links to the agent's row, in tx. // new
-func (s *Store) UpdateAgentLinks(ctx context.Context, tx pgx.Tx, a *model.Agent) error
+// CreateAgent inserts a and its schedules, and sets their IDs. It then
+// resolves a's reference URLs and writes the resolved links. // changed
+func (s *Store) CreateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) error
+
+// UpdateAgent ... inserts the schedules without an ID, setting their IDs,
+// then resolves a's reference URLs and writes the resolved links. // changed
+func (s *Store) UpdateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) error
 ```
 
 **How it fits:** `CreateAgent` and `UpdateAgent` validate and save the list in
 `agents.links`; `apiserver.validateAgent` checks schedule URLs against the
-agent's saved schedules and references against the request's refs, and after
-the store has inserted the schedules the handler resolves the references and
-writes `links` again, in the same transaction. `gritz mcp`'s agent tools take
-the same proto, so they get `ref` and reference URLs too.
+agent's saved schedules and references against the request's refs, and
+`store.CreateAgent` and `store.UpdateAgent` resolve the references once they
+have inserted the schedules, in the same transaction; the handlers are
+unchanged. `gritz mcp`'s `put_agent` takes the same proto, but its
+description lists the agent's fields by hand, so it is updated to cover
+`autolink`, a schedule's `ref`, and `gritz://reference/<ref>` entries.
 `Tx.Create` calls `p.Agent.CreateLinks()` in its transaction, after
 `LockLiveAgent`. `Router.create` passes its trigger's link in `Links`.
 
@@ -395,11 +411,13 @@ No migration: `agents.links` is JSONB and the field is omitted when empty, and
 1. **Model and validation** — Delivers: `AgentLink.Autolink`,
    `Schedule.Ref`, the proto fields, canonicalization and duplicate checks in
    `ValidateAgent`, the schedule URL and ref checks in
-   `apiserver.validateAgent`, and resolving references on save
-   (`ParseReference`, `Agent.ResolveReferences`,
-   `store.UpdateAgentLinks`). Depends on: nothing. Verifiable by: saving an
-   agent with a URL of the wrong link type, a schedule that isn't the agent's,
-   a reference whose ref matches no schedule, or a reference outside a
+   `apiserver.validateAgent`, resolving references in `store.CreateAgent` and
+   `store.UpdateAgent` (`ParseReference`, `Agent.ResolveReferences`), and
+   `put_agent`'s description covering `autolink`, a schedule's `ref` and
+   `gritz://reference/<ref>` entries. Depends on: nothing. Verifiable by:
+   saving an agent with a URL of the wrong link type, a schedule that isn't
+   the agent's, a reference with an empty ref or whose ref matches no
+   schedule, or a reference outside a
    `gritz.schedule` kind fails; a valid one round-trips canonicalized; a
    `CreateAgent` and an `UpdateAgent` that add a schedule with a ref and link
    it by reference return the new schedule's URL and no ref.
@@ -411,9 +429,12 @@ No migration: `agents.links` is JSONB and the field is omitted when empty, and
    schedule by autolink is woken by `FireSchedule`.
 3. **Web UI** — Delivers: the **Autolink** list in the link kind form,
    the schedule dropdown with unsaved schedules (refs generated on add),
-   removal with the schedule, and the summary line. Depends on: (1).
-   Verifiable by: building both examples in the editor, and adding a schedule
-   and autolinking it in one save.
+   removal with the schedule, the summary line, and Clone (`agentCloneValues`)
+   giving each copied schedule a `ref` and rewriting the autolink entries that
+   point at its old ID to `gritz://reference/<ref>`. Depends on: (1).
+   Verifiable by: building both examples in the editor, adding a schedule and
+   autolinking it in one save, and saving the clone of an agent that
+   autolinks its own schedule, which then autolinks the clone's copy.
 
 ## Trade-offs
 
