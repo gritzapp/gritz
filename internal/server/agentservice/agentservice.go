@@ -209,25 +209,14 @@ func (s *Service) publish(actor Actor, orgID int64, action string, id int64) {
 	}
 }
 
-// prepareAutolinks canonicalizes the agent's autolinks, once ValidateAgent
-// has accepted its link kinds, and checks that its schedule autolinks name its
-// schedules (see model.Agent.ResolveReferences), returning an *InvalidError
-// when they don't.
+// prepareAutolinks replaces every autolink entry of the agent's kinds with its
+// canonical URL, once ValidateAgent has accepted its link kinds, and checks
+// that its schedule autolinks name its schedules (see
+// model.Agent.ResolveReferences). It returns an *InvalidError for an entry
+// that isn't of its kind's link type, is listed twice in the kind, or doesn't
+// name one of the agent's schedules. A reference in a gritz.schedule kind is
+// left as it is.
 func prepareAutolinks(agent *model.Agent) error {
-	if err := canonicalizeAutolinks(agent); err != nil {
-		return err
-	}
-	if _, err := agent.ResolveReferences(false); err != nil {
-		return &InvalidError{Err: err}
-	}
-	return nil
-}
-
-// canonicalizeAutolinks replaces every autolink entry of the agent's kinds
-// with its canonical URL, and returns an *InvalidError for an entry that isn't
-// of its kind's link type or is listed twice in the kind. A reference in a
-// gritz.schedule kind is left as it is.
-func canonicalizeAutolinks(agent *model.Agent) error {
 	for _, l := range agent.Links {
 		kind := l.Name()
 		lt, ok := eventrouter.DefaultSchemaRegistry.LinkType(l.Type)
@@ -248,6 +237,9 @@ func canonicalizeAutolinks(agent *model.Agent) error {
 			seen[canonical] = true
 			l.Autolink[i] = canonical
 		}
+	}
+	if _, err := agent.ResolveReferences(false); err != nil {
+		return &InvalidError{Err: err}
 	}
 	return nil
 }
