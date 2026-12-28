@@ -1,3 +1,4 @@
+import { scheduleDraft } from '@/lib/agents'
 import {
   AgentActions,
   AgentName,
@@ -34,7 +35,13 @@ export function AgentsCards({ agents, eventTypes, linkTypes }: AgentsViewProps) 
               ) : (
                 <div className="space-y-3">
                   {agent.links.map((l, i) => (
-                    <LinkKindItem key={i} link={l} eventTypes={eventTypes} linkTypes={linkTypes} />
+                    <LinkKindItem
+                      key={i}
+                      link={l}
+                      eventTypes={eventTypes}
+                      linkTypes={linkTypes}
+                      schedules={agent.schedules.map(scheduleDraft)}
+                    />
                   ))}
                 </div>
               )}

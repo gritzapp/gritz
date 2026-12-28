@@ -70,6 +70,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import {
   agentFormError,
+  autolinkPlaceholder,
   CONDITION_OPS,
   emptyLinkKind,
   emptySchedule,
@@ -78,7 +79,10 @@ import {
   isScheduleTrigger,
   linkEventTypes,
   linkKindName,
+  SCHEDULE_LINK_TYPE,
+  scheduleName,
   scheduleTrigger,
+  scheduleUrl,
   splitClaims,
   triggerLinkKinds,
   type AgentFormValues,
@@ -87,6 +91,7 @@ import {
   type LinkKindDraft,
   type ScheduleDraft,
   type TriggerDraft,
+  withoutAutolink,
 } from '@/lib/agents'
 import { AUTO_ARCHIVE_PRESETS } from '@/lib/duration'
 import { attrName, eventTypeId, findEventType } from '@/lib/event-types'
@@ -234,10 +239,16 @@ export function AgentForm({
     setScheduleKeys((prev) => moveItem(prev, index, by))
   }
   // Removing the last schedule removes the triggers on schedule.fired.
+  // Removing a schedule removes the autolink entries that name it.
   const removeSchedule = (index: number) => {
     const schedules = values.schedules.filter((_, i) => i !== index)
     const keep = values.triggers.map((t) => schedules.length > 0 || !isScheduleTrigger(t))
-    setValues({ ...values, schedules, triggers: values.triggers.filter((_, i) => keep[i]) })
+    setValues({
+      ...values,
+      schedules,
+      triggers: values.triggers.filter((_, i) => keep[i]),
+      links: withoutAutolink(values.links, scheduleUrl(values.schedules[index])),
+    })
     setScheduleKeys((prev) => prev.filter((_, i) => i !== index))
     setTriggerKeys((prev) => prev.filter((_, i) => keep[i]))
   }
@@ -483,6 +494,9 @@ export function AgentForm({
                       count={values.schedules.length}
                       schedule={schedule}
                       saved={savedSchedules?.find((s) => String(s.id) === schedule.id)}
+                      autolinkedBy={values.links
+                        .filter((l) => l.autolink.includes(scheduleUrl(schedule)))
+                        .map(linkKindName)}
                       timezones={timezones}
                       onChange={(s) => setSchedule(index, s)}
                       onMove={(by) => moveSchedule(index, by)}
@@ -559,6 +573,7 @@ export function AgentForm({
                       link={link}
                       eventTypes={eventTypes}
                       linkTypes={linkTypes}
+                      schedules={values.schedules}
                       onChange={(l) => setLink(index, l)}
                       onRemove={() => removeLink(index)}
                     />
@@ -1088,6 +1103,7 @@ function ScheduleEditor({
   count,
   schedule,
   saved,
+  autolinkedBy,
   timezones,
   onChange,
   onMove,
@@ -1098,6 +1114,8 @@ function ScheduleEditor({
   schedule: ScheduleDraft
   // The schedule as last loaded, for its run state; unset for a new one.
   saved: AgentSchedule | undefined
+  // The link kinds that autolink every task of the agent to the schedule.
+  autolinkedBy: string[]
   timezones: string[]
   onChange: (schedule: ScheduleDraft) => void
   onMove: (by: number) => void
@@ -1140,6 +1158,12 @@ function ScheduleEditor({
             <span>{schedule.timezone || 'UTC'}</span>
             {!schedule.enabled && <Badge variant="outline">Disabled</Badge>}
           </div>
+          {autolinkedBy.length > 0 && (
+            <div className="text-xs text-muted-foreground">
+              Reaches every task, autolinked as{' '}
+              <code className="font-mono text-foreground">{autolinkedBy.join(', ')}</code>
+            </div>
+          )}
         </>
       }
       actions={
@@ -1328,6 +1352,7 @@ function LinkKindEditor({
   link,
   eventTypes,
   linkTypes,
+  schedules,
   onChange,
   onRemove,
 }: {
@@ -1335,6 +1360,9 @@ function LinkKindEditor({
   link: LinkKindDraft
   eventTypes: EventTypeDef[]
   linkTypes: LinkTypeDef[]
+  // The agent's schedules, saved and unsaved, which a gritz.schedule kind
+  // autolinks.
+  schedules: ScheduleDraft[]
   onChange: (link: LinkKindDraft) => void
   onRemove: () => void
 }) {
@@ -1361,7 +1389,12 @@ function LinkKindEditor({
       onToggle={() => setOpen(!open)}
       summary={
         link.type ? (
-          <LinkKindItem link={link} eventTypes={eventTypes} linkTypes={linkTypes} />
+          <LinkKindItem
+            link={link}
+            eventTypes={eventTypes}
+            linkTypes={linkTypes}
+            schedules={schedules}
+          />
         ) : (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Link2 className="h-4 w-4 shrink-0" />
@@ -1388,8 +1421,9 @@ function LinkKindEditor({
           <Combobox
             id={`${id}-type`}
             value={link.type}
-            // The listed events belong to the old type's source.
-            onChange={(type) => onChange({ ...link, type, events: [] })}
+            // The listed events belong to the old type's source, and the
+            // autolinked URLs to the old type.
+            onChange={(type) => onChange({ ...link, type, events: [], autolink: [] })}
             placeholder="Select a link type"
             searchPlaceholder="Search link types..."
             emptyText="No link type found."
@@ -1514,7 +1548,114 @@ function LinkKindEditor({
           </div>
         )}
       </div>
+
+      <AutolinkEditor
+        id={`${id}-autolink`}
+        linkType={link.type}
+        autolink={link.autolink}
+        schedules={schedules}
+        onChange={(autolink) => onChange({ ...link, autolink })}
+      />
     </RuleCard>
+  )
+}
+
+// AutolinkEditor edits a link kind's autolink list, one row per URL. A
+// gritz.schedule kind picks each row from the agent's schedules, saved or not,
+// leaving out those already listed; a row holds the schedule's URL, or an
+// unsaved one's reference URL.
+function AutolinkEditor({
+  id,
+  linkType,
+  autolink,
+  schedules,
+  onChange,
+}: {
+  id: string
+  linkType: string
+  autolink: string[]
+  schedules: ScheduleDraft[]
+  onChange: (autolink: string[]) => void
+}) {
+  const isSchedule = linkType === SCHEDULE_LINK_TYPE
+  const unlisted = schedules.filter((s) => !autolink.includes(scheduleUrl(s)))
+  const setEntry = (i: number, url: string) => onChange(autolink.map((u, j) => (j === i ? url : u)))
+
+  return (
+    <div className="space-y-2">
+      <FieldLabel hint="Every task of this agent is linked to each of these with this kind when it is created, whatever creates it: a trigger, a person or the API. Editing the list changes what new tasks get; existing tasks keep their links.">
+        Autolink
+      </FieldLabel>
+      {!linkType ? (
+        <p className="text-muted-foreground text-sm">Select a link type first.</p>
+      ) : (
+        <>
+          {autolink.map((url, i) => (
+            <div key={i} className="flex items-center gap-2">
+              {isSchedule ? (
+                <Select value={url} onValueChange={(v) => setEntry(i, v)}>
+                  <SelectTrigger id={`${id}-${i}`} className="flex-1" aria-label="Schedule">
+                    <SelectValue placeholder="Select a schedule" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {schedules
+                      .filter((s) => scheduleUrl(s) === url || unlisted.includes(s))
+                      .map((s) => (
+                        <SelectItem key={scheduleUrl(s)} value={scheduleUrl(s)}>
+                          {scheduleName(s)}
+                          <span className="ml-2 font-mono text-muted-foreground">
+                            {s.cronExpr.trim()}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    {/* Keep an entry that names none of the schedules, so it shows. */}
+                    {url && !schedules.some((s) => scheduleUrl(s) === url) && (
+                      <SelectItem value={url} className="font-mono">
+                        {url}
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  id={`${id}-${i}`}
+                  className="flex-1 font-mono"
+                  placeholder={autolinkPlaceholder(linkType)}
+                  value={url}
+                  onChange={(e) => setEntry(i, e.target.value)}
+                  aria-label="URL"
+                />
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="text-muted-foreground hover:text-destructive"
+                onClick={() => onChange(autolink.filter((_, j) => j !== i))}
+                aria-label="Remove autolink"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+          {isSchedule && schedules.length === 0 ? (
+            <p className="text-muted-foreground text-sm">Add a schedule to autolink it.</p>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-ml-2 text-muted-foreground"
+              disabled={isSchedule && unlisted.length === 0}
+              onClick={() => onChange([...autolink, isSchedule ? scheduleUrl(unlisted[0]) : ''])}
+            >
+              <Plus className="h-4 w-4" />
+              {isSchedule ? 'Add schedule' : 'Add URL'}
+            </Button>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 

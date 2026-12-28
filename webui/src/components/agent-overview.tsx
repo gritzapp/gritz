@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useOrgId } from '@/hooks/use-org-id'
-import { agentMonogram, findConditionOp } from '@/lib/agents'
+import { agentMonogram, autolinkLabel, findConditionOp, type ScheduleDraft } from '@/lib/agents'
 import { findEventType } from '@/lib/event-types'
 import { describeCron, nextRunLabel } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
@@ -72,6 +72,8 @@ export interface LinkKindView {
   // public admits the event from people outside the org; without wake the
   // event reaches the task but doesn't start it.
   events: { type: string; conditions: ConditionView[]; public: boolean; wake: boolean }[]
+  // URLs every task of the agent is linked to with the kind when created.
+  autolink: string[]
 }
 
 // SectionLabel is the small caps label over a group.
@@ -465,15 +467,18 @@ function linkEventsText(
 }
 
 // LinkKindItem is a link kind on its own line with the events it delivers
-// written out.
+// and the URLs it autolinks written out. schedules are the agent's, to name
+// the ones it autolinks.
 export function LinkKindItem({
   link,
   eventTypes,
   linkTypes,
+  schedules,
 }: {
   link: LinkKindView
   eventTypes: EventTypeDef[]
   linkTypes: LinkTypeDef[]
+  schedules: Pick<ScheduleDraft, 'id' | 'ref' | 'name'>[]
 }) {
   return (
     <div className="flex min-w-0 gap-2">
@@ -489,6 +494,19 @@ export function LinkKindItem({
         <div className="text-muted-foreground text-xs">
           {linkEventsText(link, eventTypes, linkTypes)}
         </div>
+        {link.autolink.length > 0 && (
+          <div className="text-muted-foreground text-xs">
+            Autolinks every task to{' '}
+            {link.autolink.map((url, i) => (
+              <span key={i}>
+                {i > 0 && ', '}
+                <code className="text-foreground font-mono break-all">
+                  {autolinkLabel(url, schedules) || '""'}
+                </code>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
