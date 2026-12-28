@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
@@ -21,9 +22,9 @@ type CreateParams struct {
 	// Trigger, when set, is the external event that caused the task, written
 	// first.
 	Trigger *model.ExternalPayload
-	// Link, when set, is linked to the task before its messages. Create sets
-	// its task and ID.
-	Link *model.Link
+	// Links are linked to the task before its messages, ahead of the agent's
+	// autolinks. Create sets their task and IDs.
+	Links []*model.Link
 	// Messages seed the task's stream, each written with the creating Actor's
 	// actor.
 	Messages []Message
@@ -34,8 +35,8 @@ type CreateParams struct {
 
 // Create locks the agent, creates a task of it and seeds its stream: the
 // trigger's external event, the created lifecycle event, the start command
-// event, the link and its event, then one wake-carrying message event per
-// message.
+// event, p.Links and then the agent's autolinks, each with its link event,
+// then one wake-carrying message event per message.
 func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task, error) {
 	st := tx.s.store
 	task := p.Agent.Task(p.Name)
@@ -88,18 +89,10 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	if err := tx.writeCommandEvent(ctx, nil, task); err != nil {
 		return nil, err
 	}
-	// task_links is the subscription projection and the link event the
-	// timeline's record of it; both are written here so they can't drift.
-	if p.Link != nil {
-		p.Link.TaskID = task.ID
-		if err := st.CreateLink(ctx, tx.sql, p.Link); err != nil {
-			return nil, err
-		}
-		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
-			TaskID:  task.ID,
-			OrgID:   task.OrgID,
-			Payload: p.Link.EventPayload(),
-		}); err != nil {
+	// A trigger's link and an autolink to the same URL are both written; the
+	// router delivers an event once per task.
+	for _, link := range slices.Concat(p.Links, p.Agent.CreateLinks()) {
+		if err := tx.writeLink(ctx, task, link); err != nil {
 			return nil, err
 		}
 	}

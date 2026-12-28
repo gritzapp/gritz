@@ -777,3 +777,83 @@ func TestCreateTask_AgentFeatureNoLongerDeclared(t *testing.T) {
 	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
 	assert.ErrorContains(t, err, `feature "jira": not declared by the workspace`)
 }
+
+// Every task of an agent, draft or not, is linked from creation to each
+// autolink entry of its kinds, in the agent's order, with the kind's name and
+// claim; and an event on one of those URLs is delivered to it.
+func TestCreateTask_Autolink(t *testing.T) {
+	t.Parallel()
+	for _, draft := range []bool{false, true} {
+		t.Run(fmt.Sprintf("draft=%t", draft), func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			h := harness.New(t, nil)
+			agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+				Name:      "shepherd",
+				Workspace: harness.DefaultWorkspace,
+				Runner:    harness.DefaultRunner,
+				Links: []*gritzv1.AgentLink{
+					{Type: "github.pr"},
+					{
+						Type:     "github.issue",
+						Kind:     "tracker",
+						Claim:    "tracker",
+						Events:   []*gritzv1.AgentLinkEvent{{Type: "issue_comment"}},
+						Autolink: []string{"https://github.com/o/r/issues/100", "https://github.com/o/r/issues/101"},
+					},
+				},
+			}})
+
+			// Act
+			resp, err := h.Org.Client.CreateTask(t.Context(), &gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: draft})
+
+			// Assert
+			assert.NilError(t, err)
+			links := h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: resp.Task.Id})
+			assert.DeepEqual(t,
+				links,
+				[]*gritzv1.TaskLink{
+					{TaskId: resp.Task.Id, Relevance: "autolink", Url: "https://github.com/o/r/issues/100", Kind: "tracker", Claim: "tracker"},
+					{TaskId: resp.Task.Id, Relevance: "autolink", Url: "https://github.com/o/r/issues/101", Kind: "tracker", Claim: "tracker"},
+				},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.TaskLink{}, "id", "created_at"),
+			)
+			events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
+				TaskId: resp.Task.Id,
+				Types:  []string{model.EventTypeLink},
+			})
+			assert.DeepEqual(t,
+				events,
+				[]*gritzv1.Event{
+					{TaskId: resp.Task.Id, Payload: &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
+						LinkId: links[0].Id, Relevance: "autolink", Url: "https://github.com/o/r/issues/100", Kind: "tracker", Claim: "tracker",
+					}}},
+					{TaskId: resp.Task.Id, Payload: &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
+						LinkId: links[1].Id, Relevance: "autolink", Url: "https://github.com/o/r/issues/101", Kind: "tracker", Claim: "tracker",
+					}}},
+				},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+			)
+			// A comment on an autolinked issue reaches the task.
+			fired, err := h.Org.Client.TestEvent(t.Context(), &gritzv1.TestEventRequest{
+				Source: "github",
+				Type:   "issue_comment",
+				Url:    "https://github.com/o/r/issues/101#issuecomment-1",
+				Fire:   true,
+			})
+			assert.NilError(t, err)
+			assert.DeepEqual(t,
+				fired.Agents,
+				[]*gritzv1.TestEventAgent{{
+					AgentId:      agent.Id,
+					TriggerIndex: -1,
+					Deliveries:   []*gritzv1.TestEventDelivery{{TaskId: resp.Task.Id, Kind: "tracker"}},
+				}},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.TestEventDelivery{}, "event_id"),
+			)
+		})
+	}
+}

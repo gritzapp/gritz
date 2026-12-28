@@ -338,7 +338,7 @@ func (r *Router) apply(ctx context.Context, tx *taskservice.Tx, orgID int64, inp
 func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.InputEvent, match TriggerMatch) (*model.Task, error) {
 	agent := match.Agent
 	trigger := match.Trigger()
-	var link *model.Link
+	var links []*model.Link
 	if trigger.Link != "" {
 		kind, ok := agent.Link(trigger.Link)
 		if !ok {
@@ -351,7 +351,7 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.Inp
 		if url, ok := lt.Canonical(input.URL); ok {
 			// Leave the title empty: the triggering event's description lives
 			// on the external event.
-			link = kind.NewLink(url, "trigger")
+			links = append(links, kind.NewLink(url, "trigger"))
 		}
 	}
 	// The agent's prompt, then the trigger's, as separate router messages.
@@ -368,7 +368,7 @@ func (r *Router) create(ctx context.Context, tx *taskservice.Tx, input model.Inp
 	return tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 		Agent:    agent,
 		Trigger:  input.ExternalPayload(),
-		Link:     link,
+		Links:    links,
 		Messages: messages,
 		ChannelMessage: func(task *model.Task) string {
 			return fmt.Sprintf("Task %d created by agent %q for event: %s (%s)", task.ID, agent.Name, input.Description, input.URL)
