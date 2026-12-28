@@ -276,3 +276,50 @@ func TestFireSchedule(t *testing.T) {
 	// The schedule's run state is untouched.
 	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: agent.Id}).Schedules[0], sched, protocmp.Transform())
 }
+
+// A task a GitHub trigger creates is linked by autolink to the agent's own
+// schedule, referenced in the save that added it, and Fire wakes it.
+func TestFireSchedule_Autolink(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "implementer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "github", Type: "issue_opened"}},
+		Links: []*gritzv1.AgentLink{{
+			Type:     model.LinkTypeSchedule,
+			Events:   []*gritzv1.AgentLinkEvent{{Type: gritzevents.EventTypeScheduleFired, Wake: true}},
+			Autolink: []string{"gritz://reference/nightly"},
+		}},
+		Schedules: []*gritzv1.AgentSchedule{{Name: "nightly", Ref: "nightly", CronExpr: "0 3 * * *"}},
+	}})
+	sched := agent.Schedules[0]
+	opened, err := h.Org.Client.TestEvent(t.Context(), &gritzv1.TestEventRequest{
+		Source: "github",
+		Type:   "issue_opened",
+		Url:    "https://github.com/o/r/issues/1",
+		Fire:   true,
+	})
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(opened.Agents, 1))
+	task := opened.Agents[0].CreatedTaskId
+	assert.DeepEqual(t,
+		h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: task}),
+		[]*gritzv1.TaskLink{{TaskId: task, Relevance: "autolink", Url: model.ScheduleURL(sched.Id), Kind: model.LinkTypeSchedule}},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.TaskLink{}, "id", "created_at"),
+	)
+
+	// Act
+	resp, err := h.Org.Client.FireSchedule(t.Context(), &gritzv1.FireScheduleRequest{ScheduleId: sched.Id})
+
+	// Assert - delivered to the triggered task, and it wakes.
+	assert.NilError(t, err)
+	assert.DeepEqual(t, resp.TaskIds, []int64{task})
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task})
+	last := events[len(events)-1]
+	assert.Equal(t, last.GetExternal().GetType(), gritzevents.EventTypeScheduleFired)
+	assert.Assert(t, last.Wake)
+}

@@ -370,7 +370,10 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 			Link:       "owned-pr",
 			Prompt:     "Reply on the PR.",
 		}},
-		Links: []model.AgentLink{{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"}},
+		Links: []model.AgentLink{
+			{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner"},
+			{Type: "github.issue", Kind: "tracker", Autolink: []string{"https://github.com/o/r/issues/100"}},
+		},
 	})
 	r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 
@@ -407,20 +410,30 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 		Features:    []string{"jira", "codex"},
 	}, cmpopts.IgnoreFields(model.Task{}, "CreatedAt", "UpdatedAt"))
 
-	// The trigger's link: the kind and its claim, on the PR's canonical URL.
+	// The trigger's link: the kind and its claim, on the PR's canonical URL;
+	// then the agent's autolink.
 	links, err := s.ListLinksByTask(t.Context(), nil, task.ID, org.OrgID)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, links, []*model.Link{{
-		ID:        links[0].ID,
-		TaskID:    task.ID,
-		Relevance: "trigger",
-		URL:       "https://github.com/o/r/pull/1",
-		Kind:      "owned-pr",
-		Claim:     "pr-owner",
-	}}, cmpopts.IgnoreFields(model.Link{}, "CreatedAt"))
+	assert.DeepEqual(t, links, []*model.Link{
+		{
+			ID:        links[0].ID,
+			TaskID:    task.ID,
+			Relevance: "trigger",
+			URL:       "https://github.com/o/r/pull/1",
+			Kind:      "owned-pr",
+			Claim:     "pr-owner",
+		},
+		{
+			ID:        links[1].ID,
+			TaskID:    task.ID,
+			Relevance: "autolink",
+			URL:       "https://github.com/o/r/issues/100",
+			Kind:      "tracker",
+		},
+	}, cmpopts.IgnoreFields(model.Link{}, "CreatedAt"))
 
-	// The timeline reads External -> Created -> Command -> Link -> the agent's
-	// instruction -> the trigger's instruction.
+	// The timeline reads External -> Created -> Command -> the trigger's Link
+	// -> the autolink -> the agent's instruction -> the trigger's instruction.
 	events, err := s.ListEventsByTask(t.Context(), nil, task.ID, org.OrgID, nil)
 	assert.NilError(t, err)
 	var payloads []model.EventPayload
@@ -453,6 +466,12 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 			Kind:      "owned-pr",
 			Claim:     "pr-owner",
 		},
+		&model.LinkPayload{
+			LinkID:    links[1].ID,
+			Relevance: "autolink",
+			URL:       "https://github.com/o/r/issues/100",
+			Kind:      "tracker",
+		},
 		&model.MessagePayload{Text: "Review this PR.", Actor: model.RouterActor},
 		&model.MessagePayload{Text: "Reply on the PR.", Actor: model.RouterActor},
 	})
@@ -461,15 +480,18 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 func TestRouteTriggerLink(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name  string
-		link  string
-		url   string
-		links int
+		name     string
+		link     string
+		autolink []string
+		url      string
+		links    int
 	}{
 		{name: "no link", url: "https://github.com/o/r/pull/1"},
 		{name: "link kind accepts the URL", link: "github.pr", url: "https://github.com/o/r/pull/1", links: 1},
 		// A test event can carry a URL that names no PR: the task is still created.
 		{name: "link kind doesn't accept the URL", link: "github.pr", url: "https://github.com/o/r/issues/1"},
+		// The trigger's link and an autolink to the same URL are both written.
+		{name: "autolink to the same URL", link: "github.pr", autolink: []string{"https://github.com/o/r/pull/1"}, url: "https://github.com/o/r/pull/1", links: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -479,7 +501,7 @@ func TestRouteTriggerLink(t *testing.T) {
 			org := teststore.CreateOrg(t, s, nil)
 			teststore.CreateAgent(t, s, org, &model.Agent{
 				Triggers: []model.AgentTrigger{{Source: "github", Type: "pull_request_comment", Link: tt.link}},
-				Links:    []model.AgentLink{{Type: "github.pr"}},
+				Links:    []model.AgentLink{{Type: "github.pr", Autolink: tt.autolink}},
 			})
 			r := jobqueue.NewRouting(&eventrouter.Router{Log: slog.Default(), Store: s, Registry: registry}, taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry}))
 

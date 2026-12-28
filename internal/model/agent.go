@@ -282,3 +282,23 @@ func (l AgentLink) NewLink(url, relevance string) *Link {
 		CreatedAt: time.Now().UTC(),
 	}
 }
+
+// CreateLinks returns the links a new task gets from the kind's Autolink, one
+// per entry, in order.
+func (l AgentLink) CreateLinks() []*Link {
+	var links []*Link
+	for _, url := range l.Autolink {
+		links = append(links, l.NewLink(url, "autolink"))
+	}
+	return links
+}
+
+// CreateLinks returns the links a new task of the agent gets from its kinds'
+// Autolink, in the agent's order.
+func (a *Agent) CreateLinks() []*Link {
+	var links []*Link
+	for _, l := range a.Links {
+		links = append(links, l.CreateLinks()...)
+	}
+	return links
+}

@@ -66,16 +66,8 @@ func (tx *Tx) CreateLink(ctx context.Context, a Actor, ref Ref, p CreateLinkPara
 		return nil, fmt.Errorf("%w: url %q is not a %s, the link type of kind %q", ErrInvalidLink, p.URL, lt.Label, p.Kind)
 	}
 	link := entry.NewLink(canonical, p.Relevance)
-	link.TaskID = task.ID
 	link.Title = p.Title
-	if err := tx.s.store.CreateLink(ctx, tx.sql, link); err != nil {
-		return nil, err
-	}
-	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
-		TaskID:  task.ID,
-		OrgID:   task.OrgID,
-		Payload: link.EventPayload(),
-	}); err != nil {
+	if err := tx.writeLink(ctx, task, link); err != nil {
 		return nil, err
 	}
 	tx.Notify(model.Notification{
@@ -129,4 +121,19 @@ func (tx *Tx) DisableLink(ctx context.Context, a Actor, ref Ref, linkID int64) (
 		Time:     time.Now(),
 	})
 	return link, nil
+}
+
+// writeLink links task with link, setting its task and ID, and writes its link
+// event. task_links is the subscription projection and the link event the
+// timeline's record of it; both are written here so they can't drift.
+func (tx *Tx) writeLink(ctx context.Context, task *model.Task, link *model.Link) error {
+	link.TaskID = task.ID
+	if err := tx.s.store.CreateLink(ctx, tx.sql, link); err != nil {
+		return err
+	}
+	return tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
+		TaskID:  task.ID,
+		OrgID:   task.OrgID,
+		Payload: link.EventPayload(),
+	})
 }
