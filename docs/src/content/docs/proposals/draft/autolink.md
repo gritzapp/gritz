@@ -1,5 +1,5 @@
 ---
-title: Link on create
+title: Autolink
 description: A task can only be subscribed to a resource by the trigger that created it or by calling create_link itself, so an agent can't have every task listen to a fixed resource from the start.
 ---
 
@@ -75,7 +75,7 @@ neither is part of this proposal.
 
 ## Design
 
-A link kind gets a **link on create** list of URLs. Every task of the agent
+A link kind gets an **autolink** list of URLs. Every task of the agent
 gets a link of that kind to each one when the task is created, whatever
 creates it: a trigger, a person, the API. From then on they are ordinary
 links: the kind's events reach the task through them, the task holds the
@@ -91,7 +91,7 @@ links:
     events:
       - type: issue_comment
         wake: true
-    link_on_create:
+    autolink:
       - https://github.com/acme/app/issues/100
 triggers:
   - source: github
@@ -102,7 +102,7 @@ triggers:
 Every task of the agent, whether the PR trigger created it or someone pressed
 **Run**, is linked to issue 100 from creation and woken by comments on it.
 
-Link on create does what is configured, and nothing more:
+Autolink does what is configured, and nothing more:
 
 - **Every task, per kind.** The list belongs to the kind, so it reaches every
   task of the agent. Triggers get no way to opt their tasks in or out.
@@ -110,10 +110,10 @@ Link on create does what is configured, and nothing more:
   listed URL, and a trigger that yields to that claim on one of those
   resources creates nothing while any task of the agent is unarchived. That is
   what the configuration says; the editor doesn't warn about it, and claims
-  aren't disallowed on kinds that link on create.
-- **The same link twice.** A trigger whose `link` names a kind that also links
-  on create to the event's resource, such as a `schedule.fired` trigger with
-  `link: schedule` on a kind that links that schedule on create, gives the
+  aren't disallowed on kinds that autolink.
+- **The same link twice.** A trigger whose `link` names a kind that also
+  autolinks the event's resource, such as a `schedule.fired` trigger with
+  `link: schedule` on a kind that autolinks that schedule, gives the
   task two identical links. `Tx.Create` writes both and validation doesn't
   reject the configuration; the router delivers an event once per task.
 
@@ -124,13 +124,13 @@ type, rejects one that isn't of it (the same error `CreateLink` gives), and
 rejects duplicates within the kind. The canonical URL is what is saved, so the
 editor shows what will be linked. As with `CreateLink`, nothing checks that
 the resource exists, except for schedules (below), whose kinds also accept a
-schedule template.
+reference to a new schedule.
 
 ### Writing the links
 
 `model.AgentLink` gets `CreateLinks`, which returns one `model.Link` per entry,
 built with `NewLink`: the entry's URL, the kind's name and claim, relevance
-`on create`. `model.Agent.CreateLinks` concatenates them over the agent's
+`autolink`. `model.Agent.CreateLinks` concatenates them over the agent's
 kinds, in order.
 
 `taskservice.Tx.Create` writes them from `p.Agent`, so both callers get them
@@ -174,7 +174,7 @@ links:
     events:
       - type: schedule.fired
         wake: true
-    link_on_create:
+    autolink:
       - gritz://schedule/42
 triggers:
   - source: github
@@ -192,7 +192,7 @@ only wakes linked tasks, which schedule-events allows.
   URL entry of a `gritz.schedule` kind to be the URL of one of the agent's
   saved schedules (a non-zero `ID` in `agent.Schedules`). That rejects a
   schedule removed in the same save and one of another agent or org; linking
-  another agent's schedule on create is out of scope. Since a schedule can
+  another agent's schedule is out of scope. Since a schedule can
   only be removed by saving its agent, no task is created with a link to a
   schedule that doesn't exist.
 - **Not by name.** Schedule names are optional and not unique within an agent,
@@ -202,9 +202,9 @@ only wakes linked tasks, which schedule-events allows.
 
 #### Linking a new schedule in the save that adds it
 
-A new schedule carries a temporary `ref` that the caller makes up, and a
-`link_on_create` entry of a `gritz.schedule` kind refers to it with a
-template, `${schedule.<ref>}`. The save replaces the template with the
+A new schedule carries a temporary `ref` that the caller makes up, and an
+`autolink` entry of a `gritz.schedule` kind refers to it with a reference
+URL, `gritz://reference/<ref>`. The save replaces the reference with the
 schedule's URL once the schedule has its ID.
 
 Request:
@@ -219,9 +219,9 @@ schedules:
 links:
   - type: gritz.schedule
     kind: schedule
-    link_on_create:
+    autolink:
       - gritz://schedule/42
-      - ${schedule.s1}
+      - gritz://reference/s1
 ```
 
 Saved and returned:
@@ -236,7 +236,7 @@ schedules:
 links:
   - type: gritz.schedule
     kind: schedule
-    link_on_create:
+    autolink:
       - gritz://schedule/42
       - gritz://schedule/43
 ```
@@ -245,39 +245,42 @@ links:
   within the request, only on a schedule without an ID, and never stored or
   returned. No column, no migration. `CreateAgent` and `UpdateAgent` accept
   it alike, and API and MCP callers choose their own.
-- **The template** is the whole entry, matched exactly as `${schedule.<ref>}`;
-  it is not general interpolation. It is valid only in `link_on_create` of a
-  `gritz.schedule` kind; `ValidateAgent` rejects it anywhere else, as a URL
+- **The reference** is the whole entry, matched exactly as
+  `gritz://reference/<ref>`. It isn't a link type and nothing links to it:
+  it is valid only in `autolink` of a `gritz.schedule` kind, where
+  `ValidateAgent` leaves it as is, and anywhere else it is rejected as a URL
   that isn't of the kind's link type.
 - **Validation.** `apiserver.validateAgent` rejects with `InvalidArgument` a
-  template whose ref matches no schedule in the request, a ref that appears
-  twice, and a ref on a schedule with an ID. Two entries with the same
-  template are duplicates within the kind, like two equal URLs. A template
-  can't equal a URL entry, since it names a schedule that has no ID yet.
+  reference whose ref matches no schedule in the request, a ref that appears
+  twice, and a ref on a schedule with an ID. Two equal references are
+  duplicates within the kind, like two equal URLs. A reference can't resolve
+  to a schedule URL entry of the same kind, since it names a schedule that
+  has no ID yet.
 - **Saving.** The save is one transaction. `store.CreateAgent` and
   `store.UpdateAgent` write the agent's row and then insert the new schedules,
-  which sets their IDs. When a kind has a template, the API handler then calls
-  `Agent.ResolveScheduleRefs`, which replaces each template with
+  which sets their IDs. When a kind has a reference, the API handler then
+  calls `Agent.ResolveReferences`, which replaces each one with
   `gritz://schedule/<id>` of the schedule with that ref, and writes the
   resolved `links` with `store.UpdateAgentLinks` before committing. The
-  stored and returned agent never holds a template, so `Tx.Create`,
+  stored and returned agent never holds a reference, so `Tx.Create`,
   `create_link` and the router never see one.
 - **Editor.** For a `gritz.schedule` kind each row is a dropdown of the
   agent's schedules, saved and unsaved, by name and cron (`schedule 42` when
   unnamed and saved, `new schedule` when unnamed and unsaved); one already
   listed isn't offered again. The editor generates a schedule's `ref` when
-  it is added, and a row that picks an unsaved schedule holds its template.
+  it is added, and a row that picks an unsaved schedule holds its reference
+  URL.
   Removing a schedule, saved or not, removes its entries. After the save the
   editor shows the returned agent, whose entries are all URLs. What each
   schedule's occurrence reaches (schedule-events) also lists the kinds that
-  link every task to it on create.
+  autolink it.
 
 ### Web UI
 
-The link kind form in the agent editor gets a **Link on create** list, one row
+The link kind form in the agent editor gets an **Autolink** list, one row
 per URL with the link type's placeholder, edited as a kind's event entries are
 (a dropdown of saved and unsaved schedules for `gritz.schedule`, above). The kind's summary on the agent page
-reads "Links every task to `<url>` on create". The task page shows these links
+reads "Autolinks every task to `<url>`". The task page shows these links
 like any other, with their relevance.
 
 ### API
@@ -287,36 +290,36 @@ package model
 
 type AgentLink struct {
 	// ...
-	// LinkOnCreate are the canonical URLs every task of the agent is linked
-	// to with this kind when it is created. Before a save resolves them, an
-	// entry of a gritz.schedule kind may be a schedule template. // new
-	LinkOnCreate []string `json:"link_on_create,omitempty"`
+	// Autolink are the canonical URLs every task of the agent is linked to
+	// with this kind when it is created. Before a save resolves them, an
+	// entry of a gritz.schedule kind may be a reference URL. // new
+	Autolink []string `json:"autolink,omitempty"`
 }
 
 type Schedule struct {
 	// ...
 	// Ref names a new schedule in a CreateAgent or UpdateAgent request, for
-	// LinkOnCreate templates. Input only: never stored or returned. // new
+	// Autolink reference URLs. Input only: never stored or returned. // new
 	Ref string `json:"-"`
 }
 
-// ScheduleTemplateRef returns the ref of a LinkOnCreate entry that is
-// exactly "${schedule.<ref>}", and false for any other entry. // new
-func ScheduleTemplateRef(entry string) (ref string, ok bool)
+// ParseReference returns the ref of an Autolink entry that is exactly
+// "gritz://reference/<ref>", and false for any other entry. // new
+func ParseReference(entry string) (ref string, ok bool)
 
-// ResolveScheduleRefs replaces each schedule template in the agent's
+// ResolveReferences replaces each reference URL in the agent's
 // gritz.schedule kinds with the URL of its schedule, by Ref, once the
 // schedules have their IDs. It reports whether it replaced any. It panics on a
 // ref that matches no schedule or one without an ID: validateAgent rejects
 // the first, and the save sets the IDs before calling it. // new
-func (a *Agent) ResolveScheduleRefs() bool
+func (a *Agent) ResolveReferences() bool
 
 // CreateLinks returns the links a new task gets from the kind's
-// LinkOnCreate. // new
+// Autolink. // new
 func (l AgentLink) CreateLinks() []*Link
 
 // CreateLinks returns the links a new task of the agent gets from its
-// kinds' LinkOnCreate, in the agent's order. // new
+// kinds' Autolink, in the agent's order. // new
 func (a *Agent) CreateLinks() []*Link
 ```
 
@@ -326,21 +329,21 @@ package taskservice
 type CreateParams struct {
 	// ...
 	// Links are linked to the task before its instructions, ahead of the
-	// agent's links on create. Create sets their task and IDs. // changed: was Link *model.Link
+	// agent's autolinks. Create sets their task and IDs. // changed: was Link *model.Link
 	Links []*model.Link
 }
 
 // Create ... seeds its stream: the trigger's external event, the created
 // lifecycle event, the start command event, p.Links and then the agent's
-// links on create, each with its event, then the instructions. // changed
+// autolinks, each with its event, then the instructions. // changed
 func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task, error)
 ```
 
 ```go
 package eventrouter
 
-// ValidateAgent also canonicalizes every kind's LinkOnCreate and rejects
-// duplicates within a kind. It leaves a schedule template in a gritz.schedule
+// ValidateAgent also canonicalizes every kind's Autolink and rejects
+// duplicates within a kind. It leaves a reference URL in a gritz.schedule
 // kind as is. // changed
 func (r *SchemaRegistry) ValidateAgent(a *model.Agent) error
 ```
@@ -354,10 +357,10 @@ func (s *Store) UpdateAgentLinks(ctx context.Context, tx pgx.Tx, a *model.Agent)
 
 **How it fits:** `CreateAgent` and `UpdateAgent` validate and save the list in
 `agents.links`; `apiserver.validateAgent` checks schedule URLs against the
-agent's saved schedules and templates against the request's refs, and after
-the store has inserted the schedules the handler resolves the templates and
+agent's saved schedules and references against the request's refs, and after
+the store has inserted the schedules the handler resolves the references and
 writes `links` again, in the same transaction. `gritz mcp`'s agent tools take
-the same proto, so they get `ref` and templates too.
+the same proto, so they get `ref` and reference URLs too.
 `Tx.Create` calls `p.Agent.CreateLinks()` in its transaction, after
 `LockLiveAgent`. `Router.create` passes its trigger's link in `Links`.
 
@@ -369,16 +372,16 @@ message AgentLink {
   // URLs of the kind's link type that every task of the agent is linked to
   // with this kind when it is created, whatever creates it. For a
   // gritz.schedule kind, they must be the agent's own schedules; in a request
-  // an entry may instead be exactly "${schedule.<ref>}", naming a new
+  // an entry may instead be exactly "gritz://reference/<ref>", naming a new
   // schedule of the request by its ref, and the save replaces it with that
   // schedule's URL. Editing it doesn't touch existing tasks.
-  repeated string link_on_create = 7;
+  repeated string autolink = 7;
 }
 
 message AgentSchedule {
   // ...
   // Input only: names a new schedule (id 0) within the request, for
-  // "${schedule.<ref>}" entries of link_on_create. Unique within the request;
+  // "gritz://reference/<ref>" entries of autolink. Unique within the request;
   // never stored or returned.
   string ref = 10;
 }
@@ -389,28 +392,28 @@ No migration: `agents.links` is JSONB and the field is omitted when empty, and
 
 ## Implementation Plan
 
-1. **Model and validation** — Delivers: `AgentLink.LinkOnCreate`,
+1. **Model and validation** — Delivers: `AgentLink.Autolink`,
    `Schedule.Ref`, the proto fields, canonicalization and duplicate checks in
    `ValidateAgent`, the schedule URL and ref checks in
-   `apiserver.validateAgent`, and resolving templates on save
-   (`ScheduleTemplateRef`, `Agent.ResolveScheduleRefs`,
+   `apiserver.validateAgent`, and resolving references on save
+   (`ParseReference`, `Agent.ResolveReferences`,
    `store.UpdateAgentLinks`). Depends on: nothing. Verifiable by: saving an
    agent with a URL of the wrong link type, a schedule that isn't the agent's,
-   a template whose ref matches no schedule, or a template outside a
+   a reference whose ref matches no schedule, or a reference outside a
    `gritz.schedule` kind fails; a valid one round-trips canonicalized; a
    `CreateAgent` and an `UpdateAgent` that add a schedule with a ref and link
-   it by template return the new schedule's URL and no ref.
-2. **Links on create** — Delivers: `AgentLink.CreateLinks`,
+   it by reference return the new schedule's URL and no ref.
+2. **Autolinks** — Delivers: `AgentLink.CreateLinks`,
    `Agent.CreateLinks`, `CreateParams.Links` and `Tx.Create` writing them.
    Depends on: (1). Verifiable by: e2e tests that a task created by
    `CreateTask` (draft or not) and by a trigger is linked, that an event on
    the URL is delivered to it, and that a GitHub-triggered task linked to a
-   schedule on create is woken by `FireSchedule`.
-3. **Web UI** — Delivers: the **Link on create** list in the link kind form,
+   schedule by autolink is woken by `FireSchedule`.
+3. **Web UI** — Delivers: the **Autolink** list in the link kind form,
    the schedule dropdown with unsaved schedules (refs generated on add),
    removal with the schedule, and the summary line. Depends on: (1).
    Verifiable by: building both examples in the editor, and adding a schedule
-   and linking it on create in one save.
+   and autolinking it in one save.
 
 ## Trade-offs
 
@@ -432,7 +435,7 @@ No migration: `agents.links` is JSONB and the field is omitted when empty, and
   one mechanism.
 - **Apply edits to existing tasks.** Adding an entry could link every
   unarchived task. It is a bulk write on save that no other agent edit does,
-  and removing an entry would have to tell links on create from links a task
+  and removing an entry would have to tell autolinks from links a task
   made. Edits apply to new tasks, as every other agent field does.
 - **Schedules by name.** Readable, and a new schedule could be linked in the
   save that adds it. But names are optional and not unique within an agent, so
@@ -440,13 +443,14 @@ No migration: `agents.links` is JSONB and the field is omitted when empty, and
   was dropped from schedule-events for the same reason. A request-scoped
   `ref` gives the same single save without a stored identifier.
 - **Linking a new schedule in a second save.** Offering only saved schedules
-  needs no `ref` or template, but adding a schedule and linking it takes two
+  needs no `ref` or reference, but adding a schedule and linking it takes two
   saves, and an API or MCP caller has to read the new ID back in between.
 - **Reserving schedule IDs before writing the agent.** The save could take the
-  new schedules' IDs from the sequence first, resolve the templates, and write
+  new schedules' IDs from the sequence first, resolve the references, and write
   `links` once. That needs the store to insert schedules with a given ID and
   to tell those from existing ones; writing `links` a second time, only when a
-  template is present, leaves the schedule writes as they are.
-- **General interpolation.** Templates could be allowed anywhere in an entry
-  or in other fields. Only a whole `link_on_create` entry of a
-  `gritz.schedule` kind needs one, so it is matched exactly.
+  reference is present, leaves the schedule writes as they are.
+- **A template instead of a URL.** An entry like `${schedule.<ref>}` reads as
+  interpolation and invites using it elsewhere. A `gritz://reference/<ref>`
+  URL keeps every entry a URL, matched whole, and the editor's URL rows hold
+  it like any other.
