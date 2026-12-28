@@ -86,7 +86,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, agent *model.Agent) e
 		sched.ID = 0
 	}
 	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
-		if err := s.validateAgent(ctx, tx, agent); err != nil {
+		if err := s.validate(ctx, tx, agent); err != nil {
 			return err
 		}
 		for _, sched := range agent.Schedules {
@@ -116,7 +116,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, agent *model.Agent) e
 func (s *Service) Update(ctx context.Context, actor Actor, agent *model.Agent) error {
 	now := time.Now()
 	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
-		if err := s.validateAgent(ctx, tx, agent); err != nil {
+		if err := s.validate(ctx, tx, agent); err != nil {
 			return err
 		}
 		// The schedules' locks before the agent's, as the scheduler takes
@@ -197,12 +197,12 @@ func (s *Service) publish(actor Actor, orgID int64, action string, id int64) {
 	}
 }
 
-// validateAgent checks an agent before it is saved in tx, returning an
+// validate checks an agent before it is saved in tx, returning an
 // *InvalidError when it is rejected: against the built-in and the org's
 // custom event types, its template: a name, a workspace registered on its
 // runner, and variables the workspace accepts, and its schedules' cron
 // expressions and timezones.
-func (s *Service) validateAgent(ctx context.Context, tx pgx.Tx, agent *model.Agent) error {
+func (s *Service) validate(ctx context.Context, tx pgx.Tx, agent *model.Agent) error {
 	if agent.Name == "" {
 		return invalidf("name is required")
 	}
