@@ -4,8 +4,10 @@ package errconv
 
 import (
 	"errors"
+	"fmt"
 
 	"connectrpc.com/connect"
+	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 )
 
@@ -21,6 +23,22 @@ func TaskChange(err error) error {
 		return connect.NewError(connect.CodePermissionDenied, errors.New("cannot write task"))
 	case errors.Is(err, taskservice.ErrInvalidTransition), errors.Is(err, taskservice.ErrAgentDeleted):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
+	default:
+		return connect.NewError(connect.CodeInternal, err)
+	}
+}
+
+// AgentChange maps an error from an agentservice change to agent id to its
+// Connect error.
+func AgentChange(err error, id int64) error {
+	if invalid, ok := errors.AsType[*agentservice.InvalidError](err); ok {
+		return connect.NewError(connect.CodeInvalidArgument, invalid.Err)
+	}
+	switch {
+	case errors.Is(err, agentservice.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", id))
+	case errors.Is(err, agentservice.ErrInUse):
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %d has unarchived tasks: archive them first", id))
 	default:
 		return connect.NewError(connect.CodeInternal, err)
 	}

@@ -12,6 +12,7 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/agentservice"
+	"github.com/gritzapp/gritz/internal/server/errconv"
 	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/x/slicex"
 	"github.com/jackc/pgx/v5"
@@ -27,7 +28,7 @@ func (s *Server) CreateAgent(ctx context.Context, req *gritzv1.CreateAgentReques
 	}
 	agent := protoconv.AgentFromProto(caller.OrgID, req.GetAgent())
 	if err := s.agents.Create(ctx, agentActor(caller), agent); err != nil {
-		return nil, agentChangeError(err, agent.ID)
+		return nil, errconv.AgentChange(err, agent.ID)
 	}
 	return &gritzv1.CreateAgentResponse{Agent: protoconv.AgentToProto(agent)}, nil
 }
@@ -68,7 +69,7 @@ func (s *Server) UpdateAgent(ctx context.Context, req *gritzv1.UpdateAgentReques
 	}
 	agent := protoconv.AgentFromProto(caller.OrgID, req.GetAgent())
 	if err := s.agents.Update(ctx, agentActor(caller), agent); err != nil {
-		return nil, agentChangeError(err, agent.ID)
+		return nil, errconv.AgentChange(err, agent.ID)
 	}
 	return &gritzv1.UpdateAgentResponse{Agent: protoconv.AgentToProto(agent)}, nil
 }
@@ -79,7 +80,7 @@ func (s *Server) DeleteAgent(ctx context.Context, req *gritzv1.DeleteAgentReques
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
 	}
 	if err := s.agents.Delete(ctx, agentActor(caller), caller.OrgID, req.Id); err != nil {
-		return nil, agentChangeError(err, req.Id)
+		return nil, errconv.AgentChange(err, req.Id)
 	}
 	return &gritzv1.DeleteAgentResponse{}, nil
 }
@@ -87,22 +88,6 @@ func (s *Server) DeleteAgent(ctx context.Context, req *gritzv1.DeleteAgentReques
 // agentActor returns the agentservice actor for an authenticated caller.
 func agentActor(caller *apiauth.UserInfo) agentservice.Actor {
 	return agentservice.Actor{UserID: caller.ID, ClientID: caller.ClientID}
-}
-
-// agentChangeError maps an error from an agentservice change to agent id to
-// its Connect error.
-func agentChangeError(err error, id int64) error {
-	if invalid, ok := errors.AsType[*agentservice.InvalidError](err); ok {
-		return connect.NewError(connect.CodeInvalidArgument, invalid.Err)
-	}
-	switch {
-	case errors.Is(err, agentservice.ErrNotFound):
-		return connect.NewError(connect.CodeNotFound, fmt.Errorf("agent %d not found", id))
-	case errors.Is(err, agentservice.ErrInUse):
-		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("agent %d has unarchived tasks: archive them first", id))
-	default:
-		return connect.NewError(connect.CodeInternal, err)
-	}
 }
 
 // FireSchedule routes one schedule.fired event of the caller's schedule, as an
