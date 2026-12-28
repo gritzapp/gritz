@@ -19,28 +19,17 @@ import (
 // Source is the event source of gritz's own resources.
 const Source = "gritz"
 
-// LinkTypeSchedule is the link type of a schedule.
-const LinkTypeSchedule = "gritz.schedule"
-
 // EventTypeScheduleFired is the event a schedule emits on each occurrence.
 const EventTypeScheduleFired = "schedule.fired"
-
-const schedulePrefix = "gritz://schedule/"
 
 // init registers gritzevents' schemas on the process-wide default registry.
 func init() {
 	RegisterSchemas(eventrouter.DefaultSchemaRegistry)
 }
 
-// ScheduleURL returns the canonical URL of schedule id. Schedule IDs are
-// global, so it names no org.
-func ScheduleURL(id int64) string {
-	return schedulePrefix + strconv.FormatInt(id, 10)
-}
-
 // canonicalSchedule returns raw when it is a schedule's canonical URL.
 func canonicalSchedule(raw string) (string, bool) {
-	rest, ok := strings.CutPrefix(raw, schedulePrefix)
+	rest, ok := strings.CutPrefix(raw, model.SchedulePrefix)
 	if !ok {
 		return "", false
 	}
@@ -48,7 +37,7 @@ func canonicalSchedule(raw string) (string, bool) {
 	if err != nil || id <= 0 {
 		return "", false
 	}
-	return ScheduleURL(id), true
+	return model.ScheduleURL(id), true
 }
 
 // RegisterSchemas registers the gritz link and event types into r. They are
@@ -56,7 +45,7 @@ func canonicalSchedule(raw string) (string, bool) {
 // routes as a member's.
 func RegisterSchemas(r *eventrouter.SchemaRegistry) {
 	r.MustRegisterLinkType(model.LinkTypeDef{
-		Name:      LinkTypeSchedule,
+		Name:      model.LinkTypeSchedule,
 		Source:    Source,
 		Label:     "gritz: Schedule",
 		Canonical: canonicalSchedule,
@@ -65,7 +54,7 @@ func RegisterSchemas(r *eventrouter.SchemaRegistry) {
 		Source:    Source,
 		Type:      EventTypeScheduleFired,
 		Label:     "gritz: Schedule Fired",
-		LinkTypes: []string{LinkTypeSchedule},
+		LinkTypes: []string{model.LinkTypeSchedule},
 		Attrs: []model.AttrDef{
 			{
 				Key:         "name",
@@ -76,7 +65,7 @@ func RegisterSchemas(r *eventrouter.SchemaRegistry) {
 			{
 				Key:         "url",
 				Label:       "Schedule URL",
-				Placeholder: schedulePrefix,
+				Placeholder: model.SchedulePrefix,
 				Help:        "Matched against the schedule's URL, gritz://schedule/<id>.",
 			},
 		},
@@ -107,7 +96,7 @@ func ScheduleEvent(sched *model.Schedule, firedAt time.Time) model.InputEvent {
 		Source:      Source,
 		Type:        EventTypeScheduleFired,
 		Description: description,
-		URL:         ScheduleURL(sched.ID),
+		URL:         model.ScheduleURL(sched.ID),
 		Attrs:       model.Attrs{"name": {sched.Name}},
 		Internal:    true,
 		AgentID:     sched.AgentID,

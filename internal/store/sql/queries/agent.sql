@@ -29,6 +29,12 @@ SET name = $1, workspace = $2, runner = $3, prompt = $4, auto_archive = $5,
     monogram_hue = $10, monogram_text = $11, updated_at = now()
 WHERE id = $12 AND org_id = $13 AND deleted_at IS NULL;
 
+-- name: UpdateAgentLinks :exec
+-- Rewrites the links of an agent written earlier in the same transaction,
+-- once its references are resolved.
+UPDATE agents SET links = $1
+WHERE id = $2 AND org_id = $3;
+
 -- name: LockAgentForDelete :one
 SELECT id FROM agents
 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL

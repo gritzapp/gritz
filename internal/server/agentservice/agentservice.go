@@ -89,6 +89,9 @@ func (s *Service) Create(ctx context.Context, actor Actor, agent *model.Agent) e
 		if err := s.validate(ctx, tx, agent); err != nil {
 			return err
 		}
+		if err := prepareAutolinks(agent); err != nil {
+			return err
+		}
 		for _, sched := range agent.Schedules {
 			// Validated above, so Next can't fail.
 			if err := sched.Reschedule(nil, now); err != nil {
@@ -96,6 +99,9 @@ func (s *Service) Create(ctx context.Context, actor Actor, agent *model.Agent) e
 			}
 		}
 		if err := s.store.CreateAgent(ctx, tx, agent); err != nil {
+			return err
+		}
+		if err := s.resolveReferences(ctx, tx, agent); err != nil {
 			return err
 		}
 		return tx.Commit(ctx)
@@ -117,6 +123,9 @@ func (s *Service) Update(ctx context.Context, actor Actor, agent *model.Agent) e
 	now := time.Now()
 	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.validate(ctx, tx, agent); err != nil {
+			return err
+		}
+		if err := prepareAutolinks(agent); err != nil {
 			return err
 		}
 		// The schedules' locks before the agent's, as the scheduler takes
@@ -144,6 +153,9 @@ func (s *Service) Update(ctx context.Context, actor Actor, agent *model.Agent) e
 			}
 		}
 		if err := s.store.UpdateAgent(ctx, tx, agent); err != nil {
+			return err
+		}
+		if err := s.resolveReferences(ctx, tx, agent); err != nil {
 			return err
 		}
 		return tx.Commit(ctx)
@@ -195,6 +207,60 @@ func (s *Service) publish(actor Actor, orgID int64, action string, id int64) {
 	if err := s.publisher.Publish(context.Background(), n); err != nil {
 		s.log.Warn("failed to publish notification", "err", err, "type", n.Type, "resources", n.Resources)
 	}
+}
+
+// prepareAutolinks canonicalizes the agent's autolinks, once ValidateAgent
+// has accepted its link kinds, and checks that its schedule autolinks name its
+// schedules (see model.Agent.ResolveReferences), returning an *InvalidError
+// when they don't.
+func prepareAutolinks(agent *model.Agent) error {
+	if err := canonicalizeAutolinks(agent); err != nil {
+		return err
+	}
+	if _, err := agent.ResolveReferences(false); err != nil {
+		return &InvalidError{Err: err}
+	}
+	return nil
+}
+
+// canonicalizeAutolinks replaces every autolink entry of the agent's kinds
+// with its canonical URL, and returns an *InvalidError for an entry that isn't
+// of its kind's link type or is listed twice in the kind. A reference in a
+// gritz.schedule kind is left as it is.
+func canonicalizeAutolinks(agent *model.Agent) error {
+	for _, l := range agent.Links {
+		kind := l.Name()
+		lt, ok := eventrouter.DefaultSchemaRegistry.LinkType(l.Type)
+		if !ok {
+			panic(fmt.Sprintf("agentservice: agent %q link kind %q names unregistered link type %q", agent.Name, kind, l.Type))
+		}
+		seen := map[string]bool{}
+		for i, entry := range l.Autolink {
+			canonical := entry
+			if _, ref := model.ParseReference(entry); !ref || l.Type != model.LinkTypeSchedule {
+				if canonical, ok = lt.Canonical(entry); !ok {
+					return invalidf("link kind %q: autolink: url %q is not a %s, the link type of kind %q", kind, entry, lt.Label, kind)
+				}
+			}
+			if seen[canonical] {
+				return invalidf("link kind %q: autolink: duplicate url %q", kind, canonical)
+			}
+			seen[canonical] = true
+			l.Autolink[i] = canonical
+		}
+	}
+	return nil
+}
+
+// resolveReferences replaces the agent's references with its schedules' URLs,
+// once the store has given them their IDs in tx, and writes the agent's links
+// when it replaced any.
+func (s *Service) resolveReferences(ctx context.Context, tx pgx.Tx, agent *model.Agent) error {
+	updated, err := agent.ResolveReferences(true)
+	if err != nil || !updated {
+		return err
+	}
+	return s.store.UpdateAgentLinks(ctx, tx, agent)
 }
 
 // validate checks an agent before it is saved in tx, returning an

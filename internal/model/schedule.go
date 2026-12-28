@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -16,6 +17,18 @@ import (
 var cronParser = cron.NewParser(
 	cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor,
 )
+
+// LinkTypeSchedule is the link type of a schedule.
+const LinkTypeSchedule = "gritz.schedule"
+
+// SchedulePrefix prefixes the canonical URL of a schedule.
+const SchedulePrefix = "gritz://schedule/"
+
+// ScheduleURL returns the canonical URL of schedule id. Schedule IDs are
+// global, so it names no org.
+func ScheduleURL(id int64) string {
+	return SchedulePrefix + strconv.FormatInt(id, 10)
+}
 
 // Schedule names an agent and a cron spec. A server-side scheduler worker
 // routes a schedule.fired event on each occurrence; the agent's triggers on it
@@ -39,6 +52,10 @@ type Schedule struct {
 	NextRunAt  *time.Time `json:"next_run_at,omitempty"` // UTC; nil when disabled/paused
 	LastRunAt  *time.Time `json:"last_run_at,omitempty"` // UTC
 	LastTaskID *int64     `json:"last_task_id,omitempty"`
+
+	// Ref names the schedule in a CreateAgent or UpdateAgent request, for
+	// Autolink reference URLs. Input only: never stored or returned.
+	Ref string `json:"-"`
 }
 
 // Next returns the first occurrence strictly after `after`, evaluated in the
