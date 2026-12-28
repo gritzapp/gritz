@@ -12,6 +12,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthflow"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
+	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/apibadge"
 	"github.com/gritzapp/gritz/internal/server/apiserver"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
@@ -68,6 +69,7 @@ type Params struct {
 	OAuth     *oauthflow.Auth `optional:"true"`
 	Publisher pubsub.Publisher
 	Tasks     *taskservice.Service
+	Agents    *agentservice.Service
 	// Router plans TestEvent's dry run.
 	Router *eventrouter.Router
 	// Routing routes TestEvent's fire and FireSchedule, with the outcome
@@ -125,6 +127,7 @@ func New(params Params) *Server {
 		BaseURL:        params.Config.BaseURL,
 		Publisher:      params.Publisher,
 		Tasks:          params.Tasks,
+		Agents:         params.Agents,
 		Atlassian:      params.Atlassian,
 		PagerDuty:      params.PagerDuty,
 		AppKey:         params.AppKey,

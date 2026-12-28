@@ -17,6 +17,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/server"
+	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
@@ -113,6 +114,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		server.Module,
 		pubsub.LocalModule,
 		taskservice.Module,
+		agentservice.Module,
 		notifyserver.Module,
 		eventrouter.Module,
 		jobqueue.Module,
