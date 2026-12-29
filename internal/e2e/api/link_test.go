@@ -109,6 +109,63 @@ func TestCreateLink_Invalid(t *testing.T) {
 	}
 }
 
+func TestCreateLink_A2AContext(t *testing.T) {
+	t.Parallel()
+	// Arrange - an agent set up to serve A2A clients.
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:  "a2a.context",
+			Kind:  "a2a",
+			Claim: "a2a",
+			Events: []*gritzv1.AgentLinkEvent{
+				{Type: "message", Public: true, Wake: true},
+				{Type: "cancel", Public: true},
+			},
+		}},
+	}})
+	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
+
+	// Act - the task joins a context.
+	resp, err := h.Org.Client.CreateLink(t.Context(), &gritzv1.CreateLinkRequest{
+		TaskId: task.ID,
+		Url:    "urn:gritz:a2a:context:ctx-1.a_B",
+		Kind:   "a2a",
+	})
+
+	// Assert - the URN is its own canonical form.
+	assert.NilError(t, err)
+	assert.DeepEqual(t,
+		resp.Link,
+		&gritzv1.TaskLink{
+			TaskId: task.ID,
+			Url:    "urn:gritz:a2a:context:ctx-1.a_B",
+			Kind:   "a2a",
+			Claim:  "a2a",
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.TaskLink{}, "id", "created_at"),
+	)
+
+	// Act - a context ID with a character outside the pattern.
+	_, err = h.Org.Client.CreateLink(t.Context(), &gritzv1.CreateLinkRequest{
+		TaskId: task.ID,
+		Url:    "urn:gritz:a2a:context:ctx/1",
+		Kind:   "a2a",
+	})
+
+	// Assert
+	assert.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+	assert.ErrorContains(t, err, `url "urn:gritz:a2a:context:ctx/1" is not a A2A: Context, the link type of kind "a2a"`)
+	assert.Assert(t, cmp.Len(h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: task.ID}), 1))
+}
+
 func TestCreateLink_AgentWithoutKinds(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

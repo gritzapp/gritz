@@ -361,6 +361,7 @@ const AUTOLINK_PLACEHOLDERS: Record<string, string> = {
   'github.workflow_run': 'https://github.com/owner/repo/actions/runs/1',
   'jira.issue': 'https://your-domain.atlassian.net/browse/PROJ-1',
   'pagerduty.incident': 'https://your-subdomain.pagerduty.com/incidents/Q1ABCDEF',
+  'a2a.context': 'urn:gritz:a2a:context:my-context',
 }
 
 export function autolinkPlaceholder(linkType: string): string {
