@@ -10,15 +10,15 @@ import (
 // Hook is told of every change the Service makes to an existing task, in the
 // transaction that makes it. Hooks are called in the order they were added
 // (see Service.AddHook), and the first error stops the rest and fails the
-// change. What a change means is named on the task (model.Task.RunCompleted,
-// model.Task.Abandoned), so a hook interprets no status itself.
+// change. What a change means is named on the task (model.Task.JustCompleted,
+// JustFailed, JustArchived), so a hook interprets no status itself.
 type Hook interface {
 	// TaskChanged is called after task changed from prev, in the change's
 	// transaction and before the row is written. It isn't called when
 	// nothing changed, such as for a rejected runner report or an
 	// AutoArchive that archives nothing.
 	//
-	// It may return messages only when task.RunCompleted(prev): the task
+	// It may return messages only when task.JustCompleted(prev): the task
 	// then gets the messages of every hook as wakes, in hook order, and
 	// starts again once instead of completing. Messages for any other change
 	// panic.
@@ -41,8 +41,8 @@ func (tx *Tx) taskChanged(ctx context.Context, prev, task *model.Task) error {
 	if len(msgs) == 0 {
 		return nil
 	}
-	if !task.RunCompleted(prev) {
-		panic(fmt.Sprintf("taskservice: a hook returned messages for task %d's change from %s to %s, which completed no run", task.ID, prev.Status, task.Status))
+	if !task.JustCompleted(prev) {
+		panic(fmt.Sprintf("taskservice: a hook returned messages for task %d's change from %s to %s, which didn't complete it", task.ID, prev.Status, task.Status))
 	}
 	for _, m := range msgs {
 		if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{

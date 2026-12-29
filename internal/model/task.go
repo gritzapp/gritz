@@ -339,17 +339,22 @@ func (t *Task) CommandEvent(prev *Task) (*Event, bool) {
 	}, true
 }
 
-// RunCompleted reports whether the change from prev, the task before the
-// change, completed a run: the task went from Running to Completed.
-func (t *Task) RunCompleted(prev *Task) bool {
-	return prev.Status == TaskStatusRunning && t.Status == TaskStatusCompleted
+// JustCompleted reports whether the change from prev, the task before the
+// change, made the task Completed: a run exited on its own.
+func (t *Task) JustCompleted(prev *Task) bool {
+	return t.Status == TaskStatusCompleted && prev.Status != TaskStatusCompleted
 }
 
-// Abandoned reports whether the change from prev, the task before the change,
-// left the task with nothing that will run it: it became Failed, or became
-// archived.
-func (t *Task) Abandoned(prev *Task) bool {
-	return (t.Status == TaskStatusFailed && prev.Status != TaskStatusFailed) || (t.Archived && !prev.Archived)
+// JustFailed reports whether the change from prev, the task before the
+// change, made the task Failed.
+func (t *Task) JustFailed(prev *Task) bool {
+	return t.Status == TaskStatusFailed && prev.Status != TaskStatusFailed
+}
+
+// JustArchived reports whether the change from prev, the task before the
+// change, archived the task.
+func (t *Task) JustArchived(prev *Task) bool {
+	return t.Archived && !prev.Archived
 }
 
 // IsDone reports whether the task has finished its run: completed, failed,

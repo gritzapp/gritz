@@ -503,10 +503,13 @@ hook interprets no status itself:
 
 | Method | True when |
 | --- | --- |
-| `task.RunCompleted(prev)` | the task went from `Running` to `Completed`: a runner's report that its run exited on its own, with no command queued |
-| `task.Abandoned(prev)` | the task became `Failed` (a runner's `failed` report), or became archived (`Tx.Archive`, `Tx.AutoArchive`) |
+| `task.JustCompleted(prev)` | the task became `Completed`: a runner's report that its run exited on its own, with no command queued |
+| `task.JustFailed(prev)` | the task became `Failed`: a runner's `failed` report |
+| `task.JustArchived(prev)` | the task became archived: `Tx.Archive` or `Tx.AutoArchive` |
 
-A hook may return messages only for a change where `task.RunCompleted(prev)`
+Each is true only when `prev` wasn't already in that state.
+
+A hook may return messages only for a change where `task.JustCompleted(prev)`
 is true; messages for any other change panic. `taskservice` combines the
 messages of every hook, in hook order, and with any, the task restarts once
 with all of them.
@@ -514,9 +517,10 @@ with all of them.
 `a2aservice.Service` implements the hook, and `a2aservice.New` registers the
 service with `AddHook`. Its `TaskChanged`:
 
-- on a **completed run** runs the [stop check](#stop-check): it returns the
-  messages to restart the task with, or none;
-- on an **abandoned** task fails the task's open a2atasks (see
+- when the task **just completed** runs the [stop check](#stop-check): it
+  returns the messages to restart the task with, or none;
+- when the task **just failed** or was **just archived** fails the task's
+  open a2atasks, with a status message saying which (see
   [Failure and archiving](#failure-and-archiving));
 - on any other change returns at once, without a query.
 
@@ -540,8 +544,8 @@ carries that run's number, not the shell run's, so it no longer counts. The
 effect is that closing a debug shell on a task with `working` a2atasks,
 waiting or not, restarts the agent once: it gets the restart prompt, declares
 its waits again, and stops. That includes a cancelled task, whose a2atasks are
-still open. A shell run that fails leaves the task `Failed`, abandoned, and
-its a2atasks fail like on any other failure.
+still open. A shell run that fails leaves the task `Failed`, and its
+a2atasks fail like on any other failure.
 
 ### Stop check
 
@@ -550,7 +554,7 @@ still `working` with no wait declared in that run, the agent stopped without
 saying anything about it.
 The server starts the task again with a message listing those a2atasks.
 
-On a completed run, `TaskChanged` locks the open a2atasks the task is responsible for and looks at
+When the task just completed, `TaskChanged` locks the open a2atasks the task is responsible for and looks at
 the **unreported** ones: those in `working` whose `waiting_run` isn't the
 task's version, which at this point is still the number of the run that
 completed.
@@ -621,17 +625,17 @@ answer: `failed`. The limit of two is a constant in `a2aservice`.
   it does today, for whatever queued the start, and no run completed, so
   there is no check. That run's own exit is checked.
 - **A user's cancel.** The run ends `Cancelled`. Someone stopped the task on
-  purpose, and restarting it would undo that. The change is neither a
-  completed run nor an abandonment, so the hook does nothing:
+  purpose, and restarting it would undo that. The task neither just
+  completed, failed nor was archived, so the hook does nothing:
   the a2atasks stay open and their counts don't change, so the task can be
   restarted and carry on.
-- **A failed run.** The run ends `Failed`, the task is abandoned, and the hook
+- **A failed run.** The run ends `Failed`, the task just failed, and the hook
   fails the a2atasks instead.
 
 ### Failure and archiving
 
 An open a2atask needs a gritz task that can still report on it. Two changes
-take that away, abandoning the task, and `TaskChanged` fails the task's open a2atasks (`working`,
+take that away, and `TaskChanged` fails the task's open a2atasks (`working`,
 waiting or not, and `input-required`) in the transaction that makes either:
 
 - **The gritz task fails.** A runner's `failed` report moves it to `FAILED`,
@@ -686,14 +690,14 @@ it turned terminal in between, the request fails with its usual error and the
 routing rolls back with it.
 
 `UpdateA2ATask` locks the calling task before the a2atask because it can move
-an a2atask from another task to the caller. The hook finds an abandoned task's a2atasks by
+an a2atask from another task to the caller. The hook finds a failed or archived task's a2atasks by
 `task_id`, so without the task's lock it could run for the caller, find
 nothing, and commit before the takeover did, leaving an open a2atask on a
 failed or archived task for good. With it, the two are serialized on the
 caller's row: either the takeover commits first and the hook fails the
 a2atask with the rest, or the task is already archived or `FAILED` and the
 call is rejected. The task losing the a2atask needs no lock. Its own
-abandonment either locks the row first and fails it, so the call finds it
+failure or archive either locks the row first and fails it, so the call finds it
 terminal, or waits for the takeover and then no longer matches it.
 
 The hook runs in the transaction that changes the task, so the restart, the
@@ -792,11 +796,14 @@ func (t *A2ATask) SetTask(taskID int64) // new
 // Unreported reports whether a run at version run completed without the agent saying anything about the a2atask: it is working, with no wait declared in that run.
 func (t *A2ATask) Unreported(run int64) bool // new
 
-// RunCompleted reports whether the change from prev, the task before the change, completed a run: the task went from Running to Completed.
-func (t *Task) RunCompleted(prev *Task) bool // new
+// JustCompleted reports whether the change from prev, the task before the change, made the task Completed.
+func (t *Task) JustCompleted(prev *Task) bool // new
 
-// Abandoned reports whether the change from prev left the task with nothing that will run it: it became Failed, or became archived.
-func (t *Task) Abandoned(prev *Task) bool // new
+// JustFailed reports whether the change from prev made the task Failed.
+func (t *Task) JustFailed(prev *Task) bool // new
+
+// JustArchived reports whether the change from prev archived the task.
+func (t *Task) JustArchived(prev *Task) bool // new
 ```
 
 ```go
@@ -826,7 +833,7 @@ package taskservice // github.com/gritzapp/gritz/internal/server/taskservice
 
 // Hook is told of every change the Service makes to an existing task. Hooks are called in the order they were added; the first error stops the rest and fails the change.
 type Hook interface { // new
-	// TaskChanged is called after task changed from prev, in the change's transaction and before the row is written. It may return messages only when task.RunCompleted(prev): the task then gets the messages of every hook, in hook order, and starts again once instead of completing. Messages for any other change panic.
+	// TaskChanged is called after task changed from prev, in the change's transaction and before the row is written. It may return messages only when task.JustCompleted(prev): the task then gets the messages of every hook, in hook order, and starts again once instead of completing. Messages for any other change panic.
 	TaskChanged(ctx context.Context, tx *Tx, prev, task *model.Task) ([]Message, error)
 }
 
@@ -904,7 +911,7 @@ func (s *Service) Update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 // Wait marks such an a2atask as waiting for the task's current run.
 func (s *Service) Wait(ctx context.Context, orgID, taskID int64, id uuid.UUID, reason string) error
 
-// TaskChanged is the taskservice.Hook. On a completed run it fails the task's unreported a2atasks that are out of checks and returns the restart prompt for the rest; on an abandoned task it fails the task's open a2atasks; on any other change it returns without a query.
+// TaskChanged is the taskservice.Hook. When the task just completed it fails the task's unreported a2atasks that are out of checks and returns the restart prompt for the rest; when it just failed or was just archived it fails the task's open a2atasks; on any other change it returns without a query.
 func (s *Service) TaskChanged(ctx context.Context, tx *taskservice.Tx, prev, task *model.Task) ([]taskservice.Message, error)
 ```
 
@@ -1087,15 +1094,16 @@ status message on the wire.
    version.
 5. **Task hook.** Delivers: `taskservice.Hook` with `TaskChanged`, and
    `Service.AddHook`, the hooks called for every change to an existing task;
-   `model.Task.RunCompleted` and `Abandoned`; `a2aservice.Service`
-   registered as a hook by `New`, with `TaskChanged` failing an abandoned
-   task's open a2atasks and returning nothing for a completed run. Depends on: (4). Verifiable by:
+   `model.Task.JustCompleted`, `JustFailed` and `JustArchived`;
+   `a2aservice.Service` registered as a hook by `New`, with `TaskChanged`
+   failing the open a2atasks of a task that just failed or was just archived,
+   and returning nothing for one that just completed. Depends on: (4). Verifiable by:
    e2e tests where a failed gritz task and an archived one each leave their
    a2atasks `failed` with no poll in between, a cancelled one leaves them
    open, and an `UpdateA2ATask` racing an archive never leaves an open
-   a2atask on the archived task. Messages returned for a completed run
+   a2atask on the archived task. Messages returned for a task that just completed
    restarting the task are first exercised by (6)'s tests.
-6. **Stop check.** Delivers: the completed-run branch of `a2aservice.Service.TaskChanged`, with the count, the restart
+6. **Stop check.** Delivers: the `JustCompleted` branch of `a2aservice.Service.TaskChanged`, with the count, the restart
    prompt and the failure after two ignored restarts. Depends on: (5).
    Verifiable by: an e2e test with a fake agent that stops silently three
    times and ends with a `failed` a2atask and a `COMPLETED` gritz task; one
@@ -1136,18 +1144,16 @@ status message on the wire.
   `a2a_tasks`; and the one thing it can ask of the task, a restart, is
   `taskservice`'s own start. Every other change returns from the hook
   without a query, and a task with no a2atasks pays one indexed lookup when
-  a run completes or the task is abandoned.
-- **One generic method vs two named ones.** `RunCompleted` and
-  `TaskAbandoned` methods would have `taskservice` decide which changes a
+  a run completes or the task fails or is archived.
+- **One generic method vs one per transition.** A method for a completed
+  run and one for a failed or archived task would have `taskservice` decide which changes a
   hook hears about, and every new kind of change a hook needed would be a
   new method and a new call site. One `TaskChanged(prev, task)` on every
   change keeps `taskservice` to one call per change, and the hook still
   interprets no status: the transitions are named on `model.Task`
-  (`RunCompleted(prev)`, `Abandoned(prev)`), beside `CommandEvent(prev)`,
-  where the state machine lives. Failing and archiving are both
-  `Abandoned` because they mean the same thing to anything tracked beside
-  the task: nothing will run it. The cost is a call on changes no hook
-  cares about, which return at once.
+  (`JustCompleted(prev)`, `JustFailed(prev)`, `JustArchived(prev)`),
+  beside `CommandEvent(prev)`, where the state machine lives. The cost is a
+  call on changes no hook cares about, which return at once.
 - **A hook in `taskservice` vs calls in the `apiserver` handlers and the
   archiver.** Each caller could call `a2aservice` after its `taskservice`
   change, in the same `InTx`, and leave `taskservice` alone. That is three

@@ -1015,26 +1015,27 @@ func TestTask_Reset(t *testing.T) {
 	}
 }
 
-func TestTaskRunCompletedAndAbandoned(t *testing.T) {
+func TestTaskJustCompletedFailedArchived(t *testing.T) {
 	tests := []struct {
-		name         string
-		prev, task   Task
-		runCompleted bool
-		abandoned    bool
+		name                        string
+		prev, task                  Task
+		completed, failed, archived bool
 	}{
-		{"run completed", Task{Status: TaskStatusRunning}, Task{Status: TaskStatusCompleted}, true, false},
-		{"queued start", Task{Status: TaskStatusRunning}, Task{Status: TaskStatusPending}, false, false},
-		{"cancelled", Task{Status: TaskStatusCancelling}, Task{Status: TaskStatusCancelled}, false, false},
-		{"failed", Task{Status: TaskStatusRunning}, Task{Status: TaskStatusFailed}, false, true},
-		{"still failed", Task{Status: TaskStatusFailed}, Task{Status: TaskStatusFailed}, false, false},
-		{"archived", Task{Status: TaskStatusCompleted}, Task{Status: TaskStatusCompleted, Archived: true}, false, true},
-		{"still archived", Task{Status: TaskStatusCompleted, Archived: true}, Task{Status: TaskStatusCompleted, Archived: true}, false, false},
-		{"unarchived", Task{Status: TaskStatusFailed, Archived: true}, Task{Status: TaskStatusFailed}, false, false},
+		{"completed", Task{Status: TaskStatusRunning}, Task{Status: TaskStatusCompleted}, true, false, false},
+		{"still completed", Task{Status: TaskStatusCompleted}, Task{Status: TaskStatusCompleted}, false, false, false},
+		{"queued start", Task{Status: TaskStatusRunning}, Task{Status: TaskStatusPending}, false, false, false},
+		{"cancelled", Task{Status: TaskStatusCancelling}, Task{Status: TaskStatusCancelled}, false, false, false},
+		{"failed", Task{Status: TaskStatusRunning}, Task{Status: TaskStatusFailed}, false, true, false},
+		{"still failed", Task{Status: TaskStatusFailed}, Task{Status: TaskStatusFailed}, false, false, false},
+		{"archived", Task{Status: TaskStatusCompleted}, Task{Status: TaskStatusCompleted, Archived: true}, false, false, true},
+		{"still archived", Task{Status: TaskStatusCompleted, Archived: true}, Task{Status: TaskStatusCompleted, Archived: true}, false, false, false},
+		{"unarchived", Task{Status: TaskStatusFailed, Archived: true}, Task{Status: TaskStatusFailed}, false, false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.task.RunCompleted(&tt.prev), tt.runCompleted)
-			assert.Equal(t, tt.task.Abandoned(&tt.prev), tt.abandoned)
+			assert.Equal(t, tt.task.JustCompleted(&tt.prev), tt.completed)
+			assert.Equal(t, tt.task.JustFailed(&tt.prev), tt.failed)
+			assert.Equal(t, tt.task.JustArchived(&tt.prev), tt.archived)
 		})
 	}
 }
