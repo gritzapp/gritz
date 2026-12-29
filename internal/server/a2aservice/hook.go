@@ -2,8 +2,10 @@ package a2aservice
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"strings"
+	"text/template"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
@@ -93,34 +95,34 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 	if !counted {
 		return nil, nil
 	}
-	return []taskservice.Message{{Text: restartPrompt(listed)}}, nil
+	text, err := restartPrompt(listed)
+	if err != nil {
+		return nil, err
+	}
+	return []taskservice.Message{{Text: text}}, nil
+}
+
+//go:embed RESTART.md
+var restartText string
+
+// restartTemplate renders the restart prompt from restartData.
+var restartTemplate = template.Must(template.New("restart").Parse(restartText))
+
+// restartData is the input of restartTemplate.
+type restartData struct {
+	// Tasks are the a2atasks the restarted run has to report on.
+	Tasks []*model.A2ATask
+	// MaxStopChecks is maxStopChecks, the number of reminders an a2atask
+	// gets.
+	MaxStopChecks int
 }
 
 // restartPrompt is the message that restarts a task whose run stopped
 // without reporting on the a2atasks listed.
-func restartPrompt(listed []*model.A2ATask) string {
+func restartPrompt(listed []*model.A2ATask) (string, error) {
 	var b strings.Builder
-	b.WriteString("Your run ended, but these A2A tasks are still open and the client is still\nwaiting on them:\n\n")
-	reminder := 0
-	for _, t := range listed {
-		reminder = max(reminder, t.StopChecks)
-		fmt.Fprintf(&b, "- %s (context %s, opened %s", t.ID, t.ContextID, t.CreatedAt.UTC().Format("2006-01-02 15:04 UTC"))
-		if t.WaitingRun != 0 {
-			fmt.Fprintf(&b, ", was waiting: %q", t.StatusMessage)
-		}
-		b.WriteString(")\n")
+	if err := restartTemplate.Execute(&b, restartData{Tasks: listed, MaxStopChecks: maxStopChecks}); err != nil {
+		return "", fmt.Errorf("render restart prompt: %w", err)
 	}
-	fmt.Fprintf(&b, `
-Before you stop again, call update_a2a_task for each one:
-
-- completed, failed or rejected, if it is finished. failed is the honest
-  answer when you tried and could not finish: say what you tried and what
-  stopped you.
-- input-required, if you need something from the client.
-- waiting, if you are stopping until something else happens. Say what.
-
-This is reminder %d of %d. After the second, an a2atask you leave unreported
-is marked failed.
-`, reminder, maxStopChecks)
-	return b.String()
+	return b.String(), nil
 }

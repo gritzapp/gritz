@@ -581,7 +581,7 @@ event carries the new version, and no "completed" notification is published.
 Your run ended, but these A2A tasks are still open and the client is still
 waiting on them:
 
-- 6f1c0a52-… (context c-123, opened 2026-12-29 13:52 UTC)
+- 6f1c0a52-… (context c-123, opened 2026-12-29 13:52 UTC, reminder 1 of 2)
 - 9d2e77b1-… (context c-123, opened 2026-12-29 14:10 UTC, was waiting: "PR #42 is open, waiting for it to merge")
 
 Before you stop again, call update_a2a_task for each one:
@@ -592,15 +592,16 @@ Before you stop again, call update_a2a_task for each one:
 - input-required, if you need something from the client.
 - waiting, if you are stopping until something else happens. Say what.
 
-This is reminder 1 of 2. After the second, an a2atask you leave unreported
-is marked failed.
+One you leave unreported after its last reminder is marked failed.
 ```
 
 It lists every a2atask the run will have to report: those that caused the
 check, and the ones this run declared a wait for, whose declaration won't
 count for the restarted run. Leaving those out would have the restarted run
-pass over them and be restarted once more. The count in the last paragraph is the highest
-`stop_checks` among the listed a2atasks.
+pass over them and be restarted once more. Each a2atask the check counted
+shows its own reminder, its `stop_checks`, since the count is kept per
+a2atask; one waiting as of this run has none. The prompt is a template,
+`RESTART.md`, embedded in `a2aservice`.
 
 This prompt is the only time the server lists a task's open a2atasks. A run
 that starts for any other reason isn't told that its waits have lapsed: the
