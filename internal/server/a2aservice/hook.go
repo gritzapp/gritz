@@ -68,60 +68,48 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 		return nil, fmt.Errorf("list open a2a tasks of task %d: %w", task.ID, err)
 	}
 	var events []*model.ExternalPayload
-	counted := false
+	restart := false
 	for _, t := range open {
-		if !t.Unreported(task.Version) {
-			if t.State == model.A2ATaskStateWorking {
-				events = append(events, lapsedEvent(t))
-			}
+		switch {
+		case t.State != model.A2ATaskStateWorking:
 			continue
-		}
-		if t.StopChecks >= maxStopChecks {
-			t.SetState(model.A2ATaskStateFailed, stoppedMessage)
-		} else {
+		case !t.Unreported(task.Version):
+			// waiting as of the completed run
+			events = append(events, &model.ExternalPayload{
+				Source:      Source,
+				EventType:   EventTypeUnreported,
+				Description: "Your wait on this A2A task lapsed because the task was restarted",
+				URL:         t.ContextURL(),
+				Data:        fmt.Sprintf("Report on this A2A task with update_a2a_task again before you stop. You were waiting: %q", t.StatusMessage),
+				Details: map[string]string{
+					"a2a_task_id": t.ID.String(),
+					"context_id":  t.ContextID,
+				},
+			})
+			continue
+		case t.StopChecks < maxStopChecks:
 			t.StopChecks++
-			counted = true
-			events = append(events, unreportedEvent(t))
+			restart = true
+			events = append(events, &model.ExternalPayload{
+				Source:      Source,
+				EventType:   EventTypeUnreported,
+				Description: fmt.Sprintf("Your run ended without reporting on this A2A task (reminder %d of %d)", t.StopChecks, maxStopChecks),
+				URL:         t.ContextURL(),
+				Data:        "Call update_a2a_task for this A2A task before you stop again. If you leave it unreported after the last reminder, it is marked failed.",
+				Details: map[string]string{
+					"a2a_task_id": t.ID.String(),
+					"context_id":  t.ContextID,
+				},
+			})
+		default:
+			t.SetState(model.A2ATaskStateFailed, stoppedMessage)
 		}
 		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
 			return nil, fmt.Errorf("stop check a2a task %s: %w", t.ID, err)
 		}
 	}
-	if !counted {
+	if !restart {
 		return nil, nil
 	}
 	return events, nil
-}
-
-// unreportedEvent is the event of an a2atask the stop check counted.
-func unreportedEvent(t *model.A2ATask) *model.ExternalPayload {
-	return stopCheckEvent(t,
-		fmt.Sprintf("Your run ended without reporting on this A2A task (reminder %d of %d)", t.StopChecks, maxStopChecks),
-		"Call update_a2a_task for this A2A task before you stop again. If you leave it unreported after the last reminder, it is marked failed.",
-	)
-}
-
-// lapsedEvent is the event of an a2atask that was waiting as of the
-// completed run, when the stop check restarts the task.
-func lapsedEvent(t *model.A2ATask) *model.ExternalPayload {
-	return stopCheckEvent(t,
-		"Your wait on this A2A task lapsed because the task was restarted",
-		fmt.Sprintf("Report on this A2A task with update_a2a_task again before you stop. You were waiting: %q", t.StatusMessage),
-	)
-}
-
-// stopCheckEvent is an a2a:unreported event about t. It is written to the
-// task directly, not routed, so the type isn't registered.
-func stopCheckEvent(t *model.A2ATask, description, data string) *model.ExternalPayload {
-	return &model.ExternalPayload{
-		Source:      Source,
-		EventType:   EventTypeUnreported,
-		Description: description,
-		URL:         t.ContextURL(),
-		Data:        data,
-		Details: map[string]string{
-			"a2a_task_id": t.ID.String(),
-			"context_id":  t.ContextID,
-		},
-	}
 }
