@@ -12,7 +12,7 @@ import (
 // be about that task. A report the task's state rejects (a stale run, a
 // reconcile) leaves the task as it is and notifies nobody.
 //
-// A report that completes a run, and is given messages by the hooks, starts
+// A report that completes a run, and is given events by the hooks, starts
 // the task again in the same fold: Running to Pending at the next version,
 // as for a start queued behind the run.
 func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error {

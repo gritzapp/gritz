@@ -28,6 +28,11 @@ const (
 	EventTypeCancel  = "cancel"
 )
 
+// EventTypeUnreported is the type of the events the stop check writes to a
+// task it restarts. They are written to the task directly, so no trigger or
+// link kind can match the type, and it isn't registered.
+const EventTypeUnreported = "unreported"
+
 // noTaskMessage is the status message of an a2atask whose first message no
 // task accepted, and the text of ErrNoTask.
 const noTaskMessage = "no gritz task accepted the message"

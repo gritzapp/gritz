@@ -187,6 +187,10 @@ Both types are `Public` in the registry's sense: their events carry no actor
 link-kind entry that selects one without `public`, as it does for custom
 events.
 
+The [stop check](#stop-check)'s `a2a:unreported` events aren't registered:
+they are written straight to the task that has to see them, and no trigger or
+link kind should match them.
+
 An agent published over A2A looks like this, in the agent's JSON fields:
 
 ```yaml
@@ -396,8 +400,8 @@ The tool's description is where the agent learns what each state is for:
 >   stop.
 
 The agent learns about a2atasks only from the events it receives: the
-`message` and `cancel` events render like any external event, with the details
-as the JSON block `agentprompt` already prints. The trigger's `prompt` is where
+`message`, `cancel` and `unreported` events render like any external event,
+with the details as the JSON block `agentprompt` already prints. The trigger's `prompt` is where
 an operator tells the coding agent it is serving an A2A client.
 
 The tool calls the new RPC through the task's `gritzclient`, like
@@ -509,16 +513,16 @@ hook interprets no status itself:
 
 Each is true only when `prev` wasn't already in that state.
 
-A hook may return messages only for a change where `task.JustCompleted(prev)`
-is true; messages for any other change panic. `taskservice` combines the
-messages of every hook, in hook order, and with any, the task restarts once
-with all of them.
+A hook may return external events (`model.ExternalPayload`) only for a change
+where `task.JustCompleted(prev)` is true; events for any other change panic.
+`taskservice` writes the events of every hook to the task, in hook order, each
+with `wake` set, and with any, the task restarts once.
 
 `a2aservice.Service` implements the hook, and `a2aservice.Module` registers
 the service with `AddHook`. Its `TaskChanged`:
 
 - when the task **just completed** runs the [stop check](#stop-check): it
-  returns the messages to restart the task with, or none;
+  returns the events to restart the task with, or none;
 - when the task **just failed** or was **just archived** fails the task's
   open a2atasks, with a status message saying which (see
   [Failure and archiving](#failure-and-archiving));
@@ -542,8 +546,8 @@ reports the run stopped. So the stop check makes no exception, and closing a deb
 shell runs the stop check. A wait declared by the task's last agent run
 carries that run's number, not the shell run's, so it no longer counts. The
 effect is that closing a debug shell on a task with `working` a2atasks,
-waiting or not, restarts the agent once: it gets the restart prompt, declares
-its waits again, and stops. That includes a cancelled task, whose a2atasks are
+waiting or not, restarts the agent once: it gets an `unreported` event for
+each, declares its waits again, and stops. That includes a cancelled task, whose a2atasks are
 still open. A shell run that fails leaves the task `Failed`, and its
 a2atasks fail like on any other failure.
 
@@ -552,7 +556,7 @@ a2atasks fail like on any other failure.
 When a run of a gritz task completes and an a2atask it is responsible for is
 still `working` with no wait declared in that run, the agent stopped without
 saying anything about it.
-The server starts the task again with a message listing those a2atasks.
+The server starts the task again with an event about each of those a2atasks.
 
 When the task just completed, `TaskChanged` locks the open a2atasks the task is responsible for and looks at
 the **unreported** ones: those in `working` whose `waiting_run` isn't the
@@ -565,44 +569,40 @@ completed.
 2. An a2atask whose `stop_checks` is already 2 moves to `failed` with the
    status message `agent stopped without finishing`.
 3. Every other one has its `stop_checks` incremented. If there are any, the
-   hook returns one message, the restart prompt below.
+   hook returns the restart events below.
 
-When the hooks return messages, `ApplyRunnerEvent` writes each as a `message`
-event with `wake` set and the `runner` actor, and calls `Task.Start`. The task
+When the hooks return events, `ApplyRunnerEvent` writes each as an external
+event with `wake` set, and calls `Task.Start`. The task
 goes `Running` → `Completed` → `Pending` at the next version inside one fold,
 which is what the stream already shows when a start was queued behind the run:
 the `sandbox_exited` lifecycle event records `RUNNING` → `PENDING`, the command
 event carries the new version, and no "completed" notification is published.
 
-**The restart prompt** reads as a message with no named author, since the
-`runner` actor has no label:
+**The restart events** are one external event per a2atask, where a routed
+event would be one per message. Each has source `a2a`, type `unreported`, the
+context's URN as its URL, and `a2a_task_id` and `context_id` in its details,
+as the `message` and `cancel` events do:
 
-```
-Your run ended, but these A2A tasks are still open and the client is still
-waiting on them:
+| For | `Description` | `Data` |
+| --- | --- | --- |
+| an a2atask the check counted | `Your run ended without reporting on this A2A task (reminder 1 of 2)`, with its own `stop_checks` | call `update_a2a_task` for it before stopping again; it is marked failed if left unreported after the last reminder |
+| an a2atask waiting as of the completed run | its wait lapsed because the task was restarted | report on it again before stopping, and what it was waiting for |
 
-- 6f1c0a52-… (context c-123, opened 2026-12-29 13:52 UTC)
-- 9d2e77b1-… (context c-123, opened 2026-12-29 14:10 UTC, was waiting: "PR #42 is open, waiting for it to merge")
+There is an event for every a2atask the run will have to report: those that
+caused the check, and the ones this run declared a wait for, whose declaration
+won't count for the restarted run. Leaving those out would have the restarted
+run pass over them and be restarted once more. The waiting ones get an event
+only when the task restarts. Each counted a2atask carries its own reminder,
+since the count is kept per a2atask. The states aren't explained again: the
+tool's description has them.
 
-Before you stop again, call update_a2a_task for each one:
+The events are written straight to the task, not routed: the task is the one
+that has to report, and no trigger or link kind should act on them, which is
+also why `unreported` isn't in the schema registry. Being external events
+from source `a2a`, they render like the `message` and `cancel` events the agent
+already reads, with the a2atask's ID in the details block.
 
-- completed, failed or rejected, if it is finished. failed is the honest
-  answer when you tried and could not finish: say what you tried and what
-  stopped you.
-- input-required, if you need something from the client.
-- waiting, if you are stopping until something else happens. Say what.
-
-This is reminder 1 of 2. After the second, an a2atask you leave unreported
-is marked failed.
-```
-
-It lists every a2atask the run will have to report: those that caused the
-check, and the ones this run declared a wait for, whose declaration won't
-count for the restarted run. Leaving those out would have the restarted run
-pass over them and be restarted once more. The count in the last paragraph is the highest
-`stop_checks` among the listed a2atasks.
-
-This prompt is the only time the server lists a task's open a2atasks. A run
+The stop check is the only time the server lists a task's open a2atasks. A run
 that starts for any other reason isn't told that its waits have lapsed: the
 agent knows from its session and the tool's description,
 and the stop check is the backstop.
@@ -833,14 +833,14 @@ package taskservice // github.com/gritzapp/gritz/internal/server/taskservice
 
 // Hook is told of every change the Service makes to an existing task. Hooks are called in the order they were added; the first error stops the rest and fails the change.
 type Hook interface { // new
-	// TaskChanged is called after task changed from prev, in the change's transaction and before the row is written. It may return messages only when task.JustCompleted(prev): the task then gets the messages of every hook, in hook order, and starts again once instead of completing. Messages for any other change panic.
-	TaskChanged(ctx context.Context, tx *Tx, prev, task *model.Task) ([]Message, error)
+	// TaskChanged is called after task changed from prev, in the change's transaction and before the row is written. It may return external events only when task.JustCompleted(prev): the task then gets the events of every hook as wakes, in hook order, and starts again once instead of completing. Events for any other change panic.
+	TaskChanged(ctx context.Context, tx *Tx, prev, task *model.Task) ([]*model.ExternalPayload, error)
 }
 
 // AddHook adds h to the hooks told of task changes. It is for construction only and takes no lock: it must be called before the Service is used. A Service with no hooks calls nothing.
 func (s *Service) AddHook(h Hook) // new
 
-// ApplyRunnerEvent, like every Tx method that changes a task, additionally calls the hooks, and restarts the task with the messages they return for a completed run. // changed
+// ApplyRunnerEvent, like every Tx method that changes a task, additionally calls the hooks, and restarts the task with the events they return for a completed run. // changed
 func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error
 ```
 
@@ -858,6 +858,9 @@ const (
 	EventTypeMessage = "message"
 	EventTypeCancel  = "cancel"
 )
+
+// EventTypeUnreported is the type of the stop check's events, written straight to the task it restarts; not registered.
+const EventTypeUnreported = "unreported"
 
 var (
 	ErrNotFound         error // the agent, or the task, has no such a2atask
@@ -911,8 +914,8 @@ func (s *Service) Update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 // Wait marks such an a2atask as waiting for the task's current run.
 func (s *Service) Wait(ctx context.Context, orgID, taskID int64, id uuid.UUID, reason string) error
 
-// TaskChanged is the taskservice.Hook. When the task just completed it fails the task's unreported a2atasks that are out of checks and returns the restart prompt for the rest; when it just failed or was just archived it fails the task's open a2atasks; on any other change it returns without a query.
-func (s *Service) TaskChanged(ctx context.Context, tx *taskservice.Tx, prev, task *model.Task) ([]taskservice.Message, error)
+// TaskChanged is the taskservice.Hook. When the task just completed it fails the task's unreported a2atasks that are out of checks and, if any others were counted, returns an a2a:unreported event for each of them and each a2atask waiting as of the completed run; when it just failed or was just archived it fails the task's open a2atasks; on any other change it returns without a query.
+func (s *Service) TaskChanged(ctx context.Context, tx *taskservice.Tx, prev, task *model.Task) ([]*model.ExternalPayload, error)
 ```
 
 ```go
@@ -1102,10 +1105,10 @@ status message on the wire.
    e2e tests where a failed gritz task and an archived one each leave their
    a2atasks `failed` with no poll in between, a cancelled one leaves them
    open, and an `UpdateA2ATask` racing an archive never leaves an open
-   a2atask on the archived task. Messages returned for a task that just completed
+   a2atask on the archived task. Events returned for a task that just completed
    restarting the task are first exercised by (6)'s tests.
-6. **Stop check.** Delivers: the `JustCompleted` branch of `a2aservice.Service.TaskChanged`, with the count, the restart
-   prompt and the failure after two ignored restarts. Depends on: (5).
+6. **Stop check.** Delivers: the `JustCompleted` branch of `a2aservice.Service.TaskChanged`, with the count, the
+   `a2a:unreported` restart events and the failure after two ignored restarts. Depends on: (5).
    Verifiable by: an e2e test with a fake agent that stops silently three
    times and ends with a `failed` a2atask and a `COMPLETED` gritz task; one
    that answers the first restart with `waiting` and is restarted again only
@@ -1113,7 +1116,8 @@ status message on the wire.
    shell on a waiting task restarts the agent once; and unit tests that
    `input-required` a2atasks, a wait declared in the completed run, one from
    an earlier run, another task's a2atasks and a client message's reset
-   behave as specified.
+   behave as specified, and that a restart has an event for an unreported
+   a2atask and one for a waiting one.
 7. **Docs.** Delivers: an `integrations/a2a` page (endpoint, card, auth, the
    agent setup with the `a2a` claim, the states, waiting, the stop
    check, what failing, cancelling and archiving a task do to its a2atasks,
@@ -1210,12 +1214,12 @@ status message on the wire.
   both for the same a2atask and lets the one that isn't working on it run the
   count out. One column gives each a2atask one owner, and says whose failure
   or archive closes it.
-- **The `runner` actor for the restart prompt.** The message is written by the
-  server while folding a runner's report, and the archiver already records
-  itself as the runner for the same reason. A new actor kind (`server`, or
-  `a2a`) would label the message, at the cost of a kind every reader of
-  `Actor` has to learn. The `router` actor would render as "Message from
-  trigger", which is wrong.
+- **External events vs a message for the restart.** One message listing the
+  a2atasks reads in one piece, but it needs an actor: the `runner` actor has
+  no label, and a new kind (`server`, or `a2a`) is one every reader of
+  `Actor` has to learn. An `a2a:unreported` event per a2atask is what A2A
+  messages and cancels already are, renders with the a2atask's ID in its
+  details, and carries its own reminder.
 - **Inline routing vs the event queue.** Enqueueing with `EnqueueTx` and
   settling the a2atask in an outcome hook would give A2A messages the queue's
   retries. But the answer to `SendMessage` would no longer say whether a task
@@ -1306,6 +1310,6 @@ status message on the wire.
 None. The questions earlier revisions listed were settled in review and are
 recorded above: an archived task fails its a2atasks
 ([Failure and archiving](#failure-and-archiving)); the limit of two restarts is
-a constant and open a2atasks are listed only in the restart prompt
+a constant and open a2atasks are listed only in the restart events
 ([Stop check](#stop-check)); and waiting in metadata, non-text parts and
 claim names are under [Trade-offs](#trade-offs).
