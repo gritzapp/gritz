@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type A2aTask struct {
+	ID              string      `json:"id"`
+	OrgID           int64       `json:"org_id"`
+	AgentID         int64       `json:"agent_id"`
+	ContextID       string      `json:"context_id"`
+	TaskID          pgtype.Int8 `json:"task_id"`
+	State           string      `json:"state"`
+	StatusMessage   string      `json:"status_message"`
+	StatusMessageID pgtype.UUID `json:"status_message_id"`
+	WaitingRun      pgtype.Int8 `json:"waiting_run"`
+	StopChecks      int16       `json:"stop_checks"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
 type Agent struct {
 	ID           int64              `json:"id"`
 	OrgID        int64              `json:"org_id"`

@@ -20,6 +20,26 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: a2a_tasks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.a2a_tasks (
+    id uuid NOT NULL,
+    org_id bigint NOT NULL,
+    agent_id bigint NOT NULL,
+    context_id text NOT NULL,
+    task_id bigint,
+    state text NOT NULL,
+    status_message text DEFAULT ''::text NOT NULL,
+    status_message_id uuid,
+    waiting_run bigint,
+    stop_checks smallint DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: agents; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -479,6 +499,14 @@ ALTER TABLE ONLY public.workspaces ALTER COLUMN id SET DEFAULT nextval('public.w
 
 
 --
+-- Name: a2a_tasks a2a_tasks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.a2a_tasks
+    ADD CONSTRAINT a2a_tasks_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: agents agents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -588,6 +616,20 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.workspaces
     ADD CONSTRAINT workspaces_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: idx_a2a_tasks_context; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_a2a_tasks_context ON public.a2a_tasks USING btree (org_id, context_id);
+
+
+--
+-- Name: idx_a2a_tasks_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_a2a_tasks_open ON public.a2a_tasks USING btree (task_id) WHERE (state = ANY (ARRAY['working'::text, 'input-required'::text]));
 
 
 --
@@ -794,6 +836,30 @@ CREATE INDEX tasks_org_created_id_idx ON public.tasks USING btree (org_id, creat
 
 
 --
+-- Name: a2a_tasks a2a_tasks_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.a2a_tasks
+    ADD CONSTRAINT a2a_tasks_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.agents(id);
+
+
+--
+-- Name: a2a_tasks a2a_tasks_org_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.a2a_tasks
+    ADD CONSTRAINT a2a_tasks_org_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: a2a_tasks a2a_tasks_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.a2a_tasks
+    ADD CONSTRAINT a2a_tasks_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.tasks(id);
+
+
+--
 -- Name: agents agents_org_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -993,4 +1059,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261210000001'),
     ('20261211000001'),
     ('20261212000001'),
-    ('20261213000001');
+    ('20261213000001'),
+    ('20261229000001');

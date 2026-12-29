@@ -1,0 +1,421 @@
+package store_test
+
+import (
+	"bytes"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/google/uuid"
+	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/store"
+	"github.com/gritzapp/gritz/internal/store/teststore"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"gotest.tools/v3/assert"
+	"gotest.tools/v3/assert/cmp"
+)
+
+func TestCreateA2ATask(t *testing.T) {
+	t.Parallel()
+	// Arrange - an a2atask with every field set.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	a := &model.A2ATask{
+		ID:              uuid.New(),
+		OrgID:           org.OrgID,
+		AgentID:         task.AgentID,
+		ContextID:       "c-123",
+		TaskID:          task.ID,
+		State:           model.A2ATaskStateWorking,
+		StatusMessage:   "PR #42 is open",
+		StatusMessageID: uuid.New(),
+		WaitingRun:      3,
+		StopChecks:      1,
+	}
+
+	// Act
+	err := s.CreateA2ATask(t.Context(), nil, a)
+
+	// Assert - it reads back as written, with the row's timestamps.
+	assert.NilError(t, err)
+	assert.Assert(t, !a.CreatedAt.IsZero())
+	got, err := s.GetA2ATask(t.Context(), nil, a.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, a)
+}
+
+func TestCreateA2ATask_NoTask(t *testing.T) {
+	t.Parallel()
+	// Arrange - a message that reached no task: no responsible task, no wait
+	// and no status message ID.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	agent := teststore.CreateAgent(t, s, org, nil)
+	a := &model.A2ATask{
+		ID:        uuid.New(),
+		OrgID:     org.OrgID,
+		AgentID:   agent.ID,
+		ContextID: "c-123",
+		State:     model.A2ATaskStateFailed,
+	}
+
+	// Act
+	err := s.CreateA2ATask(t.Context(), nil, a)
+
+	// Assert - the NULLs read back as zero values.
+	assert.NilError(t, err)
+	got, err := s.GetA2ATask(t.Context(), nil, a.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, a)
+}
+
+func TestGetA2ATask_OtherOrg(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	other := teststore.CreateOrg(t, s, nil)
+	agent := teststore.CreateAgent(t, s, org, nil)
+	a := &model.A2ATask{
+		ID:        uuid.New(),
+		OrgID:     org.OrgID,
+		AgentID:   agent.ID,
+		ContextID: "c-123",
+		State:     model.A2ATaskStateWorking,
+	}
+	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
+
+	// Act
+	_, err := s.GetA2ATask(t.Context(), nil, a.ID, other.OrgID)
+
+	// Assert
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
+}
+
+func TestGetA2ATaskForUpdate(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	agent := teststore.CreateAgent(t, s, org, nil)
+	a := &model.A2ATask{
+		ID:        uuid.New(),
+		OrgID:     org.OrgID,
+		AgentID:   agent.ID,
+		ContextID: "c-123",
+		State:     model.A2ATaskStateWorking,
+	}
+	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
+
+	err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
+		// Act
+		got, err := s.GetA2ATaskForUpdate(t.Context(), tx, a.ID, org.OrgID)
+
+		// Assert - it returns the a2atask and holds its row lock against a
+		// second transaction.
+		assert.NilError(t, err)
+		assert.DeepEqual(t, got, a)
+		assert.Assert(t, rowLocked(t, s, a.ID))
+		return nil
+	})
+	assert.NilError(t, err)
+}
+
+func TestGetA2ATaskForUpdate_OtherOrg(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	other := teststore.CreateOrg(t, s, nil)
+	agent := teststore.CreateAgent(t, s, org, nil)
+	a := &model.A2ATask{
+		ID:        uuid.New(),
+		OrgID:     org.OrgID,
+		AgentID:   agent.ID,
+		ContextID: "c-123",
+		State:     model.A2ATaskStateWorking,
+	}
+	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
+
+	err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
+		// Act
+		_, err := s.GetA2ATaskForUpdate(t.Context(), tx, a.ID, other.OrgID)
+
+		// Assert
+		assert.ErrorIs(t, err, pgx.ErrNoRows)
+		return nil
+	})
+	assert.NilError(t, err)
+}
+
+func TestUpdateA2ATask(t *testing.T) {
+	t.Parallel()
+	// Arrange - a waiting a2atask of one task.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	next := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: task.AgentID})
+	a := &model.A2ATask{
+		ID:              uuid.New(),
+		OrgID:           org.OrgID,
+		AgentID:         task.AgentID,
+		ContextID:       "c-123",
+		TaskID:          task.ID,
+		State:           model.A2ATaskStateWorking,
+		StatusMessage:   "PR #42 is open",
+		StatusMessageID: uuid.New(),
+		WaitingRun:      3,
+		StopChecks:      1,
+	}
+	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
+	createdAt := a.CreatedAt
+	a.SetTask(next.ID)
+	a.SetState(model.A2ATaskStateInputRequired, "Which branch?")
+
+	// Act
+	err := s.UpdateA2ATask(t.Context(), nil, a)
+
+	// Assert - the new task, state and message are written, the wait is
+	// NULL again, and only updated_at moves.
+	assert.NilError(t, err)
+	assert.Assert(t, a.UpdatedAt.After(createdAt))
+	got, err := s.GetA2ATask(t.Context(), nil, a.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, a)
+	assert.Equal(t, got.CreatedAt, createdAt)
+}
+
+func TestUpdateA2ATask_ClearsStatusMessage(t *testing.T) {
+	t.Parallel()
+	// Arrange - an input-required a2atask that a client message resumes.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	a := &model.A2ATask{
+		ID:              uuid.New(),
+		OrgID:           org.OrgID,
+		AgentID:         task.AgentID,
+		ContextID:       "c-123",
+		TaskID:          task.ID,
+		State:           model.A2ATaskStateInputRequired,
+		StatusMessage:   "Which branch?",
+		StatusMessageID: uuid.New(),
+		StopChecks:      2,
+	}
+	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
+	a.Resume()
+
+	// Act
+	err := s.UpdateA2ATask(t.Context(), nil, a)
+
+	// Assert - the status message ID is NULL again.
+	assert.NilError(t, err)
+	got, err := s.GetA2ATask(t.Context(), nil, a.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, &model.A2ATask{
+		ID:        a.ID,
+		OrgID:     org.OrgID,
+		AgentID:   task.AgentID,
+		ContextID: "c-123",
+		TaskID:    task.ID,
+		State:     model.A2ATaskStateWorking,
+	}, cmpopts.IgnoreFields(model.A2ATask{}, "CreatedAt", "UpdatedAt"))
+}
+
+func TestUpdateA2ATask_Missing(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	s := teststore.New(t)
+	a := &model.A2ATask{ID: uuid.New(), State: model.A2ATaskStateWorking}
+
+	// Act
+	err := s.UpdateA2ATask(t.Context(), nil, a)
+
+	// Assert
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
+}
+
+func TestListOpenA2ATasksForUpdate(t *testing.T) {
+	t.Parallel()
+	// Arrange - a2atasks of the task in every state, one of another task in
+	// the same context, and one that reached no task.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	other := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: task.AgentID})
+	var open []*model.A2ATask
+	for _, tt := range []struct {
+		taskID int64
+		state  model.A2ATaskState
+	}{
+		{task.ID, model.A2ATaskStateWorking},
+		{task.ID, model.A2ATaskStateInputRequired},
+		{task.ID, model.A2ATaskStateWorking},
+		{task.ID, model.A2ATaskStateCompleted},
+		{task.ID, model.A2ATaskStateFailed},
+		{task.ID, model.A2ATaskStateCanceled},
+		{task.ID, model.A2ATaskStateRejected},
+		{other.ID, model.A2ATaskStateWorking},
+		{0, model.A2ATaskStateFailed},
+	} {
+		a := &model.A2ATask{
+			ID:        uuid.New(),
+			OrgID:     org.OrgID,
+			AgentID:   task.AgentID,
+			ContextID: "c-123",
+			TaskID:    tt.taskID,
+			State:     tt.state,
+		}
+		assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
+		if tt.taskID == task.ID && !tt.state.IsTerminal() {
+			open = append(open, a)
+		}
+	}
+	slices.SortFunc(open, func(a, b *model.A2ATask) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+
+	err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
+		// Act
+		got, err := s.ListOpenA2ATasksForUpdate(t.Context(), tx, task.ID)
+
+		// Assert - the task's working and input-required a2atasks, by ID,
+		// each locked.
+		assert.NilError(t, err)
+		assert.DeepEqual(t, got, open)
+		for _, a := range open {
+			assert.Assert(t, rowLocked(t, s, a.ID))
+		}
+		return nil
+	})
+	assert.NilError(t, err)
+}
+
+func TestListOpenA2ATasksForUpdate_None(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+
+	err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
+		// Act
+		got, err := s.ListOpenA2ATasksForUpdate(t.Context(), tx, task.ID)
+
+		// Assert
+		assert.NilError(t, err)
+		assert.Assert(t, cmp.Len(got, 0))
+		return nil
+	})
+	assert.NilError(t, err)
+}
+
+func TestTaskHasEnabledLink(t *testing.T) {
+	t.Parallel()
+	// Arrange - the task links the context, a disabled link on another
+	// context, and another task links a third.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{
+		Links: []teststore.LinkOptions{
+			{URL: "urn:gritz:a2a:context:c-1", Kind: "a2a", Claim: "a2a"},
+			{URL: "urn:gritz:a2a:context:c-2", Kind: "a2a", Claim: "a2a", Disabled: true},
+		},
+	})
+	teststore.CreateTask(t, s, org, &teststore.TaskOptions{
+		Links: []teststore.LinkOptions{{URL: "urn:gritz:a2a:context:c-3", Kind: "a2a", Claim: "a2a"}},
+	})
+	tests := []struct {
+		name string
+		url  string
+		want bool
+	}{
+		{"enabled", "urn:gritz:a2a:context:c-1", true},
+		{"disabled", "urn:gritz:a2a:context:c-2", false},
+		{"another task's", "urn:gritz:a2a:context:c-3", false},
+		{"none", "urn:gritz:a2a:context:c-4", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Act
+			got, err := s.TaskHasEnabledLink(t.Context(), nil, task.ID, tt.url)
+
+			// Assert
+			assert.NilError(t, err)
+			assert.Equal(t, got, tt.want)
+		})
+	}
+}
+
+func TestDeleteTask_A2ATask(t *testing.T) {
+	t.Parallel()
+	// Arrange - a task responsible for a terminal a2atask.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	a := &model.A2ATask{
+		ID:        uuid.New(),
+		OrgID:     org.OrgID,
+		AgentID:   task.AgentID,
+		ContextID: "c-123",
+		TaskID:    task.ID,
+		State:     model.A2ATaskStateCompleted,
+	}
+	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
+
+	// Act
+	err := s.DeleteTask(t.Context(), nil, task.ID, org.OrgID)
+
+	// Assert - the foreign key refuses, and the task stays.
+	var pgErr *pgconn.PgError
+	assert.Assert(t, errors.As(err, &pgErr), "err: %v", err)
+	assert.Equal(t, pgErr.ConstraintName, "a2a_tasks_task_id_fkey")
+	_, err = s.GetTask(t.Context(), nil, task.ID, org.OrgID)
+	assert.NilError(t, err)
+}
+
+func TestDestroyOrg_A2ATasks(t *testing.T) {
+	t.Parallel()
+	// Arrange - an org with an a2atask on one of its tasks.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	a := &model.A2ATask{
+		ID:        uuid.New(),
+		OrgID:     org.OrgID,
+		AgentID:   task.AgentID,
+		ContextID: "c-123",
+		TaskID:    task.ID,
+		State:     model.A2ATaskStateWorking,
+	}
+	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
+
+	// Act
+	err := s.DestroyOrg(t.Context(), nil, org.OrgID)
+
+	// Assert - the org's a2atasks go with it, in the same statement as its
+	// tasks and agents.
+	assert.NilError(t, err)
+	_, err = s.GetA2ATask(t.Context(), nil, a.ID, org.OrgID)
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
+}
+
+// rowLocked reports whether another transaction holds a2atask id's row lock,
+// by trying to take it from a transaction of its own without waiting.
+func rowLocked(t *testing.T, s *store.Store, id uuid.UUID) bool {
+	t.Helper()
+	var pgErr *pgconn.PgError
+	err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), "SELECT 1 FROM a2a_tasks WHERE id = $1 FOR UPDATE NOWAIT", id.String())
+		return err
+	})
+	if err == nil {
+		return false
+	}
+	if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+		t.Fatalf("lock check: %v", err)
+	}
+	return true
+}
