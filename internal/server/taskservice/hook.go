@@ -25,11 +25,11 @@ type Hook interface {
 	TaskChanged(ctx context.Context, tx *Tx, prev, task *model.Task) ([]Message, error)
 }
 
-// taskChanged tells the hooks that task changed from prev, before task is
+// changed tells the hooks that task changed from prev, before task is
 // written. When they return messages for a completed run, the task starts
 // again: the messages are written as wakes from the runner, as a start queued
 // behind the run would have been.
-func (tx *Tx) taskChanged(ctx context.Context, prev, task *model.Task) error {
+func (tx *Tx) changed(ctx context.Context, prev, task *model.Task) error {
 	var msgs []Message
 	for _, h := range tx.s.hooks {
 		m, err := h.TaskChanged(ctx, tx, prev, task)

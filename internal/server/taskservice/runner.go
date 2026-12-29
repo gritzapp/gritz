@@ -41,7 +41,7 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.
 	if !applied {
 		return nil
 	}
-	if err := tx.taskChanged(ctx, from, task); err != nil {
+	if err := tx.changed(ctx, from, task); err != nil {
 		return err
 	}
 	st := tx.s.store

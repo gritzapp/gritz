@@ -51,7 +51,7 @@ func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *model.Task)
 	if err := f(task); err != nil {
 		return nil, nil, err
 	}
-	if err := tx.taskChanged(ctx, from, task); err != nil {
+	if err := tx.changed(ctx, from, task); err != nil {
 		return nil, nil, err
 	}
 	if err := tx.s.store.UpdateTask(ctx, tx.sql, task); err != nil {
@@ -297,7 +297,7 @@ func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, er
 	if !task.Archive() {
 		return false, nil
 	}
-	if err := tx.taskChanged(ctx, from, task); err != nil {
+	if err := tx.changed(ctx, from, task); err != nil {
 		return false, err
 	}
 	if err := tx.s.store.UpdateTask(ctx, tx.sql, task); err != nil {
