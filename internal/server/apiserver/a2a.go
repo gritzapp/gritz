@@ -138,10 +138,15 @@ func (s *Server) CancelA2ATask(ctx context.Context, req *gritzv1.CancelA2ATaskRe
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, a2aservice.ErrNotFound)
 	}
-	t, err := s.a2a.CancelInOrg(ctx, caller.OrgID, id)
+	t, err := s.store.GetA2ATask(ctx, nil, id, caller.OrgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, connect.NewError(connect.CodeNotFound, a2aservice.ErrNotFound)
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	t, err = s.a2a.Cancel(ctx, t)
 	switch {
-	case errors.Is(err, a2aservice.ErrNotFound):
-		return nil, connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, a2aservice.ErrTerminal):
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	case err != nil:

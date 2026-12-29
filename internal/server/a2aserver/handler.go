@@ -207,7 +207,11 @@ func (h *requestHandler) CancelTask(ctx context.Context, req *a2a.CancelTaskRequ
 	if err != nil {
 		return nil, err
 	}
-	t, err := h.s.a2a.Cancel(ctx, h.agent, id)
+	t, err := h.s.a2a.Get(ctx, h.agent, id)
+	if err != nil {
+		return nil, toError(err)
+	}
+	t, err = h.s.a2a.Cancel(ctx, t)
 	switch {
 	case errors.Is(err, a2aservice.ErrTerminal):
 		return nil, a2a.ErrTaskNotCancelable

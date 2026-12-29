@@ -135,34 +135,13 @@ func (s *Service) continueTask(ctx context.Context, agent *model.Agent, m Messag
 	return t, nil
 }
 
-// Cancel cancels the agent's a2atask id, for its A2A client, and routes a
-// cancel event to its context. A cancel that reaches no task still cancels
-// the a2atask. It returns ErrNotFound, and ErrTerminal for an a2atask already
-// in a terminal state.
-func (s *Service) Cancel(ctx context.Context, agent *model.Agent, id uuid.UUID) (*model.A2ATask, error) {
-	t, err := s.Get(ctx, agent, id)
-	if err != nil {
-		return nil, err
-	}
-	return s.cancel(ctx, t)
-}
-
-// CancelInOrg cancels the org's a2atask id, of any agent, for a user. It
-// returns the errors of Cancel.
-func (s *Service) CancelInOrg(ctx context.Context, orgID int64, id uuid.UUID) (*model.A2ATask, error) {
-	t, err := s.store.GetA2ATask(ctx, nil, id, orgID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return s.cancel(ctx, t)
-}
-
-// cancel cancels t, read without a lock, and routes a cancel event to its
-// context. The gritz tasks the event reaches carry on.
-func (s *Service) cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask, error) {
+// Cancel cancels t, for its A2A client or a user, and routes a cancel event
+// to its context. The caller has checked its access to t, which it read
+// without a lock; Cancel checks t's state again under the row lock. A cancel
+// that reaches no task still cancels the a2atask, and the gritz tasks it
+// reaches carry on. Cancel returns ErrTerminal for an a2atask in a terminal
+// state.
+func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask, error) {
 	if t.State.IsTerminal() {
 		return nil, ErrTerminal
 	}
