@@ -569,6 +569,11 @@ func TestA2AErrors(t *testing.T) {
 			id:   `8`, code: -32602, reason: "INVALID_PARAMS",
 		},
 		{
+			name: "null part", header: v1,
+			body: `{"jsonrpc":"2.0","id":8,"method":"SendMessage","params":{"message":{"messageId":"m","role":"ROLE_USER","parts":[{"text":"hi"},null]}}}`,
+			id:   `8`, code: -32602, reason: "INVALID_PARAMS",
+		},
+		{
 			name: "agent role", header: v1,
 			body: `{"jsonrpc":"2.0","id":8,"method":"SendMessage","params":{"message":{"messageId":"m","role":"ROLE_AGENT","parts":[{"text":"hi"}]}}}`,
 			id:   `8`, code: -32602, reason: "INVALID_PARAMS",

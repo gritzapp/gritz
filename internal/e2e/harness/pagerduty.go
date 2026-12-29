@@ -43,7 +43,7 @@ func (o *Org) CreatePagerDutyWebhook(req *gritzv1.AddPagerDutyWebhookRequest) *P
 // Send delivers the v3 payload body to the webhook, as PagerDuty does: posted
 // to its URL, signed with its secret and with a delivery ID of its own. It
 // returns once the events the delivery enqueued are routed.
-func (w *PagerDutyWebhook) Send(body string) *WebhookResponse {
+func (w *PagerDutyWebhook) Send(body string) *HTTPResponse {
 	t := w.org.server.t
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, w.URL, strings.NewReader(body))
@@ -62,5 +62,5 @@ func (w *PagerDutyWebhook) Send(body string) *WebhookResponse {
 		t.Fatalf("Send: %v", err)
 	}
 	w.org.drainEvents()
-	return &WebhookResponse{StatusCode: resp.StatusCode, Body: string(data)}
+	return &HTTPResponse{StatusCode: resp.StatusCode, Body: string(data)}
 }

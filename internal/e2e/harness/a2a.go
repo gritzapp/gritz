@@ -54,7 +54,7 @@ func (b bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // Card fetches the agent card, as a client does before it has a token.
-func (a *A2AAgent) Card() *WebhookResponse {
+func (a *A2AAgent) Card() *HTTPResponse {
 	t := a.org.server.t
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, a.CardURL, nil)
@@ -67,7 +67,7 @@ func (a *A2AAgent) Card() *WebhookResponse {
 // Post posts body to the endpoint with header, A2A-Version included or not,
 // and returns the raw response, for what an A2A client can't send or can't
 // show: a malformed request, another version, an HTTP status.
-func (a *A2AAgent) Post(header http.Header, body string) *WebhookResponse {
+func (a *A2AAgent) Post(header http.Header, body string) *HTTPResponse {
 	t := a.org.server.t
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, a.URL, strings.NewReader(body))
@@ -85,7 +85,7 @@ func (a *A2AAgent) Post(header http.Header, body string) *WebhookResponse {
 	return a.do(req)
 }
 
-func (a *A2AAgent) do(req *http.Request) *WebhookResponse {
+func (a *A2AAgent) do(req *http.Request) *HTTPResponse {
 	t := a.org.server.t
 	t.Helper()
 	resp, err := http.DefaultClient.Do(req)
@@ -97,5 +97,5 @@ func (a *A2AAgent) do(req *http.Request) *WebhookResponse {
 	if err != nil {
 		t.Fatalf("%s %s: %v", req.Method, req.URL, err)
 	}
-	return &WebhookResponse{StatusCode: resp.StatusCode, Body: string(body)}
+	return &HTTPResponse{StatusCode: resp.StatusCode, Body: string(body)}
 }

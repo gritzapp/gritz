@@ -33,7 +33,7 @@ func (o *Org) CustomWebhook(key *Key) *CustomWebhook {
 // Send submits env to the webhook, as an external system does: marshaled to
 // JSON and posted to its URL with the key as a bearer token. It returns
 // once the event it enqueued is routed.
-func (w *CustomWebhook) Send(env customserver.Envelope) *WebhookResponse {
+func (w *CustomWebhook) Send(env customserver.Envelope) *HTTPResponse {
 	t := w.org.server.t
 	t.Helper()
 	req, err := customserver.NewWebhookRequest(t.Context(), w.Resp.CustomWebhookUrl, w.token, env)
@@ -50,5 +50,5 @@ func (w *CustomWebhook) Send(env customserver.Envelope) *WebhookResponse {
 		t.Fatalf("Send: %v", err)
 	}
 	w.org.drainEvents()
-	return &WebhookResponse{StatusCode: resp.StatusCode, Body: string(body)}
+	return &HTTPResponse{StatusCode: resp.StatusCode, Body: string(body)}
 }

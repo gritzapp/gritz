@@ -207,6 +207,10 @@ func messageText(parts a2a.ContentParts) (string, error) {
 	}
 	var texts []string
 	for _, part := range parts {
+		// A null part decodes to nil.
+		if part == nil {
+			return "", a2a.NewError(a2a.ErrInvalidParams, "message.parts has a null part")
+		}
 		text, ok := part.Content.(a2a.Text)
 		if !ok {
 			return "", a2a.NewError(a2a.ErrUnsupportedContentType, "only text parts are supported")
