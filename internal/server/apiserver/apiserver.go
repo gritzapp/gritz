@@ -13,6 +13,7 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/protoconv"
+	"github.com/gritzapp/gritz/internal/server/a2aservice"
 	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
@@ -62,6 +63,8 @@ type Server struct {
 	tasks *taskservice.Service
 	// agents makes agent changes.
 	agents *agentservice.Service
+	// a2a makes a2atask changes.
+	a2a *a2aservice.Service
 	// maxOrgsPerUser caps the orgs a user can be a member of. CreateOrg and
 	// AddOrgMember refuse to add a membership beyond it.
 	maxOrgsPerUser int
@@ -88,6 +91,7 @@ type Options struct {
 	Routing   *jobqueue.Routing
 	Tasks     *taskservice.Service
 	Agents    *agentservice.Service
+	A2A       *a2aservice.Service
 	// MaxOrgsPerUser defaults to DefaultMaxOrgsPerUser when zero.
 	MaxOrgsPerUser int
 }
@@ -110,6 +114,7 @@ func New(opts Options) *Server {
 		routing:        opts.Routing,
 		tasks:          opts.Tasks,
 		agents:         opts.Agents,
+		a2a:            opts.A2A,
 		maxOrgsPerUser: cmp.Or(opts.MaxOrgsPerUser, DefaultMaxOrgsPerUser),
 	}
 }

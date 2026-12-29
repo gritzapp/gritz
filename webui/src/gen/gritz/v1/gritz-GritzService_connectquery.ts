@@ -117,6 +117,17 @@ export const listLinks = GritzService.method.listLinks;
 export const disableLink = GritzService.method.disableLink;
 
 /**
+ * UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
+ * as waiting. The calling task must be unarchived and not failed, and be
+ * the A2A task's responsible task or hold an enabled link to its context.
+ * It becomes the A2A task's responsible task. Called by the
+ * `update_a2a_task` tool, with a token of the `a2a` capability.
+ *
+ * @generated from rpc gritz.v1.GritzService.UpdateA2ATask
+ */
+export const updateA2ATask = GritzService.method.updateA2ATask;
+
+/**
  * @generated from rpc gritz.v1.GritzService.ListExternalEvents
  */
 export const listExternalEvents = GritzService.method.listExternalEvents;

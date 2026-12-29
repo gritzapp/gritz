@@ -81,6 +81,9 @@ const (
 	// GritzServiceDisableLinkProcedure is the fully-qualified name of the GritzService's DisableLink
 	// RPC.
 	GritzServiceDisableLinkProcedure = "/gritz.v1.GritzService/DisableLink"
+	// GritzServiceUpdateA2ATaskProcedure is the fully-qualified name of the GritzService's
+	// UpdateA2ATask RPC.
+	GritzServiceUpdateA2ATaskProcedure = "/gritz.v1.GritzService/UpdateA2ATask"
 	// GritzServiceListExternalEventsProcedure is the fully-qualified name of the GritzService's
 	// ListExternalEvents RPC.
 	GritzServiceListExternalEventsProcedure = "/gritz.v1.GritzService/ListExternalEvents"
@@ -214,6 +217,12 @@ type GritzServiceClient interface {
 	CreateLink(context.Context, *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error)
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
 	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
+	// UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
+	// as waiting. The calling task must be unarchived and not failed, and be
+	// the A2A task's responsible task or hold an enabled link to its context.
+	// It becomes the A2A task's responsible task. Called by the
+	// `update_a2a_task` tool, with a token of the `a2a` capability.
+	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
 	DeleteEvent(context.Context, *v1.DeleteEventRequest) (*v1.DeleteEventResponse, error)
@@ -409,6 +418,12 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+GritzServiceDisableLinkProcedure,
 			connect.WithSchema(gritzServiceMethods.ByName("DisableLink")),
+			connect.WithClientOptions(opts...),
+		),
+		updateA2ATask: connect.NewClient[v1.UpdateA2ATaskRequest, v1.UpdateA2ATaskResponse](
+			httpClient,
+			baseURL+GritzServiceUpdateA2ATaskProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("UpdateA2ATask")),
 			connect.WithClientOptions(opts...),
 		),
 		listExternalEvents: connect.NewClient[v1.ListExternalEventsRequest, v1.ListExternalEventsResponse](
@@ -658,6 +673,7 @@ type gritzServiceClient struct {
 	createLink                     *connect.Client[v1.CreateLinkRequest, v1.CreateLinkResponse]
 	listLinks                      *connect.Client[v1.ListLinksRequest, v1.ListLinksResponse]
 	disableLink                    *connect.Client[v1.DisableLinkRequest, v1.DisableLinkResponse]
+	updateA2ATask                  *connect.Client[v1.UpdateA2ATaskRequest, v1.UpdateA2ATaskResponse]
 	listExternalEvents             *connect.Client[v1.ListExternalEventsRequest, v1.ListExternalEventsResponse]
 	getEvent                       *connect.Client[v1.GetEventRequest, v1.GetEventResponse]
 	deleteEvent                    *connect.Client[v1.DeleteEventRequest, v1.DeleteEventResponse]
@@ -871,6 +887,15 @@ func (c *gritzServiceClient) ListLinks(ctx context.Context, req *v1.ListLinksReq
 // DisableLink calls gritz.v1.GritzService.DisableLink.
 func (c *gritzServiceClient) DisableLink(ctx context.Context, req *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error) {
 	response, err := c.disableLink.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// UpdateA2ATask calls gritz.v1.GritzService.UpdateA2ATask.
+func (c *gritzServiceClient) UpdateA2ATask(ctx context.Context, req *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error) {
+	response, err := c.updateA2ATask.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1240,6 +1265,12 @@ type GritzServiceHandler interface {
 	CreateLink(context.Context, *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error)
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
 	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
+	// UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
+	// as waiting. The calling task must be unarchived and not failed, and be
+	// the A2A task's responsible task or hold an enabled link to its context.
+	// It becomes the A2A task's responsible task. Called by the
+	// `update_a2a_task` tool, with a token of the `a2a` capability.
+	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
 	DeleteEvent(context.Context, *v1.DeleteEventRequest) (*v1.DeleteEventResponse, error)
@@ -1431,6 +1462,12 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		GritzServiceDisableLinkProcedure,
 		svc.DisableLink,
 		connect.WithSchema(gritzServiceMethods.ByName("DisableLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gritzServiceUpdateA2ATaskHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceUpdateA2ATaskProcedure,
+		svc.UpdateA2ATask,
+		connect.WithSchema(gritzServiceMethods.ByName("UpdateA2ATask")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gritzServiceListExternalEventsHandler := connect.NewUnaryHandlerSimple(
@@ -1697,6 +1734,8 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceListLinksHandler.ServeHTTP(w, r)
 		case GritzServiceDisableLinkProcedure:
 			gritzServiceDisableLinkHandler.ServeHTTP(w, r)
+		case GritzServiceUpdateA2ATaskProcedure:
+			gritzServiceUpdateA2ATaskHandler.ServeHTTP(w, r)
 		case GritzServiceListExternalEventsProcedure:
 			gritzServiceListExternalEventsHandler.ServeHTTP(w, r)
 		case GritzServiceGetEventProcedure:
@@ -1858,6 +1897,10 @@ func (UnimplementedGritzServiceHandler) ListLinks(context.Context, *v1.ListLinks
 
 func (UnimplementedGritzServiceHandler) DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DisableLink is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.UpdateA2ATask is not implemented"))
 }
 
 func (UnimplementedGritzServiceHandler) ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error) {

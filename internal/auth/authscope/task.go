@@ -20,6 +20,9 @@ var (
 	OpTaskWrite         = []string{"task", "write"}
 	OpTaskCreate        = []string{"task", "create"}
 	OpGitHubTokenCreate = []string{"github_token", "create"}
+	// OpA2ATaskUpdate is the right to move an A2A task as a task. Its
+	// instance attributes are the calling task's.
+	OpA2ATaskUpdate = []string{"a2a_task", "update"}
 
 	// OpTaskTokenCreate is a no-instance, capability-only op: the right to mint a
 	// narrow task token via the CreateTaskToken RPC. It has no instance attribute,

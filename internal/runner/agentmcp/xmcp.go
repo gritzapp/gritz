@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/gritzapp/gritz/internal/auth/agentauth"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
@@ -57,6 +58,14 @@ func (s *Server) AddTools(server *mcp.Server) {
 			Name:        "get_github_token",
 			Description: "Get a short-lived GitHub App installation token for the current org. Fallback for shell-outs (e.g. a one-off `gh` invocation) that need a raw GITHUB_TOKEN — primary GitHub access goes through git (credential helper) and the github MCP server.",
 		}, s.getGitHubToken)
+	}
+
+	if s.hasCapability(agentauth.CapabilityA2A) {
+		mcp.AddTool(server, &mcp.Tool{
+			Name:        "update_a2a_task",
+			Description: updateA2ATaskDescription,
+			InputSchema: updateA2ATaskSchema(),
+		}, s.updateA2ATask)
 	}
 }
 
@@ -140,6 +149,57 @@ func (s *Server) getGitHubToken(ctx context.Context, req *mcp.CallToolRequest, i
 	}
 
 	return mcpx.ProtoJSONResult(resp), nil, nil
+}
+
+const updateA2ATaskDescription = `Report the state of an A2A task (a2atask) you are serving. The ID is the a2a_task_id in the details of an a2a event. message is shown to the client and is required. Before you stop, report one of these for every a2atask you are serving:
+
+- completed: the work is done. The message is the result.
+- failed: you tried and could not finish. This is a normal, honest outcome, and far better than claiming success or stopping silently. Say what you tried and what stopped you.
+- rejected: you won't do this work. Say why.
+- input-required: you need something from the client. The message is your question; the client's answer arrives as a new a2a event.
+- waiting: you are not done, and you are stopping until something else happens, such as a PR merging. Say what you are waiting for. This counts for the current run only: every time you run, declare it again before you stop.`
+
+// a2aTaskStates maps update_a2a_task's states to the RPC's.
+var a2aTaskStates = map[string]gritzv1.A2ATaskState{
+	"completed":      gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED,
+	"failed":         gritzv1.A2ATaskState_A2A_TASK_STATE_FAILED,
+	"rejected":       gritzv1.A2ATaskState_A2A_TASK_STATE_REJECTED,
+	"input-required": gritzv1.A2ATaskState_A2A_TASK_STATE_INPUT_REQUIRED,
+	"waiting":        gritzv1.A2ATaskState_A2A_TASK_STATE_WAITING,
+}
+
+type updateA2ATaskInput struct {
+	A2ATaskID string `json:"a2a_task_id" jsonschema:"The a2a_task_id from an a2a event's details"`
+	State     string `json:"state" jsonschema:"completed, failed, rejected, input-required or waiting"`
+	Message   string `json:"message" jsonschema:"Shown to the client: the result, what you tried and what stopped you, why you won't do it, your question, or what you are waiting for"`
+}
+
+// updateA2ATaskSchema is updateA2ATaskInput's schema, with state's values
+// listed.
+func updateA2ATaskSchema() *jsonschema.Schema {
+	schema, err := jsonschema.For[updateA2ATaskInput](nil)
+	if err != nil {
+		panic("agentmcp: update_a2a_task schema: " + err.Error())
+	}
+	schema.Properties["state"].Enum = []any{"completed", "failed", "rejected", "input-required", "waiting"}
+	return schema
+}
+
+func (s *Server) updateA2ATask(ctx context.Context, _ *mcp.CallToolRequest, input updateA2ATaskInput) (*mcp.CallToolResult, any, error) {
+	state, ok := a2aTaskStates[input.State]
+	if !ok {
+		return mcpx.ErrorResult("invalid state %q: use completed, failed, rejected, input-required or waiting", input.State), nil, nil
+	}
+	if _, err := s.client.UpdateA2ATask(ctx, &gritzv1.UpdateA2ATaskRequest{
+		TaskId:    s.task.ID,
+		A2ATaskId: input.A2ATaskID,
+		State:     state,
+		Message:   input.Message,
+	}); err != nil {
+		return mcpx.ErrorResult("failed to update a2a task: %v", err), nil, nil
+	}
+
+	return textResult("A2A task %s: %s", input.A2ATaskID, input.State), nil, nil
 }
 
 func textResult(format string, args ...any) *mcp.CallToolResult {

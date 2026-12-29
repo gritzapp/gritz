@@ -217,10 +217,11 @@ func (h *requestHandler) CancelTask(ctx context.Context, req *a2a.CancelTaskRequ
 	return toTask(t), nil
 }
 
-// taskID parses a client's task ID. One that isn't a UUID names no a2atask.
+// taskID parses a client's task ID. One that isn't a UUID names no a2atask,
+// and neither does the nil UUID, which a2aservice.Message reads as none.
 func taskID(raw a2a.TaskID) (uuid.UUID, error) {
 	id, err := uuid.Parse(string(raw))
-	if err != nil {
+	if err != nil || id == uuid.Nil {
 		return uuid.Nil, a2a.ErrTaskNotFound
 	}
 	return id, nil

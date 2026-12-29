@@ -39,3 +39,16 @@ func TestScopes_GitHubToken(t *testing.T) {
 	assert.Assert(t, !scopes.Allow(authscope.OpTaskCreate, authscope.WithTaskWorkspace("ws"), authscope.WithTaskRunner("rn"), authscope.WithTaskArchived(false)))
 	assert.Assert(t, !scopes.Allow(authscope.OpTaskRead, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
 }
+
+func TestScopes_A2A(t *testing.T) {
+	scopes := Scopes(ScopeOptions{
+		TaskID:       42,
+		Capabilities: []string{CapabilityA2A},
+	})
+
+	// a2a_task.update as the task itself, while it is unarchived.
+	assert.Assert(t, scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(42), authscope.WithTaskArchived(false)))
+	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(42), authscope.WithTaskArchived(true)))
+	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
+	assert.Assert(t, !Scopes(ScopeOptions{TaskID: 42}).AllowOp(authscope.OpA2ATaskUpdate))
+}

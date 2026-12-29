@@ -437,14 +437,19 @@ message UpdateA2ATaskRequest {
 message UpdateA2ATaskResponse {}
 ```
 
-Errors: `PermissionDenied` without `a2a_task.update` on `task_id`; `NotFound`
+Errors: `PermissionDenied` without `a2a_task.update` on `task_id`, which
+includes an archived task's own token, since the scope constrains
+`task.archived:"false"`; `NotFound`
 for an a2atask outside the caller's org, or one `task_id` is neither
 responsible for nor holds an enabled context link to; `FailedPrecondition` for
-a terminal a2atask, or when the calling task is archived or `FAILED`;
+a terminal a2atask, or when the calling task has never run (a draft, at
+version 0, which no run's wait could count for), is archived (seen by a caller
+whose scopes aren't tied to the task, or by a token whose task was archived
+after the scope check) or is `FAILED`;
 `InvalidArgument` for an unspecified state or an empty message.
 
 The call locks the calling task's row, then the a2atask's. Under the task's
-lock it checks that the task is neither archived nor `FAILED` and reads its
+lock it checks that the task has run and is neither archived nor `FAILED`, and reads its
 version for `waiting_run`. Every accepted call resets the a2atask's stop-check
 count and makes the caller its responsible task.
 
@@ -841,6 +846,7 @@ var (
 	ErrInvalidContextID error // a context ID that isn't ^[A-Za-z0-9._-]{1,128}$
 	ErrContextMismatch  error // a message whose context isn't its a2atask's
 	ErrNoTask           error // a message to an a2atask that no task accepted; nothing is written
+	ErrCallerInactive   error // an update from a task that has never run, or is archived or failed
 )
 
 // Module provides the Service, and the Hook as the task service's Hook.
@@ -995,7 +1001,7 @@ them.
   `Routing.RouteTx` and write `a2a_tasks` through the store with `tx.SQL()`, in
   one `Tasks.InTx`, check the a2atask again under its row lock, and pick the
   responsible task. `Update` and `Wait` lock the task and then the a2atask,
-  check the task is neither archived nor failed and is responsible or linked,
+  check the task has run and is neither archived nor failed and is responsible or linked,
   and write the a2atask, in one transaction. Its `init` calls
   `RegisterSchemas` on the default registry, so the agent editor lists the new
   types and `ValidateAgent`, `CreateLink` and the autolink check resolve them.

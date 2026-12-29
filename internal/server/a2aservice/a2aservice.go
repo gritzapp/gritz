@@ -46,6 +46,11 @@ var (
 	// ErrNoTask reports a message to an a2atask that no task accepted.
 	// Nothing is written.
 	ErrNoTask = errors.New(noTaskMessage)
+	// ErrCallerInactive reports an update from a task that can't be
+	// responsible for an a2atask: one that has never run, so has no run a
+	// wait could count for, or one that is archived or failed, which no
+	// run will report from again.
+	ErrCallerInactive = errors.New("task has never run, or is archived or failed")
 )
 
 // Params are the dependencies of a Service.

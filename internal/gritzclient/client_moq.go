@@ -184,6 +184,9 @@ var _ Client = &ClientMock{}
 //			UnlinkGitHubAccountFunc: func(contextMoqParam context.Context, unlinkGitHubAccountRequest *gritzv1.UnlinkGitHubAccountRequest) (*gritzv1.UnlinkGitHubAccountResponse, error) {
 //				panic("mock out the UnlinkGitHubAccount method")
 //			},
+//			UpdateA2ATaskFunc: func(contextMoqParam context.Context, updateA2ATaskRequest *gritzv1.UpdateA2ATaskRequest) (*gritzv1.UpdateA2ATaskResponse, error) {
+//				panic("mock out the UpdateA2ATask method")
+//			},
 //			UpdateAgentFunc: func(contextMoqParam context.Context, updateAgentRequest *gritzv1.UpdateAgentRequest) (*gritzv1.UpdateAgentResponse, error) {
 //				panic("mock out the UpdateAgent method")
 //			},
@@ -361,6 +364,9 @@ type ClientMock struct {
 
 	// UnlinkGitHubAccountFunc mocks the UnlinkGitHubAccount method.
 	UnlinkGitHubAccountFunc func(contextMoqParam context.Context, unlinkGitHubAccountRequest *gritzv1.UnlinkGitHubAccountRequest) (*gritzv1.UnlinkGitHubAccountResponse, error)
+
+	// UpdateA2ATaskFunc mocks the UpdateA2ATask method.
+	UpdateA2ATaskFunc func(contextMoqParam context.Context, updateA2ATaskRequest *gritzv1.UpdateA2ATaskRequest) (*gritzv1.UpdateA2ATaskResponse, error)
 
 	// UpdateAgentFunc mocks the UpdateAgent method.
 	UpdateAgentFunc func(contextMoqParam context.Context, updateAgentRequest *gritzv1.UpdateAgentRequest) (*gritzv1.UpdateAgentResponse, error)
@@ -755,6 +761,13 @@ type ClientMock struct {
 			// UnlinkGitHubAccountRequest is the unlinkGitHubAccountRequest argument value.
 			UnlinkGitHubAccountRequest *gritzv1.UnlinkGitHubAccountRequest
 		}
+		// UpdateA2ATask holds details about calls to the UpdateA2ATask method.
+		UpdateA2ATask []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// UpdateA2ATaskRequest is the updateA2ATaskRequest argument value.
+			UpdateA2ATaskRequest *gritzv1.UpdateA2ATaskRequest
+		}
 		// UpdateAgent holds details about calls to the UpdateAgent method.
 		UpdateAgent []struct {
 			// ContextMoqParam is the contextMoqParam argument value.
@@ -825,6 +838,7 @@ type ClientMock struct {
 	lockUnarchiveTask                  sync.RWMutex
 	lockUnlinkAtlassianAccount         sync.RWMutex
 	lockUnlinkGitHubAccount            sync.RWMutex
+	lockUpdateA2ATask                  sync.RWMutex
 	lockUpdateAgent                    sync.RWMutex
 	lockUpdateTask                     sync.RWMutex
 }
@@ -2806,6 +2820,42 @@ func (mock *ClientMock) UnlinkGitHubAccountCalls() []struct {
 	mock.lockUnlinkGitHubAccount.RLock()
 	calls = mock.calls.UnlinkGitHubAccount
 	mock.lockUnlinkGitHubAccount.RUnlock()
+	return calls
+}
+
+// UpdateA2ATask calls UpdateA2ATaskFunc.
+func (mock *ClientMock) UpdateA2ATask(contextMoqParam context.Context, updateA2ATaskRequest *gritzv1.UpdateA2ATaskRequest) (*gritzv1.UpdateA2ATaskResponse, error) {
+	if mock.UpdateA2ATaskFunc == nil {
+		panic("ClientMock.UpdateA2ATaskFunc: method is nil but Client.UpdateA2ATask was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam      context.Context
+		UpdateA2ATaskRequest *gritzv1.UpdateA2ATaskRequest
+	}{
+		ContextMoqParam:      contextMoqParam,
+		UpdateA2ATaskRequest: updateA2ATaskRequest,
+	}
+	mock.lockUpdateA2ATask.Lock()
+	mock.calls.UpdateA2ATask = append(mock.calls.UpdateA2ATask, callInfo)
+	mock.lockUpdateA2ATask.Unlock()
+	return mock.UpdateA2ATaskFunc(contextMoqParam, updateA2ATaskRequest)
+}
+
+// UpdateA2ATaskCalls gets all the calls that were made to UpdateA2ATask.
+// Check the length with:
+//
+//	len(mockedClient.UpdateA2ATaskCalls())
+func (mock *ClientMock) UpdateA2ATaskCalls() []struct {
+	ContextMoqParam      context.Context
+	UpdateA2ATaskRequest *gritzv1.UpdateA2ATaskRequest
+} {
+	var calls []struct {
+		ContextMoqParam      context.Context
+		UpdateA2ATaskRequest *gritzv1.UpdateA2ATaskRequest
+	}
+	mock.lockUpdateA2ATask.RLock()
+	calls = mock.calls.UpdateA2ATask
+	mock.lockUpdateA2ATask.RUnlock()
 	return calls
 }
 
