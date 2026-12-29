@@ -1430,11 +1430,29 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
 	)
-	lifecycle := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeLifecycle}})
-	last := lifecycle[len(lifecycle)-1].GetLifecycle()
-	assert.Equal(t, last.Kind, gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_EXITED)
-	assert.Equal(t, last.FromStatus, "Running")
-	assert.Equal(t, last.ToStatus, "Pending")
+	// The timeline ends with the exit, which records the completed run,
+	// then the unreported event the stop check wrote in response, then the
+	// start it queued.
+	timeline := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task})
+	assert.Assert(t, len(timeline) >= 3)
+	tail := timeline[len(timeline)-3:]
+	assert.DeepEqual(t,
+		tail[0].GetLifecycle(),
+		&gritzv1.LifecyclePayload{
+			Kind:       gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_EXITED,
+			FromStatus: "Running",
+			ToStatus:   "Completed",
+		},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.LifecyclePayload{}, "kind", "from_status", "to_status"),
+	)
+	assert.Equal(t, tail[1].Id, events[1].Id)
+	assert.DeepEqual(t,
+		tail[2].GetCommand(),
+		&gritzv1.CommandPayload{Command: gritzv1.TaskCommand_START, Version: 2},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.CommandPayload{}, "command", "version"),
+	)
 	assert.Equal(t, a.GetTask(&a2a.GetTaskRequest{ID: created.ID}).Status.State, a2a.TaskStateWorking)
 
 	// Act - run 2 stops silently too.

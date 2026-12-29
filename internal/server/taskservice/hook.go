@@ -14,9 +14,10 @@ import (
 // JustFailed, JustArchived), so a hook interprets no status itself.
 type Hook interface {
 	// TaskChanged is called after task changed from prev, in the change's
-	// transaction and before the row is written. It isn't called when
-	// nothing changed, such as for a rejected runner report or an
-	// AutoArchive that archives nothing.
+	// transaction, after the change's lifecycle event is written and before
+	// the row is written, so events a hook writes follow the lifecycle event
+	// on the timeline. It isn't called when nothing changed, such as for a
+	// rejected runner report or an AutoArchive that archives nothing.
 	//
 	// It may return external events only when task.JustCompleted(prev): the
 	// task then gets the events of every hook as wakes, in hook order, and
@@ -25,10 +26,11 @@ type Hook interface {
 	TaskChanged(ctx context.Context, tx *Tx, prev, task *model.Task) ([]*model.ExternalPayload, error)
 }
 
-// changed tells the hooks that task changed from prev, before task is
-// written. When they return external events for a completed run, the task
-// starts again: the events are written as wakes, and the task goes back to
-// pending as for a start queued behind the run.
+// changed tells the hooks that task changed from prev, after the change's
+// lifecycle event is written and before task is. When they return external
+// events for a completed run, the task starts again: the events are written
+// as wakes, and the task goes back to pending as for a start queued behind
+// the run.
 func (tx *Tx) changed(ctx context.Context, prev, task *model.Task) error {
 	var events []*model.ExternalPayload
 	for _, h := range tx.s.hooks {

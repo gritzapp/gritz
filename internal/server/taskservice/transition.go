@@ -40,8 +40,9 @@ func (tx *Tx) load(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
 	return task, nil
 }
 
-// apply loads the task (see load), applies f to it, tells the hooks and
-// writes the row. It returns the task as it was before f and as it is after.
+// apply loads the task (see load) and applies f to it. It returns the task
+// as it was before f and as it is after; the caller writes the change's
+// lifecycle event, if any, and then saves it.
 func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *model.Task) error) (from, task *model.Task, err error) {
 	task, err = tx.load(ctx, a, ref)
 	if err != nil {
@@ -51,13 +52,17 @@ func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *model.Task)
 	if err := f(task); err != nil {
 		return nil, nil, err
 	}
-	if err := tx.changed(ctx, from, task); err != nil {
-		return nil, nil, err
-	}
-	if err := tx.s.store.UpdateTask(ctx, tx.sql, task); err != nil {
-		return nil, nil, err
-	}
 	return from, task, nil
+}
+
+// save tells the hooks that task changed from from and writes the row. It
+// goes after the change's lifecycle event, so the events the hooks write
+// follow it on the timeline.
+func (tx *Tx) save(ctx context.Context, from, task *model.Task) error {
+	if err := tx.changed(ctx, from, task); err != nil {
+		return err
+	}
+	return tx.s.store.UpdateTask(ctx, tx.sql, task)
 }
 
 // writeCommandEvent writes the command event of the task's change from from,
@@ -71,8 +76,8 @@ func (tx *Tx) writeCommandEvent(ctx context.Context, from, task *model.Task) err
 }
 
 // change runs the sequence every user transition shares: apply the change
-// (see apply), write its lifecycle event (if the record has a kind) and then
-// its command event, and queue the notification.
+// (see apply), write its lifecycle event (if the record has a kind), save it
+// (see save), write its command event, and queue the notification.
 func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *model.Task) (record, error)) (*model.Task, error) {
 	var rec record
 	from, task, err := tx.apply(ctx, a, ref, func(t *model.Task) error {
@@ -97,6 +102,9 @@ func (tx *Tx) change(ctx context.Context, a Actor, ref Ref, f func(t *model.Task
 		}); err != nil {
 			return nil, err
 		}
+	}
+	if err := tx.save(ctx, from, task); err != nil {
+		return nil, err
 	}
 	if err := tx.writeCommandEvent(ctx, from, task); err != nil {
 		return nil, err
@@ -297,12 +305,6 @@ func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, er
 	if !task.Archive() {
 		return false, nil
 	}
-	if err := tx.changed(ctx, from, task); err != nil {
-		return false, err
-	}
-	if err := tx.s.store.UpdateTask(ctx, tx.sql, task); err != nil {
-		return false, err
-	}
 	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
 		TaskID: task.ID,
 		OrgID:  task.OrgID,
@@ -313,6 +315,9 @@ func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, er
 			ToStatus:   task.Status.Label(),
 		},
 	}); err != nil {
+		return false, err
+	}
+	if err := tx.save(ctx, from, task); err != nil {
 		return false, err
 	}
 	tx.Notify(model.Notification{
