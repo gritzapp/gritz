@@ -514,8 +514,8 @@ is true; messages for any other change panic. `taskservice` combines the
 messages of every hook, in hook order, and with any, the task restarts once
 with all of them.
 
-`a2aservice.Service` implements the hook, and `a2aservice.New` registers the
-service with `AddHook`. Its `TaskChanged`:
+`a2aservice.Service` implements the hook, and `a2aservice.Module` registers
+the service with `AddHook`. Its `TaskChanged`:
 
 - when the task **just completed** runs the [stop check](#stop-check): it
   returns the messages to restart the task with, or none;
@@ -868,7 +868,7 @@ var (
 	ErrCallerInactive   error // an update from a task that has never run, or is archived or failed
 )
 
-// Module provides the Service.
+// Module provides the Service, and registers it as a hook with taskservice.Service.AddHook.
 var Module fx.Option
 
 // Params are the dependencies of a Service.
@@ -883,7 +883,7 @@ type Params struct {
 // Service makes every change to an a2atask, and owns the a2a_tasks table.
 type Service struct{ ... }
 
-// New returns a new Service, registered with params.Tasks.AddHook.
+// New returns a new Service.
 func New(params Params) *Service
 
 // RegisterSchemas records the a2a.context link type and the a2a:message and a2a:cancel event types on reg.
@@ -1013,7 +1013,7 @@ them.
   responsible task. `Update` and `Wait` lock the task and then the a2atask,
   check the task has run and is neither archived nor failed and is responsible or linked,
   and write the a2atask, in one transaction. It is also `taskservice`'s
-  hook: `New` registers it with `Tasks.AddHook`, and its `TaskChanged` reads
+  hook: `Module` registers it with `Tasks.AddHook`, and its `TaskChanged` reads
   and writes only `a2a_tasks`, in the task's transaction. Its `init` calls
   `RegisterSchemas` on the default registry, so the agent editor lists the new
   types and `ValidateAgent`, `CreateLink` and the autolink check resolve them.
@@ -1025,8 +1025,9 @@ them.
   results and errors to A2A's. It opens no transaction and routes nothing.
 
 `servercli.App` lists `a2aservice.Module` and `a2aserver.Module`, and supplies
-the server's `Config`. `a2aservice.Module` provides the `Service`, which
-registers itself as a hook on the `taskservice.Service` it is built from, so
+the server's `Config`. `a2aservice.Module` provides the `Service` and, with an
+`fx.Invoke`, registers it as a hook on the `taskservice.Service`, as
+`githubserver.Module` adds its outcome hook to `jobqueue.Routing`, so
 `taskservice` doesn't depend on `a2aservice` to be constructed. `server.New` takes
 the `Server` as `Params.A2A` and the `Service` as `Params.A2ATasks`, hands the
 `Service` to `apiserver.New` as `Options.A2A`, and `server.Handler` mounts
@@ -1095,7 +1096,7 @@ status message on the wire.
 5. **Task hook.** Delivers: `taskservice.Hook` with `TaskChanged`, and
    `Service.AddHook`, the hooks called for every change to an existing task;
    `model.Task.JustCompleted`, `JustFailed` and `JustArchived`;
-   `a2aservice.Service` registered as a hook by `New`, with `TaskChanged`
+   `a2aservice.Service` registered as a hook by `a2aservice.Module`, with `TaskChanged`
    failing the open a2atasks of a task that just failed or was just archived,
    and returning nothing for one that just completed. Depends on: (4). Verifiable by:
    e2e tests where a failed gritz task and an archived one each leave their
