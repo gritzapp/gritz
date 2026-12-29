@@ -43,6 +43,8 @@ func TestToAgent(t *testing.T) {
 		{name: "lifecycle", payload: &LifecyclePayload{Kind: LifecycleKindCreated}, want: false},
 		{name: "link", payload: &LinkPayload{URL: "https://example.com"}, want: false},
 		{name: "command", payload: &CommandPayload{}, want: false},
+		{name: "a2a task report", payload: &A2ATaskPayload{State: A2ATaskStateCompleted, Actor: TaskActor}, want: false},
+		{name: "a2a task failed by the server", payload: &A2ATaskPayload{State: A2ATaskStateFailed, Actor: ServerActor}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

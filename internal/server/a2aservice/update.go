@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/model"
@@ -40,7 +41,8 @@ func (s *Service) Wait(ctx context.Context, orgID, taskID int64, id uuid.UUID, r
 }
 
 // update locks the task, then the a2atask, checks the task may change it,
-// makes the task responsible for it, applies f and writes it.
+// makes the task responsible for it, applies f, writes it and records the
+// report on the task's timeline.
 //
 // The task's row is locked first because the a2atask may move to it from
 // another task: holding it serializes the move with the task's own archive
@@ -77,6 +79,18 @@ func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 		}
 		t.SetTask(task.ID)
 		f(task, t)
-		return s.store.UpdateA2ATask(ctx, tx.SQL(), t)
+		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
+			return err
+		}
+		if err := s.record(ctx, tx, t, model.TaskActor); err != nil {
+			return fmt.Errorf("record a2a task %s: %w", t.ID, err)
+		}
+		tx.Notify(model.Notification{
+			Type:      "change",
+			Resources: []model.NotificationResource{{Action: "appended", Type: "task_events", ID: task.ID}},
+			OrgID:     orgID,
+			Time:      time.Now(),
+		})
+		return nil
 	})
 }

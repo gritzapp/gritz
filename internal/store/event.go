@@ -303,6 +303,12 @@ func toEventPayload(typ string, data []byte) (model.EventPayload, error) {
 			return nil, fmt.Errorf("unmarshal link payload: %w", err)
 		}
 		return &p, nil
+	case model.EventTypeA2ATask:
+		var p model.A2ATaskPayload
+		if err := json.Unmarshal(data, &p); err != nil {
+			return nil, fmt.Errorf("unmarshal a2a task payload: %w", err)
+		}
+		return &p, nil
 	case model.EventTypeCommand:
 		var p model.CommandPayload
 		if err := json.Unmarshal(data, &p); err != nil {

@@ -128,6 +128,30 @@ export const disableLink = GritzService.method.disableLink;
 export const updateA2ATask = GritzService.method.updateA2ATask;
 
 /**
+ * GetA2ATask returns an A2A task of the caller's org.
+ *
+ * @generated from rpc gritz.v1.GritzService.GetA2ATask
+ */
+export const getA2ATask = GritzService.method.getA2ATask;
+
+/**
+ * ListA2ATasks lists the A2A tasks of the caller's org, newest first.
+ *
+ * @generated from rpc gritz.v1.GritzService.ListA2ATasks
+ */
+export const listA2ATasks = GritzService.method.listA2ATasks;
+
+/**
+ * CancelA2ATask cancels an A2A task the way its A2A client's CancelTask
+ * does: the A2A task becomes CANCELED, and a cancel event is routed to its
+ * context, which the agent reads when its next run starts. The gritz tasks
+ * working on it carry on.
+ *
+ * @generated from rpc gritz.v1.GritzService.CancelA2ATask
+ */
+export const cancelA2ATask = GritzService.method.cancelA2ATask;
+
+/**
  * @generated from rpc gritz.v1.GritzService.ListExternalEvents
  */
 export const listExternalEvents = GritzService.method.listExternalEvents;

@@ -7,9 +7,11 @@
 package a2aservice
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
+	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -85,3 +87,21 @@ func New(params Params) *Service {
 }
 
 var _ taskservice.Hook = (*Service)(nil)
+
+// record writes t's change, by actor, to its responsible task's timeline as
+// an a2a_task event, in the transaction that makes the change. The event
+// doesn't wake the task and isn't in the agent's brief.
+func (s *Service) record(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, actor model.Actor) error {
+	return s.store.CreateEvent(ctx, tx.SQL(), &model.Event{
+		TaskID: t.TaskID,
+		OrgID:  t.OrgID,
+		Payload: &model.A2ATaskPayload{
+			A2ATaskID: t.ID.String(),
+			ContextID: t.ContextID,
+			State:     t.State,
+			Waiting:   t.WaitingRun != 0,
+			Message:   t.StatusMessage,
+			Actor:     actor,
+		},
+	})
+}

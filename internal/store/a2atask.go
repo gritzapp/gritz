@@ -2,10 +2,13 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
+	"github.com/gritzapp/gritz/internal/x/pagination"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -103,6 +106,114 @@ func (s *Store) ListOpenA2ATasksForUpdate(ctx context.Context, tx pgx.Tx, taskID
 // TaskHasEnabledLink reports whether the task holds an enabled link on url.
 func (s *Store) TaskHasEnabledLink(ctx context.Context, tx pgx.Tx, taskID int64, url string) (bool, error) {
 	return s.q(tx).TaskHasEnabledLink(ctx, sqlc.TaskHasEnabledLinkParams{TaskID: taskID, Url: url})
+}
+
+// A2ATaskEntry is an a2atask read with the version of its responsible task,
+// which tells whether it is waiting (model.A2ATask.Waiting).
+type A2ATaskEntry struct {
+	A2ATask *model.A2ATask
+	// TaskVersion is the responsible task's version; 0 when it has none.
+	TaskVersion int64
+}
+
+// GetA2ATaskEntry returns the org's a2atask by ID with its responsible task's
+// version. It returns pgx.ErrNoRows when the org has no a2atask with that ID.
+func (s *Store) GetA2ATaskEntry(ctx context.Context, tx pgx.Tx, id uuid.UUID, orgID int64) (*A2ATaskEntry, error) {
+	row, err := s.q(tx).GetA2ATaskWithTaskVersion(ctx, sqlc.GetA2ATaskWithTaskVersionParams{ID: id.String(), OrgID: orgID})
+	if err != nil {
+		return nil, err
+	}
+	t, err := toModelA2ATask(row.A2aTask)
+	if err != nil {
+		return nil, err
+	}
+	return &A2ATaskEntry{A2ATask: t, TaskVersion: row.TaskVersion}, nil
+}
+
+// a2aTaskCursor is the keyset an a2atask page token encodes. created_at is
+// not unique, so id is the tiebreaker. The filters bind the token to the
+// request it was minted for.
+type a2aTaskCursor struct {
+	CreatedAt time.Time `json:"c"`
+	ID        uuid.UUID `json:"i"`
+	TaskID    int64     `json:"t,omitempty"`
+	AgentID   int64     `json:"g,omitempty"`
+	ContextID string    `json:"x,omitempty"`
+}
+
+// ListA2ATasksPageParams mirrors the RPC's pagination fields and filters.
+type ListA2ATasksPageParams struct {
+	OrgID     int64
+	PageSize  int32  // 0 means the default (50); max 100
+	PageToken string // opaque token from a previous page; empty for the first page
+	TaskID    int64  // only the a2atasks this task is responsible for; 0 for any
+	AgentID   int64  // only the a2atasks of this agent; 0 for any
+	ContextID string // only the a2atasks of this context; empty for any
+}
+
+// a2aTaskSource implements pagination.CursorSource for the a2a_tasks table,
+// walking it newest first.
+type a2aTaskSource struct {
+	store  *Store
+	tx     pgx.Tx
+	params ListA2ATasksPageParams
+}
+
+func (src a2aTaskSource) Query(ctx context.Context, after *a2aTaskCursor, limit int) ([]*A2ATaskEntry, error) {
+	if after != nil && (after.TaskID != src.params.TaskID || after.AgentID != src.params.AgentID || after.ContextID != src.params.ContextID) {
+		return nil, fmt.Errorf("%w: page token does not match the filters", pagination.ErrInvalidRequest)
+	}
+	args := sqlc.ListA2ATasksPageParams{
+		OrgID:     src.params.OrgID,
+		TaskID:    src.params.TaskID,
+		AgentID:   src.params.AgentID,
+		ContextID: src.params.ContextID,
+		UseCursor: after != nil,
+		// The query casts the cursor's ID whether or not it uses it.
+		CursorID:  uuid.Nil.String(),
+		PageLimit: int32(limit),
+	}
+	if after != nil {
+		args.CursorCreatedAt = pgtype.Timestamptz{Time: after.CreatedAt, Valid: true}
+		args.CursorID = after.ID.String()
+	}
+	rows, err := src.store.q(src.tx).ListA2ATasksPage(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]*A2ATaskEntry, len(rows))
+	for i, row := range rows {
+		t, err := toModelA2ATask(row.A2aTask)
+		if err != nil {
+			return nil, err
+		}
+		entries[i] = &A2ATaskEntry{A2ATask: t, TaskVersion: row.TaskVersion}
+	}
+	return entries, nil
+}
+
+func (src a2aTaskSource) Cursor(e *A2ATaskEntry) a2aTaskCursor {
+	return a2aTaskCursor{
+		CreatedAt: e.A2ATask.CreatedAt,
+		ID:        e.A2ATask.ID,
+		TaskID:    src.params.TaskID,
+		AgentID:   src.params.AgentID,
+		ContextID: src.params.ContextID,
+	}
+}
+
+// ListA2ATasksPage returns a keyset-paginated page of the org's a2atasks,
+// newest first, with their responsible tasks' versions, plus the token for
+// the next page (empty after the last). A bad PageSize, an undecodable
+// PageToken, or a token minted for other filters is a wrapped
+// pagination.ErrInvalidRequest.
+func (s *Store) ListA2ATasksPage(ctx context.Context, tx pgx.Tx, p ListA2ATasksPageParams) (*pagination.ListPage[*A2ATaskEntry], error) {
+	return pagination.List(ctx, a2aTaskSource{store: s, tx: tx, params: p}, pagination.Options{
+		DefaultPageSize: 50,
+		MaxPageSize:     100,
+		PageSize:        int(p.PageSize),
+		PageToken:       p.PageToken,
+	})
 }
 
 func toModelA2ATask(row sqlc.A2aTask) (*model.A2ATask, error) {

@@ -31,6 +31,9 @@ var _ Client = &ClientMock{}
 //			ArchiveTaskFunc: func(contextMoqParam context.Context, archiveTaskRequest *gritzv1.ArchiveTaskRequest) (*gritzv1.ArchiveTaskResponse, error) {
 //				panic("mock out the ArchiveTask method")
 //			},
+//			CancelA2ATaskFunc: func(contextMoqParam context.Context, cancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest) (*gritzv1.CancelA2ATaskResponse, error) {
+//				panic("mock out the CancelA2ATask method")
+//			},
 //			CancelTaskFunc: func(contextMoqParam context.Context, cancelTaskRequest *gritzv1.CancelTaskRequest) (*gritzv1.CancelTaskResponse, error) {
 //				panic("mock out the CancelTask method")
 //			},
@@ -82,6 +85,9 @@ var _ Client = &ClientMock{}
 //			GenerateAtlassianWebhookSecretFunc: func(contextMoqParam context.Context, generateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest) (*gritzv1.GenerateAtlassianWebhookSecretResponse, error) {
 //				panic("mock out the GenerateAtlassianWebhookSecret method")
 //			},
+//			GetA2ATaskFunc: func(contextMoqParam context.Context, getA2ATaskRequest *gritzv1.GetA2ATaskRequest) (*gritzv1.GetA2ATaskResponse, error) {
+//				panic("mock out the GetA2ATask method")
+//			},
 //			GetAgentFunc: func(contextMoqParam context.Context, getAgentRequest *gritzv1.GetAgentRequest) (*gritzv1.GetAgentResponse, error) {
 //				panic("mock out the GetAgent method")
 //			},
@@ -111,6 +117,9 @@ var _ Client = &ClientMock{}
 //			},
 //			LinkGitHubInstallationFunc: func(contextMoqParam context.Context, linkGitHubInstallationRequest *gritzv1.LinkGitHubInstallationRequest) (*gritzv1.LinkGitHubInstallationResponse, error) {
 //				panic("mock out the LinkGitHubInstallation method")
+//			},
+//			ListA2ATasksFunc: func(contextMoqParam context.Context, listA2ATasksRequest *gritzv1.ListA2ATasksRequest) (*gritzv1.ListA2ATasksResponse, error) {
+//				panic("mock out the ListA2ATasks method")
 //			},
 //			ListAgentsFunc: func(contextMoqParam context.Context, listAgentsRequest *gritzv1.ListAgentsRequest) (*gritzv1.ListAgentsResponse, error) {
 //				panic("mock out the ListAgents method")
@@ -212,6 +221,9 @@ type ClientMock struct {
 	// ArchiveTaskFunc mocks the ArchiveTask method.
 	ArchiveTaskFunc func(contextMoqParam context.Context, archiveTaskRequest *gritzv1.ArchiveTaskRequest) (*gritzv1.ArchiveTaskResponse, error)
 
+	// CancelA2ATaskFunc mocks the CancelA2ATask method.
+	CancelA2ATaskFunc func(contextMoqParam context.Context, cancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest) (*gritzv1.CancelA2ATaskResponse, error)
+
 	// CancelTaskFunc mocks the CancelTask method.
 	CancelTaskFunc func(contextMoqParam context.Context, cancelTaskRequest *gritzv1.CancelTaskRequest) (*gritzv1.CancelTaskResponse, error)
 
@@ -263,6 +275,9 @@ type ClientMock struct {
 	// GenerateAtlassianWebhookSecretFunc mocks the GenerateAtlassianWebhookSecret method.
 	GenerateAtlassianWebhookSecretFunc func(contextMoqParam context.Context, generateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest) (*gritzv1.GenerateAtlassianWebhookSecretResponse, error)
 
+	// GetA2ATaskFunc mocks the GetA2ATask method.
+	GetA2ATaskFunc func(contextMoqParam context.Context, getA2ATaskRequest *gritzv1.GetA2ATaskRequest) (*gritzv1.GetA2ATaskResponse, error)
+
 	// GetAgentFunc mocks the GetAgent method.
 	GetAgentFunc func(contextMoqParam context.Context, getAgentRequest *gritzv1.GetAgentRequest) (*gritzv1.GetAgentResponse, error)
 
@@ -292,6 +307,9 @@ type ClientMock struct {
 
 	// LinkGitHubInstallationFunc mocks the LinkGitHubInstallation method.
 	LinkGitHubInstallationFunc func(contextMoqParam context.Context, linkGitHubInstallationRequest *gritzv1.LinkGitHubInstallationRequest) (*gritzv1.LinkGitHubInstallationResponse, error)
+
+	// ListA2ATasksFunc mocks the ListA2ATasks method.
+	ListA2ATasksFunc func(contextMoqParam context.Context, listA2ATasksRequest *gritzv1.ListA2ATasksRequest) (*gritzv1.ListA2ATasksResponse, error)
 
 	// ListAgentsFunc mocks the ListAgents method.
 	ListAgentsFunc func(contextMoqParam context.Context, listAgentsRequest *gritzv1.ListAgentsRequest) (*gritzv1.ListAgentsResponse, error)
@@ -403,6 +421,13 @@ type ClientMock struct {
 			ContextMoqParam context.Context
 			// ArchiveTaskRequest is the archiveTaskRequest argument value.
 			ArchiveTaskRequest *gritzv1.ArchiveTaskRequest
+		}
+		// CancelA2ATask holds details about calls to the CancelA2ATask method.
+		CancelA2ATask []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// CancelA2ATaskRequest is the cancelA2ATaskRequest argument value.
+			CancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest
 		}
 		// CancelTask holds details about calls to the CancelTask method.
 		CancelTask []struct {
@@ -523,6 +548,13 @@ type ClientMock struct {
 			// GenerateAtlassianWebhookSecretRequest is the generateAtlassianWebhookSecretRequest argument value.
 			GenerateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest
 		}
+		// GetA2ATask holds details about calls to the GetA2ATask method.
+		GetA2ATask []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// GetA2ATaskRequest is the getA2ATaskRequest argument value.
+			GetA2ATaskRequest *gritzv1.GetA2ATaskRequest
+		}
 		// GetAgent holds details about calls to the GetAgent method.
 		GetAgent []struct {
 			// ContextMoqParam is the contextMoqParam argument value.
@@ -592,6 +624,13 @@ type ClientMock struct {
 			ContextMoqParam context.Context
 			// LinkGitHubInstallationRequest is the linkGitHubInstallationRequest argument value.
 			LinkGitHubInstallationRequest *gritzv1.LinkGitHubInstallationRequest
+		}
+		// ListA2ATasks holds details about calls to the ListA2ATasks method.
+		ListA2ATasks []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// ListA2ATasksRequest is the listA2ATasksRequest argument value.
+			ListA2ATasksRequest *gritzv1.ListA2ATasksRequest
 		}
 		// ListAgents holds details about calls to the ListAgents method.
 		ListAgents []struct {
@@ -787,6 +826,7 @@ type ClientMock struct {
 	lockAddPagerDutyWebhook            sync.RWMutex
 	lockAppendLogChunk                 sync.RWMutex
 	lockArchiveTask                    sync.RWMutex
+	lockCancelA2ATask                  sync.RWMutex
 	lockCancelTask                     sync.RWMutex
 	lockClearWorkspaces                sync.RWMutex
 	lockCreateAgent                    sync.RWMutex
@@ -804,6 +844,7 @@ type ClientMock struct {
 	lockDisableLink                    sync.RWMutex
 	lockFireSchedule                   sync.RWMutex
 	lockGenerateAtlassianWebhookSecret sync.RWMutex
+	lockGetA2ATask                     sync.RWMutex
 	lockGetAgent                       sync.RWMutex
 	lockGetCaller                      sync.RWMutex
 	lockGetCustomEventTypes            sync.RWMutex
@@ -814,6 +855,7 @@ type ClientMock struct {
 	lockGetRunSpecInputs               sync.RWMutex
 	lockGetTask                        sync.RWMutex
 	lockLinkGitHubInstallation         sync.RWMutex
+	lockListA2ATasks                   sync.RWMutex
 	lockListAgents                     sync.RWMutex
 	lockListEventsByTask               sync.RWMutex
 	lockListExternalEvents             sync.RWMutex
@@ -984,6 +1026,42 @@ func (mock *ClientMock) ArchiveTaskCalls() []struct {
 	mock.lockArchiveTask.RLock()
 	calls = mock.calls.ArchiveTask
 	mock.lockArchiveTask.RUnlock()
+	return calls
+}
+
+// CancelA2ATask calls CancelA2ATaskFunc.
+func (mock *ClientMock) CancelA2ATask(contextMoqParam context.Context, cancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest) (*gritzv1.CancelA2ATaskResponse, error) {
+	if mock.CancelA2ATaskFunc == nil {
+		panic("ClientMock.CancelA2ATaskFunc: method is nil but Client.CancelA2ATask was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam      context.Context
+		CancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest
+	}{
+		ContextMoqParam:      contextMoqParam,
+		CancelA2ATaskRequest: cancelA2ATaskRequest,
+	}
+	mock.lockCancelA2ATask.Lock()
+	mock.calls.CancelA2ATask = append(mock.calls.CancelA2ATask, callInfo)
+	mock.lockCancelA2ATask.Unlock()
+	return mock.CancelA2ATaskFunc(contextMoqParam, cancelA2ATaskRequest)
+}
+
+// CancelA2ATaskCalls gets all the calls that were made to CancelA2ATask.
+// Check the length with:
+//
+//	len(mockedClient.CancelA2ATaskCalls())
+func (mock *ClientMock) CancelA2ATaskCalls() []struct {
+	ContextMoqParam      context.Context
+	CancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest
+} {
+	var calls []struct {
+		ContextMoqParam      context.Context
+		CancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest
+	}
+	mock.lockCancelA2ATask.RLock()
+	calls = mock.calls.CancelA2ATask
+	mock.lockCancelA2ATask.RUnlock()
 	return calls
 }
 
@@ -1599,6 +1677,42 @@ func (mock *ClientMock) GenerateAtlassianWebhookSecretCalls() []struct {
 	return calls
 }
 
+// GetA2ATask calls GetA2ATaskFunc.
+func (mock *ClientMock) GetA2ATask(contextMoqParam context.Context, getA2ATaskRequest *gritzv1.GetA2ATaskRequest) (*gritzv1.GetA2ATaskResponse, error) {
+	if mock.GetA2ATaskFunc == nil {
+		panic("ClientMock.GetA2ATaskFunc: method is nil but Client.GetA2ATask was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam   context.Context
+		GetA2ATaskRequest *gritzv1.GetA2ATaskRequest
+	}{
+		ContextMoqParam:   contextMoqParam,
+		GetA2ATaskRequest: getA2ATaskRequest,
+	}
+	mock.lockGetA2ATask.Lock()
+	mock.calls.GetA2ATask = append(mock.calls.GetA2ATask, callInfo)
+	mock.lockGetA2ATask.Unlock()
+	return mock.GetA2ATaskFunc(contextMoqParam, getA2ATaskRequest)
+}
+
+// GetA2ATaskCalls gets all the calls that were made to GetA2ATask.
+// Check the length with:
+//
+//	len(mockedClient.GetA2ATaskCalls())
+func (mock *ClientMock) GetA2ATaskCalls() []struct {
+	ContextMoqParam   context.Context
+	GetA2ATaskRequest *gritzv1.GetA2ATaskRequest
+} {
+	var calls []struct {
+		ContextMoqParam   context.Context
+		GetA2ATaskRequest *gritzv1.GetA2ATaskRequest
+	}
+	mock.lockGetA2ATask.RLock()
+	calls = mock.calls.GetA2ATask
+	mock.lockGetA2ATask.RUnlock()
+	return calls
+}
+
 // GetAgent calls GetAgentFunc.
 func (mock *ClientMock) GetAgent(contextMoqParam context.Context, getAgentRequest *gritzv1.GetAgentRequest) (*gritzv1.GetAgentResponse, error) {
 	if mock.GetAgentFunc == nil {
@@ -1956,6 +2070,42 @@ func (mock *ClientMock) LinkGitHubInstallationCalls() []struct {
 	mock.lockLinkGitHubInstallation.RLock()
 	calls = mock.calls.LinkGitHubInstallation
 	mock.lockLinkGitHubInstallation.RUnlock()
+	return calls
+}
+
+// ListA2ATasks calls ListA2ATasksFunc.
+func (mock *ClientMock) ListA2ATasks(contextMoqParam context.Context, listA2ATasksRequest *gritzv1.ListA2ATasksRequest) (*gritzv1.ListA2ATasksResponse, error) {
+	if mock.ListA2ATasksFunc == nil {
+		panic("ClientMock.ListA2ATasksFunc: method is nil but Client.ListA2ATasks was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam     context.Context
+		ListA2ATasksRequest *gritzv1.ListA2ATasksRequest
+	}{
+		ContextMoqParam:     contextMoqParam,
+		ListA2ATasksRequest: listA2ATasksRequest,
+	}
+	mock.lockListA2ATasks.Lock()
+	mock.calls.ListA2ATasks = append(mock.calls.ListA2ATasks, callInfo)
+	mock.lockListA2ATasks.Unlock()
+	return mock.ListA2ATasksFunc(contextMoqParam, listA2ATasksRequest)
+}
+
+// ListA2ATasksCalls gets all the calls that were made to ListA2ATasks.
+// Check the length with:
+//
+//	len(mockedClient.ListA2ATasksCalls())
+func (mock *ClientMock) ListA2ATasksCalls() []struct {
+	ContextMoqParam     context.Context
+	ListA2ATasksRequest *gritzv1.ListA2ATasksRequest
+} {
+	var calls []struct {
+		ContextMoqParam     context.Context
+		ListA2ATasksRequest *gritzv1.ListA2ATasksRequest
+	}
+	mock.lockListA2ATasks.RLock()
+	calls = mock.calls.ListA2ATasks
+	mock.lockListA2ATasks.RUnlock()
 	return calls
 }
 

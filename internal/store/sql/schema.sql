@@ -633,6 +633,20 @@ CREATE INDEX idx_a2a_tasks_open ON public.a2a_tasks USING btree (task_id) WHERE 
 
 
 --
+-- Name: idx_a2a_tasks_org_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_a2a_tasks_org_created ON public.a2a_tasks USING btree (org_id, created_at DESC, id DESC);
+
+
+--
+-- Name: idx_a2a_tasks_task_created; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_a2a_tasks_task_created ON public.a2a_tasks USING btree (task_id, created_at DESC, id DESC);
+
+
+--
 -- Name: idx_agents_org_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1060,4 +1074,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261211000001'),
     ('20261212000001'),
     ('20261213000001'),
-    ('20261229000001');
+    ('20261229000001'),
+    ('20261230000001');

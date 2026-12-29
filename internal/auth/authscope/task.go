@@ -37,6 +37,8 @@ var (
 	OpEventRead      = []string{"event", "read"}
 	OpEventWrite     = []string{"event", "write"} // delete + add/remove task fold into write
 	OpEventCreate    = []string{"event", "create"}
+	OpA2ATaskRead    = []string{"a2a_task", "read"}
+	OpA2ATaskWrite   = []string{"a2a_task", "write"} // cancel folds into write
 	OpWorkspaceRead  = []string{"workspace", "read"}
 	OpWorkspaceWrite = []string{"workspace", "write"} // register + clear
 	OpKeyRead        = []string{"key", "read"}

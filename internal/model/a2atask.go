@@ -122,6 +122,12 @@ func (t *A2ATask) Unreported(run int64) bool {
 	return t.State == A2ATaskStateWorking && t.WaitingRun != run
 }
 
+// Waiting reports whether the a2atask is waiting while its responsible task
+// is at version run: it is working, with a wait declared in that run.
+func (t *A2ATask) Waiting(run int64) bool {
+	return t.State == A2ATaskStateWorking && t.WaitingRun != 0 && t.WaitingRun == run
+}
+
 func (t *A2ATask) mustBeOpen(method string) {
 	if t.State.IsTerminal() {
 		panic("model: A2ATask." + method + " on a terminal a2atask (" + string(t.State) + ")")

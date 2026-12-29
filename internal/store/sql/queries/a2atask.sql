@@ -29,3 +29,25 @@ SELECT EXISTS (
     SELECT 1 FROM task_links
     WHERE task_id = sqlc.arg(task_id) AND url = sqlc.arg(url) AND disabled_at IS NULL
 );
+
+-- name: GetA2ATaskWithTaskVersion :one
+-- The responsible task's version is 0 when there is none.
+SELECT sqlc.embed(a2a_tasks), COALESCE(tasks.version, 0)::bigint AS task_version
+FROM a2a_tasks
+LEFT JOIN tasks ON tasks.id = a2a_tasks.task_id
+WHERE a2a_tasks.id = $1 AND a2a_tasks.org_id = $2;
+
+-- name: ListA2ATasksPage :many
+SELECT sqlc.embed(a2a_tasks), COALESCE(tasks.version, 0)::bigint AS task_version
+FROM a2a_tasks
+LEFT JOIN tasks ON tasks.id = a2a_tasks.task_id
+WHERE a2a_tasks.org_id = sqlc.arg(org_id)
+  AND (sqlc.arg(task_id)::bigint = 0 OR a2a_tasks.task_id = sqlc.arg(task_id)::bigint)
+  AND (sqlc.arg(agent_id)::bigint = 0 OR a2a_tasks.agent_id = sqlc.arg(agent_id)::bigint)
+  AND (sqlc.arg(context_id)::text = '' OR a2a_tasks.context_id = sqlc.arg(context_id)::text)
+  AND (
+    NOT sqlc.arg(use_cursor)::bool
+    OR (a2a_tasks.created_at, a2a_tasks.id) < (sqlc.arg(cursor_created_at)::timestamptz, sqlc.arg(cursor_id)::uuid)
+  )
+ORDER BY a2a_tasks.created_at DESC, a2a_tasks.id DESC
+LIMIT sqlc.arg(page_limit);
