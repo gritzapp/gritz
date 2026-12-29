@@ -18,6 +18,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/server"
 	"github.com/gritzapp/gritz/internal/server/a2aserver"
+	"github.com/gritzapp/gritz/internal/server/a2aservice"
 	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
@@ -124,6 +125,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		customserver.Module,
 		pagerdutyserver.Module,
 		atlassianserver.Module,
+		a2aservice.Module,
 		a2aserver.Module,
 		fx.Populate(&srv, &s.tasks, &s.routes),
 	)

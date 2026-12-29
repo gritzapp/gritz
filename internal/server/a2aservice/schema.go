@@ -1,4 +1,4 @@
-package a2aserver
+package a2aservice
 
 import (
 	"regexp"
@@ -11,7 +11,7 @@ import (
 // contextIDPattern is the form of a context ID, generated or client-supplied.
 var contextIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
-// init registers a2aserver's schemas on the process-wide default registry.
+// init registers a2aservice's schemas on the process-wide default registry.
 func init() {
 	RegisterSchemas(eventrouter.DefaultSchemaRegistry)
 }

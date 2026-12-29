@@ -1,0 +1,74 @@
+// Package a2aservice makes every change to an a2atask. A2A messages and
+// cancels arrive as external events of source a2a, about the context they
+// belong to, and reach tasks through the agents' triggers and link kinds:
+// the service routes them inline, in the transaction that writes the
+// a2atask, and owns the a2a_tasks table. Transports call it instead of
+// writing a2atasks to the store themselves.
+package a2aservice
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
+	"github.com/gritzapp/gritz/internal/store"
+	"go.uber.org/fx"
+)
+
+// Source is the event source of A2A messages and cancels.
+const Source = "a2a"
+
+// LinkTypeContext is the link type of an A2A context's URN.
+const LinkTypeContext = "a2a.context"
+
+// Event types set on model.InputEvent.Type.
+const (
+	EventTypeMessage = "message"
+	EventTypeCancel  = "cancel"
+)
+
+// noTaskMessage is the status message of an a2atask whose first message no
+// task accepted, and the text of ErrNoTask.
+const noTaskMessage = "no gritz task accepted the message"
+
+var (
+	// ErrNotFound reports that the agent has no such a2atask.
+	ErrNotFound = errors.New("a2a task not found")
+	// ErrTerminal reports that the a2atask is in a terminal state, and takes
+	// no more messages or cancels.
+	ErrTerminal = errors.New("a2a task is in a terminal state")
+	// ErrInvalidContextID reports a context ID that isn't of the form
+	// contextIDPattern.
+	ErrInvalidContextID = fmt.Errorf("context ID must match %s", contextIDPattern)
+	// ErrContextMismatch reports a message whose context isn't its a2atask's.
+	ErrContextMismatch = errors.New("context is not the a2a task's context")
+	// ErrNoTask reports a message to an a2atask that no task accepted.
+	// Nothing is written.
+	ErrNoTask = errors.New(noTaskMessage)
+)
+
+// Params are the dependencies of a Service.
+type Params struct {
+	fx.In
+
+	Store   *store.Store
+	Tasks   *taskservice.Service
+	Routing *jobqueue.Routing
+}
+
+// Service makes every change to an a2atask.
+type Service struct {
+	store   *store.Store
+	tasks   *taskservice.Service
+	routing *jobqueue.Routing
+}
+
+// New returns a new Service.
+func New(params Params) *Service {
+	return &Service{
+		store:   params.Store,
+		tasks:   params.Tasks,
+		routing: params.Routing,
+	}
+}

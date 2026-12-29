@@ -8,6 +8,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/oauthflow"
 	"github.com/gritzapp/gritz/internal/server"
 	"github.com/gritzapp/gritz/internal/server/a2aserver"
+	"github.com/gritzapp/gritz/internal/server/a2aservice"
 	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/archiver"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
@@ -57,6 +58,7 @@ func App(ctx context.Context, cfg *Config) fx.Option {
 		jobqueue.ClientModule,
 		customserver.Module,
 		pagerdutyserver.Module,
+		a2aservice.Module,
 		a2aserver.Module,
 	}
 	if cfg.NoAuth {

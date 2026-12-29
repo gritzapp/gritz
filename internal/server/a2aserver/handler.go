@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -17,20 +16,13 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/taskservice"
+	"github.com/gritzapp/gritz/internal/server/a2aservice"
 	"github.com/gritzapp/gritz/internal/x/a2ax"
 	"github.com/jackc/pgx/v5"
 )
 
 // maxRequestBytes caps the size of a JSON-RPC request.
 const maxRequestBytes = 1 << 20
-
-// Status messages and event texts the server writes.
-const (
-	noTaskMessage = "no gritz task accepted the message"
-	cancelText    = "The A2A client canceled this A2A task. Stop working on it: it can no longer be updated."
-)
 
 // methodScopes are the scopes the methods that do something need. The other
 // methods return an error to anyone.
@@ -68,7 +60,7 @@ func (s *Server) publishedAgent(r *http.Request, orgID int64) (*model.Agent, err
 		return nil, err
 	}
 	if !slices.ContainsFunc(agent.Triggers, func(t model.AgentTrigger) bool {
-		return t.Source == Source && t.Type == EventTypeMessage
+		return t.Source == a2aservice.Source && t.Type == a2aservice.EventTypeMessage
 	}) {
 		return nil, nil
 	}
@@ -164,17 +156,21 @@ type requestHandler struct {
 
 var _ a2asrv.RequestHandler = (*requestHandler)(nil)
 
-// GetTask returns the a2atask, read without a lock.
+// GetTask returns the a2atask.
 func (h *requestHandler) GetTask(ctx context.Context, req *a2a.GetTaskRequest) (*a2a.Task, error) {
-	t, err := h.load(ctx, req.ID)
+	id, err := taskID(req.ID)
 	if err != nil {
 		return nil, err
+	}
+	t, err := h.s.a2a.Get(ctx, h.agent, id)
+	if err != nil {
+		return nil, toError(err)
 	}
 	return toTask(t), nil
 }
 
-// SendMessage routes a client's message: to a new a2atask in its context, or
-// to the a2atask it names.
+// SendMessage hands a client's message to the a2a service: to a new a2atask
+// in its context, or to the a2atask it names.
 func (h *requestHandler) SendMessage(ctx context.Context, req *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
 	m := req.Message
 	switch {
@@ -189,153 +185,61 @@ func (h *requestHandler) SendMessage(ctx context.Context, req *a2a.SendMessageRe
 	if err != nil {
 		return nil, err
 	}
-	var t *model.A2ATask
-	if m.TaskID == "" {
-		t, err = h.newTask(ctx, m.ContextID, text)
-	} else {
-		t, err = h.continueTask(ctx, m, text)
+	msg := a2aservice.Message{ContextID: m.ContextID, Text: text}
+	if m.TaskID != "" {
+		if msg.TaskID, err = taskID(m.TaskID); err != nil {
+			return nil, err
+		}
 	}
-	if err != nil {
-		return nil, err
+	t, err := h.s.a2a.Send(ctx, h.agent, msg)
+	switch {
+	case errors.Is(err, a2aservice.ErrTerminal):
+		return nil, a2a.NewError(a2a.ErrUnsupportedOperation, "task is in a terminal state and cannot accept messages")
+	case err != nil:
+		return nil, toError(err)
 	}
 	return toTask(t), nil
 }
 
-// newTask creates an a2atask in the context, or a new one when contextID is
-// empty, and routes the message to it. The a2atask is failed from the start
-// when no task accepted the message.
-func (h *requestHandler) newTask(ctx context.Context, contextID, text string) (*model.A2ATask, error) {
-	if contextID == "" {
-		contextID = a2a.NewContextID()
-	} else if !contextIDPattern.MatchString(contextID) {
-		return nil, a2a.NewError(a2a.ErrInvalidParams, "message.contextId must match "+contextIDPattern.String())
-	}
-	t := &model.A2ATask{
-		ID:        uuid.New(),
-		OrgID:     h.agent.OrgID,
-		AgentID:   h.agent.ID,
-		ContextID: contextID,
-		State:     model.A2ATaskStateWorking,
-	}
-	err := h.s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		o, err := h.s.routing.RouteTx(ctx, tx, h.agent.OrgID, event(t, EventTypeMessage, "A2A message", text))
-		if err != nil {
-			return err
-		}
-		taskID, err := h.s.responsible(ctx, tx, o, 0)
-		if err != nil {
-			return err
-		}
-		if taskID == 0 {
-			t.SetState(model.A2ATaskStateFailed, noTaskMessage)
-		} else {
-			t.SetTask(taskID)
-		}
-		return h.s.store.CreateA2ATask(ctx, tx.SQL(), t)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return t, nil
-}
-
-// continueTask routes the message to the a2atask m names, and resumes it. If
-// no task accepts the message, nothing is written.
-func (h *requestHandler) continueTask(ctx context.Context, m *a2a.Message, text string) (*model.A2ATask, error) {
-	t, err := h.load(ctx, m.TaskID)
-	if err != nil {
-		return nil, err
-	}
-	if t.State.IsTerminal() {
-		return nil, errTerminalMessage()
-	}
-	if m.ContextID != "" && m.ContextID != t.ContextID {
-		return nil, a2a.NewError(a2a.ErrInvalidParams, "message.contextId is not the task's context")
-	}
-	err = h.s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		o, err := h.s.routing.RouteTx(ctx, tx, h.agent.OrgID, event(t, EventTypeMessage, "A2A message", text))
-		if err != nil {
-			return err
-		}
-		// The a2atask may have turned terminal since it was read: check it
-		// again under its lock, and roll the routing back if it did.
-		t, err = h.s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
-		if err != nil {
-			return err
-		}
-		if t.State.IsTerminal() {
-			return errTerminalMessage()
-		}
-		taskID, err := h.s.responsible(ctx, tx, o, t.TaskID)
-		if err != nil {
-			return err
-		}
-		if taskID == 0 {
-			return a2a.NewError(a2a.ErrInternalError, noTaskMessage)
-		}
-		t.Resume()
-		t.SetTask(taskID)
-		return h.s.store.UpdateA2ATask(ctx, tx.SQL(), t)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return t, nil
-}
-
-func errTerminalMessage() error {
-	return a2a.NewError(a2a.ErrUnsupportedOperation, "task is in a terminal state and cannot accept messages")
-}
-
-// CancelTask cancels the a2atask and routes a cancel event to its context.
-// A cancel that reaches no task still cancels the a2atask.
+// CancelTask cancels the a2atask.
 func (h *requestHandler) CancelTask(ctx context.Context, req *a2a.CancelTaskRequest) (*a2a.Task, error) {
-	t, err := h.load(ctx, req.ID)
+	id, err := taskID(req.ID)
 	if err != nil {
 		return nil, err
 	}
-	if t.State.IsTerminal() {
+	t, err := h.s.a2a.Cancel(ctx, h.agent, id)
+	switch {
+	case errors.Is(err, a2aservice.ErrTerminal):
 		return nil, a2a.ErrTaskNotCancelable
-	}
-	err = h.s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		if _, err := h.s.routing.RouteTx(ctx, tx, h.agent.OrgID, event(t, EventTypeCancel, "A2A cancel", cancelText)); err != nil {
-			return err
-		}
-		// As in continueTask: check again under the lock.
-		t, err = h.s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
-		if err != nil {
-			return err
-		}
-		if t.State.IsTerminal() {
-			return a2a.ErrTaskNotCancelable
-		}
-		t.SetState(model.A2ATaskStateCanceled, "")
-		return h.s.store.UpdateA2ATask(ctx, tx.SQL(), t)
-	})
-	if err != nil {
-		return nil, err
+	case err != nil:
+		return nil, toError(err)
 	}
 	return toTask(t), nil
 }
 
-// load reads the agent's a2atask by ID, without a lock. An ID that isn't a
-// UUID, or names no a2atask of the agent, is not found.
-func (h *requestHandler) load(ctx context.Context, rawID a2a.TaskID) (*model.A2ATask, error) {
-	id, err := uuid.Parse(string(rawID))
+// taskID parses a client's task ID. One that isn't a UUID names no a2atask.
+func taskID(raw a2a.TaskID) (uuid.UUID, error) {
+	id, err := uuid.Parse(string(raw))
 	if err != nil {
-		return nil, a2a.ErrTaskNotFound
+		return uuid.Nil, a2a.ErrTaskNotFound
 	}
-	t, err := h.s.store.GetA2ATask(ctx, nil, id, h.agent.OrgID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, a2a.ErrTaskNotFound
+	return id, nil
+}
+
+// toError maps the a2a service's errors to A2A errors. Any other error is
+// returned as is, for the sanitizer to log and answer as an internal one.
+func toError(err error) error {
+	switch {
+	case errors.Is(err, a2aservice.ErrNotFound):
+		return a2a.ErrTaskNotFound
+	case errors.Is(err, a2aservice.ErrInvalidContextID):
+		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId: "+err.Error())
+	case errors.Is(err, a2aservice.ErrContextMismatch):
+		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId is not the task's context")
+	case errors.Is(err, a2aservice.ErrNoTask):
+		return a2a.NewError(a2a.ErrInternalError, err.Error())
 	}
-	if err != nil {
-		return nil, err
-	}
-	if t.AgentID != h.agent.ID {
-		return nil, a2a.ErrTaskNotFound
-	}
-	return t, nil
+	return err
 }
 
 // wireStates maps an a2atask's state to its A2A TaskState.
@@ -372,58 +276,4 @@ func toTask(t *model.A2ATask) *a2a.Task {
 		}
 	}
 	return task
-}
-
-// event returns the event of type typ about the a2atask t, for its context.
-// It carries no actor, so only public triggers and link kind entries admit
-// it, and only t's agent's triggers are considered.
-func event(t *model.A2ATask, typ, description, data string) model.InputEvent {
-	return model.InputEvent{
-		Source:      Source,
-		Type:        typ,
-		Description: description,
-		Data:        data,
-		URL:         t.ContextURL(),
-		Details: map[string]string{
-			"a2a_task_id": t.ID.String(),
-			"context_id":  t.ContextID,
-		},
-		AgentID: t.AgentID,
-	}
-}
-
-// responsible returns the task a routed message makes responsible for an
-// a2atask whose responsible task is current (0 for none): the task a trigger
-// created; otherwise current, if the event was delivered to it; otherwise the
-// lowest-ID task it was delivered to. It returns 0 when the event reached no
-// task. A task archived since the plan isn't a candidate: the route holds
-// the row locks of the tasks it delivered to, so what is read here holds
-// until the transaction ends.
-func (s *Server) responsible(ctx context.Context, tx *taskservice.Tx, o eventrouter.RouteOutcome, current int64) (int64, error) {
-	for _, m := range o.Triggers {
-		if m.TaskID != 0 {
-			return m.TaskID, nil
-		}
-	}
-	var lowest int64
-	// Deliveries are in ascending task ID.
-	for _, d := range o.Deliveries {
-		if d.EventID == 0 {
-			continue
-		}
-		task, err := s.store.GetTask(ctx, tx.SQL(), d.TaskID, d.OrgID)
-		if err != nil {
-			return 0, fmt.Errorf("get delivered task %d: %w", d.TaskID, err)
-		}
-		if task.Archived {
-			continue
-		}
-		if d.TaskID == current {
-			return current, nil
-		}
-		if lowest == 0 {
-			lowest = d.TaskID
-		}
-	}
-	return lowest, nil
 }
