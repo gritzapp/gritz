@@ -27,9 +27,9 @@ that stops without saying anything.
 
 This is an experiment. A2A messages arrive as external events, the way GitHub
 and Jira webhooks do, and reach tasks through the same agent triggers and link
-kinds. Outside the new `a2aserver` package the additions are one RPC, one agent
-tool, the workspace capability that gates them, and one hook in the task
-service, called when a run starts or completes and when a task fails or is
+kinds. Outside the new `a2aservice` and `a2aserver` packages the additions are
+one RPC, one agent tool, the workspace capability that gates them, and one hook
+in the task service, called when a run starts or completes and when a task fails or is
 archived.
 
 This proposal is the server half only. gritz acting as an A2A client is a
@@ -43,7 +43,7 @@ separate, later proposal (see [Follow-up](#follow-up)).
 | --- | --- |
 | agent | a gritz [agent](/concepts/agents/) with an `a2a:message` trigger, addressed by ID in the endpoint path |
 | context (`contextId`) | a gritz task holding a link to `urn:gritz:a2a:context:{contextId}`, of a kind whose type is `a2a.context` |
-| task (`id`) | an **a2atask**: a row in `a2a_tasks`, owned by `a2aserver` |
+| task (`id`) | an **a2atask**: a row in `a2a_tasks`, owned by `a2aservice` |
 | user message | an external event, source `a2a`, type `message` |
 | `CancelTask` | an external event, source `a2a`, type `cancel` |
 | `status.message` | the message the agent passed with its last state change |
@@ -171,7 +171,7 @@ OAuth configured, which is also when it serves the OAuth routes.
 
 ### Event types, link type and agent setup
 
-`a2aserver` registers on `eventrouter.DefaultSchemaRegistry` from its `init`, as
+`a2aservice` registers on `eventrouter.DefaultSchemaRegistry` from its `init`, as
 `githubserver`, `atlassianserver`, `customserver` and `gritzevents` do:
 
 - the link type `a2a.context` (source `a2a`, label "A2A: Context"), whose
@@ -264,7 +264,7 @@ The message's `text` parts are joined with blank lines. A message with a `raw`,
 `historyLength` are ignored: `SendMessage` always returns at once, and
 `history` is always empty (see [Trade-offs](#trade-offs)).
 
-Every event `a2aserver` routes is a `model.InputEvent` with:
+Every event `a2aservice` routes is a `model.InputEvent` with:
 
 | Field | Value |
 | --- | --- |
@@ -278,7 +278,7 @@ Every event `a2aserver` routes is a `model.InputEvent` with:
 | `UserID` | empty, so only public triggers and public link-kind entries admit it, as for custom events |
 
 **Routing is inline.** Webhook producers enqueue their events
-(`jobqueue.Client.EnqueueTx`) and a River job routes them later. `a2aserver`
+(`jobqueue.Client.EnqueueTx`) and a River job routes them later. `a2aservice`
 doesn't: a request's answer depends on what routing did, so it calls
 `jobqueue.Routing.RouteTx` in a `taskservice.InTx` of its own, as `TestEvent`
 fire and `FireSchedule` route theirs. `RouteTx` runs `Router.Route`, which
@@ -292,13 +292,13 @@ The event *reached a task* when the returned `RouteOutcome` has a delivery with
 an `EventID` or a trigger match with a `TaskID`. `InputEvent.AgentID` is what
 restricts triggers to the path's agent: another agent's `a2a:message` trigger
 creates nothing, while delivery through links reaches any task holding one,
-whatever its agent. `a2aserver` registers no outcome hook.
+whatever its agent. `a2aservice` registers no outcome hook.
 
 - **`SendMessage`, no `taskId`:** a new a2atask. If the message has no
-  `contextId`, `a2aserver` generates a UUID. A client-supplied `contextId` is
+  `contextId`, `a2aservice` generates a UUID. A client-supplied `contextId` is
   accepted if it matches `^[A-Za-z0-9._-]{1,128}$` and returns `-32602`
   (invalid params) otherwise. That is what lets a client address a context a
-  gritz task joined with `create_link`. `a2aserver` routes a `message` event
+  gritz task joined with `create_link`. `a2aservice` routes a `message` event
   and inserts the a2atask (`working`, the path's agent).
   - A link to the URN whose kind lists `message` delivers it to the task
     holding the link, and wakes it when the entry has `wake`.
@@ -317,7 +317,7 @@ whatever its agent. `a2aserver` registers no outcome hook.
 - **`SendMessage`, `taskId`:** a message to an existing a2atask. An unknown ID
   returns `-32001` (TaskNotFoundError), a terminal a2atask returns `-32004`
   (UnsupportedOperationError), and a `contextId` other than the a2atask's
-  returns `-32602`. `a2aserver` routes a `message` event to the a2atask's
+  returns `-32602`. `a2aservice` routes a `message` event to the a2atask's
   context in the same way. If it reaches no task, the request returns
   `-32603` and nothing is written. Otherwise an `input-required` a2atask moves
   back to `working`, and for any a2atask the status message, the wait mark
@@ -402,7 +402,7 @@ an operator tells the coding agent it is serving an A2A client.
 
 The tool calls the new RPC through the task's `gritzclient`, like
 `create_link`. `apiserver` implements it by checking the scope and handing off
-to `a2aserver`:
+to `a2aservice`:
 
 ```proto
 service GritzService {
@@ -461,7 +461,7 @@ It is set in two places:
   current responsible task, if the event was delivered to it; otherwise the
   task with the lowest ID among those it was delivered to. A task archived
   between the route's plan and its delivery isn't a candidate: the route
-  holds the row locks of the tasks it delivered to, so `a2aserver` reads them
+  holds the row locks of the tasks it delivered to, so `a2aservice` reads them
   in the same transaction and skips an archived one.
 - **When a task updates the a2atask**, to that task. A task that reports on an
   a2atask has shown it is the one handling it.
@@ -495,7 +495,7 @@ the task is changed and before its row is written:
 | `RunCompleted` | `Tx.ApplyRunnerEvent` | the runner's report moved the task from `Running` to `Completed`: the run exited on its own, with no command queued |
 | `TaskAbandoned` | `Tx.ApplyRunnerEvent`, `Tx.Archive`, `Tx.AutoArchive` | the report moved the task to `Failed`, or the task was archived |
 
-`a2aserver.Hook` implements it:
+`a2aservice.Hook` implements it:
 
 - **`RunCompleted`** is the [stop check](#stop-check). It is the only method
   that returns anything to `taskservice`: the messages to restart the task
@@ -596,7 +596,7 @@ client's help, and an a2atask reported in a run causes no restart at that
 run's end, so each
 a2atask causes at most two restarts between two things actually happening to
 it, and the task can't loop. On the third completed run, the client gets its
-answer: `failed`. The limit of two is a constant in `a2aserver`.
+answer: `failed`. The limit of two is a constant in `a2aservice`.
 
 **What doesn't trigger it:**
 
@@ -821,7 +821,7 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.
 ```
 
 ```go
-package a2aserver // github.com/gritzapp/gritz/internal/server/a2aserver
+package a2aservice // github.com/gritzapp/gritz/internal/server/a2aservice
 
 // Source is the event source of A2A messages and cancels.
 const Source = "a2a"
@@ -829,54 +829,62 @@ const Source = "a2a"
 // LinkTypeContext is the link type of an A2A context's URN.
 const LinkTypeContext = "a2a.context"
 
-// Route is the mux pattern of the JSON-RPC endpoint.
-const Route = "POST /a2a/{org}/{agent}"
+// Event types set on model.InputEvent.Type.
+const (
+	EventTypeMessage = "message"
+	EventTypeCancel  = "cancel"
+)
 
-// CardRoute is the mux pattern of the agent card.
-const CardRoute = "GET /a2a/{org}/{agent}/.well-known/agent-card.json"
+var (
+	ErrNotFound         error // the agent, or the task, has no such a2atask
+	ErrTerminal         error // the a2atask is in a terminal state
+	ErrInvalidContextID error // a context ID that isn't ^[A-Za-z0-9._-]{1,128}$
+	ErrContextMismatch  error // a message whose context isn't its a2atask's
+	ErrNoTask           error // a message to an a2atask that no task accepted; nothing is written
+)
 
-// Module provides the Server, and the Hook as the task service's Hook.
+// Module provides the Service, and the Hook as the task service's Hook.
 var Module fx.Option
 
-// Config is the Server's settings.
-type Config struct {
-	// BaseURL is the server's public URL, for the card.
-	BaseURL string
-	// OAuth is whether the card offers the OAuth scheme.
-	OAuth bool
-}
-
-// Params are the dependencies of a Server.
+// Params are the dependencies of a Service.
 type Params struct {
 	fx.In
 
-	Config  Config
-	Log     *slog.Logger `optional:"true"`
 	Store   *store.Store
 	Tasks   *taskservice.Service
 	Routing *jobqueue.Routing
 }
 
-// Server serves the A2A endpoint and owns the a2a_tasks table.
-type Server struct{ ... }
+// Service makes every change to an a2atask, and owns the a2a_tasks table.
+type Service struct{ ... }
 
-// New returns a new Server.
-func New(params Params) *Server
+// New returns a new Service.
+func New(params Params) *Service
 
 // RegisterSchemas records the a2a.context link type and the a2a:message and a2a:cancel event types on reg.
 func RegisterSchemas(reg *eventrouter.SchemaRegistry)
 
-// Handler serves the JSON-RPC endpoint. It must be mounted behind apiauth's RequireResourceAuth.
-func (s *Server) Handler() http.Handler
+// Message is a client's message to an agent.
+type Message struct {
+	TaskID    uuid.UUID // the a2atask it continues; uuid.Nil for a new one
+	ContextID string
+	Text      string
+}
 
-// CardHandler serves the agent card.
-func (s *Server) CardHandler() http.Handler
+// Get returns the agent's a2atask, read without a lock.
+func (s *Service) Get(ctx context.Context, agent *model.Agent, id uuid.UUID) (*model.A2ATask, error)
 
-// UpdateTask applies the agent's state change to an a2atask the task is responsible for or holds the context link of.
-func (s *Server) UpdateTask(ctx context.Context, orgID, taskID int64, id uuid.UUID, state model.A2ATaskState, message string) error
+// Send routes m to a new a2atask in its context, or to the a2atask it names, which it resumes.
+func (s *Service) Send(ctx context.Context, agent *model.Agent, m Message) (*model.A2ATask, error)
 
-// WaitTask marks such an a2atask as waiting for the task's current run.
-func (s *Server) WaitTask(ctx context.Context, orgID, taskID int64, id uuid.UUID, reason string) error
+// Cancel cancels the agent's a2atask and routes a cancel event to its context.
+func (s *Service) Cancel(ctx context.Context, agent *model.Agent, id uuid.UUID) (*model.A2ATask, error)
+
+// Update applies the agent's state change to an a2atask the task is responsible for or holds the context link of.
+func (s *Service) Update(ctx context.Context, orgID, taskID int64, id uuid.UUID, state model.A2ATaskState, message string) error
+
+// Wait marks such an a2atask as waiting for the task's current run.
+func (s *Service) Wait(ctx context.Context, orgID, taskID int64, id uuid.UUID, reason string) error
 
 // Hook is the taskservice.Hook that keeps a task's a2atasks in step with it.
 type Hook struct{ ... }
@@ -892,19 +900,54 @@ func (h *Hook) TaskAbandoned(ctx context.Context, tx *taskservice.Tx, task *mode
 ```
 
 ```go
-package apiserver // github.com/gritzapp/gritz/internal/server/apiserver
+package a2aserver // github.com/gritzapp/gritz/internal/server/a2aserver
 
-// A2ATasks applies agent state changes to A2A tasks.
-type A2ATasks interface { // new
-	// UpdateTask applies the agent's state change to an a2atask the task is responsible for or holds the context link of.
-	UpdateTask(ctx context.Context, orgID, taskID int64, id uuid.UUID, state model.A2ATaskState, message string) error
-	// WaitTask marks such an a2atask as waiting for the task's current run.
-	WaitTask(ctx context.Context, orgID, taskID int64, id uuid.UUID, reason string) error
+// Route is the mux pattern of the JSON-RPC endpoint.
+const Route = "POST /a2a/{org}/{agent}"
+
+// CardRoute is the mux pattern of the agent card.
+const CardRoute = "GET /a2a/{org}/{agent}/.well-known/agent-card.json"
+
+// Module provides the Server.
+var Module fx.Option
+
+// Config is the Server's settings.
+type Config struct {
+	// BaseURL is the server's public URL, for the card.
+	BaseURL string
+	// OAuth is whether the card offers the OAuth scheme.
+	OAuth bool
 }
+
+// Params are the dependencies of a Server.
+type Params struct {
+	fx.In
+
+	Config Config
+	Log    *slog.Logger `optional:"true"`
+	Store  *store.Store
+	A2A    *a2aservice.Service
+}
+
+// Server serves the A2A endpoint and the agent card.
+type Server struct{ ... }
+
+// New returns a new Server.
+func New(params Params) *Server
+
+// Handler serves the JSON-RPC endpoint. It must be mounted behind apiauth's RequireResourceAuth.
+func (s *Server) Handler() http.Handler
+
+// CardHandler serves the agent card.
+func (s *Server) CardHandler() http.Handler
+```
+
+```go
+package apiserver // github.com/gritzapp/gritz/internal/server/apiserver
 
 type Options struct {
 	// ...
-	A2A A2ATasks // new
+	A2A *a2aservice.Service // new
 }
 
 // UpdateA2ATask checks a2a_task.update on the task and hands the change to Options.A2A.
@@ -916,7 +959,8 @@ package server // github.com/gritzapp/gritz/internal/server
 
 type Params struct {
 	// ...
-	A2A *a2aserver.Server // new
+	A2A      *a2aserver.Server   // new
+	A2ATasks *a2aservice.Service // new
 }
 ```
 
@@ -941,35 +985,51 @@ package agentmcp // github.com/gritzapp/gritz/internal/runner/agentmcp
 func (s *Server) AddTools(server *mcp.Server) // changed
 ```
 
-**How it fits:** `servercli.App` lists `a2aserver.Module` and supplies its
-`Config`. The module provides the `Server` and, from `NewHook`, the
-`taskservice.Hook`. The hook is a type of its own, built from the store
-alone, because the `Server` needs the `taskservice.Service` that needs the
-hook. `server.New` takes the `Server` as `Params.A2A`, hands it to
-`apiserver.New` as `Options.A2A`, and `server.Handler` mounts `CardHandler`
-publicly and `Handler` behind `RequireResourceAuth`. Both handlers load the
-path agent with `store.GetAgent` and check it has an `a2a:message` trigger.
-The JSON-RPC handler checks the path org against `apiauth.MustCaller`, decodes
-the request, and in one `Tasks.InTx` routes the event with `Routing.RouteTx`
-and writes `a2a_tasks` through the store with `tx.SQL()`. `a2aserver`'s `init`
-calls `RegisterSchemas` on the default registry, so the agent editor lists the
-new types and `ValidateAgent`, `CreateLink` and the autolink check resolve
-them. In the sandbox, `update_a2a_task` calls `UpdateA2ATask` with the task
-token; `apiserver` loads the task for its scope attributes, checks
-`OpA2ATaskUpdate`, and calls `a2aserver.UpdateTask`, or `WaitTask` for
-`waiting`. Either locks the task and then the a2atask, checks the task is
-neither archived nor failed and is responsible or linked, and writes the
-a2atask, in one transaction.
+**How it fits:** the work is split between two packages, as `agentservice`
+and `taskservice` make every change to their entities and the transports call
+them.
+
+- **`a2aservice` makes every change to an a2atask** and owns `a2a_tasks`. It
+  takes and returns `model` types and has its own errors, and doesn't import
+  the A2A SDK or `net/http`. `Send` and `Cancel` route the event with
+  `Routing.RouteTx` and write `a2a_tasks` through the store with `tx.SQL()`, in
+  one `Tasks.InTx`, check the a2atask again under its row lock, and pick the
+  responsible task. `Update` and `Wait` lock the task and then the a2atask,
+  check the task is neither archived nor failed and is responsible or linked,
+  and write the a2atask, in one transaction. Its `init` calls
+  `RegisterSchemas` on the default registry, so the agent editor lists the new
+  types and `ValidateAgent`, `CreateLink` and the autolink check resolve them.
+- **`a2aserver` is the protocol only.** Both its handlers load the path agent
+  with `store.GetAgent` and check it has an `a2a:message` trigger. The
+  JSON-RPC handler checks the path org against `apiauth.MustCaller` and the
+  method's scope, then hands the request to its `a2asrv.RequestHandler`, which
+  validates the A2A message, gets its text, calls the service, and maps its
+  results and errors to A2A's. It opens no transaction and routes nothing.
+
+`servercli.App` lists `a2aservice.Module` and `a2aserver.Module`, and supplies
+the server's `Config`. `a2aservice.Module` provides the `Service` and, from
+`NewHook`, the `taskservice.Hook`. The hook is a type of its own, built from the
+store alone, because the `Service` needs the `taskservice.Service` that needs
+the hook: neither service needs the other to be constructed. `server.New` takes
+the `Server` as `Params.A2A` and the `Service` as `Params.A2ATasks`, hands the
+`Service` to `apiserver.New` as `Options.A2A`, and `server.Handler` mounts
+`CardHandler` publicly and `Handler` behind `RequireResourceAuth`. In the
+sandbox, `update_a2a_task` calls `UpdateA2ATask` with the task token;
+`apiserver` loads the task for its scope attributes, checks `OpA2ATaskUpdate`,
+and calls `a2aservice.Update`, or `Wait` for `waiting`.
 `SubmitRunnerEvents`, `ArchiveTask` and the archiver are unchanged: they call
 `Tx.ApplyRunnerEvent`, `Tx.Archive` and `Tx.AutoArchive`, which call the hook.
 
 ### Wire types
 
-`a2aserver` hand-writes JSON structs for the subset it uses (`Message`, `Part`,
-`Task`, `TaskStatus`, the three requests, `SendMessageResponse`, `AgentCard`
-and its parts, `ErrorInfo`) and the JSON-RPC envelope. A2A 1.0's wire format is
-the ProtoJSON form of its `a2a.proto`, so the structs follow its camelCase
-field names and enum strings.
+`a2aserver` uses the official Go SDK, `github.com/a2aproject/a2a-go/v2`, for the
+protocol layer: the `a2a` package's types for the messages, tasks, agent card and
+errors, and `a2asrv.NewJSONRPCHandler` for the JSON-RPC binding. It implements
+`a2asrv.RequestHandler` itself, wrapped in `a2asrv.InterceptedHandler` for the
+SDK's `A2A-Version` check and error sanitizer. It doesn't use `a2asrv.NewHandler`
+or its `AgentExecutor`, task store and queues: `a2a_tasks` is the only record of
+an a2atask, and each method calls `a2aservice`. The SDK is imported by
+`a2aserver` and `internal/x/a2ax` only.
 
 ### Follow-up
 
@@ -993,17 +1053,20 @@ status message on the wire.
    `ValidateAgent` accepting the example agent and rejecting it without
    `public`; `CreateLink` accepting a context URN for an `a2a.context` kind
    and rejecting a malformed one; the types show in the agent editor.
-3. **A2A endpoint.** Delivers: the card, `SendMessage`, `GetTask` and
-   `CancelTask` with inline routing and the responsible task, `a2aserver.Module`
-   and the mounts in `server.Handler`. Depends on: (1), (2). Verifiable by:
+3. **A2A endpoint.** Delivers: `a2aservice` with `Send`, `Get` and `Cancel`
+   (inline routing and the responsible task), taking over `RegisterSchemas`
+   from `a2aserver`; `a2aserver` with the card and `SendMessage`, `GetTask`
+   and `CancelTask` over the service; both modules and the mounts in
+   `server.Handler`. Depends on: (1), (2). Verifiable by:
    handler tests for each method and error code, and for the 404 on an agent
    without an `a2a:message` trigger; an e2e test where the agent's trigger
    creates a gritz task for a new context, a second message wakes the same
    task through the link, another agent's `a2a:message` trigger in the org
    creates nothing, and a message no task accepts returns a `failed` a2atask.
 4. **Agent side.** Delivers: the `a2a` capability and scope, the
-   `UpdateA2ATask` RPC with the four states and `waiting`, and
-   `update_a2a_task` with its description. Depends on: (3). Verifiable by:
+   `UpdateA2ATask` RPC with the four states and `waiting`, calling
+   `a2aservice.Update` and `Wait`, and `update_a2a_task` with its
+   description. Depends on: (3). Verifiable by:
    apiserver tests (no capability, neither responsible nor linked, terminal
    a2atask, an archived or failed caller, takeover by a second holder clearing
    the first's wait); agentmcp tests that the tool is registered only with
@@ -1012,7 +1075,7 @@ status message on the wire.
    `TASK_STATE_WORKING` with the reason and `waiting_run` is the task's
    version.
 5. **Task hook.** Delivers: `taskservice.Hook`, called from
-   `ApplyRunnerEvent`, `Archive` and `AutoArchive`; `a2aserver.Hook` with
+   `ApplyRunnerEvent`, `Archive` and `AutoArchive`; `a2aservice.Hook` with
    `TaskAbandoned` failing a failed or archived task's open a2atasks, and
    `RunCompleted` returning nothing. Depends on: (4). Verifiable by:
    taskservice tests that each method is called for its transition and
@@ -1022,7 +1085,7 @@ status message on the wire.
    archived one each leave their a2atasks `failed` with no poll in between, a
    cancelled one leaves them open, and an `UpdateA2ATask` racing an archive
    never leaves an open a2atask on the archived task.
-6. **Stop check.** Delivers: `Hook.RunCompleted` with the count, the restart
+6. **Stop check.** Delivers: `a2aservice.Hook.RunCompleted` with the count, the restart
    prompt and the failure after two ignored restarts. Depends on: (5).
    Verifiable by: an e2e test with a fake agent that stops silently three
    times and ends with a `failed` a2atask and a `COMPLETED` gritz task; one
@@ -1065,12 +1128,12 @@ status message on the wire.
   at each of those points.
 - **Two named methods vs one generic one.** A single
   `TaskChanged(from, task)` on every change would be one method, but
-  `a2aserver` would have to work out from two statuses what happened, which
+  `a2aservice` would have to work out from two statuses what happened, which
   is the state machine `taskservice` owns. Failing and archiving share
   `TaskAbandoned` because they mean the same thing to anything tracked beside
   the task: nothing will run it.
 - **A hook in `taskservice` vs calls in the `apiserver` handlers and the
-  archiver.** Each caller could call `a2aserver` after its `taskservice`
+  archiver.** Each caller could call `a2aservice` after its `taskservice`
   change, in the same `InTx`, and leave `taskservice` alone. That is three
   call sites that can each forget, `ApplyRunnerEvent` would have to return
   what the fold did, and the restart would be a second change to a task that
@@ -1202,11 +1265,14 @@ status message on the wire.
 - **Empty `history`.** Returning the a2atask's messages would mean querying
   events by a detail value. The status message carries what a polling client
   needs.
-- **Hand-written wire types vs a2a-go or generated types.** The server uses
-  three methods. a2a-go's request handler assumes an in-process task store and
-  event queue, which don't fit routing through events. Generating from
-  `a2a.proto` with `buf` would add googleapis dependencies to the proto module
-  for about ten messages.
+- **a2a-go's types and JSON-RPC handler, with our own `RequestHandler`, vs its
+  default handler or hand-written types.** a2a-go's default request handler
+  (`a2asrv.NewHandler`) assumes an in-process task store and event queue, driven
+  by an `AgentExecutor`, which don't fit routing through events. Its types and
+  JSON-RPC handler don't need them: `a2aserver` implements `RequestHandler`
+  over `a2aservice`, and leaves the wire format to the SDK. Generating
+  from `a2a.proto` with `buf` would add googleapis dependencies to the proto
+  module for about ten messages.
 - **One tool with a `state` enum vs one tool per state.** The five tools would
   take the same parameters.
 - **Mapping an A2A task to a run**, **to a message event**, or **renaming

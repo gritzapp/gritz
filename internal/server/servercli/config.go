@@ -11,6 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthflow"
 	"github.com/gritzapp/gritz/internal/server"
+	"github.com/gritzapp/gritz/internal/server/a2aserver"
 	"github.com/gritzapp/gritz/internal/server/apiserver"
 	"github.com/gritzapp/gritz/internal/server/archiver"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
@@ -181,6 +182,7 @@ type Config struct {
 	Server    server.Config
 	Jobs      jobqueue.Config
 	PagerDuty pagerdutyserver.Config
+	A2A       a2aserver.Config
 	// GitHub is nil unless --github-client-id is set.
 	GitHub *githubserver.Config
 	// Atlassian is nil unless --atlassian-client-id is set.
@@ -236,6 +238,8 @@ func Parse(cmd *cli.Command) (*Config, error) {
 			Workers: cmd.Int("jobs-workers"),
 		},
 		PagerDuty: pagerdutyserver.Config{BaseURL: baseURL},
+		// The server always serves the OAuth routes.
+		A2A: a2aserver.Config{BaseURL: baseURL, OAuth: true},
 	}
 	if noAuth {
 		cfg.Auth.DevUser = &apiauth.UserInfo{

@@ -1,4 +1,4 @@
-package a2aserver
+package a2aservice
 
 import (
 	"regexp"
@@ -8,13 +8,10 @@ import (
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 )
 
-// contextPrefix prefixes a context ID in the context's URN.
-const contextPrefix = "urn:gritz:a2a:context:"
-
 // contextIDPattern is the form of a context ID, generated or client-supplied.
 var contextIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
-// init registers a2aserver's schemas on the process-wide default registry.
+// init registers a2aservice's schemas on the process-wide default registry.
 func init() {
 	RegisterSchemas(eventrouter.DefaultSchemaRegistry)
 }
@@ -22,7 +19,7 @@ func init() {
 // canonicalContext returns raw when it is a context's URN, which is its own
 // canonical form.
 func canonicalContext(raw string) (string, bool) {
-	id, ok := strings.CutPrefix(raw, contextPrefix)
+	id, ok := strings.CutPrefix(raw, model.A2AContextURNPrefix)
 	if !ok || !contextIDPattern.MatchString(id) {
 		return "", false
 	}
@@ -55,8 +52,8 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 			{
 				Key:         "url",
 				Label:       "Context URN",
-				Placeholder: contextPrefix,
-				Help:        "Matched against the URN of the message's context, " + contextPrefix + "<contextId>.",
+				Placeholder: model.A2AContextURNPrefix,
+				Help:        "Matched against the URN of the message's context, " + model.A2AContextURNPrefix + "<contextId>.",
 			},
 		},
 	})
@@ -69,8 +66,8 @@ func RegisterSchemas(reg *eventrouter.SchemaRegistry) {
 		Attrs: []model.AttrDef{{
 			Key:         "url",
 			Label:       "Context URN",
-			Placeholder: contextPrefix,
-			Help:        "Matched against the URN of the cancelled task's context, " + contextPrefix + "<contextId>.",
+			Placeholder: model.A2AContextURNPrefix,
+			Help:        "Matched against the URN of the cancelled task's context, " + model.A2AContextURNPrefix + "<contextId>.",
 		}},
 	})
 }

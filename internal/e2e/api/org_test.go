@@ -221,7 +221,7 @@ func TestDeleteOrg_RejectsAtlassianWebhooks(t *testing.T) {
 	// Assert
 	assert.DeepEqual(t,
 		resp,
-		&harness.WebhookResponse{StatusCode: http.StatusForbidden, Body: "webhook not configured\n"},
+		&harness.HTTPResponse{StatusCode: http.StatusForbidden, Body: "webhook not configured\n"},
 	)
 }
 

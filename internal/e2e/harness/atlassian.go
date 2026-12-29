@@ -33,16 +33,10 @@ func (o *Org) GenerateAtlassianWebhookSecret(req *gritzv1.GenerateAtlassianWebho
 	return &AtlassianWebhook{Resp: resp, org: o}
 }
 
-// WebhookResponse is the server's reply to a webhook delivery.
-type WebhookResponse struct {
-	StatusCode int
-	Body       string
-}
-
 // Send delivers payload to the webhook, as Jira does: marshaled to JSON,
 // posted to its URL, signed with its secret and with a delivery ID of its own.
 // It returns once the events the delivery enqueued are routed.
-func (w *AtlassianWebhook) Send(payload *atlassian.WebhookPayload) *WebhookResponse {
+func (w *AtlassianWebhook) Send(payload *atlassian.WebhookPayload) *HTTPResponse {
 	t := w.org.server.t
 	t.Helper()
 	data, err := json.Marshal(payload)
@@ -65,5 +59,5 @@ func (w *AtlassianWebhook) Send(payload *atlassian.WebhookPayload) *WebhookRespo
 		t.Fatalf("Send: %v", err)
 	}
 	w.org.drainEvents()
-	return &WebhookResponse{StatusCode: resp.StatusCode, Body: string(body)}
+	return &HTTPResponse{StatusCode: resp.StatusCode, Body: string(body)}
 }

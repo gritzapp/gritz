@@ -17,6 +17,8 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/server"
+	"github.com/gritzapp/gritz/internal/server/a2aserver"
+	"github.com/gritzapp/gritz/internal/server/a2aservice"
 	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
@@ -109,6 +111,8 @@ func New(t *testing.T, opts *Options) *Harness {
 			apiauth.Config{DevUser: &apiauth.UserInfo{ID: "e2e-dev"}},
 			atlassianserver.Config{BaseURL: baseURL},
 			pagerdutyserver.Config{BaseURL: baseURL},
+			// The harness serves no OAuth routes.
+			a2aserver.Config{BaseURL: baseURL},
 		),
 		apiauth.Module,
 		server.Module,
@@ -121,6 +125,8 @@ func New(t *testing.T, opts *Options) *Harness {
 		customserver.Module,
 		pagerdutyserver.Module,
 		atlassianserver.Module,
+		a2aservice.Module,
+		a2aserver.Module,
 		fx.Populate(&srv, &s.tasks, &s.routes),
 	)
 	app.RequireStart()
