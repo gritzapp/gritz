@@ -339,6 +339,24 @@ func (t *Task) CommandEvent(prev *Task) (*Event, bool) {
 	}, true
 }
 
+// JustCompleted reports whether the change from prev, the task before the
+// change, made the task Completed: a run exited on its own.
+func (t *Task) JustCompleted(prev *Task) bool {
+	return t.Status == TaskStatusCompleted && prev.Status != TaskStatusCompleted
+}
+
+// JustFailed reports whether the change from prev, the task before the
+// change, made the task Failed.
+func (t *Task) JustFailed(prev *Task) bool {
+	return t.Status == TaskStatusFailed && prev.Status != TaskStatusFailed
+}
+
+// JustArchived reports whether the change from prev, the task before the
+// change, archived the task.
+func (t *Task) JustArchived(prev *Task) bool {
+	return t.Archived && !prev.Archived
+}
+
 // IsDone reports whether the task has finished its run: completed, failed,
 // or cancelled. A done task can still be restarted via Start/Restart, so
 // this isn't an absorbing state — just a snapshot that the current run

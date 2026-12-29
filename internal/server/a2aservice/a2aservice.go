@@ -69,7 +69,8 @@ type Service struct {
 	routing *jobqueue.Routing
 }
 
-// New returns a new Service.
+// New returns a new Service. Module registers it as a hook on the task
+// service, which keeps a task's a2atasks in step with it.
 func New(params Params) *Service {
 	return &Service{
 		store:   params.Store,
@@ -77,3 +78,5 @@ func New(params Params) *Service {
 		routing: params.Routing,
 	}
 }
+
+var _ taskservice.Hook = (*Service)(nil)

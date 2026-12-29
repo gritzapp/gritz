@@ -59,6 +59,7 @@ type Service struct {
 	store     *store.Store
 	publisher pubsub.Publisher
 	linkTypes LinkTypes
+	hooks     []Hook
 }
 
 // New returns a Service. Store, Publisher and LinkTypes are required.
@@ -72,6 +73,13 @@ func New(params Params) *Service {
 		publisher: params.Publisher,
 		linkTypes: params.LinkTypes,
 	}
+}
+
+// AddHook adds h to the hooks told of task changes, after those added
+// before it. It is for construction only and takes no lock: it must be
+// called before the Service is used.
+func (s *Service) AddHook(h Hook) {
+	s.hooks = append(s.hooks, h)
 }
 
 // InTx runs f in one transaction, commits it if f returns nil, then publishes

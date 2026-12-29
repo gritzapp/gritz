@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -441,8 +442,8 @@ func TestA2ASendMessage_TaskID(t *testing.T) {
 // accepts fails the request and writes nothing.
 func TestA2ASendMessage_TaskIDNoTaskAccepts(t *testing.T) {
 	t.Parallel()
-	// Arrange - the context's task, which held its link, is archived, and
-	// the trigger doesn't take the follow-up.
+	// Arrange - the context's task, which is responsible for the a2atask,
+	// has disabled its link, and the trigger doesn't take the follow-up.
 	h := harness.New(t, nil)
 	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
 		Name:      "fixer",
@@ -472,11 +473,13 @@ func TestA2ASendMessage_TaskIDNoTaskAccepts(t *testing.T) {
 	}})
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
-	h.Org.CancelTask(&gritzv1.CancelTaskRequest{Id: tasks[0].Id})
-	h.Org.ArchiveTask(&gritzv1.ArchiveTaskRequest{Id: tasks[0].Id})
+	links := h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: tasks[0].Id})
+	assert.Assert(t, cmp.Len(links, 1))
+	_, err := h.Org.Client.DisableLink(t.Context(), &gritzv1.DisableLinkRequest{TaskId: tasks[0].Id, LinkId: links[0].Id})
+	assert.NilError(t, err)
 
 	// Act
-	_, err := a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+	_, err = a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
 		ID:     "m-2",
 		TaskID: created.ID,
 		Role:   a2a.MessageRoleUser,
@@ -487,8 +490,7 @@ func TestA2ASendMessage_TaskIDNoTaskAccepts(t *testing.T) {
 	assert.ErrorIs(t, err, a2a.ErrInternalError)
 	assert.ErrorContains(t, err, "no gritz task accepted the message")
 	assert.Assert(t, cmp.Len(h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}), 1))
-	read, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
-	assert.NilError(t, err)
+	read := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.DeepEqual(t, read, created)
 }
 
@@ -819,8 +821,7 @@ func TestA2AUpdateTask(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	got, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
-	assert.NilError(t, err)
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.Assert(t, got.Status.Message != nil)
 	assert.DeepEqual(t,
 		got,
@@ -905,8 +906,7 @@ func TestA2AUpdateTask_Waiting(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	got, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
-	assert.NilError(t, err)
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.Equal(t, got.Status.State, a2a.TaskStateWorking)
 	assert.Assert(t, got.Status.Message != nil)
 	assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("PR #42 is open, waiting for it to merge.")})
@@ -1088,24 +1088,264 @@ func TestA2AUpdateTask_Denied(t *testing.T) {
 		})
 	}
 
-	// Arrange - the responsible task fails.
+	// Arrange - a task linked to the context fails. It isn't responsible
+	// for the a2atask, so its failure leaves it open.
+	failed := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id})
+	h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: failed.ID, Url: "urn:gritz:a2a:context:c-1", Kind: "a2a"})
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
 		Events: []*gritzv1.RunnerEvent{
-			{TaskId: responsible, Event: "started", Version: 1},
-			{TaskId: responsible, Event: "failed", Version: 1},
+			{TaskId: failed.ID, Event: "started", Version: 1},
+			{TaskId: failed.ID, Event: "failed", Version: 1},
 		},
 	})
-	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: responsible}).Status, gritzv1.TaskStatus_FAILED)
-	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: responsible, Capabilities: []string{agentauth.CapabilityA2A}})
+	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: failed.ID}).Status, gritzv1.TaskStatus_FAILED)
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: failed.ID, Capabilities: []string{agentauth.CapabilityA2A}})
 
 	// Act
 	_, err := token.Client.UpdateA2ATask(t.Context(), &gritzv1.UpdateA2ATaskRequest{
-		TaskId: responsible, A2ATaskId: string(created.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Done.",
+		TaskId: failed.ID, A2ATaskId: string(created.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Done.",
 	})
 
 	// Assert - and the a2atask is unchanged.
 	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition, "err: %v", err)
-	got, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
-	assert.NilError(t, err)
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.DeepEqual(t, got, created, cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"))
+}
+
+// TestA2ATaskFailed fails the gritz task: its open a2atasks, working,
+// waiting or input-required, fail with it, before any poll and for good,
+// and a terminal one keeps its state.
+func TestA2ATaskFailed(t *testing.T) {
+	t.Parallel()
+	// Arrange - three a2atasks of one context's task: one waiting, one
+	// input-required and one completed. Its run is still going.
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
+	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
+	send := func(id, text string) *a2a.Task {
+		return a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
+			ID: id, ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart(text)},
+		}})
+	}
+	waiting := send("m-1", "Fix the bug.")
+	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
+	assert.Assert(t, cmp.Len(tasks, 1))
+	task := tasks[0].Id
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
+		Events: []*gritzv1.RunnerEvent{{TaskId: task, Event: "started", Version: 1}},
+	})
+	question := send("m-2", "Also fix the tests.")
+	done := send("m-3", "And the docs.")
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: task, Capabilities: []string{agentauth.CapabilityA2A}})
+	for _, req := range []*gritzv1.UpdateA2ATaskRequest{
+		{TaskId: task, A2ATaskId: string(waiting.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_WAITING, Message: "Waiting for CI."},
+		{TaskId: task, A2ATaskId: string(question.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_INPUT_REQUIRED, Message: "Which tests?"},
+		{TaskId: task, A2ATaskId: string(done.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Docs fixed."},
+	} {
+		_, err := token.Client.UpdateA2ATask(t.Context(), req)
+		assert.NilError(t, err)
+	}
+
+	// Act - the run fails, and the task is restarted at once.
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
+		Events: []*gritzv1.RunnerEvent{{TaskId: task, Event: "failed", Version: 1}},
+	})
+	_, err := h.Org.Client.RestartTask(t.Context(), &gritzv1.RestartTaskRequest{Id: task})
+	assert.NilError(t, err)
+
+	// Assert - the first poll after the restart sees the open ones failed.
+	for _, id := range []a2a.TaskID{waiting.ID, question.ID} {
+		got := a.GetTask(&a2a.GetTaskRequest{ID: id})
+		assert.Equal(t, got.Status.State, a2a.TaskStateFailed)
+		assert.Assert(t, got.Status.Message != nil)
+		assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("the gritz task working on this failed")})
+	}
+	got := a.GetTask(&a2a.GetTaskRequest{ID: done.ID})
+	assert.Equal(t, got.Status.State, a2a.TaskStateCompleted)
+	assert.Assert(t, got.Status.Message != nil)
+	assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("Docs fixed.")})
+}
+
+// TestA2ATaskArchived archives the gritz task after its run completes: its
+// a2atask fails, and unarchiving the task doesn't reopen it.
+func TestA2ATaskArchived(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
+	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
+	created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
+		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+	}})
+	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
+	assert.Assert(t, cmp.Len(tasks, 1))
+	task := tasks[0].Id
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
+		Events: []*gritzv1.RunnerEvent{
+			{TaskId: task, Event: "started", Version: 1},
+			{TaskId: task, Event: "stopped", Version: 1},
+		},
+	})
+	assert.Equal(t, a.GetTask(&a2a.GetTaskRequest{ID: created.ID}).Status.State, a2a.TaskStateWorking)
+
+	// Act
+	_, err := h.Org.Client.ArchiveTask(t.Context(), &gritzv1.ArchiveTaskRequest{Id: task})
+
+	// Assert
+	assert.NilError(t, err)
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
+	assert.Equal(t, got.Status.State, a2a.TaskStateFailed)
+	assert.Assert(t, got.Status.Message != nil)
+	assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("the gritz task working on this was archived")})
+
+	// Act - unarchive it.
+	_, err = h.Org.Client.UnarchiveTask(t.Context(), &gritzv1.UnarchiveTaskRequest{Id: task})
+
+	// Assert - still failed.
+	assert.NilError(t, err)
+	got = a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
+	assert.Equal(t, got.Status.State, a2a.TaskStateFailed)
+}
+
+// TestA2ATaskCancelled cancels the gritz task's run: its a2atask stays open,
+// as it was.
+func TestA2ATaskCancelled(t *testing.T) {
+	t.Parallel()
+	// Arrange - the task's run is going.
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
+	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
+	created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
+		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+	}})
+	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
+	assert.Assert(t, cmp.Len(tasks, 1))
+	task := tasks[0].Id
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
+		Events: []*gritzv1.RunnerEvent{{TaskId: task, Event: "started", Version: 1}},
+	})
+
+	// Act - cancel it, and the runner stops the run.
+	_, err := h.Org.Client.CancelTask(t.Context(), &gritzv1.CancelTaskRequest{Id: task})
+	assert.NilError(t, err)
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
+		Events: []*gritzv1.RunnerEvent{{TaskId: task, Event: "stopped", Version: 1}},
+	})
+
+	// Assert
+	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task}).Status, gritzv1.TaskStatus_CANCELLED)
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
+	assert.DeepEqual(t, got, created, cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"))
+}
+
+// TestA2AUpdateTask_ArchiveRace has a task holding a context's link take
+// over its a2atask while the task is archived, many times: whichever
+// commits first, the a2atask never stays open on the archived task. Either
+// the takeover lands first and the archive fails the a2atask, or the
+// archive does and the takeover is refused.
+func TestA2AUpdateTask_ArchiveRace(t *testing.T) {
+	t.Parallel()
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
+	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
+	for i := range 20 {
+		// Arrange - the context's trigger task is responsible for the
+		// a2atask; a second task joined the context and its run completed.
+		contextID := fmt.Sprintf("c-%d", i)
+		created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
+			ID: fmt.Sprintf("m-%d", i), ContextID: contextID, Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+		}})
+		id := uuid.MustParse(string(created.ID))
+		// No RPC shows the responsible task: read it from the store.
+		before, err := h.Server.Store.GetA2ATask(t.Context(), nil, id, h.Org.ID)
+		assert.NilError(t, err)
+		second := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id})
+		h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: second.ID, Url: "urn:gritz:a2a:context:" + contextID, Kind: "a2a"})
+		h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
+			Events: []*gritzv1.RunnerEvent{
+				{TaskId: second.ID, Event: "started", Version: 1},
+				{TaskId: second.ID, Event: "stopped", Version: 1},
+			},
+		})
+
+		// Act - the owner's update, so the scope check doesn't depend on
+		// the archive, and the archive, at once.
+		var updateErr, archiveErr error
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			_, updateErr = h.Org.Client.UpdateA2ATask(t.Context(), &gritzv1.UpdateA2ATaskRequest{
+				TaskId: second.ID, A2ATaskId: string(created.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_INPUT_REQUIRED, Message: "Which branch?",
+			})
+		})
+		wg.Go(func() {
+			_, archiveErr = h.Org.Client.ArchiveTask(t.Context(), &gritzv1.ArchiveTaskRequest{Id: second.ID})
+		})
+		wg.Wait()
+
+		// Assert
+		assert.NilError(t, archiveErr)
+		got, err := h.Server.Store.GetA2ATask(t.Context(), nil, id, h.Org.ID)
+		assert.NilError(t, err)
+		if updateErr == nil {
+			assert.Equal(t, got.TaskID, second.ID)
+			assert.Equal(t, got.State, model.A2ATaskStateFailed)
+			assert.Equal(t, got.StatusMessage, "the gritz task working on this was archived")
+		} else {
+			assert.Equal(t, connect.CodeOf(updateErr), connect.CodeFailedPrecondition, "err: %v", updateErr)
+			assert.Equal(t, got.TaskID, before.TaskID)
+			assert.Equal(t, got.State, model.A2ATaskStateWorking)
+		}
+	}
 }

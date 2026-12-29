@@ -11,6 +11,10 @@ import (
 // ApplyRunnerEvent folds a runner's report of the task ref into it. ev must
 // be about that task. A report the task's state rejects (a stale run, a
 // reconcile) leaves the task as it is and notifies nobody.
+//
+// A report that completes a run, and is given messages by the hooks, starts
+// the task again in the same fold: Running to Pending at the next version,
+// as for a start queued behind the run.
 func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error {
 	if ev.TaskID != ref.ID {
 		panic(fmt.Sprintf("taskservice: ApplyRunnerEvent got an event of task %d for task %d", ev.TaskID, ref.ID))
@@ -36,6 +40,9 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.
 	)
 	if !applied {
 		return nil
+	}
+	if err := tx.changed(ctx, from, task); err != nil {
+		return err
 	}
 	st := tx.s.store
 	if err := st.UpdateTask(ctx, tx.sql, task); err != nil {
