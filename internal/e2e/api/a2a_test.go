@@ -1116,26 +1116,6 @@ func TestA2AUpdateTask_Denied(t *testing.T) {
 	assert.DeepEqual(t, got, created, cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"))
 }
 
-// createA2AFixer creates the agent of the proposal's setup: its trigger
-// creates a task for a new context, and its link kind delivers and wakes on
-// the context's later messages.
-func createA2AFixer(h *harness.Harness) *gritzv1.Agent {
-	return h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
-		Name:      "fixer",
-		Workspace: harness.DefaultWorkspace,
-		Runner:    harness.DefaultRunner,
-		Triggers: []*gritzv1.AgentTrigger{{
-			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
-		}},
-		Links: []*gritzv1.AgentLink{{
-			Type:   "a2a.context",
-			Kind:   "a2a",
-			Claim:  "a2a",
-			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
-		}},
-	}})
-}
-
 // a2aStatus returns the a2atask's state and the text of its status message.
 func a2aStatus(t *testing.T, a *harness.A2AAgent, id a2a.TaskID) (a2a.TaskState, string) {
 	t.Helper()
@@ -1157,7 +1137,20 @@ func TestA2ATaskFailed(t *testing.T) {
 	// Arrange - three a2atasks of one context's task: one waiting, one
 	// input-required and one completed. Its run is still going.
 	h := harness.New(t, nil)
-	agent := createA2AFixer(h)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 	send := func(id, text string) *a2a.Task {
 		return a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
@@ -1207,7 +1200,20 @@ func TestA2ATaskArchived(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	h := harness.New(t, nil)
-	agent := createA2AFixer(h)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 	created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
 		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
@@ -1248,7 +1254,20 @@ func TestA2ATaskCancelled(t *testing.T) {
 	t.Parallel()
 	// Arrange - the task's run is going.
 	h := harness.New(t, nil)
-	agent := createA2AFixer(h)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 	created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
 		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
@@ -1282,7 +1301,20 @@ func TestA2ATaskCancelled(t *testing.T) {
 func TestA2AUpdateTask_ArchiveRace(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, nil)
-	agent := createA2AFixer(h)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 	for i := range 20 {
 		// Arrange - the context's trigger task is responsible for the
