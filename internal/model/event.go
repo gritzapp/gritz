@@ -18,7 +18,6 @@ const (
 	EventTypeLink      = "link"
 	EventTypeCommand   = "command"
 	EventTypeMessage   = "message"
-	EventTypeA2ATask   = "a2a_task"
 )
 
 // EventPayload is the sealed set of event bodies — one per arm of the
@@ -56,6 +55,9 @@ func (*ExternalPayload) isEventPayload() {}
 type MessagePayload struct {
 	Text  string `json:"text"`
 	Actor Actor  `json:"actor"`
+	// Details is extra context set by whoever wrote the message, such as the
+	// a2atask a report is about. Nothing in the core interprets its keys.
+	Details map[string]string `json:"details,omitempty"`
 }
 
 func (*MessagePayload) Type() string    { return EventTypeMessage }
@@ -77,26 +79,6 @@ func ToAgent(p EventPayload) bool {
 		return false
 	}
 }
-
-// A2ATaskPayload is the body of an a2a_task event: an about-task record of a
-// change to an a2atask the task is responsible for, written in the
-// transaction that makes it. The actor is the task's own for a report its
-// agent made, and the server for an a2atask the server failed. It never wakes
-// the task and isn't in the agent's brief (see ToAgent): the agent made the
-// reports itself, and a failed a2atask takes no more reports.
-type A2ATaskPayload struct {
-	A2ATaskID string       `json:"a2a_task_id"`
-	ContextID string       `json:"context_id"`
-	State     A2ATaskState `json:"state"`
-	// Waiting marks a wait the agent declared; State is working and Message
-	// is the reason.
-	Waiting bool   `json:"waiting,omitempty"`
-	Message string `json:"message"`
-	Actor   Actor  `json:"actor"`
-}
-
-func (*A2ATaskPayload) Type() string    { return EventTypeA2ATask }
-func (*A2ATaskPayload) isEventPayload() {}
 
 // LinkPayload is the body of a link event — an about-task record of a link the
 // task created. It is the timeline source of truth; the task_links row it
@@ -141,12 +123,11 @@ type Actor struct {
 }
 
 // Actor kinds. user actions carry a Name; the server-internal
-// runner/router/server actors and the task actor do not.
+// runner/router actors and the task actor do not.
 const (
 	ActorKindUser   = "user"
 	ActorKindRunner = "runner"
 	ActorKindRouter = "router"
-	ActorKindServer = "server"
 	ActorKindTask   = "task"
 )
 
@@ -154,12 +135,10 @@ const (
 func UserActor(name string) Actor { return Actor{Kind: ActorKindUser, Name: name} }
 
 // RunnerActor and RouterActor are the server-internal actors for container
-// lifecycle transitions and trigger-created tasks respectively, and
-// ServerActor the server deciding on its own, such as failing an a2atask.
+// lifecycle transitions and trigger-created tasks respectively.
 var (
 	RunnerActor = Actor{Kind: ActorKindRunner}
 	RouterActor = Actor{Kind: ActorKindRouter}
-	ServerActor = Actor{Kind: ActorKindServer}
 )
 
 // TaskActor is the actor of the task's own coding agent.

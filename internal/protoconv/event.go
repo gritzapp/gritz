@@ -29,8 +29,9 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 		}}
 	case *model.MessagePayload:
 		pb.Payload = &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-			Text:  p.Text,
-			Actor: actorToProto(p.Actor),
+			Text:    p.Text,
+			Actor:   actorToProto(p.Actor),
+			Details: p.Details,
 		}}
 	case *model.LinkPayload:
 		pb.Payload = &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
@@ -41,15 +42,6 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 			Kind:      p.Kind,
 			Claim:     p.Claim,
 			Disabled:  p.Disabled,
-		}}
-	case *model.A2ATaskPayload:
-		pb.Payload = &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-			A2ATaskId: p.A2ATaskID,
-			ContextId: p.ContextID,
-			State:     A2ATaskStateToProto(p.State),
-			Waiting:   p.Waiting,
-			Message:   p.Message,
-			Actor:     actorToProto(p.Actor),
 		}}
 	case *model.CommandPayload:
 		pb.Payload = &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{
@@ -103,8 +95,9 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 		}
 	case *gritzv1.Event_Message:
 		return &model.MessagePayload{
-			Text:  arm.Message.Text,
-			Actor: actorFromProto(arm.Message.Actor),
+			Text:    arm.Message.Text,
+			Actor:   actorFromProto(arm.Message.Actor),
+			Details: arm.Message.Details,
 		}
 	case *gritzv1.Event_Lifecycle:
 		return &model.LifecyclePayload{
@@ -124,16 +117,6 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 			Kind:      arm.Link.Kind,
 			Claim:     arm.Link.Claim,
 			Disabled:  arm.Link.Disabled,
-		}
-	case *gritzv1.Event_A2ATask:
-		state, _ := A2ATaskStateFromProto(arm.A2ATask.State)
-		return &model.A2ATaskPayload{
-			A2ATaskID: arm.A2ATask.A2ATaskId,
-			ContextID: arm.A2ATask.ContextId,
-			State:     state,
-			Waiting:   arm.A2ATask.Waiting,
-			Message:   arm.A2ATask.Message,
-			Actor:     actorFromProto(arm.A2ATask.Actor),
 		}
 	case *gritzv1.Event_Command:
 		return &model.CommandPayload{

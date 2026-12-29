@@ -35,6 +35,11 @@ const (
 // link kind can match the type, and it isn't registered.
 const EventTypeUnreported = "unreported"
 
+// EventTypeFailed is the type of the events that record the server failing
+// an a2atask on its responsible task. Like unreported events, they are
+// written to the task directly and the type isn't registered.
+const EventTypeFailed = "failed"
+
 // noTaskMessage is the status message of an a2atask whose first message no
 // task accepted, and the text of ErrNoTask.
 const noTaskMessage = "no gritz task accepted the message"
@@ -88,20 +93,25 @@ func New(params Params) *Service {
 
 var _ taskservice.Hook = (*Service)(nil)
 
-// record writes t's change, by actor, to its responsible task's timeline as
-// an a2a_task event, in the transaction that makes the change. The event
-// doesn't wake the task and isn't in the agent's brief.
-func (s *Service) record(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, actor model.Actor) error {
+// recordFailed writes the server's failing of t to its responsible task, as
+// an a2a failed event, in the transaction that fails it. The event is
+// written straight to the task, like the stop check's unreported events, and
+// doesn't wake it: the agent reads it if the task runs again.
+func (s *Service) recordFailed(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask) error {
 	return s.store.CreateEvent(ctx, tx.SQL(), &model.Event{
 		TaskID: t.TaskID,
 		OrgID:  t.OrgID,
-		Payload: &model.A2ATaskPayload{
-			A2ATaskID: t.ID.String(),
-			ContextID: t.ContextID,
-			State:     t.State,
-			Waiting:   t.WaitingRun != 0,
-			Message:   t.StatusMessage,
-			Actor:     actor,
+		Payload: &model.ExternalPayload{
+			Source:      Source,
+			EventType:   EventTypeFailed,
+			Description: "A2A task failed",
+			URL:         t.ContextURL(),
+			Data:        t.StatusMessage,
+			Details: map[string]string{
+				"a2a_task_id": t.ID.String(),
+				"context_id":  t.ContextID,
+				"state":       string(t.State),
+			},
 		},
 	})
 }

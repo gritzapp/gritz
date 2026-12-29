@@ -392,7 +392,8 @@ func TestA2ATaskScopes(t *testing.T) {
 }
 
 // TestUpdateA2ATask_Recorded has a completed task report on its a2atask: the
-// report is on the task's timeline, and the task stays completed.
+// report is on the task's timeline as the task's own message, and the task
+// stays completed.
 func TestUpdateA2ATask_Recorded(t *testing.T) {
 	t.Parallel()
 	// Arrange - run 1 declares a wait and completes.
@@ -436,22 +437,17 @@ func TestUpdateA2ATask_Recorded(t *testing.T) {
 	// Assert - both reports are recorded, and neither woke the task.
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
-		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeA2ATask}}),
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}}),
 		[]*gritzv1.Event{
-			{TaskId: task, Payload: &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-				A2ATaskId: string(created.ID),
-				ContextId: "c-1",
-				State:     gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING,
-				Waiting:   true,
-				Message:   "PR #42 is open, waiting for it to merge.",
-				Actor:     &gritzv1.Actor{Kind: "task"},
+			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "PR #42 is open, waiting for it to merge.",
+				Actor:   &gritzv1.Actor{Kind: "task"},
+				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1", "state": "waiting"},
 			}}},
-			{TaskId: task, Payload: &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-				A2ATaskId: string(created.ID),
-				ContextId: "c-1",
-				State:     gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED,
-				Message:   "PR #42 merged.",
-				Actor:     &gritzv1.Actor{Kind: "task"},
+			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "PR #42 merged.",
+				Actor:   &gritzv1.Actor{Kind: "task"},
+				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1", "state": "completed"},
 			}}},
 		},
 		protocmp.Transform(),

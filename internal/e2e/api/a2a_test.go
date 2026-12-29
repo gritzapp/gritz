@@ -1189,60 +1189,56 @@ func TestA2ATaskFailed(t *testing.T) {
 	assert.Equal(t, got.Status.State, a2a.TaskStateCompleted)
 	assert.Assert(t, got.Status.Message != nil)
 	assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("Docs fixed.")})
-	// The task's timeline has the agent's three reports, then the server
-	// failing the two open a2atasks, none waking it.
-	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeA2ATask}})
-	assert.Assert(t, cmp.Len(events, 5))
+	// The task's timeline has the agent's three reports, as its own
+	// messages, and an a2a failed event for each a2atask the server failed,
+	// none waking it.
 	assert.DeepEqual(t,
-		events[:3],
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}}),
 		[]*gritzv1.Event{
-			{TaskId: task, Payload: &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-				A2ATaskId: string(waiting.ID),
-				ContextId: "c-1",
-				State:     gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING,
-				Waiting:   true,
-				Message:   "Waiting for CI.",
-				Actor:     &gritzv1.Actor{Kind: "task"},
+			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Waiting for CI.",
+				Actor:   &gritzv1.Actor{Kind: "task"},
+				Details: map[string]string{"a2a_task_id": string(waiting.ID), "context_id": "c-1", "state": "waiting"},
 			}}},
-			{TaskId: task, Payload: &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-				A2ATaskId: string(question.ID),
-				ContextId: "c-1",
-				State:     gritzv1.A2ATaskState_A2A_TASK_STATE_INPUT_REQUIRED,
-				Message:   "Which tests?",
-				Actor:     &gritzv1.Actor{Kind: "task"},
+			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Which tests?",
+				Actor:   &gritzv1.Actor{Kind: "task"},
+				Details: map[string]string{"a2a_task_id": string(question.ID), "context_id": "c-1", "state": "input-required"},
 			}}},
-			{TaskId: task, Payload: &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-				A2ATaskId: string(done.ID),
-				ContextId: "c-1",
-				State:     gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED,
-				Message:   "Docs fixed.",
-				Actor:     &gritzv1.Actor{Kind: "task"},
+			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Docs fixed.",
+				Actor:   &gritzv1.Actor{Kind: "task"},
+				Details: map[string]string{"a2a_task_id": string(done.ID), "context_id": "c-1", "state": "completed"},
 			}}},
 		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
 	)
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
+	assert.Assert(t, cmp.Len(events, 5))
 	assert.DeepEqual(t,
 		events[3:],
 		[]*gritzv1.Event{
-			{TaskId: task, Payload: &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-				A2ATaskId: string(waiting.ID),
-				ContextId: "c-1",
-				State:     gritzv1.A2ATaskState_A2A_TASK_STATE_FAILED,
-				Actor:     &gritzv1.Actor{Kind: "server"},
+			{TaskId: task, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+				Url:     "urn:gritz:a2a:context:c-1",
+				Details: map[string]string{"a2a_task_id": string(waiting.ID), "context_id": "c-1", "state": "failed"},
+				Source:  "a2a",
+				Type:    "failed",
 			}}},
-			{TaskId: task, Payload: &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-				A2ATaskId: string(question.ID),
-				ContextId: "c-1",
-				State:     gritzv1.A2ATaskState_A2A_TASK_STATE_FAILED,
-				Actor:     &gritzv1.Actor{Kind: "server"},
+			{TaskId: task, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+				Url:     "urn:gritz:a2a:context:c-1",
+				Details: map[string]string{"a2a_task_id": string(question.ID), "context_id": "c-1", "state": "failed"},
+				Source:  "a2a",
+				Type:    "failed",
 			}}},
 		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
-		protocmp.IgnoreFields(&gritzv1.A2ATaskPayload{}, "message"),
+		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
 		// The server fails them in a2atask ID order.
-		cmpopts.SortSlices(func(a, b *gritzv1.Event) bool { return a.GetA2ATask().GetA2ATaskId() < b.GetA2ATask().GetA2ATaskId() }),
+		cmpopts.SortSlices(func(a, b *gritzv1.Event) bool {
+			return a.GetExternal().GetDetails()["a2a_task_id"] < b.GetExternal().GetDetails()["a2a_task_id"]
+		}),
 	)
 }
 
@@ -1299,19 +1295,19 @@ func TestA2ATaskArchived(t *testing.T) {
 	assert.Equal(t, got.Status.State, a2a.TaskStateFailed)
 	assert.Assert(t, got.Status.Message != nil)
 	assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("the gritz task working on this was archived")})
-	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeA2ATask}})
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
 	assert.Assert(t, cmp.Len(events, 2))
 	assert.DeepEqual(t,
 		events[1],
-		&gritzv1.Event{TaskId: task, Payload: &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-			A2ATaskId: string(created.ID),
-			ContextId: "c-1",
-			State:     gritzv1.A2ATaskState_A2A_TASK_STATE_FAILED,
-			Actor:     &gritzv1.Actor{Kind: "server"},
+		&gritzv1.Event{TaskId: task, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+			Url:     "urn:gritz:a2a:context:c-1",
+			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1", "state": "failed"},
+			Source:  "a2a",
+			Type:    "failed",
 		}}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
-		protocmp.IgnoreFields(&gritzv1.A2ATaskPayload{}, "message"),
+		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
 	)
 
 	// Act - unarchive it.
@@ -1542,29 +1538,29 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 		},
 	})
 
-	// Assert - the task completes, with no third unreported event, and the a2atask
-	// fails.
+	// Assert - the task completes, with no third unreported event but an
+	// a2a failed event that doesn't wake it, and the a2atask fails.
 	got = h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_COMPLETED)
 	assert.Equal(t, got.Version, int64(3))
 	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
-	assert.Assert(t, cmp.Len(events, 3))
+	assert.Assert(t, cmp.Len(events, 4))
+	assert.DeepEqual(t,
+		events[3],
+		&gritzv1.Event{TaskId: task, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+			Url:     "urn:gritz:a2a:context:c-1",
+			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1", "state": "failed"},
+			Source:  "a2a",
+			Type:    "failed",
+		}}},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
+	)
 	failed := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.Equal(t, failed.Status.State, a2a.TaskStateFailed)
 	assert.Assert(t, failed.Status.Message != nil)
 	assert.DeepEqual(t, failed.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("agent stopped without finishing")})
-	assert.DeepEqual(t,
-		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeA2ATask}}),
-		[]*gritzv1.Event{{TaskId: task, Payload: &gritzv1.Event_A2ATask{A2ATask: &gritzv1.A2ATaskPayload{
-			A2ATaskId: string(created.ID),
-			ContextId: "c-1",
-			State:     gritzv1.A2ATaskState_A2A_TASK_STATE_FAILED,
-			Actor:     &gritzv1.Actor{Kind: "server"},
-		}}}},
-		protocmp.Transform(),
-		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
-		protocmp.IgnoreFields(&gritzv1.A2ATaskPayload{}, "message"),
-	)
 }
 
 // TestA2AStopCheck_Waiting has the agent answer the first restart with a

@@ -586,7 +586,6 @@ message Event {
     LinkPayload link = 9;
     CommandPayload command = 10;
     MessagePayload message = 11;
-    A2ATaskPayload a2a_task = 12;
   }
 
   reserved 5, 7;
@@ -619,6 +618,10 @@ message ExternalPayload {
 message MessagePayload {
   string text = 1;
   Actor actor = 2;
+  // Extra context defined by whoever wrote the message, shown on the task's
+  // timeline. A report on an A2A task sets `a2a_task_id`, `context_id` and
+  // `state`; other messages set none.
+  map<string, string> details = 3;
 }
 
 // The link event is the timeline source of truth; the task_links row it mirrors
@@ -676,31 +679,11 @@ message LifecyclePayload {
   repeated string fields = 6;
 }
 
-// A2ATaskPayload records a change to an A2A task the gritz task is
-// responsible for: a report its agent made with update_a2a_task (actor
-// "task"), or the server failing the A2A task (actor "server") because the
-// agent stopped without reporting on it after the last reminder, or because
-// the gritz task failed or was archived. It never wakes the task and is not
-// shown to the agent.
-message A2ATaskPayload {
-  string a2a_task_id = 1;
-  string context_id = 2;
-  // The A2A task's state after the change; never WAITING.
-  A2ATaskState state = 3;
-  // Whether the agent declared a wait: the state is WORKING and message is
-  // the reason.
-  bool waiting = 4;
-  // The A2A task's status message after the change.
-  string message = 5;
-  Actor actor = 6;
-}
-
 // Actor identifies who wrote a message or caused a lifecycle event.
 message Actor {
-  // One of "user", "router", "runner", "server" (the server acting on its
-  // own) or "task" (the task's own coding agent, the only kind whose messages
-  // are outbound). Empty for messages written as instructions before
-  // messages carried an actor; those are inbound.
+  // One of "user", "router", "runner" or "task" (the task's own coding agent,
+  // the only kind whose messages are outbound). Empty for messages written as
+  // instructions before messages carried an actor; those are inbound.
   string kind = 1;
   string name = 2;  // The user's name for a user actor; empty otherwise.
 }
