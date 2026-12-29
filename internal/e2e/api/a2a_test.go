@@ -19,6 +19,7 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/version"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -1434,10 +1435,8 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 	// then the unreported event the stop check wrote in response, then the
 	// start it queued.
 	timeline := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task})
-	assert.Assert(t, len(timeline) >= 3)
-	tail := timeline[len(timeline)-3:]
 	assert.DeepEqual(t,
-		tail[0].GetLifecycle(),
+		slicex.At(timeline, -3).GetLifecycle(),
 		&gritzv1.LifecyclePayload{
 			Kind:       gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_EXITED,
 			FromStatus: "Running",
@@ -1446,9 +1445,9 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.LifecyclePayload{}, "kind", "from_status", "to_status"),
 	)
-	assert.Equal(t, tail[1].Id, events[1].Id)
+	assert.Equal(t, slicex.At(timeline, -2).Id, events[1].Id)
 	assert.DeepEqual(t,
-		tail[2].GetCommand(),
+		slicex.At(timeline, -1).GetCommand(),
 		&gritzv1.CommandPayload{Command: gritzv1.TaskCommand_START, Version: 2},
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.CommandPayload{}, "command", "version"),
