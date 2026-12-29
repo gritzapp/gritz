@@ -3,47 +3,41 @@
 package customserver
 
 import (
+	"cmp"
 	"log/slog"
 	"net/http"
 
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
+	"go.uber.org/fx"
 )
 
 // Server handles the custom event webhook route.
 type Server struct {
-	log       *slog.Logger
-	store     *store.Store
-	publisher pubsub.Publisher
+	log   *slog.Logger
+	store *store.Store
+	jobs  *jobqueue.Client
 }
 
-// Options configures a Server.
-type Options struct {
-	Log       *slog.Logger
-	Store     *store.Store
-	Publisher pubsub.Publisher
+// Params configures a Server.
+type Params struct {
+	fx.In
+
+	Log   *slog.Logger `optional:"true"`
+	Store *store.Store
+	Jobs  *jobqueue.Client
 }
 
 // New returns a new Server.
-func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+func New(params Params) *Server {
 	return &Server{
-		log:       log,
-		store:     opts.Store,
-		publisher: opts.Publisher,
+		log:   cmp.Or(params.Log, slog.Default()),
+		store: params.Store,
+		jobs:  params.Jobs,
 	}
 }
 
-// WebhookHandler returns the HTTP handler for custom events. A custom source
-// has no channel back to the sender, so its router has no OnRouteOutcome: the
-// response's routed count is the sender's feedback.
+// WebhookHandler returns the HTTP handler for custom events.
 func (s *Server) WebhookHandler() http.Handler {
-	return &WebhookHandler{
-		Router: &eventrouter.Router{Log: s.log, Store: s.store, Publisher: s.publisher, Registry: eventrouter.DefaultSchemaRegistry},
-		Store:  s.store,
-	}
+	return &WebhookHandler{Events: s.jobs, Store: s.store}
 }

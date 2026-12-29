@@ -9,7 +9,9 @@ import (
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
+	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"google.golang.org/protobuf/proto"
@@ -56,7 +58,11 @@ func TestCreateAgent(t *testing.T) {
 				Claim:  "pr-owner",
 				Events: []*gritzv1.AgentLinkEvent{{Type: "pull_request_review_comment", Wake: true}, {Type: "pull_request_review"}, {Type: "pull_request_closed", Public: true, Wake: true}},
 			},
-			{Type: "github.pr", Events: []*gritzv1.AgentLinkEvent{{Type: "pull_request_closed"}}},
+			{
+				Type:     "github.pr",
+				Events:   []*gritzv1.AgentLinkEvent{{Type: "pull_request_closed"}},
+				Autolink: []string{"https://github.com/acme/app/pull/7/files", "https://github.com/acme/app/pull/8"},
+			},
 		},
 	}
 
@@ -68,6 +74,8 @@ func TestCreateAgent(t *testing.T) {
 	assert.Assert(t, resp.Agent.Id != 0)
 	want := proto.CloneOf(agent)
 	want.Id = resp.Agent.Id
+	// Autolink entries are saved canonical.
+	want.Links[2].Autolink = []string{"https://github.com/acme/app/pull/7", "https://github.com/acme/app/pull/8"}
 	assert.DeepEqual(t, resp.Agent, want, protocmp.Transform())
 	assert.DeepEqual(t,
 		h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: resp.Agent.Id}),
@@ -109,6 +117,7 @@ func TestCreateAgent_CustomEventType(t *testing.T) {
 			Source:    "custom",
 			Type:      "problem",
 			Label:     "Monitoring: Problem",
+			Public:    true,
 			Attrs:     []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}, {Key: "severity"}},
 			LinkTypes: []string{"custom.url"},
 		}},
@@ -126,7 +135,7 @@ func TestCreateAgent_CustomEventType(t *testing.T) {
 			Public:     true,
 			Link:       "custom.url",
 		}},
-		Links: []*gritzv1.AgentLink{{Type: "custom.url", Events: []*gritzv1.AgentLinkEvent{{Type: "problem"}}}},
+		Links: []*gritzv1.AgentLink{{Type: "custom.url", Events: []*gritzv1.AgentLinkEvent{{Type: "problem", Public: true}}}},
 	}
 
 	// Act
@@ -261,6 +270,90 @@ func TestCreateAgent_Invalid(t *testing.T) {
 				Links:     []*gritzv1.AgentLink{{Type: "github.issue", Events: []*gritzv1.AgentLinkEvent{{Type: "pull_request_review"}}}},
 			},
 			want: `link kind "github.issue": event type "github"/"pull_request_review" doesn't declare link type "github.issue"`,
+		},
+		{
+			name: "autolink not of the kind's link type",
+			agent: &gritzv1.Agent{
+				Name:      "a",
+				Workspace: "story",
+				Runner:    "runner-1",
+				Links:     []*gritzv1.AgentLink{{Type: "github.pr", Autolink: []string{"https://github.com/acme/app/issues/1"}}},
+			},
+			want: `link kind "github.pr": autolink: url "https://github.com/acme/app/issues/1" is not a GitHub: Pull Request, the link type of kind "github.pr"`,
+		},
+		{
+			name: "autolink listed twice once canonical",
+			agent: &gritzv1.Agent{
+				Name:      "a",
+				Workspace: "story",
+				Runner:    "runner-1",
+				Links:     []*gritzv1.AgentLink{{Type: "github.pr", Autolink: []string{"https://github.com/acme/app/pull/7", "https://github.com/acme/app/pull/7/files"}}},
+			},
+			want: `link kind "github.pr": autolink: duplicate url "https://github.com/acme/app/pull/7"`,
+		},
+		{
+			name: "reference listed twice",
+			agent: &gritzv1.Agent{
+				Name:      "a",
+				Workspace: "story",
+				Runner:    "runner-1",
+				Schedules: []*gritzv1.AgentSchedule{{Ref: "s1", CronExpr: "@daily"}},
+				Links:     []*gritzv1.AgentLink{{Type: model.LinkTypeSchedule, Autolink: []string{"gritz://reference/s1", "gritz://reference/s1"}}},
+			},
+			want: `link kind "gritz.schedule": autolink: duplicate url "gritz://reference/s1"`,
+		},
+		{
+			name: "autolink of a schedule that isn't the agent's",
+			agent: &gritzv1.Agent{
+				Name:      "a",
+				Workspace: "story",
+				Runner:    "runner-1",
+				Links:     []*gritzv1.AgentLink{{Type: model.LinkTypeSchedule, Autolink: []string{"gritz://schedule/1"}}},
+			},
+			want: `link kind "gritz.schedule": autolink: "gritz://schedule/1" is not a schedule of this agent`,
+		},
+		{
+			name: "reference with an empty ref",
+			agent: &gritzv1.Agent{
+				Name:      "a",
+				Workspace: "story",
+				Runner:    "runner-1",
+				Schedules: []*gritzv1.AgentSchedule{{CronExpr: "@daily"}},
+				Links:     []*gritzv1.AgentLink{{Type: model.LinkTypeSchedule, Autolink: []string{"gritz://reference/"}}},
+			},
+			want: `link kind "gritz.schedule": autolink: reference "gritz://reference/" matches no schedule's ref`,
+		},
+		{
+			name: "reference whose ref matches no schedule",
+			agent: &gritzv1.Agent{
+				Name:      "a",
+				Workspace: "story",
+				Runner:    "runner-1",
+				Schedules: []*gritzv1.AgentSchedule{{Ref: "s1", CronExpr: "@daily"}},
+				Links:     []*gritzv1.AgentLink{{Type: model.LinkTypeSchedule, Autolink: []string{"gritz://reference/s2"}}},
+			},
+			want: `link kind "gritz.schedule": autolink: reference "gritz://reference/s2" matches no schedule's ref`,
+		},
+		{
+			name: "ref listed twice",
+			agent: &gritzv1.Agent{
+				Name:      "a",
+				Workspace: "story",
+				Runner:    "runner-1",
+				Schedules: []*gritzv1.AgentSchedule{{Ref: "s1", CronExpr: "@daily"}, {CronExpr: "@daily"}, {Ref: "s1", CronExpr: "@hourly"}},
+			},
+			want: `schedule 3: duplicate ref "s1"`,
+		},
+		{
+			name: "reference outside a schedule kind",
+			agent: &gritzv1.Agent{
+				Name:      "a",
+				Workspace: "story",
+				Runner:    "runner-1",
+				Schedules: []*gritzv1.AgentSchedule{{Ref: "s1", CronExpr: "@daily"}},
+				Links:     []*gritzv1.AgentLink{{Type: "github.issue", Autolink: []string{"gritz://reference/s1"}}},
+			},
+			want: `link kind "github.issue": autolink: url "gritz://reference/s1" is not a GitHub: Issue, the link type of kind "github.issue"`,
 		},
 	}
 	for _, tt := range tests {
@@ -575,16 +668,23 @@ func TestAgentSchedules(t *testing.T) {
 		Workspace: harness.DefaultWorkspace,
 		Runner:    harness.DefaultRunner,
 		Schedules: []*gritzv1.AgentSchedule{
-			{Id: 4242, Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, LastTaskId: 7, Prompt: "Bump outdated dependencies."},
-			{Name: "Weekend bump", CronExpr: "0 9 * * 6"},
+			{Id: 4242, Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, LastTaskId: 7},
+			{Ref: "weekend", Name: "Weekend bump", CronExpr: "0 9 * * 6"},
 		},
+		Links: []*gritzv1.AgentLink{{
+			Type:     model.LinkTypeSchedule,
+			Events:   []*gritzv1.AgentLinkEvent{{Type: "schedule.fired", Wake: true}},
+			Autolink: []string{"gritz://reference/weekend"},
+		}},
 	}
 
 	// Act
 	resp, err := h.Org.Client.CreateAgent(t.Context(), &gritzv1.CreateAgentRequest{Agent: agent})
 
 	// Assert - every schedule is new: incoming ids and run state are ignored,
-	// an enabled one gets its next run, and an empty timezone is UTC.
+	// an enabled one gets its next run, and an empty timezone is UTC. The
+	// reference is replaced with the new schedule's URL, and no ref is
+	// returned.
 	assert.NilError(t, err)
 	got := resp.Agent.Schedules
 	assert.Assert(t, cmp.Len(got, 2))
@@ -593,11 +693,12 @@ func TestAgentSchedules(t *testing.T) {
 	assert.DeepEqual(t,
 		got,
 		[]*gritzv1.AgentSchedule{
-			{Id: got[0].Id, Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, NextRunAt: got[0].NextRunAt, Prompt: "Bump outdated dependencies."},
+			{Id: got[0].Id, Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, NextRunAt: got[0].NextRunAt},
 			{Id: got[1].Id, Name: "Weekend bump", CronExpr: "0 9 * * 6", Timezone: "UTC"},
 		},
 		protocmp.Transform(),
 	)
+	assert.DeepEqual(t, resp.Agent.Links[0].Autolink, []string{model.ScheduleURL(got[1].Id)})
 	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: resp.Agent.Id}), resp.Agent, protocmp.Transform())
 	assert.DeepEqual(t,
 		h.Org.ListAgents(&gritzv1.ListAgentsRequest{}),
@@ -627,27 +728,57 @@ func TestUpdateAgent_Schedules(t *testing.T) {
 	}})
 	a, b := agent.Schedules[0], agent.Schedules[1]
 
-	// Act - b renamed and moved first, a new d, and a left out.
+	// Act - b renamed and moved first, a new d, and a left out; b and d
+	// autolinked by reference.
 	agent.Schedules = []*gritzv1.AgentSchedule{
-		{Id: b.Id, Name: "b2", CronExpr: "@daily"},
-		{Name: "d", CronExpr: "@hourly"},
+		{Id: b.Id, Ref: "b", Name: "b2", CronExpr: "@daily"},
+		{Ref: "d", Name: "d", CronExpr: "@hourly"},
 	}
+	agent.Links = []*gritzv1.AgentLink{{
+		Type:     model.LinkTypeSchedule,
+		Autolink: []string{"gritz://reference/b", "gritz://reference/d"},
+	}}
 	resp, err := h.Org.Client.UpdateAgent(t.Context(), &gritzv1.UpdateAgentRequest{Agent: agent})
 
-	// Assert
+	// Assert - each reference is replaced with its schedule's URL, saved or
+	// new, and no ref is returned.
 	assert.NilError(t, err)
 	got := resp.Agent.Schedules
 	assert.Assert(t, cmp.Len(got, 2))
 	assert.Equal(t, got[0].Id, b.Id)
 	assert.Assert(t, got[1].Id != a.Id && got[1].Id != 0)
+	stored := h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: agent.Id})
 	assert.DeepEqual(t,
-		h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: agent.Id}).Schedules,
+		stored.Schedules,
 		[]*gritzv1.AgentSchedule{
 			{Id: b.Id, Name: "b2", CronExpr: "@daily", Timezone: "UTC"},
 			{Id: got[1].Id, Name: "d", CronExpr: "@hourly", Timezone: "UTC"},
 		},
 		protocmp.Transform(),
 	)
+	assert.DeepEqual(t, resp.Agent, stored, protocmp.Transform())
+	assert.DeepEqual(t, stored.Links[0].Autolink, []string{model.ScheduleURL(b.Id), model.ScheduleURL(got[1].Id)})
+
+	// Act - an autolink to a schedule removed in the same save.
+	agent = stored
+	agent.Schedules = agent.Schedules[1:]
+	_, err = h.Org.Client.UpdateAgent(t.Context(), &gritzv1.UpdateAgentRequest{Agent: agent})
+
+	// Assert
+	assert.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+	assert.ErrorContains(t, err, fmt.Sprintf("%q is not a schedule of this agent", model.ScheduleURL(b.Id)))
+
+	// Act - a saved schedule autolinked both by URL and by ref.
+	agent = h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: agent.Id})
+	agent.Schedules[0].Ref = "b"
+	agent.Links[0].Autolink = []string{model.ScheduleURL(b.Id), "gritz://reference/b"}
+	_, err = h.Org.Client.UpdateAgent(t.Context(), &gritzv1.UpdateAgentRequest{Agent: agent})
+
+	// Assert
+	assert.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+	assert.ErrorContains(t, err, fmt.Sprintf("%q and %q are the same schedule", model.ScheduleURL(b.Id), "gritz://reference/b"))
+
+	agent.Links = nil
 
 	// Act - another agent's schedule.
 	agent.Schedules = []*gritzv1.AgentSchedule{{Id: other.Schedules[0].Id, Name: "mine", CronExpr: "@daily"}}
@@ -715,6 +846,7 @@ func TestAgentSchedule_EditBetweenFires(t *testing.T) {
 		Workspace: harness.DefaultWorkspace,
 		Runner:    harness.DefaultRunner,
 		Prompt:    "Bump outdated dependencies.",
+		Triggers:  []*gritzv1.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
 		Schedules: []*gritzv1.AgentSchedule{{Name: "Nightly bump", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true}},
 	}})
 	sched := agent.Schedules[0]
@@ -723,7 +855,6 @@ func TestAgentSchedule_EditBetweenFires(t *testing.T) {
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	first := tasks[0]
-	assert.Equal(t, first.Name, "Nightly bump")
 	assert.Equal(t, fired.LastTaskId, first.Id)
 	assert.Assert(t, fired.LastRunAt != nil && fired.NextRunAt != nil)
 
@@ -764,18 +895,19 @@ func TestAgentSchedule_EditBetweenFires(t *testing.T) {
 			second = task
 		}
 	}
-	assert.Equal(t, second.Name, "Nightly bump v2")
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: second.Id}),
 		[]*gritzv1.Event{
 			{},
 			{},
-			{Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-				Text: "Bump outdated dependencies, then open a pull request.",
+			{},
+			{Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:  "Bump outdated dependencies, then open a pull request.",
+				Actor: &gritzv1.Actor{Kind: model.ActorKindRouter},
 			}}},
 		},
 		protocmp.Transform(),
-		cmpx.OnlyProtoFields(&gritzv1.Event{}, "instruction"),
+		cmpx.OnlyProtoFields(&gritzv1.Event{}, "message"),
 	)
 	assert.Equal(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: agent.Id}).Schedules[0].LastTaskId, second.Id)
 }

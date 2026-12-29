@@ -11,12 +11,12 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-// event returns event id of task 1, an instruction.
+// event returns event id of task 1, a message.
 func event(id int64) *gritzv1.Event {
 	return &gritzv1.Event{
 		Id:     id,
 		TaskId: 1,
-		Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
+		Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 			Text: "do it\nnow",
 		}},
 	}

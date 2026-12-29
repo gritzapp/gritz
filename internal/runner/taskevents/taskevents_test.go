@@ -99,11 +99,11 @@ func TestLog(t *testing.T) {
 	// Arrange
 	srv := newServer(2)
 	srv.Add(
-		&gritzv1.Event{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}},
-		&gritzv1.Event{Id: 2, TaskId: 20, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "b"}}},
-		&gritzv1.Event{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "c"}}},
-		&gritzv1.Event{Id: 4, TaskId: 20, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "d"}}},
-		&gritzv1.Event{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "e"}}},
+		&gritzv1.Event{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}},
+		&gritzv1.Event{Id: 2, TaskId: 20, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "b"}}},
+		&gritzv1.Event{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "c"}}},
+		&gritzv1.Event{Id: 4, TaskId: 20, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "d"}}},
+		&gritzv1.Event{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "e"}}},
 	)
 	client := srv.Client()
 	l := taskevents.New(taskevents.Options{
@@ -122,7 +122,7 @@ func TestLog(t *testing.T) {
 	assert.DeepEqual(t,
 		last,
 		[]*gritzv1.Event{
-			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "e"}}},
+			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "e"}}},
 		},
 		protocmp.Transform(),
 	)
@@ -140,9 +140,9 @@ func TestLog(t *testing.T) {
 	assert.DeepEqual(t,
 		events,
 		[]*gritzv1.Event{
-			{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}},
-			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "c"}}},
-			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "e"}}},
+			{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}},
+			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "c"}}},
+			{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "e"}}},
 		},
 		protocmp.Transform(),
 	)
@@ -151,8 +151,8 @@ func TestLog(t *testing.T) {
 	assert.DeepEqual(t,
 		events,
 		[]*gritzv1.Event{
-			{Id: 2, TaskId: 20, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "b"}}},
-			{Id: 4, TaskId: 20, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "d"}}},
+			{Id: 2, TaskId: 20, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "b"}}},
+			{Id: 4, TaskId: 20, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "d"}}},
 		},
 		protocmp.Transform(),
 	)
@@ -164,8 +164,8 @@ func TestLog_Restart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runner.db")
 	srv := newServer(10)
 	srv.Add(
-		&gritzv1.Event{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}},
-		&gritzv1.Event{Id: 2, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "b"}}},
+		&gritzv1.Event{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}},
+		&gritzv1.Event{Id: 2, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "b"}}},
 	)
 	first, err := runnerstore.Open(path)
 	assert.NilError(t, err)
@@ -179,7 +179,7 @@ func TestLog_Restart(t *testing.T) {
 	assert.NilError(t, err)
 	assert.ErrorIs(t, stop(), context.Canceled)
 	assert.NilError(t, first.Close())
-	srv.Add(&gritzv1.Event{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "c"}}})
+	srv.Add(&gritzv1.Event{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "c"}}})
 
 	// Act - a second Log opens the same database.
 	client := srv.Client()
@@ -196,7 +196,7 @@ func TestLog_Restart(t *testing.T) {
 	assert.DeepEqual(t,
 		events,
 		[]*gritzv1.Event{
-			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "c"}}},
+			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "c"}}},
 		},
 		protocmp.Transform(),
 	)
@@ -244,7 +244,7 @@ func TestLog_Tasks(t *testing.T) {
 	srv := newServer(1)
 	srv.Add(
 		&gritzv1.Event{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{Command: gritzv1.TaskCommand_START, Version: 1}}},
-		&gritzv1.Event{Id: 2, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}},
+		&gritzv1.Event{Id: 2, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}},
 		&gritzv1.Event{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{Kind: gritzv1.LifecycleKind_LIFECYCLE_KIND_ARCHIVED}}},
 		&gritzv1.Event{Id: 4, TaskId: 10, Payload: &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{Kind: gritzv1.LifecycleKind_LIFECYCLE_KIND_UNARCHIVED}}},
 		&gritzv1.Event{Id: 5, TaskId: 10, Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{Command: gritzv1.TaskCommand_STOP, Version: 2}}},
@@ -276,7 +276,7 @@ func TestStreamRead_Blocks(t *testing.T) {
 	t.Parallel()
 	// Arrange - event 1 is replicated.
 	srv := newServer(10)
-	srv.Add(&gritzv1.Event{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}})
+	srv.Add(&gritzv1.Event{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}})
 	l := taskevents.New(taskevents.Options{
 		Store:    openStore(t, filepath.Join(t.TempDir(), "runner.db")),
 		Client:   srv.Client(),
@@ -301,8 +301,8 @@ func TestStreamRead_Blocks(t *testing.T) {
 		done <- result{events, err}
 	}()
 	srv.Add(
-		&gritzv1.Event{Id: 2, TaskId: 20, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "b"}}},
-		&gritzv1.Event{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "c"}}},
+		&gritzv1.Event{Id: 2, TaskId: 20, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "b"}}},
+		&gritzv1.Event{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "c"}}},
 	)
 	l.Wake()
 	got := <-done
@@ -313,7 +313,7 @@ func TestStreamRead_Blocks(t *testing.T) {
 	assert.DeepEqual(t,
 		got.events,
 		[]*gritzv1.Event{
-			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "c"}}},
+			{Id: 3, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "c"}}},
 		},
 		protocmp.Transform(),
 	)
@@ -339,7 +339,7 @@ func TestLog_PollInterval(t *testing.T) {
 	})
 
 	// Act - an event becomes readable with no Wake.
-	srv.Add(&gritzv1.Event{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}})
+	srv.Add(&gritzv1.Event{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}})
 	events, err := l.Stream(10).Read(t.Context(), 0)
 
 	// Assert
@@ -347,7 +347,7 @@ func TestLog_PollInterval(t *testing.T) {
 	assert.DeepEqual(t,
 		events,
 		[]*gritzv1.Event{
-			{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "a"}}},
+			{Id: 1, TaskId: 10, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "a"}}},
 		},
 		protocmp.Transform(),
 	)

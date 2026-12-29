@@ -3,6 +3,7 @@
 package atlassianserver
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -12,10 +13,10 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthlink"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
+	"go.uber.org/fx"
 	"golang.org/x/oauth2"
 )
 
@@ -26,32 +27,37 @@ type Server struct {
 	baseURL      string
 	clientID     string
 	clientSecret string
-	publisher    pubsub.Publisher
+	jobs         *jobqueue.Client
 }
 
-// Options configures a Server.
-type Options struct {
-	Log          *slog.Logger
-	Store        *store.Store
+// Params configures a Server.
+type Params struct {
+	fx.In
+
+	Log    *slog.Logger `optional:"true"`
+	Config Config
+	Store  *store.Store
+	Jobs   *jobqueue.Client
+}
+
+// Config is the Atlassian OAuth client used for account linking.
+type Config struct {
+	// BaseURL is the server's public URL, which the OAuth redirect and the
+	// webhook URLs are built on.
 	BaseURL      string
 	ClientID     string
 	ClientSecret string
-	Publisher    pubsub.Publisher
 }
 
 // New returns a new Server.
-func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+func New(params Params) *Server {
 	return &Server{
-		log:          log,
-		store:        opts.Store,
-		baseURL:      opts.BaseURL,
-		clientID:     opts.ClientID,
-		clientSecret: opts.ClientSecret,
-		publisher:    opts.Publisher,
+		log:          cmp.Or(params.Log, slog.Default()),
+		store:        params.Store,
+		baseURL:      params.Config.BaseURL,
+		clientID:     params.Config.ClientID,
+		clientSecret: params.Config.ClientSecret,
+		jobs:         params.Jobs,
 	}
 }
 
@@ -99,10 +105,7 @@ func (s *Server) OAuthLink() *oauthlink.Handler {
 
 // WebhookHandler returns the HTTP handler for Atlassian/Jira webhook events.
 func (s *Server) WebhookHandler() http.Handler {
-	return &WebhookHandler{
-		Router: &eventrouter.Router{Log: s.log, Store: s.store, Publisher: s.publisher, Registry: eventrouter.DefaultSchemaRegistry},
-		Store:  s.store,
-	}
+	return &WebhookHandler{Events: s.jobs, Store: s.store}
 }
 
 // WebhookURL returns the webhook URL for the given org.

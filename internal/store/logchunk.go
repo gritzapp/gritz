@@ -2,12 +2,12 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
 	"github.com/gritzapp/gritz/internal/x/pagination"
+	"github.com/jackc/pgx/v5"
 )
 
 // CreateLogChunk inserts a single log chunk and stamps it with its assigned ID
@@ -15,7 +15,7 @@ import (
 // with a single in-flight sender, so id order is write order by construction —
 // the ordering the transcript depends on rests on nothing but the bigserial.
 // A caller wanting several inserts to commit together passes a tx.
-func (s *Store) CreateLogChunk(ctx context.Context, tx *sql.Tx, chunk *model.LogChunk) error {
+func (s *Store) CreateLogChunk(ctx context.Context, tx pgx.Tx, chunk *model.LogChunk) error {
 	createdAt := time.Now().UTC()
 	id, err := s.q(tx).CreateLogChunk(ctx, sqlc.CreateLogChunkParams{
 		OrgID:     chunk.OrgID,
@@ -52,7 +52,7 @@ type ListLogChunksByTaskPageParams struct {
 // Older reads the Desc SQL and Newer the Asc SQL.
 type logChunkSource struct {
 	store  *Store
-	tx     *sql.Tx
+	tx     pgx.Tx
 	params ListLogChunksByTaskPageParams
 }
 
@@ -102,7 +102,7 @@ func (src logChunkSource) Cursor(c *model.LogChunk) logChunkCursor {
 // cursor keyset (id), the page-size bounds, and the opaque token format. A bad
 // PageSize or an undecodable PageToken surfaces as a wrapped
 // pagination.ErrInvalidRequest; query failures surface as-is.
-func (s *Store) ListLogChunksByTaskPage(ctx context.Context, tx *sql.Tx, p ListLogChunksByTaskPageParams) (*pagination.HistoryPage[*model.LogChunk], error) {
+func (s *Store) ListLogChunksByTaskPage(ctx context.Context, tx pgx.Tx, p ListLogChunksByTaskPageParams) (*pagination.HistoryPage[*model.LogChunk], error) {
 	// Same bounds as the timeline: chunks are dense and each one is small
 	// relative to a page of events.
 	return pagination.History(ctx, logChunkSource{store: s, tx: tx, params: p}, pagination.Options{

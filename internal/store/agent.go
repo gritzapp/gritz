@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -10,10 +9,11 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/sqlc"
+	"github.com/jackc/pgx/v5"
 )
 
 // CreateAgent inserts a and its schedules, and sets their IDs.
-func (s *Store) CreateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) error {
+func (s *Store) CreateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) error {
 	cols, err := marshalAgent(a)
 	if err != nil {
 		return err
@@ -45,8 +45,8 @@ func (s *Store) CreateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) err
 }
 
 // GetAgent returns the org's agent by ID, with its schedules, or
-// sql.ErrNoRows when it is deleted or the org has none.
-func (s *Store) GetAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) (*model.Agent, error) {
+// pgx.ErrNoRows when it is deleted or the org has none.
+func (s *Store) GetAgent(ctx context.Context, tx pgx.Tx, orgID, id int64) (*model.Agent, error) {
 	row, err := s.q(tx).GetAgent(ctx, sqlc.GetAgentParams{OrgID: orgID, ID: id})
 	if err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func (s *Store) GetAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) (*mod
 
 // ListAgents returns the org's live agents with their schedules, ordered by
 // name and ID.
-func (s *Store) ListAgents(ctx context.Context, tx *sql.Tx, orgID int64) ([]*model.Agent, error) {
+func (s *Store) ListAgents(ctx context.Context, tx pgx.Tx, orgID int64) ([]*model.Agent, error) {
 	rows, err := s.q(tx).ListAgents(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func (s *Store) ListAgents(ctx context.Context, tx *sql.Tx, orgID int64) ([]*mod
 // LockAgentSchedules locks the org's agent's schedules until tx ends and
 // returns them by ID. UpdateAgent and DeleteAgent take these locks before the
 // agent's, the order the scheduler takes them in.
-func (s *Store) LockAgentSchedules(ctx context.Context, tx *sql.Tx, orgID, agentID int64) (map[int64]*model.Schedule, error) {
+func (s *Store) LockAgentSchedules(ctx context.Context, tx pgx.Tx, orgID, agentID int64) (map[int64]*model.Schedule, error) {
 	if tx == nil {
 		panic("store: LockAgentSchedules requires a transaction")
 	}
@@ -114,63 +114,13 @@ func (s *Store) LockAgentSchedules(ctx context.Context, tx *sql.Tx, orgID, agent
 	return scheds, nil
 }
 
-// EventAgent is a live agent of an org an event routes in, and whether the
-// routing actor is a member of that org. A non-member org admits only public
-// triggers and public events of link kinds.
-type EventAgent struct {
-	Agent    *model.Agent
-	IsMember bool
-}
-
-// ListAgentsForEvent returns the live agents of every org an event of the
-// actor userID routes in, ordered by org, name and ID. Those orgs are every
-// org the user is a member of (IsMember true), and the passed-in orgs the user
-// is NOT a member of (IsMember false). Membership wins on overlap. An empty
-// orgs slice reduces this to the member orgs, and an empty userID to the
-// passed-in ones. An org with no live agent has no rows.
-func (s *Store) ListAgentsForEvent(ctx context.Context, tx *sql.Tx, userID string, orgs []int64) ([]EventAgent, error) {
-	rows, err := s.q(tx).ListAgentsForEvent(ctx, sqlc.ListAgentsForEventParams{
-		UserID: userID,
-		OrgIds: orgs,
-	})
-	if err != nil {
-		return nil, err
-	}
-	var agents []EventAgent
-	for _, row := range rows {
-		a, err := toModelAgent(sqlc.Agent{
-			ID:           row.ID,
-			OrgID:        row.OrgID,
-			Name:         row.Name,
-			Workspace:    row.Workspace,
-			Runner:       row.Runner,
-			Prompt:       row.Prompt,
-			AutoArchive:  row.AutoArchive,
-			Variables:    row.Variables,
-			Triggers:     row.Triggers,
-			Links:        row.Links,
-			CreatedAt:    row.CreatedAt,
-			UpdatedAt:    row.UpdatedAt,
-			DeletedAt:    row.DeletedAt,
-			Features:     row.Features,
-			MonogramHue:  row.MonogramHue,
-			MonogramText: row.MonogramText,
-		})
-		if err != nil {
-			return nil, err
-		}
-		agents = append(agents, EventAgent{Agent: a, IsMember: row.IsMember})
-	}
-	return agents, nil
-}
-
 // UpdateAgent replaces the stored agent with a, matched by a.ID and a.OrgID.
 // Its schedules are updated by ID, inserted without one (setting their IDs),
 // and deleted when a leaves them out; each is written as is, run state
-// included, at its index in a.Schedules. It returns sql.ErrNoRows when the
+// included, at its index in a.Schedules. It returns pgx.ErrNoRows when the
 // agent is deleted or the org has none, and an error for a schedule ID that
 // isn't one of the agent's.
-func (s *Store) UpdateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) error {
+func (s *Store) UpdateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) error {
 	cols, err := marshalAgent(a)
 	if err != nil {
 		return err
@@ -194,7 +144,7 @@ func (s *Store) UpdateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) err
 		return err
 	}
 	if n == 0 {
-		return sql.ErrNoRows
+		return pgx.ErrNoRows
 	}
 	// Non-nil: a NULL array would keep every schedule.
 	keep := []int64{}
@@ -224,7 +174,6 @@ func (s *Store) UpdateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) err
 			CronExpr:   sched.CronExpr,
 			Timezone:   sched.Timezone,
 			Enabled:    sched.Enabled,
-			Prompt:     sched.Prompt,
 			NextRunAt:  nullTime(sched.NextRunAt),
 			LastRunAt:  nullTime(sched.LastRunAt),
 			LastTaskID: nullInt64(sched.LastTaskID),
@@ -242,9 +191,18 @@ func (s *Store) UpdateAgent(ctx context.Context, tx *sql.Tx, a *model.Agent) err
 	return nil
 }
 
+// UpdateAgentLinks writes a's links to its row, written earlier in tx.
+func (s *Store) UpdateAgentLinks(ctx context.Context, tx pgx.Tx, a *model.Agent) error {
+	links, err := json.Marshal(a.Links)
+	if err != nil {
+		return fmt.Errorf("marshal agent links: %w", err)
+	}
+	return s.q(tx).UpdateAgentLinks(ctx, sqlc.UpdateAgentLinksParams{Links: links, ID: a.ID, OrgID: a.OrgID})
+}
+
 // insertAgentSchedule inserts sched as the schedule at position i of a, and
 // sets its ID.
-func (s *Store) insertAgentSchedule(ctx context.Context, tx *sql.Tx, a *model.Agent, i int, sched *model.Schedule) error {
+func (s *Store) insertAgentSchedule(ctx context.Context, tx pgx.Tx, a *model.Agent, i int, sched *model.Schedule) error {
 	sched.OrgID, sched.AgentID = a.OrgID, a.ID
 	id, err := s.q(tx).InsertAgentSchedule(ctx, sqlc.InsertAgentScheduleParams{
 		OrgID:      a.OrgID,
@@ -254,7 +212,6 @@ func (s *Store) insertAgentSchedule(ctx context.Context, tx *sql.Tx, a *model.Ag
 		CronExpr:   sched.CronExpr,
 		Timezone:   sched.Timezone,
 		Enabled:    sched.Enabled,
-		Prompt:     sched.Prompt,
 		NextRunAt:  nullTime(sched.NextRunAt),
 		LastRunAt:  nullTime(sched.LastRunAt),
 		LastTaskID: nullInt64(sched.LastTaskID),
@@ -273,11 +230,11 @@ var ErrAgentInUse = errors.New("agent in use")
 // DeleteAgent deletes the org's agent's schedules and soft-deletes the agent
 // in tx, after which no method sees it: its row stays, so its archived tasks
 // keep referencing it. It returns ErrAgentInUse while an unarchived task
-// belongs to it, and sql.ErrNoRows when the org has no such live agent. It
+// belongs to it, and pgx.ErrNoRows when the org has no such live agent. It
 // locks the agent's schedules, then the agent, so a fire in flight finishes
 // first; a concurrent LockLiveAgent holder likewise finishes creating or
 // unarchiving its task before the check, which then sees that task.
-func (s *Store) DeleteAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) error {
+func (s *Store) DeleteAgent(ctx context.Context, tx pgx.Tx, orgID, id int64) error {
 	if _, err := s.LockAgentSchedules(ctx, tx, orgID, id); err != nil {
 		return err
 	}
@@ -304,10 +261,10 @@ func (s *Store) DeleteAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) er
 }
 
 // LockLiveAgent share-locks the org's agent until tx ends, and returns
-// sql.ErrNoRows when it is deleted or the org has none. Creating or
+// pgx.ErrNoRows when it is deleted or the org has none. Creating or
 // unarchiving a task of the agent holds it, so DeleteAgent can't delete an
 // agent an unarchived task belongs to.
-func (s *Store) LockLiveAgent(ctx context.Context, tx *sql.Tx, orgID, id int64) error {
+func (s *Store) LockLiveAgent(ctx context.Context, tx pgx.Tx, orgID, id int64) error {
 	if tx == nil {
 		panic("store: LockLiveAgent requires a transaction")
 	}

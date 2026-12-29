@@ -7,13 +7,13 @@ import (
 
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"google.golang.org/protobuf/types/known/durationpb"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 //go:generate stringer -type=TaskStatus -trimprefix=TaskStatus
 
-// TaskStatus represents the current state of a task.
+// TaskStatus represents the current state of a task. Its values are the
+// gritzv1.TaskStatus enum's: importing the generated proto package for enum
+// values is the one accepted exception to model not depending on it.
 type TaskStatus int32
 
 const (
@@ -49,7 +49,9 @@ func (s TaskStatus) IsTerminal() bool {
 
 //go:generate stringer -type=TaskCommand -trimprefix=TaskCommand
 
-// TaskCommand represents a command to be executed by the runner.
+// TaskCommand represents a command to be executed by the runner. Its values
+// are the gritzv1.TaskCommand enum's: importing the generated proto package
+// for enum values is the one accepted exception to model not depending on it.
 type TaskCommand int32
 
 const (
@@ -60,8 +62,8 @@ const (
 	TaskCommandReset   TaskCommand = TaskCommand(gritzv1.TaskCommand_RESET)
 )
 
-// Task represents a task in the system. Instructions are no longer a Task field —
-// they are instruction events in the task's stream (see InstructionPayload).
+// Task represents a task in the system. Messages to it are not a Task field —
+// they are message events in the task's stream (see MessagePayload).
 type Task struct {
 	ID        int64       `json:"id"`
 	Name      string      `json:"name"`
@@ -133,65 +135,6 @@ func (t *Task) ScopeAttr() []authscope.Attr {
 	}
 }
 
-// Proto converts a Task to its protobuf representation.
-func (t *Task) Proto(baseURL string) *gritzv1.Task {
-	return &gritzv1.Task{
-		Id:           t.ID,
-		Name:         t.Name,
-		Runner:       t.Runner,
-		Workspace:    t.Workspace,
-		Status:       gritzv1.TaskStatus(t.Status),
-		Command:      gritzv1.TaskCommand(t.Command),
-		Version:      t.Version,
-		Archived:     t.Archived,
-		Url:          TaskURL(baseURL, t.ID, t.OrgID),
-		BadgeUrl:     TaskBadgeURL(baseURL, t.ID),
-		CreatedAt:    timestamppb.New(t.CreatedAt),
-		UpdatedAt:    timestamppb.New(t.UpdatedAt),
-		AutoArchive:  durationpb.New(t.AutoArchive),
-		ShellSession: t.ShellSession,
-		AgentId:      t.AgentID,
-		Variables:    t.Variables,
-		Features:     t.Features,
-		Actions: &gritzv1.TaskActions{
-			Archive:   t.CanArchive(),
-			Unarchive: t.CanUnarchive(),
-			Cancel:    t.CanCancel(),
-			Restart:   t.CanRestart(),
-			Start:     t.CanStart(),
-			Reset_:    t.CanReset(),
-		},
-	}
-}
-
-// TaskFromProto converts a protobuf Task to a model Task.
-func TaskFromProto(pb *gritzv1.Task) *Task {
-	var createdAt, updatedAt time.Time
-	if pb.CreatedAt != nil {
-		createdAt = pb.CreatedAt.AsTime()
-	}
-	if pb.UpdatedAt != nil {
-		updatedAt = pb.UpdatedAt.AsTime()
-	}
-	return &Task{
-		ID:           pb.Id,
-		Name:         pb.Name,
-		Runner:       pb.Runner,
-		Workspace:    pb.Workspace,
-		Status:       TaskStatus(pb.Status),
-		Command:      TaskCommand(pb.Command),
-		Version:      pb.Version,
-		Archived:     pb.Archived,
-		CreatedAt:    createdAt,
-		UpdatedAt:    updatedAt,
-		AutoArchive:  pb.AutoArchive.AsDuration(),
-		ShellSession: pb.ShellSession,
-		AgentID:      pb.AgentId,
-		Variables:    pb.Variables,
-		Features:     pb.Features,
-	}
-}
-
 // RunnerEventType represents the type of event reported by the runner.
 type RunnerEventType string
 
@@ -212,28 +155,6 @@ type RunnerEvent struct {
 	// It is populated only for "failed" events and automatic "reset" events,
 	// and is empty otherwise.
 	Reason string
-}
-
-// Proto converts a RunnerEvent to its protobuf representation.
-func (r *RunnerEvent) Proto() *gritzv1.RunnerEvent {
-	return &gritzv1.RunnerEvent{
-		TaskId:    r.TaskID,
-		Event:     string(r.Event),
-		Version:   r.Version,
-		Reconcile: r.Reconcile,
-		Reason:    r.Reason,
-	}
-}
-
-// RunnerEventFromProto converts a protobuf RunnerEvent to a model RunnerEvent.
-func RunnerEventFromProto(pb *gritzv1.RunnerEvent) RunnerEvent {
-	return RunnerEvent{
-		TaskID:    pb.TaskId,
-		Event:     RunnerEventType(pb.Event),
-		Version:   pb.Version,
-		Reconcile: pb.Reconcile,
-		Reason:    pb.Reason,
-	}
 }
 
 // ApplyRunnerEvent applies a runner event to the task, updating its status

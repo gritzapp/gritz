@@ -1,4 +1,4 @@
-import type { EventTypeDef } from '@/gen/gritz/v1/gritz_pb'
+import type { AttrDef, EventTypeDef } from '@/gen/gritz/v1/gritz_pb'
 
 // Stable id for a (source, type) event-type pair, used as the dropdown value.
 export function eventTypeId(source: string, type: string): string {
@@ -12,4 +12,10 @@ export function findEventType(
   type: string,
 ): EventTypeDef | undefined {
   return eventTypes.find((t) => t.source === source && t.type === type)
+}
+
+// The name an attr is shown by: its label, or its key when it has none.
+// Custom event types may leave an attr's label blank.
+export function attrName(attr: Pick<AttrDef, 'key' | 'label'>): string {
+  return attr.label.trim() || attr.key
 }

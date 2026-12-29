@@ -22,6 +22,9 @@ var _ Client = &ClientMock{}
 //			AddOrgMemberFunc: func(contextMoqParam context.Context, addOrgMemberRequest *gritzv1.AddOrgMemberRequest) (*gritzv1.AddOrgMemberResponse, error) {
 //				panic("mock out the AddOrgMember method")
 //			},
+//			AddPagerDutyWebhookFunc: func(contextMoqParam context.Context, addPagerDutyWebhookRequest *gritzv1.AddPagerDutyWebhookRequest) (*gritzv1.AddPagerDutyWebhookResponse, error) {
+//				panic("mock out the AddPagerDutyWebhook method")
+//			},
 //			AppendLogChunkFunc: func(contextMoqParam context.Context, appendLogChunkRequest *gritzv1.AppendLogChunkRequest) (*gritzv1.AppendLogChunkResponse, error) {
 //				panic("mock out the AppendLogChunk method")
 //			},
@@ -66,6 +69,15 @@ var _ Client = &ClientMock{}
 //			},
 //			DeleteOrgFunc: func(contextMoqParam context.Context, deleteOrgRequest *gritzv1.DeleteOrgRequest) (*gritzv1.DeleteOrgResponse, error) {
 //				panic("mock out the DeleteOrg method")
+//			},
+//			DeletePagerDutyWebhookFunc: func(contextMoqParam context.Context, deletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error) {
+//				panic("mock out the DeletePagerDutyWebhook method")
+//			},
+//			DisableLinkFunc: func(contextMoqParam context.Context, disableLinkRequest *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error) {
+//				panic("mock out the DisableLink method")
+//			},
+//			FireScheduleFunc: func(contextMoqParam context.Context, fireScheduleRequest *gritzv1.FireScheduleRequest) (*gritzv1.FireScheduleResponse, error) {
+//				panic("mock out the FireSchedule method")
 //			},
 //			GenerateAtlassianWebhookSecretFunc: func(contextMoqParam context.Context, generateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest) (*gritzv1.GenerateAtlassianWebhookSecretResponse, error) {
 //				panic("mock out the GenerateAtlassianWebhookSecret method")
@@ -145,6 +157,9 @@ var _ Client = &ClientMock{}
 //			RemoveOrgMemberFunc: func(contextMoqParam context.Context, removeOrgMemberRequest *gritzv1.RemoveOrgMemberRequest) (*gritzv1.RemoveOrgMemberResponse, error) {
 //				panic("mock out the RemoveOrgMember method")
 //			},
+//			ReplyFunc: func(contextMoqParam context.Context, replyRequest *gritzv1.ReplyRequest) (*gritzv1.ReplyResponse, error) {
+//				panic("mock out the Reply method")
+//			},
 //			ResetSandboxFunc: func(contextMoqParam context.Context, resetSandboxRequest *gritzv1.ResetSandboxRequest) (*gritzv1.ResetSandboxResponse, error) {
 //				panic("mock out the ResetSandbox method")
 //			},
@@ -175,9 +190,6 @@ var _ Client = &ClientMock{}
 //			UpdateTaskFunc: func(contextMoqParam context.Context, updateTaskRequest *gritzv1.UpdateTaskRequest) (*gritzv1.UpdateTaskResponse, error) {
 //				panic("mock out the UpdateTask method")
 //			},
-//			UploadLogsFunc: func(contextMoqParam context.Context, uploadLogsRequest *gritzv1.UploadLogsRequest) (*gritzv1.UploadLogsResponse, error) {
-//				panic("mock out the UploadLogs method")
-//			},
 //		}
 //
 //		// use mockedClient in code that requires Client
@@ -187,6 +199,9 @@ var _ Client = &ClientMock{}
 type ClientMock struct {
 	// AddOrgMemberFunc mocks the AddOrgMember method.
 	AddOrgMemberFunc func(contextMoqParam context.Context, addOrgMemberRequest *gritzv1.AddOrgMemberRequest) (*gritzv1.AddOrgMemberResponse, error)
+
+	// AddPagerDutyWebhookFunc mocks the AddPagerDutyWebhook method.
+	AddPagerDutyWebhookFunc func(contextMoqParam context.Context, addPagerDutyWebhookRequest *gritzv1.AddPagerDutyWebhookRequest) (*gritzv1.AddPagerDutyWebhookResponse, error)
 
 	// AppendLogChunkFunc mocks the AppendLogChunk method.
 	AppendLogChunkFunc func(contextMoqParam context.Context, appendLogChunkRequest *gritzv1.AppendLogChunkRequest) (*gritzv1.AppendLogChunkResponse, error)
@@ -232,6 +247,15 @@ type ClientMock struct {
 
 	// DeleteOrgFunc mocks the DeleteOrg method.
 	DeleteOrgFunc func(contextMoqParam context.Context, deleteOrgRequest *gritzv1.DeleteOrgRequest) (*gritzv1.DeleteOrgResponse, error)
+
+	// DeletePagerDutyWebhookFunc mocks the DeletePagerDutyWebhook method.
+	DeletePagerDutyWebhookFunc func(contextMoqParam context.Context, deletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error)
+
+	// DisableLinkFunc mocks the DisableLink method.
+	DisableLinkFunc func(contextMoqParam context.Context, disableLinkRequest *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error)
+
+	// FireScheduleFunc mocks the FireSchedule method.
+	FireScheduleFunc func(contextMoqParam context.Context, fireScheduleRequest *gritzv1.FireScheduleRequest) (*gritzv1.FireScheduleResponse, error)
 
 	// GenerateAtlassianWebhookSecretFunc mocks the GenerateAtlassianWebhookSecret method.
 	GenerateAtlassianWebhookSecretFunc func(contextMoqParam context.Context, generateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest) (*gritzv1.GenerateAtlassianWebhookSecretResponse, error)
@@ -311,6 +335,9 @@ type ClientMock struct {
 	// RemoveOrgMemberFunc mocks the RemoveOrgMember method.
 	RemoveOrgMemberFunc func(contextMoqParam context.Context, removeOrgMemberRequest *gritzv1.RemoveOrgMemberRequest) (*gritzv1.RemoveOrgMemberResponse, error)
 
+	// ReplyFunc mocks the Reply method.
+	ReplyFunc func(contextMoqParam context.Context, replyRequest *gritzv1.ReplyRequest) (*gritzv1.ReplyResponse, error)
+
 	// ResetSandboxFunc mocks the ResetSandbox method.
 	ResetSandboxFunc func(contextMoqParam context.Context, resetSandboxRequest *gritzv1.ResetSandboxRequest) (*gritzv1.ResetSandboxResponse, error)
 
@@ -341,9 +368,6 @@ type ClientMock struct {
 	// UpdateTaskFunc mocks the UpdateTask method.
 	UpdateTaskFunc func(contextMoqParam context.Context, updateTaskRequest *gritzv1.UpdateTaskRequest) (*gritzv1.UpdateTaskResponse, error)
 
-	// UploadLogsFunc mocks the UploadLogs method.
-	UploadLogsFunc func(contextMoqParam context.Context, uploadLogsRequest *gritzv1.UploadLogsRequest) (*gritzv1.UploadLogsResponse, error)
-
 	// calls tracks calls to the methods.
 	calls struct {
 		// AddOrgMember holds details about calls to the AddOrgMember method.
@@ -352,6 +376,13 @@ type ClientMock struct {
 			ContextMoqParam context.Context
 			// AddOrgMemberRequest is the addOrgMemberRequest argument value.
 			AddOrgMemberRequest *gritzv1.AddOrgMemberRequest
+		}
+		// AddPagerDutyWebhook holds details about calls to the AddPagerDutyWebhook method.
+		AddPagerDutyWebhook []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// AddPagerDutyWebhookRequest is the addPagerDutyWebhookRequest argument value.
+			AddPagerDutyWebhookRequest *gritzv1.AddPagerDutyWebhookRequest
 		}
 		// AppendLogChunk holds details about calls to the AppendLogChunk method.
 		AppendLogChunk []struct {
@@ -457,6 +488,27 @@ type ClientMock struct {
 			ContextMoqParam context.Context
 			// DeleteOrgRequest is the deleteOrgRequest argument value.
 			DeleteOrgRequest *gritzv1.DeleteOrgRequest
+		}
+		// DeletePagerDutyWebhook holds details about calls to the DeletePagerDutyWebhook method.
+		DeletePagerDutyWebhook []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// DeletePagerDutyWebhookRequest is the deletePagerDutyWebhookRequest argument value.
+			DeletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest
+		}
+		// DisableLink holds details about calls to the DisableLink method.
+		DisableLink []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// DisableLinkRequest is the disableLinkRequest argument value.
+			DisableLinkRequest *gritzv1.DisableLinkRequest
+		}
+		// FireSchedule holds details about calls to the FireSchedule method.
+		FireSchedule []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// FireScheduleRequest is the fireScheduleRequest argument value.
+			FireScheduleRequest *gritzv1.FireScheduleRequest
 		}
 		// GenerateAtlassianWebhookSecret holds details about calls to the GenerateAtlassianWebhookSecret method.
 		GenerateAtlassianWebhookSecret []struct {
@@ -640,6 +692,13 @@ type ClientMock struct {
 			// RemoveOrgMemberRequest is the removeOrgMemberRequest argument value.
 			RemoveOrgMemberRequest *gritzv1.RemoveOrgMemberRequest
 		}
+		// Reply holds details about calls to the Reply method.
+		Reply []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// ReplyRequest is the replyRequest argument value.
+			ReplyRequest *gritzv1.ReplyRequest
+		}
 		// ResetSandbox holds details about calls to the ResetSandbox method.
 		ResetSandbox []struct {
 			// ContextMoqParam is the contextMoqParam argument value.
@@ -710,15 +769,9 @@ type ClientMock struct {
 			// UpdateTaskRequest is the updateTaskRequest argument value.
 			UpdateTaskRequest *gritzv1.UpdateTaskRequest
 		}
-		// UploadLogs holds details about calls to the UploadLogs method.
-		UploadLogs []struct {
-			// ContextMoqParam is the contextMoqParam argument value.
-			ContextMoqParam context.Context
-			// UploadLogsRequest is the uploadLogsRequest argument value.
-			UploadLogsRequest *gritzv1.UploadLogsRequest
-		}
 	}
 	lockAddOrgMember                   sync.RWMutex
+	lockAddPagerDutyWebhook            sync.RWMutex
 	lockAppendLogChunk                 sync.RWMutex
 	lockArchiveTask                    sync.RWMutex
 	lockCancelTask                     sync.RWMutex
@@ -734,6 +787,9 @@ type ClientMock struct {
 	lockDeleteEvent                    sync.RWMutex
 	lockDeleteKey                      sync.RWMutex
 	lockDeleteOrg                      sync.RWMutex
+	lockDeletePagerDutyWebhook         sync.RWMutex
+	lockDisableLink                    sync.RWMutex
+	lockFireSchedule                   sync.RWMutex
 	lockGenerateAtlassianWebhookSecret sync.RWMutex
 	lockGetAgent                       sync.RWMutex
 	lockGetCaller                      sync.RWMutex
@@ -760,6 +816,7 @@ type ClientMock struct {
 	lockPing                           sync.RWMutex
 	lockRegisterWorkspaces             sync.RWMutex
 	lockRemoveOrgMember                sync.RWMutex
+	lockReply                          sync.RWMutex
 	lockResetSandbox                   sync.RWMutex
 	lockRestartTask                    sync.RWMutex
 	lockSetCustomEventTypes            sync.RWMutex
@@ -770,7 +827,6 @@ type ClientMock struct {
 	lockUnlinkGitHubAccount            sync.RWMutex
 	lockUpdateAgent                    sync.RWMutex
 	lockUpdateTask                     sync.RWMutex
-	lockUploadLogs                     sync.RWMutex
 }
 
 // AddOrgMember calls AddOrgMemberFunc.
@@ -806,6 +862,42 @@ func (mock *ClientMock) AddOrgMemberCalls() []struct {
 	mock.lockAddOrgMember.RLock()
 	calls = mock.calls.AddOrgMember
 	mock.lockAddOrgMember.RUnlock()
+	return calls
+}
+
+// AddPagerDutyWebhook calls AddPagerDutyWebhookFunc.
+func (mock *ClientMock) AddPagerDutyWebhook(contextMoqParam context.Context, addPagerDutyWebhookRequest *gritzv1.AddPagerDutyWebhookRequest) (*gritzv1.AddPagerDutyWebhookResponse, error) {
+	if mock.AddPagerDutyWebhookFunc == nil {
+		panic("ClientMock.AddPagerDutyWebhookFunc: method is nil but Client.AddPagerDutyWebhook was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam            context.Context
+		AddPagerDutyWebhookRequest *gritzv1.AddPagerDutyWebhookRequest
+	}{
+		ContextMoqParam:            contextMoqParam,
+		AddPagerDutyWebhookRequest: addPagerDutyWebhookRequest,
+	}
+	mock.lockAddPagerDutyWebhook.Lock()
+	mock.calls.AddPagerDutyWebhook = append(mock.calls.AddPagerDutyWebhook, callInfo)
+	mock.lockAddPagerDutyWebhook.Unlock()
+	return mock.AddPagerDutyWebhookFunc(contextMoqParam, addPagerDutyWebhookRequest)
+}
+
+// AddPagerDutyWebhookCalls gets all the calls that were made to AddPagerDutyWebhook.
+// Check the length with:
+//
+//	len(mockedClient.AddPagerDutyWebhookCalls())
+func (mock *ClientMock) AddPagerDutyWebhookCalls() []struct {
+	ContextMoqParam            context.Context
+	AddPagerDutyWebhookRequest *gritzv1.AddPagerDutyWebhookRequest
+} {
+	var calls []struct {
+		ContextMoqParam            context.Context
+		AddPagerDutyWebhookRequest *gritzv1.AddPagerDutyWebhookRequest
+	}
+	mock.lockAddPagerDutyWebhook.RLock()
+	calls = mock.calls.AddPagerDutyWebhook
+	mock.lockAddPagerDutyWebhook.RUnlock()
 	return calls
 }
 
@@ -1346,6 +1438,114 @@ func (mock *ClientMock) DeleteOrgCalls() []struct {
 	mock.lockDeleteOrg.RLock()
 	calls = mock.calls.DeleteOrg
 	mock.lockDeleteOrg.RUnlock()
+	return calls
+}
+
+// DeletePagerDutyWebhook calls DeletePagerDutyWebhookFunc.
+func (mock *ClientMock) DeletePagerDutyWebhook(contextMoqParam context.Context, deletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error) {
+	if mock.DeletePagerDutyWebhookFunc == nil {
+		panic("ClientMock.DeletePagerDutyWebhookFunc: method is nil but Client.DeletePagerDutyWebhook was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam               context.Context
+		DeletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest
+	}{
+		ContextMoqParam:               contextMoqParam,
+		DeletePagerDutyWebhookRequest: deletePagerDutyWebhookRequest,
+	}
+	mock.lockDeletePagerDutyWebhook.Lock()
+	mock.calls.DeletePagerDutyWebhook = append(mock.calls.DeletePagerDutyWebhook, callInfo)
+	mock.lockDeletePagerDutyWebhook.Unlock()
+	return mock.DeletePagerDutyWebhookFunc(contextMoqParam, deletePagerDutyWebhookRequest)
+}
+
+// DeletePagerDutyWebhookCalls gets all the calls that were made to DeletePagerDutyWebhook.
+// Check the length with:
+//
+//	len(mockedClient.DeletePagerDutyWebhookCalls())
+func (mock *ClientMock) DeletePagerDutyWebhookCalls() []struct {
+	ContextMoqParam               context.Context
+	DeletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest
+} {
+	var calls []struct {
+		ContextMoqParam               context.Context
+		DeletePagerDutyWebhookRequest *gritzv1.DeletePagerDutyWebhookRequest
+	}
+	mock.lockDeletePagerDutyWebhook.RLock()
+	calls = mock.calls.DeletePagerDutyWebhook
+	mock.lockDeletePagerDutyWebhook.RUnlock()
+	return calls
+}
+
+// DisableLink calls DisableLinkFunc.
+func (mock *ClientMock) DisableLink(contextMoqParam context.Context, disableLinkRequest *gritzv1.DisableLinkRequest) (*gritzv1.DisableLinkResponse, error) {
+	if mock.DisableLinkFunc == nil {
+		panic("ClientMock.DisableLinkFunc: method is nil but Client.DisableLink was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam    context.Context
+		DisableLinkRequest *gritzv1.DisableLinkRequest
+	}{
+		ContextMoqParam:    contextMoqParam,
+		DisableLinkRequest: disableLinkRequest,
+	}
+	mock.lockDisableLink.Lock()
+	mock.calls.DisableLink = append(mock.calls.DisableLink, callInfo)
+	mock.lockDisableLink.Unlock()
+	return mock.DisableLinkFunc(contextMoqParam, disableLinkRequest)
+}
+
+// DisableLinkCalls gets all the calls that were made to DisableLink.
+// Check the length with:
+//
+//	len(mockedClient.DisableLinkCalls())
+func (mock *ClientMock) DisableLinkCalls() []struct {
+	ContextMoqParam    context.Context
+	DisableLinkRequest *gritzv1.DisableLinkRequest
+} {
+	var calls []struct {
+		ContextMoqParam    context.Context
+		DisableLinkRequest *gritzv1.DisableLinkRequest
+	}
+	mock.lockDisableLink.RLock()
+	calls = mock.calls.DisableLink
+	mock.lockDisableLink.RUnlock()
+	return calls
+}
+
+// FireSchedule calls FireScheduleFunc.
+func (mock *ClientMock) FireSchedule(contextMoqParam context.Context, fireScheduleRequest *gritzv1.FireScheduleRequest) (*gritzv1.FireScheduleResponse, error) {
+	if mock.FireScheduleFunc == nil {
+		panic("ClientMock.FireScheduleFunc: method is nil but Client.FireSchedule was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam     context.Context
+		FireScheduleRequest *gritzv1.FireScheduleRequest
+	}{
+		ContextMoqParam:     contextMoqParam,
+		FireScheduleRequest: fireScheduleRequest,
+	}
+	mock.lockFireSchedule.Lock()
+	mock.calls.FireSchedule = append(mock.calls.FireSchedule, callInfo)
+	mock.lockFireSchedule.Unlock()
+	return mock.FireScheduleFunc(contextMoqParam, fireScheduleRequest)
+}
+
+// FireScheduleCalls gets all the calls that were made to FireSchedule.
+// Check the length with:
+//
+//	len(mockedClient.FireScheduleCalls())
+func (mock *ClientMock) FireScheduleCalls() []struct {
+	ContextMoqParam     context.Context
+	FireScheduleRequest *gritzv1.FireScheduleRequest
+} {
+	var calls []struct {
+		ContextMoqParam     context.Context
+		FireScheduleRequest *gritzv1.FireScheduleRequest
+	}
+	mock.lockFireSchedule.RLock()
+	calls = mock.calls.FireSchedule
+	mock.lockFireSchedule.RUnlock()
 	return calls
 }
 
@@ -2285,6 +2485,42 @@ func (mock *ClientMock) RemoveOrgMemberCalls() []struct {
 	return calls
 }
 
+// Reply calls ReplyFunc.
+func (mock *ClientMock) Reply(contextMoqParam context.Context, replyRequest *gritzv1.ReplyRequest) (*gritzv1.ReplyResponse, error) {
+	if mock.ReplyFunc == nil {
+		panic("ClientMock.ReplyFunc: method is nil but Client.Reply was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam context.Context
+		ReplyRequest    *gritzv1.ReplyRequest
+	}{
+		ContextMoqParam: contextMoqParam,
+		ReplyRequest:    replyRequest,
+	}
+	mock.lockReply.Lock()
+	mock.calls.Reply = append(mock.calls.Reply, callInfo)
+	mock.lockReply.Unlock()
+	return mock.ReplyFunc(contextMoqParam, replyRequest)
+}
+
+// ReplyCalls gets all the calls that were made to Reply.
+// Check the length with:
+//
+//	len(mockedClient.ReplyCalls())
+func (mock *ClientMock) ReplyCalls() []struct {
+	ContextMoqParam context.Context
+	ReplyRequest    *gritzv1.ReplyRequest
+} {
+	var calls []struct {
+		ContextMoqParam context.Context
+		ReplyRequest    *gritzv1.ReplyRequest
+	}
+	mock.lockReply.RLock()
+	calls = mock.calls.Reply
+	mock.lockReply.RUnlock()
+	return calls
+}
+
 // ResetSandbox calls ResetSandboxFunc.
 func (mock *ClientMock) ResetSandbox(contextMoqParam context.Context, resetSandboxRequest *gritzv1.ResetSandboxRequest) (*gritzv1.ResetSandboxResponse, error) {
 	if mock.ResetSandboxFunc == nil {
@@ -2642,41 +2878,5 @@ func (mock *ClientMock) UpdateTaskCalls() []struct {
 	mock.lockUpdateTask.RLock()
 	calls = mock.calls.UpdateTask
 	mock.lockUpdateTask.RUnlock()
-	return calls
-}
-
-// UploadLogs calls UploadLogsFunc.
-func (mock *ClientMock) UploadLogs(contextMoqParam context.Context, uploadLogsRequest *gritzv1.UploadLogsRequest) (*gritzv1.UploadLogsResponse, error) {
-	if mock.UploadLogsFunc == nil {
-		panic("ClientMock.UploadLogsFunc: method is nil but Client.UploadLogs was just called")
-	}
-	callInfo := struct {
-		ContextMoqParam   context.Context
-		UploadLogsRequest *gritzv1.UploadLogsRequest
-	}{
-		ContextMoqParam:   contextMoqParam,
-		UploadLogsRequest: uploadLogsRequest,
-	}
-	mock.lockUploadLogs.Lock()
-	mock.calls.UploadLogs = append(mock.calls.UploadLogs, callInfo)
-	mock.lockUploadLogs.Unlock()
-	return mock.UploadLogsFunc(contextMoqParam, uploadLogsRequest)
-}
-
-// UploadLogsCalls gets all the calls that were made to UploadLogs.
-// Check the length with:
-//
-//	len(mockedClient.UploadLogsCalls())
-func (mock *ClientMock) UploadLogsCalls() []struct {
-	ContextMoqParam   context.Context
-	UploadLogsRequest *gritzv1.UploadLogsRequest
-} {
-	var calls []struct {
-		ContextMoqParam   context.Context
-		UploadLogsRequest *gritzv1.UploadLogsRequest
-	}
-	mock.lockUploadLogs.RLock()
-	calls = mock.calls.UploadLogs
-	mock.lockUploadLogs.RUnlock()
 	return calls
 }

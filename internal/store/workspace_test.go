@@ -1,13 +1,13 @@
 package store_test
 
 import (
-	"database/sql"
 	"testing"
 
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/taskvar"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 )
 
@@ -89,5 +89,5 @@ func TestGetWorkspace_NotFound(t *testing.T) {
 	_, err := s.GetWorkspace(t.Context(), nil, "other", "a", org.OrgID)
 
 	// Assert
-	assert.ErrorIs(t, err, sql.ErrNoRows)
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 }

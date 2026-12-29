@@ -48,7 +48,7 @@ GRITZ is an async agent orchestrator using a central control plane architecture 
 ### Key Concepts
 
 - **Tasks** are the unit of work. Every task belongs to an agent and copies its workspace, runner, auto-archive delay, variables and features from it at creation
-- **Agents** (`internal/model/agent.go`) are org-level definitions of a kind of task: a template (workspace, runner, prompt, variables, features), **triggers** that create tasks from events, **link kinds** that decide which events reach its tasks, and **schedules** that create tasks on a cron. There are no routing rules and no standalone schedules
+- **Agents** (`internal/model/agent.go`) are org-level definitions of a kind of task: a template (workspace, runner, prompt, variables, features), **triggers** that create tasks from events, **link kinds** that decide which events reach its tasks, and **schedules** that emit `schedule.fired` events on a cron, which its triggers turn into tasks. There are no routing rules and no standalone schedules
 - The **coding agent** (Claude Code, Codex, ...) is a different thing: it runs one-to-one with a task inside a container named `gritz-{task-id}`, and is set by the workspace's `agent:`
 - **Workspaces** define container config (image, volumes, env vars) and MCP servers in `workspaces.yaml`
 - **Features** are named additions a workspace declares (`environment`, `secrets`, `mcp_servers`, `commands`, an optional `agent:`). An agent lists the features its tasks get; the runner applies them in that order with `Workspace.WithFeatures`, later wins, and nothing checks for conflicts
@@ -71,21 +71,21 @@ When adding workspace config examples or docs, put credentials under `secrets:` 
 
 The runner injects an `gritz` MCP server into each agent, providing these tools:
 
-- `get_my_task` - Get current task instructions, links, and events
 - `update_my_task` - Update the current task's name
-- `create_link` - Associate external resources (PRs, Jira tickets) with the task; `kind` is required and must be a link kind of the task's agent, whose events the link then receives
-- `report` - Log messages visible in the Web UI
+- `create_link` - Associate external resources (PRs, Jira tickets) with the task; `kind` is required and must be a link kind of the task's agent, whose events the link then receives; the reply carries the link's id
+- `disable_link` - Stop one of the task's links, by id, from receiving events and holding its claim; one-way, `create_link` again to resubscribe
+- `reply` - Reply to whoever wrote to the task; shown on the task's timeline
 
 ### Event System
 
 Tasks can be notified about external events through the event system:
 
-- **Events** represent external triggers (GitHub PR comments, Jira issue updates, etc.)
+- **Events** represent external triggers (GitHub PR comments, Jira issue updates, PagerDuty incidents, etc.)
 - **Triggers** create a task of their agent when an event matches their event type and conditions. Each agent's first matching trigger wins, and agents are evaluated independently. A trigger's `yield_to` lists claims: it creates nothing while an unarchived task holds one of them on the event's resource
 - **Link kinds** are the only links an agent's tasks may subscribe with. A link created with a `kind` receives an event when the event's canonical URL equals the link's URL, the kind lists the event's type, and that entry's conditions hold. A kind that lists no events delivers nothing. Every link needs a kind: `CreateLink` rejects an empty one, listing the agent's valid kinds
 - Delivery adds the event to the task, and wakes it when the matching event entry has `wake`; without it the task sees the event the next time something else wakes it. A kind's `claim` is stamped on its links and is what triggers yield to. `public` (on a trigger, or on one event entry of a link kind) admits events from actors who aren't org members
-- Events appear in `get_my_task` output and provide additional context to agents
-- GitHub (the GitHub App's webhook, `internal/server/githubserver`) and Jira (`internal/server/atlassianserver`) deliver webhooks to the server, which turns them into events and routes them (`internal/server/eventrouter`); custom events arrive at `/webhook/custom`. There is no poller
+- Events appear in the agent's prompt (the full context on the first run, new events on later runs) and provide additional context to agents
+- GitHub (the GitHub App's webhook, `internal/server/githubserver`), Jira (`internal/server/atlassianserver`) and PagerDuty (v3 webhook subscriptions, `internal/server/pagerdutyserver`) deliver webhooks to the server, which turns them into events and routes them (`internal/server/eventrouter`); custom events arrive at `/webhook/custom`. There is no poller
 
 Use `create_link` with the fitting `kind` for resources that may need follow-up (PRs awaiting review, issues awaiting response, etc.)
 
@@ -126,13 +126,14 @@ Design proposals are docs pages too, in `docs/src/content/docs/proposals/{draft,
 
 `docs-pages.yml` deploys master to the `gh-pages` root, and `docs-preview.yml` builds every PR that touches `docs/` or `diagrams/` under `/pr/<n>/` (diagrams included) and comments a preview link. Both publish through `.github/scripts/deploy-gh-pages.sh`, which force-pushes `gh-pages` as a single orphan commit, so the branch carries no history.
 
-**Code PRs don't update the user docs.** An agent with a push trigger creates a task for every push to `master` that changes code. The task reviews the push and opens a `docs:` PR when a page no longer describes behaviour a user or operator can see: a flag, a workspace field, an envelope field, a trigger or link-kind semantic, an MCP tool. Where the matching page doesn't exist yet, there is nothing to update. The table below and "What belongs in the docs" are that task's guide.
+**Code PRs don't update the user docs; docs are the last step of a piece of work.** Once all of an effort's code has landed on `master`, one task reviews everything the effort changed and opens a single `docs:` PR when a page no longer describes behaviour a user or operator can see: a flag, a workspace field, an envelope field, a trigger or link-kind semantic, an MCP tool. Where the matching page doesn't exist yet, there is nothing to update, and when nothing needs changing the task opens no PR and says so. The table below and "What belongs in the docs" are that task's guide.
 
 | Code | Docs |
 | --- | --- |
 | `internal/server/customserver`, custom event types | `integrations/custom-events`, `reference/custom-event-envelope` |
 | `internal/server/eventrouter` (agent triggers, link kinds, built-in event types), agents and their schedules | `concepts/agents`, `concepts/schedules`, `reference/event-types` |
 | `internal/server/githubserver`, `internal/server/atlassianserver` | `integrations/github`, `integrations/jira` |
+| `internal/server/pagerdutyserver` | `integrations/pagerduty`, `reference/event-types` |
 | `internal/server/mcpserver`, `gritz mcp` | `integrations/mcp` |
 | Agent MCP tools (`internal/runner/agentmcp`) | `using/agent-tools` |
 | CLI commands and flags (`internal/command/`) | `reference/cli`, `using/cli` |
@@ -188,7 +189,9 @@ Allowed types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`, `perf`,
 
 Validation runs in CI on every PR via `siderolabs/conform`. To validate locally on each commit, install the opt-in hook once: `mise run install:hooks`.
 
-Releases are driven by [release-please](https://github.com/googleapis/release-please) — `.github/workflows/release-please.yml` continuously opens a "Release PR" against master based on the conventional commits since the last release. Merging that PR creates the version tag, which triggers `release.yml` to build binaries and publish images to GHCR. Once a release's images are published, `release.yml` sends a `release` dispatch to the private `gritzapp/infra` repo, which deploys it to the dokku host. Deployment config and production secrets live there, not here.
+Releases are driven by [release-please](https://github.com/googleapis/release-please) — `.github/workflows/release.yml` continuously opens a "Release PR" against master based on the conventional commits since the last release. Merging that PR creates the version tag, and the same workflow then builds binaries and publishes images to GHCR. Once a release's images are published, `release.yml` sends a `release` dispatch to the private `gritzapp/infra` repo, which deploys it to the dokku host. Deployment config and production secrets live there, not here.
+
+To cut a beta, check out the commit and run `mise run release:beta` (add `--deploy` to deploy it). It tags HEAD `vX.Y.Z-beta.N`, where `X.Y.Z` is the version release-please would give the commits since the last stable tag (git-cliff works it out), pushes the tag and runs the Release workflow on it. That publishes a GitHub prerelease and the `{{version}}` images, leaving the major and minor image tags alone, and deploys only with `--deploy`. A beta deployed from a branch runs that branch's migrations on prod, so those migrations must land on master unchanged.
 
 - `feat`, `fix`, `perf`, `revert` → visible in the generated CHANGELOG.md
 - All other types → hidden from the changelog

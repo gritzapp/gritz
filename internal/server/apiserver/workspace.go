@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -12,6 +11,9 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
+	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *Server) RegisterWorkspaces(ctx context.Context, req *gritzv1.RegisterWorkspacesRequest) (*gritzv1.RegisterWorkspacesResponse, error) {
@@ -22,25 +24,25 @@ func (s *Server) RegisterWorkspaces(ctx context.Context, req *gritzv1.RegisterWo
 	// Resolving a task's variables relies on its workspace's declarations
 	// being valid.
 	for _, ws := range req.Workspaces {
-		for _, d := range model.VariableDeclsFromProto(ws.Variables) {
+		for _, d := range protoconv.VariableDeclsFromProto(ws.Variables) {
 			if err := d.Validate(); err != nil {
 				return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("workspace %q: %w", ws.Name, err))
 			}
 		}
 	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.store.DeleteWorkspacesByRunner(ctx, tx, req.RunnerId, caller.OrgID); err != nil {
 			return err
 		}
 		for _, ws := range req.Workspaces {
-			w := model.WorkspaceFromProto(ws)
+			w := protoconv.WorkspaceFromProto(ws)
 			w.RunnerID = req.RunnerId
 			w.OrgID = caller.OrgID
 			if err := s.store.CreateWorkspace(ctx, tx, w); err != nil {
 				return err
 			}
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -66,7 +68,7 @@ func (s *Server) ListWorkspaces(ctx context.Context, req *gritzv1.ListWorkspaces
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.ListWorkspacesResponse{Workspaces: model.ProtoMap(workspaces)}, nil
+	return &gritzv1.ListWorkspacesResponse{Workspaces: slicex.Map(workspaces, protoconv.WorkspaceToProto)}, nil
 }
 
 func (s *Server) ClearWorkspaces(ctx context.Context, req *gritzv1.ClearWorkspacesRequest) (*gritzv1.ClearWorkspacesResponse, error) {

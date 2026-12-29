@@ -14,7 +14,9 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
+	"github.com/gritzapp/gritz/internal/server/jobqueue/testjobqueue"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 )
@@ -32,11 +34,16 @@ type Server struct {
 	// where it is used. The call under test never goes through it.
 	Store *store.Store
 
-	t         *testing.T
-	appKey    ed25519.PrivateKey
-	publisher pubsub.Publisher
-	timeout   time.Duration
-	mock      atomic.Pointer[gritzclient.ClientMock]
+	t       *testing.T
+	appKey  ed25519.PrivateKey
+	tasks   *taskservice.Service
+	timeout time.Duration
+	mock    atomic.Pointer[gritzclient.ClientMock]
+	// routes works the route jobs of the server's orgs.
+	routes *jobqueue.Worker
+	// jobs enqueues the scheduler's events and lists the route jobs
+	// drainEvents waits on.
+	jobs *jobqueue.Client
 }
 
 // Client returns a client that calls the server with token.
@@ -79,6 +86,7 @@ func (s *Server) newOrg(id int64, ownerID, ownerEmail string, register bool) *Or
 		Client: owner.Client,
 		server: s,
 	}
+	testjobqueue.HandleRoutes(s.t, id, s.routes)
 	_, o.runnerKey = s.createKey(o.ID, "e2e-runner", authscope.Admin())
 	o.runner = s.Client(o.runnerKey)
 	if register {

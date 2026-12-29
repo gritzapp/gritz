@@ -17,7 +17,7 @@ WHERE org_id = $1
 `
 
 func (q *Queries) ClearWorkspacesByOrgID(ctx context.Context, orgID int64) error {
-	_, err := q.db.ExecContext(ctx, clearWorkspacesByOrgID, orgID)
+	_, err := q.db.Exec(ctx, clearWorkspacesByOrgID, orgID)
 	return err
 }
 
@@ -36,7 +36,7 @@ type CreateWorkspaceParams struct {
 }
 
 func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) error {
-	_, err := q.db.ExecContext(ctx, createWorkspace,
+	_, err := q.db.Exec(ctx, createWorkspace,
 		arg.RunnerID,
 		arg.Name,
 		arg.Description,
@@ -58,7 +58,7 @@ type DeleteWorkspacesByRunnerParams struct {
 }
 
 func (q *Queries) DeleteWorkspacesByRunner(ctx context.Context, arg DeleteWorkspacesByRunnerParams) error {
-	_, err := q.db.ExecContext(ctx, deleteWorkspacesByRunner, arg.RunnerID, arg.OrgID)
+	_, err := q.db.Exec(ctx, deleteWorkspacesByRunner, arg.RunnerID, arg.OrgID)
 	return err
 }
 
@@ -86,7 +86,7 @@ type GetWorkspaceRow struct {
 }
 
 func (q *Queries) GetWorkspace(ctx context.Context, arg GetWorkspaceParams) (GetWorkspaceRow, error) {
-	row := q.db.QueryRowContext(ctx, getWorkspace, arg.RunnerID, arg.Name, arg.OrgID)
+	row := q.db.QueryRow(ctx, getWorkspace, arg.RunnerID, arg.Name, arg.OrgID)
 	var i GetWorkspaceRow
 	err := row.Scan(
 		&i.ID,
@@ -120,7 +120,7 @@ type ListWorkspacesByOrgIDRow struct {
 }
 
 func (q *Queries) ListWorkspacesByOrgID(ctx context.Context, orgID int64) ([]ListWorkspacesByOrgIDRow, error) {
-	rows, err := q.db.QueryContext(ctx, listWorkspacesByOrgID, orgID)
+	rows, err := q.db.Query(ctx, listWorkspacesByOrgID, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -141,9 +141,6 @@ func (q *Queries) ListWorkspacesByOrgID(ctx context.Context, orgID int64) ([]Lis
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

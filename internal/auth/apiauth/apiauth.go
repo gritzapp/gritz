@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
@@ -17,11 +18,12 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/client/rp"
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
-	"github.com/zitadel/zitadel-go/v3/pkg/authentication"
-	openid "github.com/zitadel/zitadel-go/v3/pkg/authentication/oidc"
-	"github.com/zitadel/zitadel-go/v3/pkg/zitadel"
+	"github.com/zitadel/zitadel-go/v4/pkg/authentication"
+	openid "github.com/zitadel/zitadel-go/v4/pkg/authentication/oidc"
+	"github.com/zitadel/zitadel-go/v4/pkg/zitadel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/fx"
 )
 
 // Auth type labels for UserInfo.Type.
@@ -40,6 +42,7 @@ type UserInfo struct {
 	Type     string           // Auth type: one of AuthType* constants
 	ClientID string           // Per-tab client identifier from X-Client-ID header
 	Scopes   authscope.Scopes // Capabilities held by the caller within OrgID
+	TaskID   int64            // The task a task token is for; 0 for any other caller
 }
 
 // DisplayName returns the best available display name for the user.
@@ -120,21 +123,34 @@ type Config struct {
 	PostLogoutURI string
 	EncryptionKey []byte
 	Scopes        []string
+	// SessionMaxAge is how long a web UI session lasts after its last login
+	// or refresh, both in the store and as the session cookie's Max-Age.
+	SessionMaxAge time.Duration
 	// SkipNonceVerify skips checking the ID token's nonce on login. gritz sends
 	// no nonce, so the check requires the token to carry none, which fails
 	// with providers that set one anyway (Cognito federating to another IdP).
 	SkipNonceVerify bool
-	// KeyValidator validates xat_ API keys.
-	KeyValidator KeyValidator
-	// UserResolver provisions users on login and resolves orgs for token issuance.
-	UserResolver UserResolver
-	// AppKey is the Ed25519 private key for signing/verifying app JWTs.
-	// If nil, a new key is generated on startup.
-	AppKey ed25519.PrivateKey
 	// DevUser, when set, bypasses SSO authentication.
 	// All cookie-based requests are treated as this user.
 	// API key and app JWT authentication are unaffected.
 	DevUser *UserInfo
+}
+
+// Params are the Auth's dependencies.
+type Params struct {
+	fx.In
+
+	// Context bounds the OIDC discovery.
+	Context context.Context
+	Config  Config
+	// KeyValidator validates xat_ API keys.
+	KeyValidator KeyValidator
+	// UserResolver provisions users on login and resolves orgs for token issuance.
+	UserResolver UserResolver
+	// SessionStore persists web UI sessions. Unused with a DevUser.
+	SessionStore SessionStore
+	// AppKey is the Ed25519 private key for signing/verifying app JWTs.
+	AppKey ed25519.PrivateKey
 }
 
 // Auth provides hybrid authentication supporting both cookie-based sessions
@@ -155,24 +171,17 @@ type Auth struct {
 }
 
 // New creates a new Auth instance with both cookie and bearer token support.
-// If cfg.DevUser is set, SSO is bypassed and cookie-based requests use that user.
+// If Config.DevUser is set, SSO is bypassed and cookie-based requests use that user.
 // API key and app JWT authentication are always available.
-func New(ctx context.Context, cfg Config) (*Auth, error) {
-	appKey := cfg.AppKey
-	if appKey == nil {
-		var err error
-		appKey, err = CreateAppPrivateKey()
-		if err != nil {
-			return nil, err
-		}
-	}
+func New(params Params) (*Auth, error) {
+	cfg := params.Config
 	if cfg.DevUser != nil {
 		return &Auth{
 			devUser:   cfg.DevUser,
-			validator: cfg.KeyValidator,
-			resolver:  cfg.UserResolver,
+			validator: params.KeyValidator,
+			resolver:  params.UserResolver,
 			handler:   http.NotFoundHandler(),
-			appKey:    appKey,
+			appKey:    params.AppKey,
 		}, nil
 	}
 	if len(cfg.Scopes) == 0 {
@@ -193,7 +202,11 @@ func New(ctx context.Context, cfg Config) (*Auth, error) {
 		// a nil nonce func makes the ID token verifier skip the check
 		rpOpts = append(rpOpts, rp.WithVerifierOpts(rp.WithNonce(nil)))
 	}
-	authN, err := authentication.New(ctx,
+	sessions, err := NewSessions(params.SessionStore, cfg.EncryptionKey, cfg.SessionMaxAge)
+	if err != nil {
+		return nil, err
+	}
+	authN, err := authentication.New(params.Context,
 		// my zitadel instance domain
 		zitadel.New(cfg.Domain),
 		// not sure?
@@ -216,11 +229,14 @@ func New(ctx context.Context, cfg Config) (*Auth, error) {
 			// renew expired sessions with the refresh token
 			openid.WithRefresh(),
 		),
+		// keep sessions in the database, for as long as the session cookie
+		authentication.WithSessionStore[*openid.DefaultContext](sessions),
+		authentication.WithMaxAge[*openid.DefaultContext](cfg.SessionMaxAge),
 		// tell zitadel where to redirect to after logout
 		authentication.WithPostLogoutRedirectURI[*openid.DefaultContext](cfg.PostLogoutURI),
 		// provision user and default org on first login
 		authentication.WithOnAuthenticated(func(ctx context.Context, authCtx *openid.DefaultContext) error {
-			_, err := cfg.UserResolver.Provision(ctx, &UserInfo{
+			_, err := params.UserResolver.Provision(ctx, &UserInfo{
 				ID:    authCtx.UserInfo.Subject,
 				Email: authCtx.UserInfo.Email,
 				Name:  profileName(authCtx.UserInfo),
@@ -233,10 +249,10 @@ func New(ctx context.Context, cfg Config) (*Auth, error) {
 	}
 	return &Auth{
 		cookie:    authentication.Middleware(authN),
-		validator: cfg.KeyValidator,
-		resolver:  cfg.UserResolver,
+		validator: params.KeyValidator,
+		resolver:  params.UserResolver,
 		handler:   authN,
-		appKey:    appKey,
+		appKey:    params.AppKey,
 	}, nil
 }
 
@@ -268,6 +284,7 @@ func (a *Auth) authenticate(r *http.Request) (*UserInfo, error) {
 		Type:     AuthTypeApp,
 		ClientID: r.Header.Get("X-Client-ID"),
 		Scopes:   claims.Scopes,
+		TaskID:   claims.TaskID,
 	}, nil
 }
 

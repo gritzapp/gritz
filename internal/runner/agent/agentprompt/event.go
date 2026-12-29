@@ -7,6 +7,7 @@ import (
 
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -22,13 +23,9 @@ func renderEvent(event *gritzv1.Event) string {
 	ts := formatEventTime(event.GetCreatedAt())
 	var b strings.Builder
 	switch arm := event.GetPayload().(type) {
-	case *gritzv1.Event_Instruction:
-		p := arm.Instruction
-		b.WriteString("### Instruction — " + ts + "\n")
-		b.WriteString(p.GetText())
-		if p.GetUrl() != "" {
-			b.WriteString("\nSource: " + p.GetUrl())
-		}
+	case *gritzv1.Event_Message:
+		b.WriteString("### " + messageHeading(event) + " — " + ts + "\n")
+		b.WriteString(arm.Message.GetText())
 	case *gritzv1.Event_External:
 		p := arm.External
 		b.WriteString("### External Event — " + ts + "\n")
@@ -49,29 +46,35 @@ func renderEvent(event *gritzv1.Event) string {
 		b.WriteString("### " + lifecycleSummary(event) + " — " + ts)
 	case *gritzv1.Event_Link:
 		p := arm.Link
-		b.WriteString(linkBlock(p.GetTitle(), ts, p.GetRelevance(), p.GetUrl(), p.GetKind()))
-	case *gritzv1.Event_Report:
-		b.WriteString("### Report — " + ts + "\n")
-		b.WriteString(arm.Report.GetContent())
+		heading := "Link"
+		if p.GetDisabled() {
+			heading = "Link disabled"
+		}
+		b.WriteString(linkBlock(heading, p.GetTitle(), ts, p.GetRelevance(), p.GetUrl(), p.GetLinkId(), p.GetKind(), p.GetDisabled()))
 	default:
 		return ""
 	}
 	return b.String()
 }
 
-// linkBlock formats a link as the shared `### Link: {title} — {time}` /
-// relevance / url · (subscribed: {kind}) block. It is the one formatter behind both the
-// renderEvent link arm (over a LinkPayload) and the task's standing links (over
-// *TaskLink) appended at the end of the first-run brief, so the two emit
-// byte-identical blocks. The returned block has no trailing newline; callers
-// join blocks with blank lines.
-func linkBlock(title, ts, relevance, url, kind string) string {
+// linkBlock formats a link as the shared `### {heading}: {title} — {time}` /
+// relevance / url (id {id}) · (subscribed: {kind}) block, with `disabled` in
+// place of `subscribed` for a disabled link. It is the one formatter behind
+// both the renderEvent link arm (over a LinkPayload) and the task's standing
+// links (over *TaskLink) appended at the end of the first-run brief, so the two
+// emit identical blocks. The id is the one disable_link takes. The returned
+// block has no trailing newline; callers join blocks with blank lines.
+func linkBlock(heading, title, ts, relevance, url string, id int64, kind string, disabled bool) string {
 	var b strings.Builder
-	b.WriteString("### Link: " + title + " — " + ts + "\n")
+	b.WriteString("### " + heading + ": " + title + " — " + ts + "\n")
 	b.WriteString(relevance + "\n")
-	b.WriteString(url)
+	fmt.Fprintf(&b, "%s (id %d)", url, id)
 	if kind != "" {
-		b.WriteString(" · (subscribed: " + kind + ")")
+		state := "subscribed"
+		if disabled {
+			state = "disabled"
+		}
+		b.WriteString(" · (" + state + ": " + kind + ")")
 	}
 	return b.String()
 }
@@ -97,12 +100,26 @@ func renderDetails(details map[string]string) string {
 	return string(out)
 }
 
+// messageHeading names a message event by its actor: "Message from alice"
+// (user), "Message from trigger" (router), "Message" for the unspecified
+// actor, and "Reply" for a message from the task itself.
+func messageHeading(event *gritzv1.Event) string {
+	p := protoconv.EventPayloadFromProto(event).(*model.MessagePayload)
+	if !p.Inbound() {
+		return "Reply"
+	}
+	if l := p.Actor.Label(); l != "" {
+		return "Message from " + l
+	}
+	return "Message"
+}
+
 // lifecycleSummary renders a lifecycle event's human-readable summary line
 // (e.g. "Sandbox exited (Running -> Completed)"). It reuses
 // model.LifecyclePayload.Summary — the same line the timeline shows — so the
 // model needn't decode the lifecycle enum.
 func lifecycleSummary(event *gritzv1.Event) string {
-	if p, ok := model.EventPayloadFromProto(event).(*model.LifecyclePayload); ok {
+	if p, ok := protoconv.EventPayloadFromProto(event).(*model.LifecyclePayload); ok {
 		return p.Summary()
 	}
 	return ""

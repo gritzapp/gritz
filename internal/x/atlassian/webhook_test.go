@@ -240,10 +240,20 @@ func TestStatusChange(t *testing.T) {
 
 func TestParseWebhookAssigneeChange(t *testing.T) {
 	// Jira sends account ids in from/to and null for an empty side.
-	body := []byte(`{"webhookEvent":"jira:issue_updated","changelog":{"items":[{"field":"assignee","fieldtype":"jira","fieldId":"assignee","from":null,"fromString":null,"to":"bot456","toString":"Gritz Bot"}]}}`)
+	// The issue carries its fields after the change.
+	body := []byte(`{"webhookEvent":"jira:issue_updated","issue":{"key":"PROJ-1","fields":{"summary":"S","description":null,"labels":[],"assignee":{"accountId":"bot456","displayName":"Gritz Bot"},"priority":{"self":"https://site.atlassian.net/rest/api/2/priority/3","iconUrl":"https://site.atlassian.net/images/icons/priorities/medium.svg","name":"Medium","id":"3"},"reporter":{"self":"https://site.atlassian.net/rest/api/2/user?accountId=user123","accountId":"user123","displayName":"Jane Reporter","active":true,"accountType":"atlassian"}}},"changelog":{"items":[{"field":"assignee","fieldtype":"jira","fieldId":"assignee","from":null,"fromString":null,"to":"bot456","toString":"Gritz Bot"}]}}`)
+
 	payload, err := ParseWebhook(body)
+
 	assert.NilError(t, err)
 	assert.DeepEqual(t, payload.NewAssignee(), &User{AccountID: "bot456", DisplayName: "Gritz Bot"})
+	assert.DeepEqual(t, payload.Issue.Fields, IssueFields{
+		Summary:  "S",
+		Labels:   []string{},
+		Assignee: &User{AccountID: "bot456", DisplayName: "Gritz Bot"},
+		Priority: &Priority{ID: "3", Name: "Medium"},
+		Reporter: &User{AccountID: "user123", DisplayName: "Jane Reporter"},
+	})
 }
 
 func TestParseWebhookIssueCreated(t *testing.T) {
@@ -253,18 +263,20 @@ func TestParseWebhookIssueCreated(t *testing.T) {
 		expected IssueFields
 	}{
 		{
-			name: "LabelledAndAssigned",
-			body: `{"webhookEvent":"jira:issue_created","issue":{"key":"PROJ-1","fields":{"summary":"S","description":"D","labels":["gritz","sec"],"assignee":{"accountId":"bot456","displayName":"Gritz Bot"}}}}`,
+			name: "AllFieldsSet",
+			body: `{"webhookEvent":"jira:issue_created","issue":{"key":"PROJ-1","fields":{"summary":"S","description":"D","labels":["gritz","sec"],"assignee":{"accountId":"bot456","displayName":"Gritz Bot"},"priority":{"self":"https://site.atlassian.net/rest/api/2/priority/1","iconUrl":"https://site.atlassian.net/images/icons/priorities/highest.svg","name":"Highest","id":"1"},"reporter":{"self":"https://site.atlassian.net/rest/api/2/user?accountId=user123","accountId":"user123","avatarUrls":{"48x48":"https://avatar.example/48"},"displayName":"Jane Reporter","active":true,"timeZone":"UTC","accountType":"atlassian"}}}}`,
 			expected: IssueFields{
 				Summary:     "S",
 				Description: "D",
 				Labels:      []string{"gritz", "sec"},
 				Assignee:    &User{AccountID: "bot456", DisplayName: "Gritz Bot"},
+				Priority:    &Priority{ID: "1", Name: "Highest"},
+				Reporter:    &User{AccountID: "user123", DisplayName: "Jane Reporter"},
 			},
 		},
 		{
-			name: "UnlabelledAndUnassigned",
-			body: `{"webhookEvent":"jira:issue_created","issue":{"key":"PROJ-1","fields":{"summary":"S","description":"D","labels":[],"assignee":null}}}`,
+			name: "OptionalFieldsEmpty",
+			body: `{"webhookEvent":"jira:issue_created","issue":{"key":"PROJ-1","fields":{"summary":"S","description":"D","labels":[],"assignee":null,"priority":null,"reporter":null}}}`,
 			expected: IssueFields{
 				Summary:     "S",
 				Description: "D",

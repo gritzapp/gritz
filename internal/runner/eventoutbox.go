@@ -11,6 +11,7 @@ import (
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/runner/runnerstore"
 	"github.com/gritzapp/gritz/internal/x/common"
 	"github.com/gritzapp/gritz/internal/x/wakeup"
@@ -102,7 +103,7 @@ func (o *RunnerEventOutbox) drain(ctx context.Context) {
 			return
 		}
 		_, err = o.client.SubmitRunnerEvents(ctx, &gritzv1.SubmitRunnerEventsRequest{
-			Events: []*gritzv1.RunnerEvent{ev.Proto()},
+			Events: []*gritzv1.RunnerEvent{protoconv.RunnerEventToProto(&ev)},
 		})
 		switch {
 		case err == nil:

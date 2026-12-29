@@ -14,13 +14,13 @@ workspaces:
     agent:
       type: dummy
       dummy:
-        # Call the `report` tool on the injected `gritz` agent MCP so the
+        # Call the `reply` tool on the injected `gritz` agent MCP so the
         # message shows up in the Web UI — exercises the agent MCP end-to-end.
         tool_calls:
           - server: gritz
-            name: report
+            name: reply
             arguments:
-              message: hello from the dummy agent
+              text: hello from the dummy agent
         sleep: 2
   dummy-error:
     description: Dummy workspace whose agent errors out — exercises failure handling

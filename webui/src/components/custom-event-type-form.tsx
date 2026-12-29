@@ -210,9 +210,11 @@ function AttrEditor({
     <div className="overflow-hidden rounded-lg border bg-card">
       <div className="flex h-11 items-center gap-2 border-b bg-muted/40 pl-4 pr-2">
         <span className="min-w-0 truncate text-sm font-medium">
-          {attr.label.trim() || <span className="text-muted-foreground">New attribute</span>}
+          {attr.label.trim() || attr.key.trim() || (
+            <span className="text-muted-foreground">New attribute</span>
+          )}
         </span>
-        {attr.key.trim() && (
+        {attr.label.trim() && attr.key.trim() && (
           <code className="font-mono text-xs text-muted-foreground">{attr.key.trim()}</code>
         )}
         <div className="ml-auto flex shrink-0 items-center">

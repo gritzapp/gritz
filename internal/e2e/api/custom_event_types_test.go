@@ -21,6 +21,7 @@ func TestSetAndGetCustomEventTypes(t *testing.T) {
 			Source: "custom",
 			Type:   "problem",
 			Label:  "Monitoring: Problem",
+			Public: true,
 			Attrs: []*gritzv1.AttrDef{
 				{Key: "body", Label: "Description"},
 				{Key: "url", Label: "Problem URL"},
@@ -62,6 +63,7 @@ func TestSetCustomEventTypes_RejectsMalformed(t *testing.T) {
 				Source: "custom",
 				Type:   "problem",
 				Label:  "Problem",
+				Public: true,
 				Attrs:  []*gritzv1.AttrDef{{Key: "body"}},
 			},
 		},
@@ -83,6 +85,7 @@ func TestSetCustomEventTypes_RejectsDeletingTypeInUse(t *testing.T) {
 		Source: "custom",
 		Type:   "problem",
 		Label:  "Problem",
+		Public: true,
 		Attrs: []*gritzv1.AttrDef{
 			{Key: "body"},
 			{Key: "url"},
@@ -131,6 +134,7 @@ func TestSetCustomEventTypes_RejectsRemovingAttrInUse(t *testing.T) {
 		Source: "custom",
 		Type:   "problem",
 		Label:  "Problem",
+		Public: true,
 		Attrs: []*gritzv1.AttrDef{
 			{Key: "body"},
 			{Key: "url"},
@@ -167,6 +171,7 @@ func TestSetCustomEventTypes_RejectsRemovingAttrInUse(t *testing.T) {
 				Source: "custom",
 				Type:   "problem",
 				Label:  "Problem",
+				Public: true,
 				Attrs:  []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
 			},
 		},
@@ -188,6 +193,7 @@ func TestSetCustomEventTypes_LinkTypes(t *testing.T) {
 		Source:    "custom",
 		Type:      "problem",
 		Label:     "Problem",
+		Public:    true,
 		Attrs:     []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
 		LinkTypes: []string{"custom.url"},
 	}}
@@ -213,6 +219,7 @@ func TestSetCustomEventTypes_RejectsBuiltInLinkType(t *testing.T) {
 			Source:    "custom",
 			Type:      "problem",
 			Label:     "Problem",
+			Public:    true,
 			Attrs:     []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
 			LinkTypes: []string{"github.pr"},
 		}},
@@ -231,6 +238,7 @@ func TestSetCustomEventTypes_RejectsRemovingLinkTypeInUse(t *testing.T) {
 		Source:    "custom",
 		Type:      "problem",
 		Label:     "Problem",
+		Public:    true,
 		Attrs:     []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
 		LinkTypes: []string{"custom.url"},
 	}
@@ -242,7 +250,7 @@ func TestSetCustomEventTypes_RejectsRemovingLinkTypeInUse(t *testing.T) {
 		Name:      "responder",
 		Workspace: harness.DefaultWorkspace,
 		Runner:    harness.DefaultRunner,
-		Links:     []*gritzv1.AgentLink{{Type: "custom.url", Events: []*gritzv1.AgentLinkEvent{{Type: "problem"}}}},
+		Links:     []*gritzv1.AgentLink{{Type: "custom.url", Events: []*gritzv1.AgentLinkEvent{{Type: "problem", Public: true}}}},
 	}})
 	unlinked := proto.CloneOf(problem)
 	unlinked.LinkTypes = nil

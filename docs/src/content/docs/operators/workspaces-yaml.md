@@ -77,9 +77,26 @@ Setup commands prepare the sandbox: clone repositories, install dependencies,
 configure tools. Each is run with `sh -c`, in order, in the sandbox's working
 directory, with the same environment as the agent.
 
-They run once per task, on its first run. A command that fails fails the run;
-the next run of the task starts again at the command that failed, so the ones
-before it aren't repeated.
+An entry is either the command itself or a mapping that can retry it:
+
+| Field | |
+| --- | --- |
+| `run` | The command. Required. |
+| `attempts` | How many times to try the command before it fails, 1 to 10. Defaults to 1. |
+| `delay` | The wait between attempts, such as `10s`, at most `5m`. Defaults to `5s`; only allowed with `attempts` above 1. |
+
+```yaml
+commands:
+  - git clone https://github.com/acme/api /root/api
+  - run: pnpm install
+    attempts: 3
+    delay: 10s
+```
+
+They run once per task, on its first run. A command that fails all its attempts
+fails the run; the next run of the task starts again at the command that failed,
+with its attempts counted afresh, so the ones before it aren't repeated. A task
+that is stopped while a command is running or waiting to retry doesn't retry it.
 
 Their output goes to the task's log. Reference credentials by variable, as
 `${GH_TOKEN}` rather than `${env:GH_TOKEN}`: the sandbox's shell expands it, so
@@ -89,12 +106,12 @@ the command line the driver logs carries the name, not the value.
 
 | Field | |
 | --- | --- |
-| `type` | `claude` (the default), `codex`, `cursor`, `copilot`, `process` or `gritzrpc`. `dummy` is a stand-in that runs no model, for testing a runner. |
+| `type` | `claude` (the default), `codex`, `cursor`, `copilot`, `opencode`, `process` or `gritzrpc`. `dummy` is a stand-in that runs no model, for testing a runner. |
 | `cwd` | The directory the agent starts in. `$VAR` references are expanded from the sandbox's environment. |
 | `prompt` | Text added to the agent's prompt on a task's first run, after gritz's own instructions: conventions for this repository, say. Not allowed with `gritzrpc`. |
-| `verbose` | Log every raw line of the agent CLI's output instead of parsing it. Supported by `claude`, `codex` and `cursor`; not allowed with `gritzrpc`. See [Debugging](/operators/debugging/#raw-agent-output). |
+| `verbose` | Log every raw line of the agent CLI's output instead of parsing it. Supported by `claude`, `codex`, `cursor` and `opencode`; not allowed with `gritzrpc`. See [Debugging](/operators/debugging/#raw-agent-output). |
 | `mcp_servers` | MCP servers for the agent, by name. |
-| `claude`, `codex`, `cursor`, `copilot` | Options for that agent: `model`, and `bin`, the CLI to run if not the default (`claude`, `codex` and so on). |
+| `claude`, `codex`, `cursor`, `copilot`, `opencode` | Options for that agent: `model`, and `bin`, the CLI to run if not the default (`claude`, `codex` and so on). `opencode` also takes `config`, and is only allowed with `type: opencode`. See [OpenCode agent](#opencode-agent). |
 | `process` | For `type: process`: `command`, the program to run and its arguments, as a list. See [Custom agent process](#custom-agent-process). |
 | `gritzrpc` | For `type: gritzrpc`: `command`, the program to run (required), and `args`, its arguments. See [gritzrpc agent](#gritzrpc-agent). |
 
@@ -109,6 +126,56 @@ agent:
   claude:
     model: sonnet
 ```
+
+### OpenCode agent
+
+`type: opencode` runs [OpenCode](https://opencode.ai), which reaches any
+OpenAI-compatible endpoint, such as Amazon Ergo on Bedrock or a model served
+by vLLM, and most hosted providers. Install the `opencode-ai` package in the
+image.
+
+- `model` is the `provider/model` to use. Without it, OpenCode uses the model
+  its config selects.
+- `config` is OpenCode config, as in `opencode.json`, merged over the image's
+  and the repository's `opencode.json` files. Use it to define a model
+  provider without building it into the image.
+- gritz sets the agent's MCP servers, lets every tool run without asking, and
+  turns off OpenCode's auto-update. `config` can't set `mcp` or `permission`:
+  list MCP servers under `mcp_servers`.
+- gritz passes its config in `OPENCODE_CONFIG_CONTENT`, so a variable of that
+  name set by the workspace has no effect.
+
+Reference credentials in `config` with OpenCode's own `{env:NAME}`, without a
+`$`. The runner leaves it alone and OpenCode reads the variable in the sandbox,
+so the key's value never appears in the config:
+
+```yaml
+workspaces:
+  ergo:
+    container:
+      image: ghcr.io/acme/opencode:latest
+    secrets:
+      AWS_BEARER_TOKEN_BEDROCK: ${env:AWS_BEARER_TOKEN_BEDROCK}
+    agent:
+      type: opencode
+      cwd: /root/api
+      opencode:
+        model: bedrock/global.amazon.ergo-1.0
+        config:
+          provider:
+            bedrock:
+              npm: "@ai-sdk/openai-compatible"
+              name: Amazon Bedrock
+              options:
+                baseURL: https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1
+                apiKey: "{env:AWS_BEARER_TOKEN_BEDROCK}"
+              models:
+                global.amazon.ergo-1.0:
+                  limit: { context: 1048568, output: 32768 }
+                  options: { reasoningEffort: medium }
+```
+
+A new event resumes OpenCode's most recent session in `cwd`.
 
 ### Custom agent process
 

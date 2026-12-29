@@ -2,12 +2,10 @@ package model
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/robfig/cron/v3"
-	"google.golang.org/protobuf/types/known/timestamppb"
-
-	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 )
 
 // cronParser is the fixed 5-field parser (minute hour day-of-month month
@@ -20,17 +18,29 @@ var cronParser = cron.NewParser(
 	cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor,
 )
 
+// LinkTypeSchedule is the link type of a schedule.
+const LinkTypeSchedule = "gritz.schedule"
+
+// SchedulePrefix prefixes the canonical URL of a schedule.
+const SchedulePrefix = "gritz://schedule/"
+
+// ScheduleURL returns the canonical URL of schedule id. Schedule IDs are
+// global, so it names no org.
+func ScheduleURL(id int64) string {
+	return SchedulePrefix + strconv.FormatInt(id, 10)
+}
+
 // Schedule names an agent and a cron spec. A server-side scheduler worker
-// creates a task of the agent on each occurrence, starting with the agent's
-// prompt and then its own (see
-// docs/src/content/docs/proposals/implemented/agent-schedules.md).
+// routes a schedule.fired event on each occurrence; the agent's triggers on it
+// create the tasks (see
+// docs/src/content/docs/proposals/implemented/schedule-events.md).
 type Schedule struct {
 	ID    int64  `json:"id"`
 	OrgID int64  `json:"org_id"`
 	Name  string `json:"name"`
 
-	// AgentID is the agent the schedule's tasks belong to; they take its
-	// template.
+	// AgentID is the agent whose triggers turn the schedule's events into
+	// tasks.
 	AgentID int64 `json:"agent_id"`
 
 	// Schedule spec.
@@ -38,14 +48,14 @@ type Schedule struct {
 	Timezone string `json:"timezone"`
 	Enabled  bool   `json:"enabled"`
 
-	// Prompt is static text each task gets as an instruction after the
-	// agent's prompt. Empty adds none.
-	Prompt string `json:"prompt,omitempty"`
-
 	// Scheduler bookkeeping.
 	NextRunAt  *time.Time `json:"next_run_at,omitempty"` // UTC; nil when disabled/paused
 	LastRunAt  *time.Time `json:"last_run_at,omitempty"` // UTC
 	LastTaskID *int64     `json:"last_task_id,omitempty"`
+
+	// Ref names the schedule in a CreateAgent or UpdateAgent request, for
+	// Autolink reference URLs. Input only: never stored or returned.
+	Ref string `json:"-"`
 }
 
 // Next returns the first occurrence strictly after `after`, evaluated in the
@@ -106,28 +116,4 @@ func (s *Schedule) Reschedule(prev *Schedule, now time.Time) error {
 	}
 	s.NextRunAt = &next
 	return nil
-}
-
-// AgentProto converts s to the AgentSchedule of its agent's protobuf
-// representation. A nil next/last-run timestamp (disabled or never fired) maps
-// to an unset proto field; a nil LastTaskID maps to 0 ("never run").
-func (s *Schedule) AgentProto() *gritzv1.AgentSchedule {
-	pb := &gritzv1.AgentSchedule{
-		Id:       s.ID,
-		Name:     s.Name,
-		CronExpr: s.CronExpr,
-		Timezone: s.Timezone,
-		Enabled:  s.Enabled,
-		Prompt:   s.Prompt,
-	}
-	if s.NextRunAt != nil {
-		pb.NextRunAt = timestamppb.New(*s.NextRunAt)
-	}
-	if s.LastRunAt != nil {
-		pb.LastRunAt = timestamppb.New(*s.LastRunAt)
-	}
-	if s.LastTaskID != nil {
-		pb.LastTaskId = *s.LastTaskID
-	}
-	return pb
 }

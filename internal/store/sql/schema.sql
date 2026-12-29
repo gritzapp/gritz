@@ -63,6 +63,17 @@ ALTER SEQUENCE public.agents_id_seq OWNED BY public.agents.id;
 
 
 --
+-- Name: auth_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.auth_sessions (
+    id uuid NOT NULL,
+    data bytea NOT NULL,
+    expires_at timestamp with time zone NOT NULL
+);
+
+
+--
 -- Name: events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -194,6 +205,38 @@ ALTER SEQUENCE public.orgs_id_seq OWNED BY public.orgs.id;
 
 
 --
+-- Name: pagerduty_webhooks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pagerduty_webhooks (
+    id bigint NOT NULL,
+    org_id bigint NOT NULL,
+    label text NOT NULL,
+    secret text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: pagerduty_webhooks_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.pagerduty_webhooks_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: pagerduty_webhooks_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.pagerduty_webhooks_id_seq OWNED BY public.pagerduty_webhooks.id;
+
+
+--
 -- Name: schedules; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -208,8 +251,7 @@ CREATE TABLE public.schedules (
     last_run_at timestamp without time zone,
     last_task_id bigint,
     agent_id bigint NOT NULL,
-    "position" integer DEFAULT 0 NOT NULL,
-    prompt text DEFAULT ''::text NOT NULL
+    "position" integer DEFAULT 0 NOT NULL
 );
 
 
@@ -253,7 +295,8 @@ CREATE TABLE public.task_links (
     title text DEFAULT ''::text NOT NULL,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     kind text DEFAULT ''::text NOT NULL,
-    claim text DEFAULT ''::text NOT NULL
+    claim text DEFAULT ''::text NOT NULL,
+    disabled_at timestamp without time zone
 );
 
 
@@ -401,6 +444,13 @@ ALTER TABLE ONLY public.orgs ALTER COLUMN id SET DEFAULT nextval('public.orgs_id
 
 
 --
+-- Name: pagerduty_webhooks id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pagerduty_webhooks ALTER COLUMN id SET DEFAULT nextval('public.pagerduty_webhooks_id_seq'::regclass);
+
+
+--
 -- Name: schedules id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -434,6 +484,14 @@ ALTER TABLE ONLY public.workspaces ALTER COLUMN id SET DEFAULT nextval('public.w
 
 ALTER TABLE ONLY public.agents
     ADD CONSTRAINT agents_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: auth_sessions auth_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auth_sessions
+    ADD CONSTRAINT auth_sessions_pkey PRIMARY KEY (id);
 
 
 --
@@ -474,6 +532,14 @@ ALTER TABLE ONLY public.org_members
 
 ALTER TABLE ONLY public.orgs
     ADD CONSTRAINT orgs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pagerduty_webhooks pagerduty_webhooks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pagerduty_webhooks
+    ADD CONSTRAINT pagerduty_webhooks_pkey PRIMARY KEY (id);
 
 
 --
@@ -619,7 +685,7 @@ CREATE INDEX idx_schedules_org_id ON public.schedules USING btree (org_id);
 -- Name: idx_task_links_subscribed; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_task_links_subscribed ON public.task_links USING btree (url) WHERE (kind <> ''::text);
+CREATE INDEX idx_task_links_subscribed ON public.task_links USING btree (url) WHERE ((kind <> ''::text) AND (disabled_at IS NULL));
 
 
 --
@@ -704,6 +770,13 @@ CREATE INDEX idx_workspaces_org_id ON public.workspaces USING btree (org_id);
 --
 
 CREATE INDEX idx_workspaces_runner_id ON public.workspaces USING btree (runner_id);
+
+
+--
+-- Name: pagerduty_webhooks_org_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pagerduty_webhooks_org_id_idx ON public.pagerduty_webhooks USING btree (org_id);
 
 
 --
@@ -817,6 +890,14 @@ ALTER TABLE ONLY public.org_members
 
 
 --
+-- Name: pagerduty_webhooks pagerduty_webhooks_org_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pagerduty_webhooks
+    ADD CONSTRAINT pagerduty_webhooks_org_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
+
+
+--
 -- Name: schedules schedules_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -906,4 +987,10 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261204000001'),
     ('20261205000001'),
     ('20261206000001'),
-    ('20261207000001');
+    ('20261207000001'),
+    ('20261208000001'),
+    ('20261209000001'),
+    ('20261210000001'),
+    ('20261211000001'),
+    ('20261212000001'),
+    ('20261213000001');

@@ -6,6 +6,7 @@ import { Fragment } from 'react'
 import { ChevronLeft, ExternalLink, Zap } from 'lucide-react'
 import { SectionLabel } from '@/components/agent-overview'
 import { externalSourceStyle } from '@/components/external-source'
+import { ResourceLink } from '@/components/resource-link'
 import { ListTable } from '@/components/list-table'
 import { RelativeTime } from '@/components/relative-time'
 import { TaskHeads, TaskRow } from '@/components/task-row'
@@ -102,10 +103,10 @@ function EventDetail() {
           </div>
           {external?.url && (
             <Button asChild variant="outline" size="sm">
-              <a href={external.url} target="_blank" rel="noopener noreferrer">
+              <ResourceLink url={external.url}>
                 <ExternalLink className="size-3.5" />
                 Open
-              </a>
+              </ResourceLink>
             </Button>
           )}
         </div>
@@ -117,14 +118,9 @@ function EventDetail() {
         </Field>
         {external?.url && (
           <Field label="URL">
-            <a
-              href={external.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="break-all hover:underline"
-            >
+            <ResourceLink url={external.url} className="break-all hover:underline">
               {external.url}
-            </a>
+            </ResourceLink>
           </Field>
         )}
       </dl>

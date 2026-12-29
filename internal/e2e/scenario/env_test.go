@@ -9,6 +9,7 @@ import (
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner/workspace"
+	"github.com/gritzapp/gritz/internal/server/gritzevents"
 	"github.com/gritzapp/gritz/internal/x/testx"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -18,10 +19,10 @@ func TestEnv(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{
 		Secrets:  map[string]string{"E2E_SECRET": "s3cret"},
-		Commands: []string{"env > env"},
+		Commands: []workspace.Command{{Run: "env > env"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -43,10 +44,10 @@ func TestEnv_Variables(t *testing.T) {
 			"LABEL":      {},
 		},
 		AgentVariables: map[string]string{"JIRA_ISSUE": "APP-142"},
-		Commands:       []string{"env > env"},
+		Commands:       []workspace.Command{{Run: "env > env"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -77,6 +78,7 @@ func TestEnv_VariablesStaleSchedule(t *testing.T) {
 		Name:      "stale",
 		Workspace: harness.DefaultWorkspace,
 		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: gritzevents.Source, Type: gritzevents.EventTypeScheduleFired}},
 		Schedules: []*gritzv1.AgentSchedule{{Name: "nightly", CronExpr: "@daily", Enabled: true}},
 	}})
 
@@ -95,10 +97,10 @@ func TestSecretsMasked(t *testing.T) {
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{
 		Secrets: map[string]string{"E2E_SECRET": "s3cret"},
 		// The token is also kept in a file, unshipped, to compare against.
-		Commands: []string{"echo $E2E_SECRET; echo $GRITZ_TOKEN", "printenv GRITZ_TOKEN > token"},
+		Commands: []workspace.Command{{Run: "echo $E2E_SECRET; echo $GRITZ_TOKEN"}, {Run: "printenv GRITZ_TOKEN > token"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)

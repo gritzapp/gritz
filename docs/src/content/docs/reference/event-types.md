@@ -1,6 +1,6 @@
 ---
 title: Event types
-description: Every built-in GitHub and Jira event type, with its source and type, its label in the Web UI, and the attributes trigger conditions can match, and the link types each can deliver to.
+description: Every built-in GitHub, Jira, PagerDuty and gritz event type, with its source and type, its label in the Web UI, and the attributes trigger conditions can match, and the link types each can deliver to.
 sidebar:
   order: 2
 ---
@@ -12,23 +12,25 @@ which the trigger form's **Event type** list shows by its label, such as
 A [link kind](/concepts/agents/#link-kinds) delivers the event types that can
 name its link type; see [Link types](#link-types).
 
-This page lists the built-in types, from the [GitHub](/integrations/github/) and
-[Jira](/integrations/jira/) integrations. An organisation's own types have the
+This page lists the built-in types, from the [GitHub](/integrations/github/),
+[Jira](/integrations/jira/) and [PagerDuty](/integrations/pagerduty/)
+integrations, and from gritz itself. An organisation's own types have the
 source `custom` and the attributes their schema defines; see
 [Custom events](/integrations/custom-events/).
 
 ## Attributes
 
-Every type has two attributes:
+Every type except `schedule.fired`, which has no `body`, has two attributes:
 
 - `body`: the event's text. For a comment or a review it is that text; for a
   push it is the newest commit's message; for a check run it is the check's
-  output; for the other types it is the description of the issue or pull
-  request.
+  output; for a PagerDuty incident it is the incident's title; for the other
+  types it is the description of the issue or pull request.
 - `url`: the event's own URL. For a comment or a review it is the comment's or
   review's URL; for a push it is the newest commit's URL; for a check run it is
-  the check run's or the pull request's URL; for the other types it is the
-  issue's or pull request's URL.
+  the check run's or the pull request's URL; for a PagerDuty event it is the
+  incident's URL; for `schedule.fired` it is the schedule's URL; for the other
+  types it is the issue's or pull request's URL.
 
 Each type adds others. An attribute can hold several values, such as every user
 mentioned in a comment, and a condition holds if any of them satisfies it.
@@ -50,7 +52,8 @@ Source `github`. GitHub usernames are given without the leading `@`.
 | --- | --- | --- |
 | `body` | Comment Body | The comment's text. |
 | `url` | Comment URL | The comment's URL, such as `https://github.com/owner/repo/issues/123#issuecomment-456`. |
-| `mention` | Mention | Each username @-mentioned in the comment. |
+| `repo` | Repository | The repository of the commented issue, such as `owner/repo`. |
+| `mention` | Mention | Each username @-mentioned in the comment, lowercased, such as `octocat` for `@Octocat`. |
 | `user` | User | The username of the commenter. |
 
 ### `pull_request_comment`
@@ -62,7 +65,8 @@ edited. Inline comments on the diff are `pull_request_review_comment`.
 | --- | --- | --- |
 | `body` | Comment Body | The comment's text. |
 | `url` | Comment URL | The comment's URL, such as `https://github.com/owner/repo/pull/123#issuecomment-456`. |
-| `mention` | Mention | Each username @-mentioned in the comment. |
+| `repo` | Repository | The repository of the commented pull request, such as `owner/repo`. |
+| `mention` | Mention | Each username @-mentioned in the comment, lowercased, such as `octocat` for `@Octocat`. |
 | `user` | User | The username of the commenter. |
 
 ### `pull_request_review_comment`
@@ -74,7 +78,8 @@ created or edited.
 | --- | --- | --- |
 | `body` | Review Comment Body | The review comment's text. |
 | `url` | Review Comment URL | The review comment's URL, such as `https://github.com/owner/repo/pull/123#discussion_r456`. |
-| `mention` | Mention | Each username @-mentioned in the review comment. |
+| `repo` | Repository | The repository of the reviewed pull request, such as `owner/repo`. |
+| `mention` | Mention | Each username @-mentioned in the review comment, lowercased, such as `octocat` for `@Octocat`. |
 | `user` | User | The username of the reviewer. |
 
 The event also carries, for the agent but not for conditions, the file and line
@@ -88,7 +93,8 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | Review Body | The review's summary. |
 | `url` | Review URL | The review's URL, such as `https://github.com/owner/repo/pull/123#pullrequestreview-456`. |
-| `mention` | Mention | Each username @-mentioned in the summary. |
+| `repo` | Repository | The repository of the reviewed pull request, such as `owner/repo`. |
+| `mention` | Mention | Each username @-mentioned in the summary, lowercased, such as `octocat` for `@Octocat`. |
 | `user` | User | The username of the reviewer. |
 
 ### `issue_opened`
@@ -99,6 +105,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | Issue Body | The issue's description. |
 | `url` | Issue URL | The issue's URL, such as `https://github.com/owner/repo/issues/123`. |
+| `repo` | Repository | The repository the issue was opened in, such as `owner/repo`. |
 | `user` | User | The username of who opened it. |
 
 ### `issue_closed`
@@ -109,6 +116,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | Issue Body | The issue's description. |
 | `url` | Issue URL | The issue's URL. |
+| `repo` | Repository | The repository of the closed issue, such as `owner/repo`. |
 | `state` | Close Reason | Why it was closed, as GitHub reports it: `completed`, `not_planned` or `duplicate`. Absent when GitHub gives no reason. |
 | `user` | User | The username of who closed it. |
 
@@ -120,6 +128,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | Issue Body | The issue's description. |
 | `url` | Issue URL | The issue's URL, such as `https://github.com/owner/repo/issues/123`. |
+| `repo` | Repository | The repository of the assigned issue, such as `owner/repo`. |
 | `assignee` | Assignee | The username newly assigned. |
 | `user` | User | The username of who assigned it. |
 
@@ -131,6 +140,7 @@ the comment is on (`path`, `line`, `start_line`, `side`) and its `diff_hunk`.
 | --- | --- | --- |
 | `body` | PR Body | The pull request's description. |
 | `url` | PR URL | The pull request's URL, such as `https://github.com/owner/repo/pull/123`. |
+| `repo` | Repository | The repository of the assigned pull request, such as `owner/repo`. |
 | `assignee` | Assignee | The username newly assigned. |
 | `user` | User | The username of who assigned it. |
 
@@ -144,6 +154,7 @@ from a team sends no event.
 | --- | --- | --- |
 | `body` | PR Body | The pull request's description. |
 | `url` | PR URL | The pull request's URL, such as `https://github.com/owner/repo/pull/123`. |
+| `repo` | Repository | The repository of the pull request, such as `owner/repo`. |
 | `reviewer` | Reviewer | The username whose review is requested. |
 | `user` | User | The username of who requested it. |
 
@@ -155,6 +166,7 @@ from a team sends no event.
 | --- | --- | --- |
 | `body` | PR Description | The pull request's description. |
 | `url` | PR URL | The pull request's URL. |
+| `repo` | Repository | The repository the pull request was opened in, such as `owner/repo`. |
 | `user` | User | The username of who opened it. |
 
 ### `pull_request_closed`
@@ -165,8 +177,25 @@ from a team sends no event.
 | --- | --- | --- |
 | `body` | PR Description | The pull request's description. |
 | `url` | PR URL | The pull request's URL. |
+| `repo` | Repository | The repository of the closed pull request, such as `owner/repo`. |
 | `state` | Merged or Closed | `merged` if it was merged, otherwise `closed`. |
 | `user` | User | The username of who closed or merged it. |
+
+### `pull_request_push`
+
+**GitHub: PR Push.** Commits are pushed to an open pull request's head branch,
+including a force push.
+
+| Attribute | Label | Value |
+| --- | --- | --- |
+| `body` | PR Description | The pull request's description. |
+| `url` | PR URL | The pull request's URL. |
+| `repo` | Repository | The repository of the pull request, such as `owner/repo`. |
+| `branch` | Branch | The pull request's head branch, which the commits were pushed to. |
+| `user` | User | The username of who pushed. |
+
+The event also carries, for the agent but not for conditions, the commit SHAs
+of the head branch before and after the push (`before`, `after`).
 
 ### `issue_label_added`
 
@@ -177,6 +206,7 @@ labels sends one event per label.
 | --- | --- | --- |
 | `body` | Issue Body | The issue's description. |
 | `url` | Issue URL | The issue's URL, such as `https://github.com/owner/repo/issues/123`. |
+| `repo` | Repository | The repository of the labelled issue, such as `owner/repo`. |
 | `label` | Label | The label added. |
 | `user` | User | The username of who added it. |
 
@@ -189,6 +219,7 @@ labels sends one event per label.
 | --- | --- | --- |
 | `body` | PR Body | The pull request's description. |
 | `url` | PR URL | The pull request's URL, such as `https://github.com/owner/repo/pull/123`. |
+| `repo` | Repository | The repository of the labelled pull request, such as `owner/repo`. |
 | `label` | Label | The label added. |
 | `user` | User | The username of who added it. |
 
@@ -246,9 +277,9 @@ such as `branch` does not equal `master`, always holds on such a check.
 
 `user` is usually whoever pushed, but it is the bot when a bot pushed, including
 an agent pushing as the GitHub App, and none of these are gritz members. A
-trigger for this type, or a link kind's entry for it, is therefore usually
+trigger for this type, or a link kind's entry for it, must therefore be
 [public](/concepts/agents/#members-and-public);
-its `branch` condition keeps it to branches only people with push access to the
+a `branch` condition keeps it to branches only people with push access to the
 repository can update.
 
 The event also carries, for the agent but not for conditions, the commit SHA
@@ -276,8 +307,7 @@ A pull request opened from a fork gets none.
 | `user` | User | The username GitHub attributes the run to. |
 
 As with `check_run_completed`, use a `conclusion` condition to act only on
-failures, and make the trigger or the link kind's entry for it public so a
-bot's push still counts. Its URL is the pull request's, so a trigger for it can link the created
+failures, and the trigger or the link kind's entry for it must be public. Its URL is the pull request's, so a trigger for it can link the created
 task to the pull request.
 
 The event carries the same extra details as `check_run_completed`, and the pull
@@ -311,6 +341,8 @@ creation are on this event, not on `label_added` or `issue_assigned`.
 | `url` | Issue URL | The issue's URL. |
 | `label` | Label | Each label the issue was created with. |
 | `assignee` | Assignee | The account ID of the assignee it was created with. |
+| `priority` | Priority | The name of the issue's priority, as Jira shows it, such as `Highest`. Absent when the issue has none. |
+| `reporter` | Reporter | The account ID of the issue's reporter. Absent when the issue has none. |
 | `user` | User | The account ID of who created it. |
 
 ### `label_added`
@@ -323,6 +355,8 @@ at once sends one event with all of them.
 | `body` | Issue Description | The issue's description. |
 | `url` | Issue URL | The issue's URL, such as `https://your-domain.atlassian.net/browse/PROJ-123`. |
 | `label` | Label | Each label added. |
+| `priority` | Priority | The name of the issue's priority, as Jira shows it, such as `Highest`. Absent when the issue has none. |
+| `reporter` | Reporter | The account ID of the issue's reporter. Absent when the issue has none. |
 | `user` | User | The account ID of who added them. |
 
 ### `issue_assigned`
@@ -334,6 +368,8 @@ at once sends one event with all of them.
 | `body` | Issue Description | The issue's description. |
 | `url` | Issue URL | The issue's URL. |
 | `assignee` | Assignee | The account ID of the new assignee. |
+| `priority` | Priority | The name of the issue's priority, as Jira shows it, such as `Highest`. Absent when the issue has none. |
+| `reporter` | Reporter | The account ID of the issue's reporter. Absent when the issue has none. |
 | `user` | User | The account ID of who assigned it. |
 
 ### `issue_status_changed`
@@ -347,7 +383,80 @@ as from **To Do** to **In Progress**.
 | `url` | Issue URL | The issue's URL. |
 | `status` | Status | The name of the status it moved to, as Jira shows it, such as `In Progress`. |
 | `from` | Previous Status | The name of the status it moved from. |
+| `priority` | Priority | The name of the issue's priority, as Jira shows it, such as `Highest`. Absent when the issue has none. |
+| `reporter` | Reporter | The account ID of the issue's reporter. Absent when the issue has none. |
 | `user` | User | The account ID of who changed the status. |
+
+## PagerDuty
+
+Source `pagerduty`. Every PagerDuty type is
+[public](/concepts/agents/#members-and-public). Services, teams, escalation
+policies and people are identified by their PagerDuty ID, such as `PF9KMXH`: the
+last segment of the object's URL in PagerDuty.
+
+### Incident events
+
+Eight types are about a change to an incident, and share their attributes:
+
+| Type | Label | Sent when |
+| --- | --- | --- |
+| `incident_triggered` | PagerDuty: Incident Triggered | An incident is triggered. |
+| `incident_acknowledged` | PagerDuty: Incident Acknowledged | An incident is acknowledged. |
+| `incident_unacknowledged` | PagerDuty: Incident Unacknowledged | An acknowledged incident returns to triggered, such as when its acknowledgement times out. |
+| `incident_escalated` | PagerDuty: Incident Escalated | An incident is escalated, by a user or by its escalation policy. |
+| `incident_reassigned` | PagerDuty: Incident Reassigned | An incident is reassigned. |
+| `incident_priority_updated` | PagerDuty: Incident Priority Changed | An incident's priority changes. |
+| `incident_resolved` | PagerDuty: Incident Resolved | An incident is resolved. |
+| `incident_reopened` | PagerDuty: Incident Reopened | A resolved incident is reopened. |
+
+| Attribute | Label | Value |
+| --- | --- | --- |
+| `body` | Incident Title | The incident's title. |
+| `url` | Incident URL | The incident's URL, such as `https://your-subdomain.pagerduty.com/incidents/Q2X5ZR0JHSP1KR`. |
+| `service` | Service | The ID of the incident's service. |
+| `team` | Team | The ID of each team the incident belongs to. |
+| `escalation_policy` | Escalation Policy | The ID of the incident's escalation policy. |
+| `urgency` | Urgency | `high` or `low`. |
+| `priority` | Priority | The name of the incident's priority, such as `P1`. Absent when it has none. |
+| `assignee` | Assignee | The ID of each user the incident is assigned to. |
+| `user` | User | The ID of the user who caused the event. Absent when no user did, such as for an incident triggered by a monitoring integration or escalated by its escalation policy. |
+
+The status is in the type, so there is no attribute for it. The event also
+carries, for the agent but not for conditions, the incident's `number`, `title`,
+`status`, `service` name, `urgency`, `priority`, `assignees` names and
+`incident_key`.
+
+### `incident_annotated`
+
+**PagerDuty: Incident Note.** A note is added to an incident.
+
+| Attribute | Label | Value |
+| --- | --- | --- |
+| `body` | Note | The note's text. |
+| `url` | Incident URL | The URL of the incident the note was added to. |
+| `user` | User | The ID of the user who added the note. Absent when no user did. |
+
+A note doesn't carry its incident's service, team or urgency. The event also
+carries the incident's `title`, for the agent.
+
+## gritz
+
+Source `gritz`: events gritz emits about its own resources. They come from gritz
+itself, so they always count as a member's, and triggers and link kinds on them
+have no **Public** switch.
+
+### `schedule.fired`
+
+**gritz: Schedule Fired.** One of the agent's
+[schedules](/concepts/schedules/) fired, on its cron schedule or with **Fire
+now**. Only the triggers of the schedule's own agent match it; any task with a
+link to the schedule can receive it. Its description is `Schedule "<name>"
+fired`, or `Schedule fired` for a schedule without a name.
+
+| Attribute | Label | Value |
+| --- | --- | --- |
+| `url` | Schedule URL | The schedule's URL, `gritz://schedule/<id>`. |
+| `name` | Name | The schedule's name. Empty for a schedule without one. |
 
 ## Link types
 
@@ -359,24 +468,29 @@ but is never delivered to a subscribed task.
 | Link type | Resource | Event types that can name it |
 | --- | --- | --- |
 | `github.issue` | A GitHub issue, `https://github.com/{owner}/{repo}/issues/{n}` | `issue_comment`, `issue_opened`, `issue_closed`, `issue_assigned`, `issue_label_added` |
-| `github.pr` | A GitHub pull request, `https://github.com/{owner}/{repo}/pull/{n}` | `pull_request_comment`, `pull_request_review_comment`, `pull_request_review`, `pull_request_assigned`, `pull_request_review_requested`, `pull_request_opened`, `pull_request_closed`, `pull_request_label_added`, `pull_request_check_run_completed` |
+| `github.pr` | A GitHub pull request, `https://github.com/{owner}/{repo}/pull/{n}` | `pull_request_comment`, `pull_request_review_comment`, `pull_request_review`, `pull_request_assigned`, `pull_request_review_requested`, `pull_request_opened`, `pull_request_closed`, `pull_request_push`, `pull_request_label_added`, `pull_request_check_run_completed` |
 | `github.workflow_run` | A GitHub Actions workflow run, `https://github.com/{owner}/{repo}/actions/runs/{id}` | `check_run_completed` |
 | `jira.issue` | A Jira issue, `https://{site}.atlassian.net/browse/{KEY}` | every Jira type |
+| `pagerduty.incident` | A PagerDuty incident, `https://{subdomain}.pagerduty.com/incidents/{ID}` or `https://{subdomain}.eu.pagerduty.com/incidents/{ID}` | every PagerDuty type |
+| `gritz.schedule` | One of the organisation's [schedules](/concepts/schedules/), `gritz://schedule/{id}` | `schedule.fired` |
 | `custom.url` | A custom event's URL, exactly as sent | the [custom types](/integrations/custom-events/) that declare it |
 
 ## URLs and resources
 
 The `url` attribute is the event's own URL, as listed above, so a `url`
 condition sees the comment's or review's URL, with its fragment or query string.
-Use `prefix` to scope a trigger to a repository or a project:
-`url prefix https://github.com/owner/repo/` or
-`url prefix https://your-domain.atlassian.net/browse/PROJ-`. A push and a check
-run also have `repo`, so `repo equals owner/repo` does the same.
+Every GitHub event has `repo`, so `repo equals owner/repo` scopes a trigger to
+one repository. Use `prefix` to scope one to a Jira project:
+`url prefix https://your-domain.atlassian.net/browse/PROJ-`. To scope a
+PagerDuty trigger, use its `service` or `team` attribute.
 
 To find subscribed tasks, gritz reduces the URL to the resource it belongs to,
 in the forms above, so an event about a comment reaches the tasks subscribed to
 its issue or pull request. A GitHub Actions job's URL reduces to its workflow
 run, so every job and re-run of one workflow run reaches the tasks subscribed to
 the run. A check run reported by another CI system names no workflow run, so it
-reaches no subscribed task. See
+reaches no subscribed task. A PagerDuty incident URL reduces to the incident,
+without its query or any page after its ID, such as `/timeline`. The API's
+incident URLs, on `api.pagerduty.com`, don't name the account, so they can't be
+linked. See
 [Subscriptions](/concepts/events-and-links/#subscriptions).

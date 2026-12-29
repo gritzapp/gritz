@@ -3,6 +3,7 @@
 package githubserver
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -14,16 +15,18 @@ import (
 	"github.com/google/go-github/v88/github"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthlink"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/x/githubx"
+	"go.uber.org/fx"
 	"golang.org/x/oauth2"
 	oauth2github "golang.org/x/oauth2/github"
 )
 
 // Config holds GitHub App configuration.
 type Config struct {
+	// BaseURL is the server's public URL, which the OAuth redirect is built on.
+	BaseURL       string
 	AppID         string
 	AppSlug       string
 	ClientID      string
@@ -34,40 +37,36 @@ type Config struct {
 
 // Server handles GitHub OAuth and webhook routes.
 type Server struct {
-	log       *slog.Logger
-	config    *Config
-	store     *store.Store
-	baseURL   string
-	publisher pubsub.Publisher
-	app       *ghinstallation.AppsTransport
-	tokens    *githubx.AppTokenCache
+	log     *slog.Logger
+	config  *Config
+	store   *store.Store
+	baseURL string
+	jobs    *jobqueue.Client
+	app     *ghinstallation.AppsTransport
+	tokens  *githubx.AppTokenCache
 }
 
-// Options configures a Server.
-type Options struct {
-	Log       *slog.Logger
-	Config    *Config
-	Store     *store.Store
-	BaseURL   string
-	Publisher pubsub.Publisher
+// Params configures a Server.
+type Params struct {
+	fx.In
+
+	Log    *slog.Logger `optional:"true"`
+	Config Config
+	Store  *store.Store
+	// Jobs enqueues the webhook's events and inserts the reaction jobs
+	// OutcomeHook schedules.
+	Jobs *jobqueue.Client
 }
 
 // New returns a new Server. The GitHub App ID and private key are parsed
 // up-front so configuration errors surface at startup rather than the first
 // token request.
-func New(opts Options) (*Server, error) {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
-	if opts.Config == nil {
-		return nil, fmt.Errorf("config is required")
-	}
-	appID, err := strconv.ParseInt(opts.Config.AppID, 10, 64)
+func New(params Params) (*Server, error) {
+	appID, err := strconv.ParseInt(params.Config.AppID, 10, 64)
 	if err != nil {
 		return nil, fmt.Errorf("invalid GitHub App ID: %w", err)
 	}
-	key, err := githubx.ParsePrivateKey(opts.Config.PrivateKey)
+	key, err := githubx.ParsePrivateKey(params.Config.PrivateKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse GitHub App private key: %w", err)
 	}
@@ -80,13 +79,13 @@ func New(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("failed to create GitHub App token cache: %w", err)
 	}
 	return &Server{
-		log:       log,
-		config:    opts.Config,
-		store:     opts.Store,
-		baseURL:   opts.BaseURL,
-		publisher: opts.Publisher,
-		app:       ghinstallation.NewAppsTransportFromPrivateKey(http.DefaultTransport, appID, key),
-		tokens:    tokens,
+		log:     cmp.Or(params.Log, slog.Default()),
+		config:  &params.Config,
+		store:   params.Store,
+		baseURL: params.Config.BaseURL,
+		jobs:    params.Jobs,
+		app:     ghinstallation.NewAppsTransportFromPrivateKey(http.DefaultTransport, appID, key),
+		tokens:  tokens,
 	}, nil
 }
 
@@ -163,23 +162,7 @@ func (s *Server) OAuthLink() *oauthlink.Handler {
 // WebhookHandler returns the HTTP handler for GitHub App webhook events.
 func (s *Server) WebhookHandler() http.Handler {
 	return &WebhookHandler{
-		Router: &eventrouter.Router{
-			Log:       s.log,
-			Store:     s.store,
-			Publisher: s.publisher,
-			Registry:  eventrouter.DefaultSchemaRegistry,
-			OnRouteOutcome: func(ctx context.Context, o eventrouter.RouteOutcome) {
-				// react is synchronous; the goroutine + detached context +
-				// timeout keep a slow GitHub round-trip off the webhook path.
-				go func() {
-					ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-					defer cancel()
-					if err := s.react(ctx, o); err != nil {
-						s.log.Warn("github reaction failed", "org_id", o.OrgID, "url", o.Input.URL, "err", err)
-					}
-				}()
-			},
-		},
+		Events:        s.jobs,
 		Store:         s.store,
 		WebhookSecret: s.config.WebhookSecret,
 	}

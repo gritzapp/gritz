@@ -1,7 +1,6 @@
 package atlassianserver
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -10,13 +9,20 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
+	"github.com/jackc/pgx/v5"
 )
 
-// WebhookHandler handles incoming Atlassian (Jira) webhook events.
+// WebhookIDHeader is the header carrying a Jira delivery's ID, the same
+// across retries.
+const WebhookIDHeader = "X-Atlassian-Webhook-Identifier"
+
+// WebhookHandler handles incoming Atlassian (Jira) webhook events: it
+// enqueues a delivery's events for routing, keyed by the delivery's ID so
+// that a Jira retry is routed once.
 type WebhookHandler struct {
-	Router Router
+	Events Events
 	Store  Store
 }
 
@@ -35,7 +41,7 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Look up the org's webhook secret. A missing or archived org has none.
 	secret, err := h.Store.GetOrgAtlassianWebhookSecret(r.Context(), nil, orgID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		slog.Error("failed to get Atlassian webhook secret", "org_id", orgID, "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -73,15 +79,15 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "ignored")
 		return
 	}
-	// Look up the gritz user by Atlassian account ID. A linked actor routes to
-	// their member orgs as before; an unlinked actor keeps an empty UserID and
-	// routes only via Public rules on Orgs.
+	// Look up the gritz user by Atlassian account ID. A linked actor is a member
+	// in the org when they belong to it; an unlinked actor keeps an empty UserID
+	// and routes only via public triggers and link kinds.
 	var userID string
 	user, err := h.Store.GetUserByAtlassianAccountID(r.Context(), nil, meta.AuthorAccountID)
 	switch {
 	case err == nil:
 		userID = user.ID
-	case errors.Is(err, sql.ErrNoRows):
+	case errors.Is(err, pgx.ErrNoRows):
 		slog.Info("no linked Atlassian account; routing via org", "atlassian_account_id", meta.AuthorAccountID, "org_id", orgID)
 	default:
 		slog.Error("failed to look up Atlassian account", "err", err)
@@ -89,35 +95,32 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for _, input := range inputs {
-		// The event belongs to the org addressed by the ?org= param, independent
-		// of the actor's membership. It gates non-member routing: a Public rule on
-		// this org can fire even when the actor is unlinked.
-		input.Orgs = []int64{orgID}
-		input.UserID = userID
-		input.Meta = meta
-
-		// Route the event to subscribed tasks
-		routed, err := h.Router.Route(r.Context(), input)
-		if err != nil {
-			slog.Error("failed to route event", "err", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
+	webhookID := r.Header.Get(WebhookIDHeader)
+	for i := range inputs {
+		if webhookID != "" {
+			inputs[i].Key = fmt.Sprintf("%s/%d", webhookID, i)
 		}
-		slog.Info("Atlassian webhook processed", "url", input.URL, "type", input.Type, "tasks_routed", routed)
+		inputs[i].UserID = userID
 	}
-
-	fmt.Fprintf(w, "processed")
+	// The events route in the org addressed by the ?org= param, independent
+	// of the actor's membership.
+	if err := h.Events.Enqueue(r.Context(), orgID, inputs); err != nil {
+		slog.Error("failed to enqueue events", "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	slog.Info("Atlassian webhook enqueued", "url", inputs[0].URL, "events", len(inputs))
+	w.WriteHeader(http.StatusAccepted)
 }
 
-// AtlassianMeta is attached to an eventrouter.InputEvent's Meta field, carrying
-// Atlassian-native identity that the router does not interpret.
+// AtlassianMeta is the Atlassian-native identity of a payload's actor, which
+// the handler resolves to a gritz user.
 type AtlassianMeta struct {
 	AuthorAccountID   string
 	AuthorDisplayName string
 }
 
-// Event-type strings set on eventrouter.InputEvent.Type by toInputEvents. They
+// Event-type strings set on model.InputEvent.Type by toInputEvents. They
 // form a contract between the extractor (producer) and any consumer that
 // dispatches on InputEvent.Type.
 const (
@@ -131,9 +134,9 @@ const (
 // toInputEvents extracts the routable events from a Jira webhook payload: one
 // per change it reports, as a single jira:issue_updated can both add labels and
 // assign the issue. Every event of a payload shares its actor, which is
-// returned once as meta for the caller to set on each event's Meta. It returns
+// returned once as meta for the caller to resolve. It returns
 // no events for payloads that should be ignored.
-func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error) {
+func toInputEvents(body []byte) ([]model.InputEvent, AtlassianMeta, error) {
 	payload, err := atlassian.ParseWebhook(body)
 	if err != nil {
 		return nil, AtlassianMeta{}, err
@@ -162,13 +165,13 @@ func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error)
 
 		description := fmt.Sprintf("%s commented on %s", displayName, payload.Issue.Key)
 
-		return []eventrouter.InputEvent{{
+		return []model.InputEvent{{
 			Source:      "atlassian",
 			Type:        EventTypeCommentCreated,
 			Description: description,
 			Data:        commentBody,
 			URL:         url,
-			Attrs: eventrouter.Attrs{
+			Attrs: model.Attrs{
 				"mention": atlassian.Mentions(commentBody),
 				"user":    {accountID},
 			},
@@ -198,17 +201,17 @@ func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error)
 		if a := payload.Issue.Fields.Assignee; a != nil {
 			assignee = []string{a.AccountID}
 		}
-		return []eventrouter.InputEvent{{
+		return []model.InputEvent{{
 			Source:      "atlassian",
 			Type:        EventTypeIssueCreated,
 			Description: fmt.Sprintf("%s created %s", displayName, payload.Issue.Key),
 			Data:        strings.TrimSpace(payload.Issue.Fields.Description),
 			URL:         url,
-			Attrs: eventrouter.Attrs{
+			Attrs: issueAttrs(payload.Issue, model.Attrs{
 				"label":    payload.Issue.Fields.Labels,
 				"assignee": assignee,
 				"user":     {accountID},
-			},
+			}),
 		}}, AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: displayName}, nil
 
 	case atlassian.WebhookEventIssueUpdated:
@@ -228,40 +231,40 @@ func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error)
 		}
 
 		description := strings.TrimSpace(payload.Issue.Fields.Description)
-		var events []eventrouter.InputEvent
+		var events []model.InputEvent
 		// Emit a single event carrying all added labels in the "label" attr so
 		// triggers can match a specific label via a label condition.
 		if added := payload.AddedLabels(); len(added) > 0 {
-			events = append(events, eventrouter.InputEvent{
+			events = append(events, model.InputEvent{
 				Source:      "atlassian",
 				Type:        EventTypeLabelAdded,
 				Description: fmt.Sprintf("%s added label(s) %s to %s", displayName, strings.Join(quote(added), ", "), payload.Issue.Key),
 				Data:        description,
-				Attrs:       eventrouter.Attrs{"label": added, "user": {accountID}},
+				Attrs:       issueAttrs(payload.Issue, model.Attrs{"label": added, "user": {accountID}}),
 				URL:         url,
 			})
 		}
 		// The "assignee" attr is the new assignee's account id, not their
 		// display name, so rules match a stable identity.
 		if assignee := payload.NewAssignee(); assignee != nil {
-			events = append(events, eventrouter.InputEvent{
+			events = append(events, model.InputEvent{
 				Source:      "atlassian",
 				Type:        EventTypeIssueAssigned,
 				Description: fmt.Sprintf("%s assigned %s to %s", displayName, payload.Issue.Key, assignee.DisplayName),
 				Data:        description,
-				Attrs:       eventrouter.Attrs{"assignee": {assignee.AccountID}, "user": {accountID}},
+				Attrs:       issueAttrs(payload.Issue, model.Attrs{"assignee": {assignee.AccountID}, "user": {accountID}}),
 				URL:         url,
 			})
 		}
 		// The "status" and "from" attrs are status names, as Jira shows them,
 		// so rules can match a transition into or out of a column.
 		if from, to, ok := payload.StatusChange(); ok {
-			events = append(events, eventrouter.InputEvent{
+			events = append(events, model.InputEvent{
 				Source:      "atlassian",
 				Type:        EventTypeIssueStatusChanged,
 				Description: fmt.Sprintf("%s moved %s from %q to %q", displayName, payload.Issue.Key, from, to),
 				Data:        description,
-				Attrs:       eventrouter.Attrs{"status": {to}, "from": {from}, "user": {accountID}},
+				Attrs:       issueAttrs(payload.Issue, model.Attrs{"status": {to}, "from": {from}, "user": {accountID}}),
 				URL:         url,
 			})
 		}
@@ -272,6 +275,20 @@ func toInputEvents(body []byte) ([]eventrouter.InputEvent, AtlassianMeta, error)
 	}
 
 	return nil, AtlassianMeta{}, nil
+}
+
+// issueAttrs adds to attrs, and returns it, the attrs every issue event about
+// issue carries: the issue's priority name and its reporter's account id, as
+// they stand after the change the event reports. Each is omitted when the
+// issue has none.
+func issueAttrs(issue *atlassian.Issue, attrs model.Attrs) model.Attrs {
+	if p := issue.Fields.Priority; p != nil && p.Name != "" {
+		attrs["priority"] = []string{p.Name}
+	}
+	if r := issue.Fields.Reporter; r != nil && r.AccountID != "" {
+		attrs["reporter"] = []string{r.AccountID}
+	}
+	return attrs
 }
 
 // quote returns a copy of labels with each element wrapped in double quotes,

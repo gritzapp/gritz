@@ -7,15 +7,17 @@ package sqlc
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addOrgMember = `-- name: AddOrgMember :exec
+const addOrgMember = `-- name: AddOrgMember :one
 INSERT INTO org_members (org_id, user_id, role, created_at)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_id, user_id) DO NOTHING
+ON CONFLICT (org_id, user_id) DO UPDATE SET role = org_members.role
+RETURNING role, created_at
 `
 
 type AddOrgMemberParams struct {
@@ -25,14 +27,23 @@ type AddOrgMemberParams struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func (q *Queries) AddOrgMember(ctx context.Context, arg AddOrgMemberParams) error {
-	_, err := q.db.ExecContext(ctx, addOrgMember,
+type AddOrgMemberRow struct {
+	Role      string    `json:"role"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// An existing membership is kept as it is; the no-op update makes RETURNING
+// yield its stored role and creation time.
+func (q *Queries) AddOrgMember(ctx context.Context, arg AddOrgMemberParams) (AddOrgMemberRow, error) {
+	row := q.db.QueryRow(ctx, addOrgMember,
 		arg.OrgID,
 		arg.UserID,
 		arg.Role,
 		arg.CreatedAt,
 	)
-	return err
+	var i AddOrgMemberRow
+	err := row.Scan(&i.Role, &i.CreatedAt)
+	return i, err
 }
 
 const archiveOrg = `-- name: ArchiveOrg :exec
@@ -40,7 +51,7 @@ UPDATE orgs SET archived = TRUE, updated_at = CURRENT_TIMESTAMP WHERE id = $1
 `
 
 func (q *Queries) ArchiveOrg(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, archiveOrg, id)
+	_, err := q.db.Exec(ctx, archiveOrg, id)
 	return err
 }
 
@@ -52,7 +63,7 @@ WHERE github_installation_id = $1::BIGINT
 `
 
 func (q *Queries) ClearGitHubInstallation(ctx context.Context, githubInstallationID int64) error {
-	_, err := q.db.ExecContext(ctx, clearGitHubInstallation, githubInstallationID)
+	_, err := q.db.Exec(ctx, clearGitHubInstallation, githubInstallationID)
 	return err
 }
 
@@ -64,7 +75,7 @@ WHERE om.user_id = $1 AND o.archived = FALSE
 `
 
 func (q *Queries) CountOrgMembershipsByUser(ctx context.Context, userID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countOrgMembershipsByUser, userID)
+	row := q.db.QueryRow(ctx, countOrgMembershipsByUser, userID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -84,7 +95,7 @@ type CreateOrgParams struct {
 }
 
 func (q *Queries) CreateOrg(ctx context.Context, arg CreateOrgParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, createOrg,
+	row := q.db.QueryRow(ctx, createOrg,
 		arg.Name,
 		arg.Owner,
 		arg.CreatedAt,
@@ -100,7 +111,7 @@ DELETE FROM orgs WHERE id = $1
 `
 
 func (q *Queries) DestroyOrg(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, destroyOrg, id)
+	_, err := q.db.Exec(ctx, destroyOrg, id)
 	return err
 }
 
@@ -111,18 +122,18 @@ WHERE id = $1
 `
 
 type GetOrgRow struct {
-	ID                     int64         `json:"id"`
-	Name                   string        `json:"name"`
-	Owner                  string        `json:"owner"`
-	CreatedAt              time.Time     `json:"created_at"`
-	UpdatedAt              time.Time     `json:"updated_at"`
-	Archived               bool          `json:"archived"`
-	GithubInstallationID   sql.NullInt64 `json:"github_installation_id"`
-	AtlassianWebhookSecret string        `json:"atlassian_webhook_secret"`
+	ID                     int64       `json:"id"`
+	Name                   string      `json:"name"`
+	Owner                  string      `json:"owner"`
+	CreatedAt              time.Time   `json:"created_at"`
+	UpdatedAt              time.Time   `json:"updated_at"`
+	Archived               bool        `json:"archived"`
+	GithubInstallationID   pgtype.Int8 `json:"github_installation_id"`
+	AtlassianWebhookSecret string      `json:"atlassian_webhook_secret"`
 }
 
 func (q *Queries) GetOrg(ctx context.Context, id int64) (GetOrgRow, error) {
-	row := q.db.QueryRowContext(ctx, getOrg, id)
+	row := q.db.QueryRow(ctx, getOrg, id)
 	var i GetOrgRow
 	err := row.Scan(
 		&i.ID,
@@ -142,7 +153,7 @@ SELECT atlassian_webhook_secret FROM orgs WHERE id = $1 AND archived = FALSE
 `
 
 func (q *Queries) GetOrgAtlassianWebhookSecret(ctx context.Context, id int64) (string, error) {
-	row := q.db.QueryRowContext(ctx, getOrgAtlassianWebhookSecret, id)
+	row := q.db.QueryRow(ctx, getOrgAtlassianWebhookSecret, id)
 	var atlassian_webhook_secret string
 	err := row.Scan(&atlassian_webhook_secret)
 	return atlassian_webhook_secret, err
@@ -153,7 +164,7 @@ SELECT custom_event_types FROM orgs WHERE id = $1
 `
 
 func (q *Queries) GetOrgCustomEventTypes(ctx context.Context, id int64) (json.RawMessage, error) {
-	row := q.db.QueryRowContext(ctx, getOrgCustomEventTypes, id)
+	row := q.db.QueryRow(ctx, getOrgCustomEventTypes, id)
 	var custom_event_types json.RawMessage
 	err := row.Scan(&custom_event_types)
 	return custom_event_types, err
@@ -173,7 +184,7 @@ type IsOrgMemberParams struct {
 }
 
 func (q *Queries) IsOrgMember(ctx context.Context, arg IsOrgMemberParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, isOrgMember, arg.OrgID, arg.UserID)
+	row := q.db.QueryRow(ctx, isOrgMember, arg.OrgID, arg.UserID)
 	var is_member bool
 	err := row.Scan(&is_member)
 	return is_member, err
@@ -189,7 +200,7 @@ WHERE github_installation_id = $1::BIGINT
 // installation. Used to resolve a webhook's installation to the orgs an event
 // belongs to, independent of the actor's membership.
 func (q *Queries) ListOrgIDsByGitHubInstallation(ctx context.Context, githubInstallationID int64) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listOrgIDsByGitHubInstallation, githubInstallationID)
+	rows, err := q.db.Query(ctx, listOrgIDsByGitHubInstallation, githubInstallationID)
 	if err != nil {
 		return nil, err
 	}
@@ -201,9 +212,6 @@ func (q *Queries) ListOrgIDsByGitHubInstallation(ctx context.Context, githubInst
 			return nil, err
 		}
 		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -219,7 +227,7 @@ ORDER BY om.created_at
 `
 
 func (q *Queries) ListOrgMembers(ctx context.Context, orgID int64) ([]OrgMember, error) {
-	rows, err := q.db.QueryContext(ctx, listOrgMembers, orgID)
+	rows, err := q.db.Query(ctx, listOrgMembers, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -236,9 +244,6 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgID int64) ([]OrgMember,
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -264,7 +269,7 @@ type ListOrgMembersWithUsersRow struct {
 }
 
 func (q *Queries) ListOrgMembersWithUsers(ctx context.Context, orgID int64) ([]ListOrgMembersWithUsersRow, error) {
-	rows, err := q.db.QueryContext(ctx, listOrgMembersWithUsers, orgID)
+	rows, err := q.db.Query(ctx, listOrgMembersWithUsers, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -284,9 +289,6 @@ func (q *Queries) ListOrgMembersWithUsers(ctx context.Context, orgID int64) ([]L
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -302,17 +304,17 @@ ORDER BY o.name
 `
 
 type ListOrgsByMemberRow struct {
-	ID                   int64         `json:"id"`
-	Name                 string        `json:"name"`
-	Owner                string        `json:"owner"`
-	CreatedAt            time.Time     `json:"created_at"`
-	UpdatedAt            time.Time     `json:"updated_at"`
-	Archived             bool          `json:"archived"`
-	GithubInstallationID sql.NullInt64 `json:"github_installation_id"`
+	ID                   int64       `json:"id"`
+	Name                 string      `json:"name"`
+	Owner                string      `json:"owner"`
+	CreatedAt            time.Time   `json:"created_at"`
+	UpdatedAt            time.Time   `json:"updated_at"`
+	Archived             bool        `json:"archived"`
+	GithubInstallationID pgtype.Int8 `json:"github_installation_id"`
 }
 
 func (q *Queries) ListOrgsByMember(ctx context.Context, userID string) ([]ListOrgsByMemberRow, error) {
-	rows, err := q.db.QueryContext(ctx, listOrgsByMember, userID)
+	rows, err := q.db.Query(ctx, listOrgsByMember, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -333,9 +335,6 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, userID string) ([]ListOr
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -348,7 +347,7 @@ SELECT id FROM orgs WHERE id = $1 FOR UPDATE
 
 // Serializes changes to an org's custom event types.
 func (q *Queries) LockOrg(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, lockOrg, id)
+	_, err := q.db.Exec(ctx, lockOrg, id)
 	return err
 }
 
@@ -363,7 +362,7 @@ type RemoveOrgMemberParams struct {
 }
 
 func (q *Queries) RemoveOrgMember(ctx context.Context, arg RemoveOrgMemberParams) error {
-	_, err := q.db.ExecContext(ctx, removeOrgMember, arg.OrgID, arg.UserID)
+	_, err := q.db.Exec(ctx, removeOrgMember, arg.OrgID, arg.UserID)
 	return err
 }
 
@@ -377,7 +376,7 @@ type SetOrgAtlassianWebhookSecretParams struct {
 }
 
 func (q *Queries) SetOrgAtlassianWebhookSecret(ctx context.Context, arg SetOrgAtlassianWebhookSecretParams) error {
-	_, err := q.db.ExecContext(ctx, setOrgAtlassianWebhookSecret, arg.ID, arg.AtlassianWebhookSecret)
+	_, err := q.db.Exec(ctx, setOrgAtlassianWebhookSecret, arg.ID, arg.AtlassianWebhookSecret)
 	return err
 }
 
@@ -394,7 +393,7 @@ type SetOrgCustomEventTypesParams struct {
 }
 
 func (q *Queries) SetOrgCustomEventTypes(ctx context.Context, arg SetOrgCustomEventTypesParams) error {
-	_, err := q.db.ExecContext(ctx, setOrgCustomEventTypes, arg.ID, arg.CustomEventTypes)
+	_, err := q.db.Exec(ctx, setOrgCustomEventTypes, arg.ID, arg.CustomEventTypes)
 	return err
 }
 
@@ -411,7 +410,7 @@ type SetOrgGitHubInstallationParams struct {
 }
 
 func (q *Queries) SetOrgGitHubInstallation(ctx context.Context, arg SetOrgGitHubInstallationParams) error {
-	_, err := q.db.ExecContext(ctx, setOrgGitHubInstallation, arg.GithubInstallationID, arg.ID)
+	_, err := q.db.Exec(ctx, setOrgGitHubInstallation, arg.GithubInstallationID, arg.ID)
 	return err
 }
 
@@ -429,6 +428,6 @@ type UpdateOrgParams struct {
 }
 
 func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) error {
-	_, err := q.db.ExecContext(ctx, updateOrg, arg.ID, arg.Name, arg.UpdatedAt)
+	_, err := q.db.Exec(ctx, updateOrg, arg.ID, arg.Name, arg.UpdatedAt)
 	return err
 }

@@ -1,13 +1,13 @@
 package store_test
 
 import (
-	"database/sql"
 	"testing"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -63,14 +63,14 @@ func TestAgentCRUD(t *testing.T) {
 	assert.DeepEqual(t, got, agent)
 
 	// Delete hides it.
-	assert.NilError(t, s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	assert.NilError(t, s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.DeleteAgent(ctx, tx, org.OrgID, agent.ID); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	}))
 	_, err = s.GetAgent(ctx, nil, org.OrgID, agent.ID)
-	assert.ErrorIs(t, err, sql.ErrNoRows)
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 }
 
 func TestDeleteAgent_Soft(t *testing.T) {
@@ -85,30 +85,30 @@ func TestDeleteAgent_Soft(t *testing.T) {
 	assert.NilError(t, s.UpdateTask(ctx, nil, task))
 
 	// Act
-	err := s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.DeleteAgent(ctx, tx, org.OrgID, agent.ID); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 
 	// Assert - every method sees no agent, and the archived task still loads
 	// with its agent's ID.
 	assert.NilError(t, err)
 	_, err = s.GetAgent(ctx, nil, org.OrgID, agent.ID)
-	assert.ErrorIs(t, err, sql.ErrNoRows)
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 	agents, err := s.ListAgents(ctx, nil, org.OrgID)
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(agents, 0))
-	assert.ErrorIs(t, s.UpdateAgent(ctx, nil, agent), sql.ErrNoRows)
-	err = s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	assert.ErrorIs(t, s.UpdateAgent(ctx, nil, agent), pgx.ErrNoRows)
+	err = s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		return s.LockLiveAgent(ctx, tx, org.OrgID, agent.ID)
 	})
-	assert.ErrorIs(t, err, sql.ErrNoRows)
-	err = s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
+	err = s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		return s.DeleteAgent(ctx, tx, org.OrgID, agent.ID)
 	})
-	assert.ErrorIs(t, err, sql.ErrNoRows)
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 	got, err := s.GetTask(ctx, nil, task.ID, org.OrgID)
 	assert.NilError(t, err)
 	assert.Equal(t, got.AgentID, agent.ID)
@@ -151,7 +151,7 @@ func TestGetAgent_OtherOrg(t *testing.T) {
 	_, err := s.GetAgent(ctx, nil, other.OrgID, agent.ID)
 
 	// Assert
-	assert.ErrorIs(t, err, sql.ErrNoRows)
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 }
 
 func TestUpdateAgent_OtherOrg(t *testing.T) {
@@ -168,7 +168,7 @@ func TestUpdateAgent_OtherOrg(t *testing.T) {
 	err := s.UpdateAgent(ctx, nil, &model.Agent{ID: agent.ID, OrgID: other.OrgID, Name: "b", Workspace: "w", Runner: "r"})
 
 	// Assert - the other org can't touch it, and it is unchanged
-	assert.ErrorIs(t, err, sql.ErrNoRows)
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 	got, err := s.GetAgent(ctx, nil, org.OrgID, agent.ID)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, agent)
@@ -185,12 +185,12 @@ func TestDeleteAgent_OtherOrg(t *testing.T) {
 	assert.NilError(t, s.CreateAgent(ctx, nil, agent))
 
 	// Act
-	err := s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		return s.DeleteAgent(ctx, tx, other.OrgID, agent.ID)
 	})
 
 	// Assert
-	assert.ErrorIs(t, err, sql.ErrNoRows)
+	assert.ErrorIs(t, err, pgx.ErrNoRows)
 	_, err = s.GetAgent(ctx, nil, org.OrgID, agent.ID)
 	assert.NilError(t, err)
 }
@@ -215,11 +215,11 @@ func TestDeleteAgent_InUse(t *testing.T) {
 				agent, err := s.GetAgent(t.Context(), nil, org.OrgID, agentID)
 				assert.NilError(t, err)
 				agent.Schedules = []*model.Schedule{{CronExpr: "@daily", Timezone: "UTC"}}
-				assert.NilError(t, s.WithTx(t.Context(), nil, func(tx *sql.Tx) error {
+				assert.NilError(t, s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
 					if err := s.UpdateAgent(t.Context(), tx, agent); err != nil {
 						return err
 					}
-					return tx.Commit()
+					return tx.Commit(t.Context())
 				}))
 			},
 		},
@@ -242,7 +242,7 @@ func TestDeleteAgent_InUse(t *testing.T) {
 			tt.using(t, s, org, agent.ID)
 
 			// Act
-			err := s.WithTx(t.Context(), nil, func(tx *sql.Tx) error {
+			err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
 				return s.DeleteAgent(t.Context(), tx, org.OrgID, agent.ID)
 			})
 
@@ -254,99 +254,6 @@ func TestDeleteAgent_InUse(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestListAgentsForEvent(t *testing.T) {
-	t.Parallel()
-	// Arrange: an agent in a member org (the actor belongs to it) and one in a
-	// distinct org the actor is NOT a member of.
-	s := teststore.New(t)
-	memberOrg := teststore.CreateOrg(t, s, nil)
-	nonMemberOrg := teststore.CreateOrg(t, s, nil)
-	memberAgent := teststore.CreateAgent(t, s, memberOrg, nil)
-	nonMemberAgent := teststore.CreateAgent(t, s, nonMemberOrg, nil)
-
-	// Act
-	result, err := s.ListAgentsForEvent(t.Context(), nil, memberOrg.UserID, []int64{nonMemberOrg.OrgID})
-
-	// Assert
-	assert.NilError(t, err)
-	assert.DeepEqual(t, result, []store.EventAgent{
-		{Agent: memberAgent, IsMember: true},
-		{Agent: nonMemberAgent, IsMember: false},
-	})
-}
-
-func TestListAgentsForEvent_MembershipWins(t *testing.T) {
-	t.Parallel()
-	// Arrange: an org the actor is a member of, also named in the passed orgs.
-	s := teststore.New(t)
-	org := teststore.CreateOrg(t, s, nil)
-	agent := teststore.CreateAgent(t, s, org, nil)
-
-	// Act
-	result, err := s.ListAgentsForEvent(t.Context(), nil, org.UserID, []int64{org.OrgID})
-
-	// Assert: the org's agent is returned once, from the member branch.
-	assert.NilError(t, err)
-	assert.DeepEqual(t, result, []store.EventAgent{{Agent: agent, IsMember: true}})
-}
-
-func TestListAgentsForEvent_ExcludesArchivedOrgs(t *testing.T) {
-	t.Parallel()
-	// Arrange: an archived member org and an archived non-member org, each
-	// with an agent.
-	s := teststore.New(t)
-	memberOrg := teststore.CreateOrg(t, s, nil)
-	teststore.CreateAgent(t, s, memberOrg, nil)
-	assert.NilError(t, s.ArchiveOrg(t.Context(), nil, memberOrg.OrgID))
-	nonMemberOrg := teststore.CreateOrg(t, s, nil)
-	teststore.CreateAgent(t, s, nonMemberOrg, nil)
-	assert.NilError(t, s.ArchiveOrg(t.Context(), nil, nonMemberOrg.OrgID))
-
-	// Act
-	result, err := s.ListAgentsForEvent(t.Context(), nil, memberOrg.UserID, []int64{nonMemberOrg.OrgID})
-
-	// Assert
-	assert.NilError(t, err)
-	assert.Assert(t, cmp.Len(result, 0))
-}
-
-func TestListAgentsForEvent_EmptyUser(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	s := teststore.New(t)
-	org := teststore.CreateOrg(t, s, nil)
-	agent := teststore.CreateAgent(t, s, org, nil)
-
-	// Act: an empty user id yields just the non-member branch.
-	result, err := s.ListAgentsForEvent(t.Context(), nil, "", []int64{org.OrgID})
-
-	// Assert
-	assert.NilError(t, err)
-	assert.DeepEqual(t, result, []store.EventAgent{{Agent: agent, IsMember: false}})
-}
-
-func TestListAgentsForEvent_ExcludesDeletedAgents(t *testing.T) {
-	t.Parallel()
-	// Arrange: a live agent and a deleted one in the actor's org.
-	s := teststore.New(t)
-	org := teststore.CreateOrg(t, s, nil)
-	live := teststore.CreateAgent(t, s, org, &model.Agent{Name: "live"})
-	deleted := teststore.CreateAgent(t, s, org, &model.Agent{Name: "deleted"})
-	assert.NilError(t, s.WithTx(t.Context(), nil, func(tx *sql.Tx) error {
-		if err := s.DeleteAgent(t.Context(), tx, org.OrgID, deleted.ID); err != nil {
-			return err
-		}
-		return tx.Commit()
-	}))
-
-	// Act
-	result, err := s.ListAgentsForEvent(t.Context(), nil, org.UserID, nil)
-
-	// Assert
-	assert.NilError(t, err)
-	assert.DeepEqual(t, result, []store.EventAgent{{Agent: live, IsMember: true}})
 }
 
 func TestAgentSchedules_CreateGetList(t *testing.T) {
@@ -364,7 +271,7 @@ func TestAgentSchedules_CreateGetList(t *testing.T) {
 		Workspace: "w",
 		Runner:    "r",
 		Schedules: []*model.Schedule{
-			{Name: "nightly", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, NextRunAt: &next, LastRunAt: &last, LastTaskID: &task.ID, Prompt: "Bump outdated dependencies."},
+			{Name: "nightly", CronExpr: "0 3 * * *", Timezone: "Europe/Paris", Enabled: true, NextRunAt: &next, LastRunAt: &last, LastTaskID: &task.ID},
 			{Name: "weekend", CronExpr: "0 9 * * 6", Timezone: "UTC"},
 		},
 	}
@@ -401,17 +308,15 @@ func TestUpdateAgent_Schedules(t *testing.T) {
 	}})
 	a, b, c := agent.Schedules[0], agent.Schedules[1], agent.Schedules[2]
 
-	// Act - c renamed, given a prompt and moved first, a new d, a last, and b
-	// left out.
+	// Act - c renamed and moved first, a new d, a last, and b left out.
 	c.Name = "c2"
-	c.Prompt = "Start with Go modules."
 	d := &model.Schedule{Name: "d", CronExpr: "@hourly", Timezone: "UTC"}
 	agent.Schedules = []*model.Schedule{c, d, a}
-	err := s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.UpdateAgent(ctx, tx, agent); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(t.Context())
 	})
 
 	// Assert - c and a keep their IDs, d gets one, b is gone.
@@ -459,11 +364,11 @@ func TestUpdateAgent_ForeignSchedule(t *testing.T) {
 
 			// Act
 			agent.Schedules = []*model.Schedule{{ID: theirs.ID, Name: "mine", CronExpr: "@hourly", Timezone: "UTC"}}
-			err := s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+			err := s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 				if err := s.UpdateAgent(ctx, tx, agent); err != nil {
 					return err
 				}
-				return tx.Commit()
+				return tx.Commit(t.Context())
 			})
 
 			// Assert - the save fails, and the schedule stays its owner's.
@@ -491,7 +396,7 @@ func TestLockAgentSchedules(t *testing.T) {
 
 	// Act
 	var got map[int64]*model.Schedule
-	err := s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		var err error
 		got, err = s.LockAgentSchedules(ctx, tx, org.OrgID, agent.ID)
 		return err
@@ -519,11 +424,11 @@ func TestDeleteAgent_DeletesSchedules(t *testing.T) {
 	}})
 
 	// Act
-	err := s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.DeleteAgent(ctx, tx, org.OrgID, agent.ID); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(t.Context())
 	})
 
 	// Assert - its schedule is gone, the other agent's stays.

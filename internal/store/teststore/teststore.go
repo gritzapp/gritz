@@ -4,11 +4,12 @@ package teststore
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/model"
@@ -18,20 +19,27 @@ import (
 
 // openDB opens the test database once per test binary. The pool is never
 // closed: it goes away with the process.
-var openDB = sync.OnceValues(func() (*sql.DB, error) {
-	db, err := store.Open(os.Getenv("TEST_DATABASE_URL"), false)
+var openDB = sync.OnceValues(func() (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
 		return nil, err
 	}
 	// go test runs several packages at once against one Postgres, whose
 	// default max_connections is 100.
-	db.SetMaxOpenConns(10)
-	return db, nil
+	cfg.MaxConns = 10
+	return pgxpool.NewWithConfig(context.Background(), cfg)
 })
 
 // New returns a *store.Store on the test database, sharing the package's
 // pool. It skips the test if TEST_DATABASE_URL is not set.
 func New(t *testing.T) *store.Store {
+	t.Helper()
+	return store.New(Pool(t))
+}
+
+// Pool returns the test database's pool, which every test of the process
+// shares. It skips the test if TEST_DATABASE_URL is not set.
+func Pool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	if os.Getenv("TEST_DATABASE_URL") == "" {
 		t.Skip("TEST_DATABASE_URL not set")
@@ -40,7 +48,7 @@ func New(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return store.New(db)
+	return db
 }
 
 // Org holds the user and org created by CreateOrg.
@@ -55,6 +63,8 @@ type LinkOptions struct {
 	Title string
 	Kind  string
 	Claim string
+	// Disabled disables the link after creating it.
+	Disabled bool
 }
 
 // TaskOptions configures CreateTask behavior. Zero values are replaced
@@ -109,6 +119,11 @@ func CreateTask(t *testing.T, s *store.Store, org *Org, opts *TaskOptions) *mode
 			Payload: link.EventPayload(),
 		}); err != nil {
 			t.Fatal(err)
+		}
+		if lo.Disabled {
+			if _, err := s.DisableLink(t.Context(), nil, task.ID, link.ID); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	return task

@@ -55,6 +55,14 @@ func TestTaskScope_UpdateTask_OwnAllowed_OtherDenied(t *testing.T) {
 	assert.NilError(t, err)
 	_, err = token.Client.UpdateTask(t.Context(), &gritzv1.UpdateTaskRequest{Id: b.ID, Name: "hijack"})
 	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
+
+	// Act & Assert - even on its own task, a task adds no messages: it writes
+	// to its timeline with Reply.
+	_, err = token.Client.UpdateTask(t.Context(), &gritzv1.UpdateTaskRequest{
+		Id:          a.ID,
+		AddMessages: []*gritzv1.MessageInput{{Text: "as the task"}},
+	})
+	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
 }
 
 // A task token holds no create scope at all, so an agent cannot create tasks.
@@ -197,14 +205,16 @@ func TestTaskScope_WrongInstanceDenied(t *testing.T) {
 			})
 			return err
 		}},
+		{"DisableLink", func(ctx context.Context, c gritzclient.Client, id int64) error {
+			_, err := c.DisableLink(ctx, &gritzv1.DisableLinkRequest{TaskId: id, LinkId: 1})
+			return err
+		}},
 		{"ListLinks", func(ctx context.Context, c gritzclient.Client, id int64) error {
 			_, err := c.ListLinks(ctx, &gritzv1.ListLinksRequest{TaskId: id})
 			return err
 		}},
-		{"UploadLogs", func(ctx context.Context, c gritzclient.Client, id int64) error {
-			_, err := c.UploadLogs(ctx, &gritzv1.UploadLogsRequest{
-				TaskId: id, Entries: []*gritzv1.LogEntry{{Type: "llm", Content: "x"}},
-			})
+		{"Reply", func(ctx context.Context, c gritzclient.Client, id int64) error {
+			_, err := c.Reply(ctx, &gritzv1.ReplyRequest{TaskId: id, Text: "x"})
 			return err
 		}},
 		{"AppendLogChunk", func(ctx context.Context, c gritzclient.Client, id int64) error {

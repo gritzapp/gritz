@@ -66,8 +66,8 @@ const (
 	// GritzServiceResetSandboxProcedure is the fully-qualified name of the GritzService's ResetSandbox
 	// RPC.
 	GritzServiceResetSandboxProcedure = "/gritz.v1.GritzService/ResetSandbox"
-	// GritzServiceUploadLogsProcedure is the fully-qualified name of the GritzService's UploadLogs RPC.
-	GritzServiceUploadLogsProcedure = "/gritz.v1.GritzService/UploadLogs"
+	// GritzServiceReplyProcedure is the fully-qualified name of the GritzService's Reply RPC.
+	GritzServiceReplyProcedure = "/gritz.v1.GritzService/Reply"
 	// GritzServiceAppendLogChunkProcedure is the fully-qualified name of the GritzService's
 	// AppendLogChunk RPC.
 	GritzServiceAppendLogChunkProcedure = "/gritz.v1.GritzService/AppendLogChunk"
@@ -78,6 +78,9 @@ const (
 	GritzServiceCreateLinkProcedure = "/gritz.v1.GritzService/CreateLink"
 	// GritzServiceListLinksProcedure is the fully-qualified name of the GritzService's ListLinks RPC.
 	GritzServiceListLinksProcedure = "/gritz.v1.GritzService/ListLinks"
+	// GritzServiceDisableLinkProcedure is the fully-qualified name of the GritzService's DisableLink
+	// RPC.
+	GritzServiceDisableLinkProcedure = "/gritz.v1.GritzService/DisableLink"
 	// GritzServiceListExternalEventsProcedure is the fully-qualified name of the GritzService's
 	// ListExternalEvents RPC.
 	GritzServiceListExternalEventsProcedure = "/gritz.v1.GritzService/ListExternalEvents"
@@ -143,6 +146,12 @@ const (
 	// GritzServiceGenerateAtlassianWebhookSecretProcedure is the fully-qualified name of the
 	// GritzService's GenerateAtlassianWebhookSecret RPC.
 	GritzServiceGenerateAtlassianWebhookSecretProcedure = "/gritz.v1.GritzService/GenerateAtlassianWebhookSecret"
+	// GritzServiceAddPagerDutyWebhookProcedure is the fully-qualified name of the GritzService's
+	// AddPagerDutyWebhook RPC.
+	GritzServiceAddPagerDutyWebhookProcedure = "/gritz.v1.GritzService/AddPagerDutyWebhook"
+	// GritzServiceDeletePagerDutyWebhookProcedure is the fully-qualified name of the GritzService's
+	// DeletePagerDutyWebhook RPC.
+	GritzServiceDeletePagerDutyWebhookProcedure = "/gritz.v1.GritzService/DeletePagerDutyWebhook"
 	// GritzServiceGetEventTypesProcedure is the fully-qualified name of the GritzService's
 	// GetEventTypes RPC.
 	GritzServiceGetEventTypesProcedure = "/gritz.v1.GritzService/GetEventTypes"
@@ -170,6 +179,9 @@ const (
 	// GritzServiceDeleteAgentProcedure is the fully-qualified name of the GritzService's DeleteAgent
 	// RPC.
 	GritzServiceDeleteAgentProcedure = "/gritz.v1.GritzService/DeleteAgent"
+	// GritzServiceFireScheduleProcedure is the fully-qualified name of the GritzService's FireSchedule
+	// RPC.
+	GritzServiceFireScheduleProcedure = "/gritz.v1.GritzService/FireSchedule"
 )
 
 // GritzServiceClient is a client for the gritz.v1.GritzService service.
@@ -193,15 +205,15 @@ type GritzServiceClient interface {
 	RestartTask(context.Context, *v1.RestartTaskRequest) (*v1.RestartTaskResponse, error)
 	OpenShell(context.Context, *v1.OpenShellRequest) (*v1.OpenShellResponse, error)
 	ResetSandbox(context.Context, *v1.ResetSandboxRequest) (*v1.ResetSandboxResponse, error)
-	// Called by the agent's `report` tool in a task's sandbox. Each entry of type
-	// `llm` is added to the task as a report event; entries of other types are
-	// ignored.
-	UploadLogs(context.Context, *v1.UploadLogsRequest) (*v1.UploadLogsResponse, error)
+	// Called by the `reply` tool of the agent in a task's sandbox. Adds a message
+	// from the task to its own timeline. Only the task's own token may call it.
+	Reply(context.Context, *v1.ReplyRequest) (*v1.ReplyResponse, error)
 	// Called by the driver in a task's sandbox to ship the task's log.
 	AppendLogChunk(context.Context, *v1.AppendLogChunkRequest) (*v1.AppendLogChunkResponse, error)
 	ListLogChunksByTask(context.Context, *v1.ListLogChunksByTaskRequest) (*v1.ListLogChunksByTaskResponse, error)
 	CreateLink(context.Context, *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error)
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
+	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
 	DeleteEvent(context.Context, *v1.DeleteEventRequest) (*v1.DeleteEventResponse, error)
@@ -236,6 +248,14 @@ type GritzServiceClient interface {
 	ListOrgMembers(context.Context, *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error)
 	GetOrgSettings(context.Context, *v1.GetOrgSettingsRequest) (*v1.GetOrgSettingsResponse, error)
 	GenerateAtlassianWebhookSecret(context.Context, *v1.GenerateAtlassianWebhookSecretRequest) (*v1.GenerateAtlassianWebhookSecretResponse, error)
+	// AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+	// secret for the org. It fails with `invalid_argument` without a label or a
+	// secret, and with `resource_exhausted` when the org already has 20.
+	AddPagerDutyWebhook(context.Context, *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error)
+	// DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+	// Deliveries signed only with it are refused from then on. Deleting an id
+	// the org doesn't have succeeds and changes nothing.
+	DeletePagerDutyWebhook(context.Context, *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error)
 	GetEventTypes(context.Context, *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error)
 	GetCustomEventTypes(context.Context, *v1.GetCustomEventTypesRequest) (*v1.GetCustomEventTypesResponse, error)
 	SetCustomEventTypes(context.Context, *v1.SetCustomEventTypesRequest) (*v1.SetCustomEventTypesResponse, error)
@@ -255,6 +275,9 @@ type GritzServiceClient interface {
 	// `failed_precondition` while an unarchived task belongs to the agent. A
 	// deleted agent is gone from every agent RPC; its archived tasks keep its id.
 	DeleteAgent(context.Context, *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error)
+	// FireSchedule routes one schedule.fired event of the schedule, as an
+	// occurrence would, without moving its next or last run. Requires org.write.
+	FireSchedule(context.Context, *v1.FireScheduleRequest) (*v1.FireScheduleResponse, error)
 }
 
 // NewGritzServiceClient constructs a client for the gritz.v1.GritzService service. By default, it
@@ -352,10 +375,10 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(gritzServiceMethods.ByName("ResetSandbox")),
 			connect.WithClientOptions(opts...),
 		),
-		uploadLogs: connect.NewClient[v1.UploadLogsRequest, v1.UploadLogsResponse](
+		reply: connect.NewClient[v1.ReplyRequest, v1.ReplyResponse](
 			httpClient,
-			baseURL+GritzServiceUploadLogsProcedure,
-			connect.WithSchema(gritzServiceMethods.ByName("UploadLogs")),
+			baseURL+GritzServiceReplyProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("Reply")),
 			connect.WithClientOptions(opts...),
 		),
 		appendLogChunk: connect.NewClient[v1.AppendLogChunkRequest, v1.AppendLogChunkResponse](
@@ -380,6 +403,12 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+GritzServiceListLinksProcedure,
 			connect.WithSchema(gritzServiceMethods.ByName("ListLinks")),
+			connect.WithClientOptions(opts...),
+		),
+		disableLink: connect.NewClient[v1.DisableLinkRequest, v1.DisableLinkResponse](
+			httpClient,
+			baseURL+GritzServiceDisableLinkProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("DisableLink")),
 			connect.WithClientOptions(opts...),
 		),
 		listExternalEvents: connect.NewClient[v1.ListExternalEventsRequest, v1.ListExternalEventsResponse](
@@ -526,6 +555,18 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(gritzServiceMethods.ByName("GenerateAtlassianWebhookSecret")),
 			connect.WithClientOptions(opts...),
 		),
+		addPagerDutyWebhook: connect.NewClient[v1.AddPagerDutyWebhookRequest, v1.AddPagerDutyWebhookResponse](
+			httpClient,
+			baseURL+GritzServiceAddPagerDutyWebhookProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("AddPagerDutyWebhook")),
+			connect.WithClientOptions(opts...),
+		),
+		deletePagerDutyWebhook: connect.NewClient[v1.DeletePagerDutyWebhookRequest, v1.DeletePagerDutyWebhookResponse](
+			httpClient,
+			baseURL+GritzServiceDeletePagerDutyWebhookProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("DeletePagerDutyWebhook")),
+			connect.WithClientOptions(opts...),
+		),
 		getEventTypes: connect.NewClient[v1.GetEventTypesRequest, v1.GetEventTypesResponse](
 			httpClient,
 			baseURL+GritzServiceGetEventTypesProcedure,
@@ -586,6 +627,12 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(gritzServiceMethods.ByName("DeleteAgent")),
 			connect.WithClientOptions(opts...),
 		),
+		fireSchedule: connect.NewClient[v1.FireScheduleRequest, v1.FireScheduleResponse](
+			httpClient,
+			baseURL+GritzServiceFireScheduleProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("FireSchedule")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -605,11 +652,12 @@ type gritzServiceClient struct {
 	restartTask                    *connect.Client[v1.RestartTaskRequest, v1.RestartTaskResponse]
 	openShell                      *connect.Client[v1.OpenShellRequest, v1.OpenShellResponse]
 	resetSandbox                   *connect.Client[v1.ResetSandboxRequest, v1.ResetSandboxResponse]
-	uploadLogs                     *connect.Client[v1.UploadLogsRequest, v1.UploadLogsResponse]
+	reply                          *connect.Client[v1.ReplyRequest, v1.ReplyResponse]
 	appendLogChunk                 *connect.Client[v1.AppendLogChunkRequest, v1.AppendLogChunkResponse]
 	listLogChunksByTask            *connect.Client[v1.ListLogChunksByTaskRequest, v1.ListLogChunksByTaskResponse]
 	createLink                     *connect.Client[v1.CreateLinkRequest, v1.CreateLinkResponse]
 	listLinks                      *connect.Client[v1.ListLinksRequest, v1.ListLinksResponse]
+	disableLink                    *connect.Client[v1.DisableLinkRequest, v1.DisableLinkResponse]
 	listExternalEvents             *connect.Client[v1.ListExternalEventsRequest, v1.ListExternalEventsResponse]
 	getEvent                       *connect.Client[v1.GetEventRequest, v1.GetEventResponse]
 	deleteEvent                    *connect.Client[v1.DeleteEventRequest, v1.DeleteEventResponse]
@@ -634,6 +682,8 @@ type gritzServiceClient struct {
 	listOrgMembers                 *connect.Client[v1.ListOrgMembersRequest, v1.ListOrgMembersResponse]
 	getOrgSettings                 *connect.Client[v1.GetOrgSettingsRequest, v1.GetOrgSettingsResponse]
 	generateAtlassianWebhookSecret *connect.Client[v1.GenerateAtlassianWebhookSecretRequest, v1.GenerateAtlassianWebhookSecretResponse]
+	addPagerDutyWebhook            *connect.Client[v1.AddPagerDutyWebhookRequest, v1.AddPagerDutyWebhookResponse]
+	deletePagerDutyWebhook         *connect.Client[v1.DeletePagerDutyWebhookRequest, v1.DeletePagerDutyWebhookResponse]
 	getEventTypes                  *connect.Client[v1.GetEventTypesRequest, v1.GetEventTypesResponse]
 	getCustomEventTypes            *connect.Client[v1.GetCustomEventTypesRequest, v1.GetCustomEventTypesResponse]
 	setCustomEventTypes            *connect.Client[v1.SetCustomEventTypesRequest, v1.SetCustomEventTypesResponse]
@@ -644,6 +694,7 @@ type gritzServiceClient struct {
 	listAgents                     *connect.Client[v1.ListAgentsRequest, v1.ListAgentsResponse]
 	updateAgent                    *connect.Client[v1.UpdateAgentRequest, v1.UpdateAgentResponse]
 	deleteAgent                    *connect.Client[v1.DeleteAgentRequest, v1.DeleteAgentResponse]
+	fireSchedule                   *connect.Client[v1.FireScheduleRequest, v1.FireScheduleResponse]
 }
 
 // Ping calls gritz.v1.GritzService.Ping.
@@ -772,9 +823,9 @@ func (c *gritzServiceClient) ResetSandbox(ctx context.Context, req *v1.ResetSand
 	return nil, err
 }
 
-// UploadLogs calls gritz.v1.GritzService.UploadLogs.
-func (c *gritzServiceClient) UploadLogs(ctx context.Context, req *v1.UploadLogsRequest) (*v1.UploadLogsResponse, error) {
-	response, err := c.uploadLogs.CallUnary(ctx, connect.NewRequest(req))
+// Reply calls gritz.v1.GritzService.Reply.
+func (c *gritzServiceClient) Reply(ctx context.Context, req *v1.ReplyRequest) (*v1.ReplyResponse, error) {
+	response, err := c.reply.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -811,6 +862,15 @@ func (c *gritzServiceClient) CreateLink(ctx context.Context, req *v1.CreateLinkR
 // ListLinks calls gritz.v1.GritzService.ListLinks.
 func (c *gritzServiceClient) ListLinks(ctx context.Context, req *v1.ListLinksRequest) (*v1.ListLinksResponse, error) {
 	response, err := c.listLinks.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DisableLink calls gritz.v1.GritzService.DisableLink.
+func (c *gritzServiceClient) DisableLink(ctx context.Context, req *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error) {
+	response, err := c.disableLink.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1033,6 +1093,24 @@ func (c *gritzServiceClient) GenerateAtlassianWebhookSecret(ctx context.Context,
 	return nil, err
 }
 
+// AddPagerDutyWebhook calls gritz.v1.GritzService.AddPagerDutyWebhook.
+func (c *gritzServiceClient) AddPagerDutyWebhook(ctx context.Context, req *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error) {
+	response, err := c.addPagerDutyWebhook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeletePagerDutyWebhook calls gritz.v1.GritzService.DeletePagerDutyWebhook.
+func (c *gritzServiceClient) DeletePagerDutyWebhook(ctx context.Context, req *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error) {
+	response, err := c.deletePagerDutyWebhook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // GetEventTypes calls gritz.v1.GritzService.GetEventTypes.
 func (c *gritzServiceClient) GetEventTypes(ctx context.Context, req *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error) {
 	response, err := c.getEventTypes.CallUnary(ctx, connect.NewRequest(req))
@@ -1123,6 +1201,15 @@ func (c *gritzServiceClient) DeleteAgent(ctx context.Context, req *v1.DeleteAgen
 	return nil, err
 }
 
+// FireSchedule calls gritz.v1.GritzService.FireSchedule.
+func (c *gritzServiceClient) FireSchedule(ctx context.Context, req *v1.FireScheduleRequest) (*v1.FireScheduleResponse, error) {
+	response, err := c.fireSchedule.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // GritzServiceHandler is an implementation of the gritz.v1.GritzService service.
 type GritzServiceHandler interface {
 	Ping(context.Context, *v1.PingRequest) (*v1.PingResponse, error)
@@ -1144,15 +1231,15 @@ type GritzServiceHandler interface {
 	RestartTask(context.Context, *v1.RestartTaskRequest) (*v1.RestartTaskResponse, error)
 	OpenShell(context.Context, *v1.OpenShellRequest) (*v1.OpenShellResponse, error)
 	ResetSandbox(context.Context, *v1.ResetSandboxRequest) (*v1.ResetSandboxResponse, error)
-	// Called by the agent's `report` tool in a task's sandbox. Each entry of type
-	// `llm` is added to the task as a report event; entries of other types are
-	// ignored.
-	UploadLogs(context.Context, *v1.UploadLogsRequest) (*v1.UploadLogsResponse, error)
+	// Called by the `reply` tool of the agent in a task's sandbox. Adds a message
+	// from the task to its own timeline. Only the task's own token may call it.
+	Reply(context.Context, *v1.ReplyRequest) (*v1.ReplyResponse, error)
 	// Called by the driver in a task's sandbox to ship the task's log.
 	AppendLogChunk(context.Context, *v1.AppendLogChunkRequest) (*v1.AppendLogChunkResponse, error)
 	ListLogChunksByTask(context.Context, *v1.ListLogChunksByTaskRequest) (*v1.ListLogChunksByTaskResponse, error)
 	CreateLink(context.Context, *v1.CreateLinkRequest) (*v1.CreateLinkResponse, error)
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
+	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
 	DeleteEvent(context.Context, *v1.DeleteEventRequest) (*v1.DeleteEventResponse, error)
@@ -1187,6 +1274,14 @@ type GritzServiceHandler interface {
 	ListOrgMembers(context.Context, *v1.ListOrgMembersRequest) (*v1.ListOrgMembersResponse, error)
 	GetOrgSettings(context.Context, *v1.GetOrgSettingsRequest) (*v1.GetOrgSettingsResponse, error)
 	GenerateAtlassianWebhookSecret(context.Context, *v1.GenerateAtlassianWebhookSecretRequest) (*v1.GenerateAtlassianWebhookSecretResponse, error)
+	// AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+	// secret for the org. It fails with `invalid_argument` without a label or a
+	// secret, and with `resource_exhausted` when the org already has 20.
+	AddPagerDutyWebhook(context.Context, *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error)
+	// DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+	// Deliveries signed only with it are refused from then on. Deleting an id
+	// the org doesn't have succeeds and changes nothing.
+	DeletePagerDutyWebhook(context.Context, *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error)
 	GetEventTypes(context.Context, *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error)
 	GetCustomEventTypes(context.Context, *v1.GetCustomEventTypesRequest) (*v1.GetCustomEventTypesResponse, error)
 	SetCustomEventTypes(context.Context, *v1.SetCustomEventTypesRequest) (*v1.SetCustomEventTypesResponse, error)
@@ -1206,6 +1301,9 @@ type GritzServiceHandler interface {
 	// `failed_precondition` while an unarchived task belongs to the agent. A
 	// deleted agent is gone from every agent RPC; its archived tasks keep its id.
 	DeleteAgent(context.Context, *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error)
+	// FireSchedule routes one schedule.fired event of the schedule, as an
+	// occurrence would, without moving its next or last run. Requires org.write.
+	FireSchedule(context.Context, *v1.FireScheduleRequest) (*v1.FireScheduleResponse, error)
 }
 
 // NewGritzServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1299,10 +1397,10 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(gritzServiceMethods.ByName("ResetSandbox")),
 		connect.WithHandlerOptions(opts...),
 	)
-	gritzServiceUploadLogsHandler := connect.NewUnaryHandlerSimple(
-		GritzServiceUploadLogsProcedure,
-		svc.UploadLogs,
-		connect.WithSchema(gritzServiceMethods.ByName("UploadLogs")),
+	gritzServiceReplyHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceReplyProcedure,
+		svc.Reply,
+		connect.WithSchema(gritzServiceMethods.ByName("Reply")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gritzServiceAppendLogChunkHandler := connect.NewUnaryHandlerSimple(
@@ -1327,6 +1425,12 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		GritzServiceListLinksProcedure,
 		svc.ListLinks,
 		connect.WithSchema(gritzServiceMethods.ByName("ListLinks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gritzServiceDisableLinkHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceDisableLinkProcedure,
+		svc.DisableLink,
+		connect.WithSchema(gritzServiceMethods.ByName("DisableLink")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gritzServiceListExternalEventsHandler := connect.NewUnaryHandlerSimple(
@@ -1473,6 +1577,18 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(gritzServiceMethods.ByName("GenerateAtlassianWebhookSecret")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gritzServiceAddPagerDutyWebhookHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceAddPagerDutyWebhookProcedure,
+		svc.AddPagerDutyWebhook,
+		connect.WithSchema(gritzServiceMethods.ByName("AddPagerDutyWebhook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gritzServiceDeletePagerDutyWebhookHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceDeletePagerDutyWebhookProcedure,
+		svc.DeletePagerDutyWebhook,
+		connect.WithSchema(gritzServiceMethods.ByName("DeletePagerDutyWebhook")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gritzServiceGetEventTypesHandler := connect.NewUnaryHandlerSimple(
 		GritzServiceGetEventTypesProcedure,
 		svc.GetEventTypes,
@@ -1533,6 +1649,12 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(gritzServiceMethods.ByName("DeleteAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gritzServiceFireScheduleHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceFireScheduleProcedure,
+		svc.FireSchedule,
+		connect.WithSchema(gritzServiceMethods.ByName("FireSchedule")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gritz.v1.GritzService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GritzServicePingProcedure:
@@ -1563,8 +1685,8 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceOpenShellHandler.ServeHTTP(w, r)
 		case GritzServiceResetSandboxProcedure:
 			gritzServiceResetSandboxHandler.ServeHTTP(w, r)
-		case GritzServiceUploadLogsProcedure:
-			gritzServiceUploadLogsHandler.ServeHTTP(w, r)
+		case GritzServiceReplyProcedure:
+			gritzServiceReplyHandler.ServeHTTP(w, r)
 		case GritzServiceAppendLogChunkProcedure:
 			gritzServiceAppendLogChunkHandler.ServeHTTP(w, r)
 		case GritzServiceListLogChunksByTaskProcedure:
@@ -1573,6 +1695,8 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceCreateLinkHandler.ServeHTTP(w, r)
 		case GritzServiceListLinksProcedure:
 			gritzServiceListLinksHandler.ServeHTTP(w, r)
+		case GritzServiceDisableLinkProcedure:
+			gritzServiceDisableLinkHandler.ServeHTTP(w, r)
 		case GritzServiceListExternalEventsProcedure:
 			gritzServiceListExternalEventsHandler.ServeHTTP(w, r)
 		case GritzServiceGetEventProcedure:
@@ -1621,6 +1745,10 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceGetOrgSettingsHandler.ServeHTTP(w, r)
 		case GritzServiceGenerateAtlassianWebhookSecretProcedure:
 			gritzServiceGenerateAtlassianWebhookSecretHandler.ServeHTTP(w, r)
+		case GritzServiceAddPagerDutyWebhookProcedure:
+			gritzServiceAddPagerDutyWebhookHandler.ServeHTTP(w, r)
+		case GritzServiceDeletePagerDutyWebhookProcedure:
+			gritzServiceDeletePagerDutyWebhookHandler.ServeHTTP(w, r)
 		case GritzServiceGetEventTypesProcedure:
 			gritzServiceGetEventTypesHandler.ServeHTTP(w, r)
 		case GritzServiceGetCustomEventTypesProcedure:
@@ -1641,6 +1769,8 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceUpdateAgentHandler.ServeHTTP(w, r)
 		case GritzServiceDeleteAgentProcedure:
 			gritzServiceDeleteAgentHandler.ServeHTTP(w, r)
+		case GritzServiceFireScheduleProcedure:
+			gritzServiceFireScheduleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1706,8 +1836,8 @@ func (UnimplementedGritzServiceHandler) ResetSandbox(context.Context, *v1.ResetS
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.ResetSandbox is not implemented"))
 }
 
-func (UnimplementedGritzServiceHandler) UploadLogs(context.Context, *v1.UploadLogsRequest) (*v1.UploadLogsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.UploadLogs is not implemented"))
+func (UnimplementedGritzServiceHandler) Reply(context.Context, *v1.ReplyRequest) (*v1.ReplyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.Reply is not implemented"))
 }
 
 func (UnimplementedGritzServiceHandler) AppendLogChunk(context.Context, *v1.AppendLogChunkRequest) (*v1.AppendLogChunkResponse, error) {
@@ -1724,6 +1854,10 @@ func (UnimplementedGritzServiceHandler) CreateLink(context.Context, *v1.CreateLi
 
 func (UnimplementedGritzServiceHandler) ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.ListLinks is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DisableLink is not implemented"))
 }
 
 func (UnimplementedGritzServiceHandler) ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error) {
@@ -1822,6 +1956,14 @@ func (UnimplementedGritzServiceHandler) GenerateAtlassianWebhookSecret(context.C
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.GenerateAtlassianWebhookSecret is not implemented"))
 }
 
+func (UnimplementedGritzServiceHandler) AddPagerDutyWebhook(context.Context, *v1.AddPagerDutyWebhookRequest) (*v1.AddPagerDutyWebhookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.AddPagerDutyWebhook is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) DeletePagerDutyWebhook(context.Context, *v1.DeletePagerDutyWebhookRequest) (*v1.DeletePagerDutyWebhookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DeletePagerDutyWebhook is not implemented"))
+}
+
 func (UnimplementedGritzServiceHandler) GetEventTypes(context.Context, *v1.GetEventTypesRequest) (*v1.GetEventTypesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.GetEventTypes is not implemented"))
 }
@@ -1860,4 +2002,8 @@ func (UnimplementedGritzServiceHandler) UpdateAgent(context.Context, *v1.UpdateA
 
 func (UnimplementedGritzServiceHandler) DeleteAgent(context.Context, *v1.DeleteAgentRequest) (*v1.DeleteAgentResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.DeleteAgent is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) FireSchedule(context.Context, *v1.FireScheduleRequest) (*v1.FireScheduleResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.FireSchedule is not implemented"))
 }

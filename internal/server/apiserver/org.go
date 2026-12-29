@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -12,6 +11,10 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
+	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (*gritzv1.CreateOrgResponse, error) {
@@ -26,7 +29,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		Name:  req.Name,
 		Owner: caller.ID,
 	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		// Not locked: concurrent adds can overshoot the cap slightly.
 		n, err := s.store.CountOrgMembershipsByUser(ctx, tx, caller.ID)
 		if err != nil {
@@ -45,7 +48,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		}); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {
@@ -54,7 +57,7 @@ func (s *Server) CreateOrg(ctx context.Context, req *gritzv1.CreateOrgRequest) (
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "org created", "id", org.ID, "name", org.Name, "owner", caller.ID)
-	return &gritzv1.CreateOrgResponse{Org: org.Proto()}, nil
+	return &gritzv1.CreateOrgResponse{Org: protoconv.OrgToProto(org)}, nil
 }
 
 func (s *Server) ListOrgs(ctx context.Context, req *gritzv1.ListOrgsRequest) (*gritzv1.ListOrgsResponse, error) {
@@ -66,7 +69,7 @@ func (s *Server) ListOrgs(ctx context.Context, req *gritzv1.ListOrgsRequest) (*g
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.ListOrgsResponse{Orgs: model.ProtoMap(orgs)}, nil
+	return &gritzv1.ListOrgsResponse{Orgs: slicex.Map(orgs, protoconv.OrgToProto)}, nil
 }
 
 func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (*gritzv1.DeleteOrgResponse, error) {
@@ -76,7 +79,7 @@ func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (
 	}
 	org, err := s.store.GetOrg(ctx, nil, req.Id)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("org not found"))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -94,7 +97,7 @@ func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (
 	// Archiving the org closes its auth, including the runner's key. A task's
 	// sandbox is destroyed when the runner sees the task archived, so the
 	// user must archive every task while the runner can still see it.
-	err = s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err = s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.store.ArchiveOrg(ctx, tx, req.Id); err != nil {
 			return err
 		}
@@ -108,7 +111,7 @@ func (s *Server) DeleteOrg(ctx context.Context, req *gritzv1.DeleteOrgRequest) (
 		if err := s.store.DisableSchedules(ctx, tx, req.Id); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {
@@ -137,7 +140,7 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 	}
 	user, err := s.store.GetUserByEmail(ctx, nil, req.Email)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no user found with email %q", req.Email))
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -147,7 +150,7 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 		UserID: user.ID,
 		Role:   "member",
 	}
-	err = s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err = s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		// Not locked: concurrent adds can overshoot the cap slightly.
 		n, err := s.store.CountOrgMembershipsByUser(ctx, tx, user.ID)
 		if err != nil {
@@ -159,7 +162,7 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 		if err := s.store.AddOrgMember(ctx, tx, member); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {
@@ -177,13 +180,11 @@ func (s *Server) AddOrgMember(ctx context.Context, req *gritzv1.AddOrgMemberRequ
 		Time:      time.Now(),
 	})
 	return &gritzv1.AddOrgMemberResponse{
-		Member: &gritzv1.OrgMember{
-			OrgId:  member.OrgID,
-			UserId: member.UserID,
-			Email:  user.Email,
-			Name:   user.Name,
-			Role:   member.Role,
-		},
+		Member: protoconv.OrgMemberWithUserToProto(&model.OrgMemberWithUser{
+			OrgMember: *member,
+			Email:     user.Email,
+			Name:      user.Name,
+		}),
 	}, nil
 }
 
@@ -226,7 +227,7 @@ func (s *Server) ListOrgMembers(ctx context.Context, req *gritzv1.ListOrgMembers
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.ListOrgMembersResponse{Members: model.ProtoMap(members)}, nil
+	return &gritzv1.ListOrgMembersResponse{Members: slicex.Map(members, protoconv.OrgMemberWithUserToProto)}, nil
 }
 
 func (s *Server) GetOrgSettings(ctx context.Context, req *gritzv1.GetOrgSettingsRequest) (*gritzv1.GetOrgSettingsResponse, error) {
@@ -242,7 +243,13 @@ func (s *Server) GetOrgSettings(ctx context.Context, req *gritzv1.GetOrgSettings
 		McpUrl:               s.baseURL + "/mcp",
 		CustomWebhookUrl:     s.baseURL + "/webhook/custom",
 		GithubInstallationId: org.GitHubInstallationID,
+		PagerdutyWebhookUrl:  s.pagerduty.WebhookURL(caller.OrgID),
 	}
+	webhooks, err := s.store.ListPagerDutyWebhooks(ctx, nil, caller.OrgID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	resp.PagerdutyWebhooks = slicex.Map(webhooks, protoconv.PagerDutyWebhookToProto)
 	if s.atlassian != nil {
 		resp.AtlassianWebhookSecret = org.AtlassianWebhookSecret
 		resp.AtlassianWebhookUrl = s.atlassian.WebhookURL(caller.OrgID)
@@ -266,6 +273,38 @@ func (s *Server) GenerateAtlassianWebhookSecret(ctx context.Context, req *gritzv
 		Secret:     secret,
 		WebhookUrl: s.atlassian.WebhookURL(caller.OrgID),
 	}, nil
+}
+
+func (s *Server) AddPagerDutyWebhook(ctx context.Context, req *gritzv1.AddPagerDutyWebhookRequest) (*gritzv1.AddPagerDutyWebhookResponse, error) {
+	caller := apiauth.MustCaller(ctx)
+	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
+	}
+	if req.Label == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("label is required"))
+	}
+	if req.Secret == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("secret is required"))
+	}
+	webhook, err := s.pagerduty.AddWebhook(ctx, caller.OrgID, req.Label, req.Secret)
+	if errors.Is(err, pagerdutyserver.ErrTooManyWebhooks) {
+		return nil, connect.NewError(connect.CodeResourceExhausted, err)
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return &gritzv1.AddPagerDutyWebhookResponse{Webhook: protoconv.PagerDutyWebhookToProto(webhook)}, nil
+}
+
+func (s *Server) DeletePagerDutyWebhook(ctx context.Context, req *gritzv1.DeletePagerDutyWebhookRequest) (*gritzv1.DeletePagerDutyWebhookResponse, error) {
+	caller := apiauth.MustCaller(ctx)
+	if !caller.Scopes.Allow(authscope.OpOrgWrite) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot write org"))
+	}
+	if err := s.pagerduty.DeleteWebhook(ctx, caller.OrgID, req.Id); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return &gritzv1.DeletePagerDutyWebhookResponse{}, nil
 }
 
 func (s *Server) UnlinkGitHubAccount(ctx context.Context, req *gritzv1.UnlinkGitHubAccountRequest) (*gritzv1.UnlinkGitHubAccountResponse, error) {

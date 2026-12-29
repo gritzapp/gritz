@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/x/testx"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -26,7 +27,7 @@ func TestClaudePrompt_StderrTeed(t *testing.T) {
 	script := "#!/bin/sh\n" +
 		"echo claude-stderr-marker >&2\n" +
 		`echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hi-from-claude"}]}}'` + "\n"
-	assert.NilError(t, os.WriteFile(bin, []byte(script), 0o755))
+	testx.WriteExecutable(t, bin, []byte(script))
 
 	// Separate the logger's output (logBuf) from the raw stderr sink so the
 	// assertions can tell parsed summaries apart from teed stderr.
@@ -66,7 +67,7 @@ func TestClaudePrompt_LongLine(t *testing.T) {
 		`echo '{"type":"assistant","message":{"content":[{"type":"text","text":"after-long-line"}]}}'` + "\n" +
 		`i=0; while [ $i -lt 2000 ]; do echo '{"type":"system","subtype":"status","padding":"` + strings.Repeat("p", 1000) + `"}'; i=$((i+1)); done` + "\n" +
 		`echo '{"type":"result","subtype":"success","is_error":false,"num_turns":3,"duration_ms":1234,"result":"done"}'` + "\n"
-	assert.NilError(t, os.WriteFile(bin, []byte(script), 0o755))
+	testx.WriteExecutable(t, bin, []byte(script))
 
 	var logBuf bytes.Buffer
 	a := &ClaudeAgent{

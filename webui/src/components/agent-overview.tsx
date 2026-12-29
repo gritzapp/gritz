@@ -5,6 +5,7 @@ import { AtlassianIcon } from '@/components/atlassian-icon'
 import { DeleteAgentDialog } from '@/components/delete-agent-dialog'
 import { GithubIcon } from '@/components/github-icon'
 import { Overflow } from '@/components/overflow'
+import { PagerDutyIcon } from '@/components/pagerduty-icon'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -15,13 +16,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useOrgId } from '@/hooks/use-org-id'
-import { agentMonogram, findConditionOp } from '@/lib/agents'
+import { agentMonogram, autolinkLabel, findConditionOp, type ScheduleDraft } from '@/lib/agents'
 import { findEventType } from '@/lib/event-types'
 import { describeCron, nextRunLabel } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
 import {
   CalendarClock,
   CircleDot,
+  Copy,
   Ellipsis,
   GitPullRequest,
   Globe,
@@ -58,7 +60,7 @@ export interface TriggerView {
   public: boolean
   yieldTo: string[]
   link: string
-  // An instruction the trigger adds after the agent's prompt, or '' for none.
+  // A message the trigger adds after the agent's prompt, or '' for none.
   prompt: string
 }
 
@@ -70,6 +72,8 @@ export interface LinkKindView {
   // public admits the event from people outside the org; without wake the
   // event reaches the task but doesn't start it.
   events: { type: string; conditions: ConditionView[]; public: boolean; wake: boolean }[]
+  // URLs every task of the agent is linked to with the kind when created.
+  autolink: string[]
 }
 
 // SectionLabel is the small caps label over a group.
@@ -108,6 +112,8 @@ export function SourceIcon({ source, className }: { source: string; className?: 
       return <GithubIcon className={cls} />
     case 'atlassian':
       return <AtlassianIcon className={cls} />
+    case 'pagerduty':
+      return <PagerDutyIcon className={cls} />
     default:
       return <Webhook className={cls} />
   }
@@ -145,6 +151,12 @@ export function LinkTypeIcon({ type, className }: { type: string; className?: st
   }
   if (type === 'jira.issue') {
     return <AtlassianIcon className={cn(cls, 'text-sky-600 dark:text-sky-400')} />
+  }
+  if (type === 'pagerduty.incident') {
+    return <PagerDutyIcon className={cn(cls, 'text-green-600 dark:text-green-500')} />
+  }
+  if (type === 'gritz.schedule') {
+    return <CalendarClock className={cn(cls, 'text-muted-foreground')} />
   }
   return <Link2 className={cn(cls, 'text-muted-foreground')} />
 }
@@ -455,15 +467,18 @@ function linkEventsText(
 }
 
 // LinkKindItem is a link kind on its own line with the events it delivers
-// written out.
+// and the URLs it autolinks written out. schedules are the agent's, to name
+// the ones it autolinks.
 export function LinkKindItem({
   link,
   eventTypes,
   linkTypes,
+  schedules,
 }: {
   link: LinkKindView
   eventTypes: EventTypeDef[]
   linkTypes: LinkTypeDef[]
+  schedules: Pick<ScheduleDraft, 'id' | 'ref' | 'name'>[]
 }) {
   return (
     <div className="flex min-w-0 gap-2">
@@ -479,12 +494,39 @@ export function LinkKindItem({
         <div className="text-muted-foreground text-xs">
           {linkEventsText(link, eventTypes, linkTypes)}
         </div>
+        {link.autolink.length > 0 && (
+          <div className="text-muted-foreground text-xs">
+            Autolinks every task to{' '}
+            {link.autolink.map((url, i) => (
+              <span key={i}>
+                {i > 0 && ', '}
+                <code className="text-foreground font-mono break-all">
+                  {autolinkLabel(url, schedules) || '""'}
+                </code>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
-// AgentActions is Run, with editing and deleting behind a menu.
+// CloneAgentMenuItem opens the new-agent form prefilled with a copy of the
+// agent as last saved.
+export function CloneAgentMenuItem({ agentId }: { agentId: bigint }) {
+  const orgId = useOrgId()
+  return (
+    <DropdownMenuItem asChild>
+      <Link to="/agents/new" search={{ org: orgId, clone: String(agentId) }}>
+        <Copy />
+        Clone
+      </Link>
+    </DropdownMenuItem>
+  )
+}
+
+// AgentActions is Run, with editing, cloning and deleting behind a menu.
 export function AgentActions({ agent }: { agent: Agent }) {
   const orgId = useOrgId()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -509,6 +551,7 @@ export function AgentActions({ agent }: { agent: Agent }) {
               Edit
             </Link>
           </DropdownMenuItem>
+          <CloneAgentMenuItem agentId={agent.id} />
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setConfirmOpen(true)}>
             <Trash2 />

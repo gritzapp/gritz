@@ -15,7 +15,11 @@ func TestMentions(t *testing.T) {
 		{name: "none", text: "just a plain comment", want: nil},
 		{name: "single", text: "hey @icholy-bot please look", want: []string{"icholy-bot"}},
 		{name: "at start", text: "@alice ping", want: []string{"alice"}},
-		{name: "case insensitive prefix", text: "cc @Bob", want: []string{"Bob"}},
+		{name: "lowercased", text: "cc @Bob", want: []string{"bob"}},
+		{name: "colon", text: "@alice: please fix", want: []string{"alice"}},
+		{name: "semicolon", text: "@alice; please fix", want: []string{"alice"}},
+		{name: "em dash", text: "@alice— please fix", want: []string{"alice"}},
+		{name: "apostrophe", text: "@alice's change", want: []string{"alice"}},
 		{
 			name: "adjacent and punctuation",
 			text: "(@alice) @bob, cc @carol!",

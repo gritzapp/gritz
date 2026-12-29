@@ -24,10 +24,10 @@ func authorize(t *testing.T, st *store.Store, org *teststore.Org) (*oauth2.Confi
 	t.Helper()
 	key, err := apiauth.CreateAppPrivateKey()
 	assert.NilError(t, err)
-	auth, err := oauthflow.New(oauthflow.Options{
+	auth, err := oauthflow.New(oauthflow.Params{
 		AppKey:      key,
 		OrgResolver: server.NewStoreUserResolver(st),
-		BaseURL:     "http://localhost:8080",
+		Config:      oauthflow.Config{BaseURL: "http://localhost:8080"},
 	})
 	assert.NilError(t, err)
 

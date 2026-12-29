@@ -30,15 +30,15 @@ service GritzService {
   rpc RestartTask(RestartTaskRequest) returns (RestartTaskResponse);
   rpc OpenShell(OpenShellRequest) returns (OpenShellResponse);
   rpc ResetSandbox(ResetSandboxRequest) returns (ResetSandboxResponse);
-  // Called by the agent's `report` tool in a task's sandbox. Each entry of type
-  // `llm` is added to the task as a report event; entries of other types are
-  // ignored.
-  rpc UploadLogs(UploadLogsRequest) returns (UploadLogsResponse);
+  // Called by the `reply` tool of the agent in a task's sandbox. Adds a message
+  // from the task to its own timeline. Only the task's own token may call it.
+  rpc Reply(ReplyRequest) returns (ReplyResponse);
   // Called by the driver in a task's sandbox to ship the task's log.
   rpc AppendLogChunk(AppendLogChunkRequest) returns (AppendLogChunkResponse);
   rpc ListLogChunksByTask(ListLogChunksByTaskRequest) returns (ListLogChunksByTaskResponse);
   rpc CreateLink(CreateLinkRequest) returns (CreateLinkResponse);
   rpc ListLinks(ListLinksRequest) returns (ListLinksResponse);
+  rpc DisableLink(DisableLinkRequest) returns (DisableLinkResponse);
   rpc ListExternalEvents(ListExternalEventsRequest) returns (ListExternalEventsResponse);
   rpc GetEvent(GetEventRequest) returns (GetEventResponse);
   rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse);
@@ -73,6 +73,14 @@ service GritzService {
   rpc ListOrgMembers(ListOrgMembersRequest) returns (ListOrgMembersResponse);
   rpc GetOrgSettings(GetOrgSettingsRequest) returns (GetOrgSettingsResponse);
   rpc GenerateAtlassianWebhookSecret(GenerateAtlassianWebhookSecretRequest) returns (GenerateAtlassianWebhookSecretResponse);
+  // AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+  // secret for the org. It fails with `invalid_argument` without a label or a
+  // secret, and with `resource_exhausted` when the org already has 20.
+  rpc AddPagerDutyWebhook(AddPagerDutyWebhookRequest) returns (AddPagerDutyWebhookResponse);
+  // DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+  // Deliveries signed only with it are refused from then on. Deleting an id
+  // the org doesn't have succeeds and changes nothing.
+  rpc DeletePagerDutyWebhook(DeletePagerDutyWebhookRequest) returns (DeletePagerDutyWebhookResponse);
   rpc GetEventTypes(GetEventTypesRequest) returns (GetEventTypesResponse);
   rpc GetCustomEventTypes(GetCustomEventTypesRequest) returns (GetCustomEventTypesResponse);
   rpc SetCustomEventTypes(SetCustomEventTypesRequest) returns (SetCustomEventTypesResponse);
@@ -92,6 +100,9 @@ service GritzService {
   // `failed_precondition` while an unarchived task belongs to the agent. A
   // deleted agent is gone from every agent RPC; its archived tasks keep its id.
   rpc DeleteAgent(DeleteAgentRequest) returns (DeleteAgentResponse);
+  // FireSchedule routes one schedule.fired event of the schedule, as an
+  // occurrence would, without moving its next or last run. Requires org.write.
+  rpc FireSchedule(FireScheduleRequest) returns (FireScheduleResponse);
 }
 
 message PingRequest {}
@@ -100,9 +111,12 @@ message PingResponse {
   string version = 1;
 }
 
-message Instruction {
+// MessageInput is the text of a message to add to a task. Its actor is the
+// caller.
+message MessageInput {
   string text = 1;
-  string url = 2;
+  reserved 2;
+  reserved "url";
 }
 
 message TaskActions {
@@ -253,9 +267,10 @@ message CreateTaskRequest {
   string name = 1;
   reserved 2;  // Previously: parent (child tasks removed)
   reserved 3, 5, 6, 7, 9;  // Previously: workspace, runner, auto_archive, namespace, variables (now the agent's)
-  repeated Instruction instructions = 4;
+  // The task's first messages, from the caller.
+  repeated MessageInput messages = 4;
   // Create the task as a DRAFT: no runner picks it up until an UpdateTask with
-  // start set, such as the first instruction sent from the task page, starts it.
+  // start set, such as the first message sent from the task page, starts it.
   // False (the default) starts the task immediately.
   bool draft = 8;
   int64 agent_id = 10;  // The agent the task belongs to.
@@ -277,7 +292,9 @@ message UpdateTaskRequest {
   int64 id = 1;
   string name = 2;
   reserved 3;  // Previously: restart
-  repeated Instruction add_instructions = 4;
+  // Messages to add, from the caller. Rejected with permission_denied for a
+  // task's own token, which writes messages with Reply.
+  repeated MessageInput add_messages = 4;
   bool start = 5;    // Start after current run finishes (non-interrupting)
   // The new auto-archive delay, as in Task.auto_archive. Unset leaves it
   // unchanged.
@@ -329,18 +346,14 @@ message ResetSandboxRequest {
 
 message ResetSandboxResponse {}
 
-message LogEntry {
-  string type = 1;
-  string content = 2;
-  google.protobuf.Timestamp created_at = 3;
-}
-
-message UploadLogsRequest {
+// ReplyRequest adds a message from the task to its own timeline. The message
+// never enters the agent's brief and never wakes the task.
+message ReplyRequest {
   int64 task_id = 1;
-  repeated LogEntry entries = 2;
+  string text = 2;
 }
 
-message UploadLogsResponse {}
+message ReplyResponse {}
 
 // See docs/src/content/docs/proposals/implemented/ship-driver-logs-to-server.md.
 // Id order is write order because the driver ships with a single in-flight
@@ -397,9 +410,12 @@ message TaskLink {
   // The link kind of the task's agent the link was created with. The link
   // receives the events its kind lists.
   string kind = 9;
-  // The claim the link holds on its URL while its task is unarchived, copied
-  // from its kind when it was created. Empty for none.
+  // The claim the link holds on its URL while it is enabled and its task is
+  // unarchived, copied from its kind when it was created. Empty for none.
   string claim = 10;
+  // When the link was disabled; unset while it is enabled. A disabled link
+  // receives no events and holds no claim.
+  google.protobuf.Timestamp disabled_at = 11;
 }
 
 // CreateLinkRequest links a task to a resource. kind is required: it must be
@@ -419,6 +435,21 @@ message CreateLinkRequest {
 }
 
 message CreateLinkResponse {
+  TaskLink link = 1;
+}
+
+// DisableLinkRequest disables the task's link link_id: the link stops
+// receiving events and holding its claim. It fails with `not_found` when the
+// task has no enabled link with that id, whether the id is unknown or the link
+// is already disabled, and with `failed_precondition` on an archived task.
+// There is no way to enable a link again: create a new one with CreateLink.
+message DisableLinkRequest {
+  int64 task_id = 1;
+  int64 link_id = 2;
+}
+
+message DisableLinkResponse {
+  // The link it disabled.
   TaskLink link = 1;
 }
 
@@ -446,23 +477,15 @@ message Event {
   // The event's type and content. The field that is set is the event's type;
   // there is no separate type field.
   oneof payload {
-    InstructionPayload instruction = 5;
     ExternalPayload external = 6;
-    ReportPayload report = 7;
     LifecyclePayload lifecycle = 8;
     LinkPayload link = 9;
     CommandPayload command = 10;
+    MessagePayload message = 11;
   }
-}
 
-// The stream replacement for the old tasks.instructions JSON column. Kept
-// minimal (parity with the stored instruction); no actor, consistent with the
-// external-only trimming in #957.
-
-// InstructionPayload is an instruction to the task's agent.
-message InstructionPayload {
-  string text = 1;
-  string url = 2;
+  reserved 5, 7;
+  reserved "instruction", "report";
 }
 
 message ExternalPayload {
@@ -472,8 +495,8 @@ message ExternalPayload {
 
   // Distinct from the router's matchable Attrs, which are not persisted.
 
-  // Extra context defined by the event's source, shown to the agent by
-  // get_my_task and on the task's timeline. GitHub review comments set `path`,
+  // Extra context defined by the event's source, shown to the agent in its
+  // prompt and on the task's timeline. GitHub review comments set `path`,
   // `line`, `side` and `diff_hunk`; other sources set their own keys or none.
   // These are not the attributes triggers match on.
   map<string, string> details = 4;
@@ -484,13 +507,13 @@ message ExternalPayload {
   string type = 6;
 }
 
-// The stream replacement for the old logs rows with type='llm'. Reports are not
-// to-agent, so they never enter the brief.
-
-// ReportPayload is a message from the task's agent, written with its `report`
-// tool.
-message ReportPayload {
-  string content = 1;
+// MessagePayload is text written to the task. Its actor decides its direction:
+// a message from the task itself (actor kind "task") is the agent's reply and
+// never enters the agent's brief or wakes the task; every other message,
+// including one with an unspecified actor, is written to the agent.
+message MessagePayload {
+  string text = 1;
+  Actor actor = 2;
 }
 
 // The link event is the timeline source of truth; the task_links row it mirrors
@@ -506,6 +529,9 @@ message LinkPayload {
   reserved 5;  // Previously: subscribe (replaced by kind)
   string kind = 6;   // The link's kind.
   string claim = 7;  // The link's claim; empty for none.
+  // Set on the link event DisableLink writes. The link's other fields repeat
+  // the link it disabled.
+  bool disabled = 8;
 }
 
 // It is written in the same transaction as the tasks row, so the event log
@@ -545,9 +571,12 @@ message LifecyclePayload {
   repeated string fields = 6;
 }
 
-// Actor identifies who caused a lifecycle event.
+// Actor identifies who wrote a message or caused a lifecycle event.
 message Actor {
-  string kind = 1;  // One of "user", "runner" or "router".
+  // One of "user", "router", "runner" or "task" (the task's own coding agent,
+  // the only kind whose messages are outbound). Empty for messages written as
+  // instructions before messages carried an actor; those are inbound.
+  string kind = 1;
   string name = 2;  // The user's name for a user actor; empty otherwise.
 }
 
@@ -600,7 +629,7 @@ message ListEventsByTaskRequest {
   // newest page.
   string page_token = 3;
   // The event types to return, named after Event's payload fields (such as
-  // "instruction" or "external"); empty returns every type.
+  // "message" or "external"); empty returns every type.
   repeated string types = 4;
 }
 
@@ -825,6 +854,10 @@ message GetOrgSettingsResponse {
   string mcp_url = 4;
   int64 github_installation_id = 5;
   string custom_webhook_url = 6; // where to POST custom events, e.g. https://gritz.dev/webhook/custom
+  // Where to point PagerDuty v3 webhook subscriptions, e.g. https://gritz.dev/webhook/pagerduty?org=12.
+  string pagerduty_webhook_url = 7;
+  // The org's PagerDuty webhook secrets, without their values.
+  repeated PagerDutyWebhook pagerduty_webhooks = 8;
 }
 
 message GenerateAtlassianWebhookSecretRequest {}
@@ -833,6 +866,28 @@ message GenerateAtlassianWebhookSecretResponse {
   string secret = 1;
   string webhook_url = 2;
 }
+
+// PagerDutyWebhook is a PagerDuty subscription's signing secret stored for an org.
+message PagerDutyWebhook {
+  int64 id = 1;
+  string label = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message AddPagerDutyWebhookRequest {
+  string label = 1; // required
+  string secret = 2; // the subscription's signing secret, as PagerDuty shows it
+}
+
+message AddPagerDutyWebhookResponse {
+  PagerDutyWebhook webhook = 1;
+}
+
+message DeletePagerDutyWebhookRequest {
+  int64 id = 1;
+}
+
+message DeletePagerDutyWebhookResponse {}
 
 // RuleCondition constrains one attribute of an event. Comparisons are exact and
 // case-sensitive. A "glob" value is a pattern matched against the whole
@@ -854,6 +909,10 @@ message AttrDef {
   string label = 2;        // The attribute's name in the trigger editor.
   string help = 3;         // Help text for the attribute in the trigger editor.
   string placeholder = 4;  // Placeholder for the attribute's value in the trigger editor.
+  // The attribute's possible values, when they form a closed set, offered by
+  // the trigger editor for an equals condition. Empty when any value is
+  // possible. A condition may still name a value outside the list.
+  repeated string values = 5;
 }
 
 // It mirrors the eventrouter registry entry, exposing only the client-relevant
@@ -870,6 +929,10 @@ message EventTypeDef {
   // and "github.pr" for a comment. Each is a link type of the same source; a
   // custom event type may name "custom.url".
   repeated string link_types = 5;
+  // Events of this type arrive without an actor, so a trigger or link kind
+  // event entry that selects it must be public. Every custom event type must
+  // set it.
+  bool public = 6;
 }
 
 // LinkTypeDef is a kind of resource a link can name, such as a GitHub pull
@@ -944,15 +1007,14 @@ message TestEventAgent {
   int64 agent_id = 1;
   // The index of the agent's first trigger that matched, or -1 if none did.
   int32 trigger_index = 2;
-  // The unarchived tasks holding a claim the matched trigger yields to. When
-  // any are listed, the trigger creates no task.
+  // The tasks holding a claim the matched trigger yields to, through a link
+  // that is enabled on an unarchived task. When any are listed, the trigger
+  // creates no task.
   repeated int64 yielded_to = 3;
   // The task the matched trigger created; set only when fired, and 0 if it
   // yielded.
   int64 created_task_id = 4;
-  // The event the matched trigger added to the task it created; set only when
-  // fired.
-  int64 created_event_id = 5;
+  reserved 5;  // Previously: created_event_id
   // The agent's tasks the event was, or would be, delivered to.
   repeated TestEventDelivery deliveries = 6;
 }
@@ -983,7 +1045,7 @@ message Agent {
   string name = 2;
   string workspace = 3;
   string runner = 4;
-  string prompt = 5;  // The first instruction of the tasks its triggers and schedules create.
+  string prompt = 5;  // The first message, from the trigger, of the tasks its triggers and schedules create.
   // The auto-archive delay of its tasks, as in Task.auto_archive.
   google.protobuf.Duration auto_archive = 6;
   // Variables of its tasks, by name, as saved. Each must be declared by the
@@ -1011,7 +1073,7 @@ message AgentSchedule {
   // Set by the server. UpdateAgent keeps the schedule with this id, and its
   // last run; 0 adds a schedule. CreateAgent ignores it.
   int64 id = 1;
-  string name = 2;  // The name of every task it creates.
+  string name = 2;  // Its schedule.fired events' name attr.
   string cron_expr = 3;
   string timezone = 4;  // IANA name; empty is "UTC".
   bool enabled = 5;
@@ -1020,10 +1082,22 @@ message AgentSchedule {
   // enabled changed.
   google.protobuf.Timestamp next_run_at = 6;  // Unset when disabled.
   google.protobuf.Timestamp last_run_at = 7;  // Unset when it has never run.
-  int64 last_task_id = 8;                     // 0 when it has never run.
-  // Static text every task it creates gets as an instruction after the
-  // agent's prompt. Empty adds none.
-  string prompt = 9;
+  int64 last_task_id = 8;                     // 0 when no task was created.
+  reserved 9;  // prompt: moved to the trigger on schedule.fired
+  // Input only: names the schedule within the request, for
+  // "gritz://reference/<ref>" entries of autolink, which is how a new schedule
+  // (id 0) is linked in the save that adds it. Unique within the request;
+  // never stored or returned.
+  string ref = 10;
+}
+
+message FireScheduleRequest {
+  int64 schedule_id = 1;
+}
+
+message FireScheduleResponse {
+  // The tasks the event created or was delivered to.
+  repeated int64 task_ids = 1;
 }
 
 // AgentTrigger creates a task of its agent when an event matches it.
@@ -1032,16 +1106,17 @@ message AgentTrigger {
   string type = 2;
   repeated RuleCondition conditions = 3;  // All must hold.
   // Whether it also matches events from people who aren't members of the org.
-  // Custom event triggers must be public: custom events have no actor.
+  // Required when the event type is public.
   bool public = 4;
-  // Claim names: the trigger creates no task while an unarchived task holds a
-  // link with one of these claims on the event's resource.
+  // Claim names: the trigger creates no task while a task holds a link with
+  // one of these claims on the event's resource, while the link is enabled
+  // and its task unarchived.
   repeated string yield_to = 5;
   // A link kind of the same agent whose type the event type declares. The
   // created task gets a subscribed link of that kind to the event's resource.
   string link = 6;
-  // Static text the created task gets as an instruction after the agent's
-  // prompt. Empty adds none.
+  // Static text the created task gets as a message from the trigger after
+  // the agent's prompt. Empty adds none.
   string prompt = 7;
 }
 
@@ -1060,6 +1135,13 @@ message AgentLink {
   // Free text on what the kind is for and when a task should create a link of
   // it. Shown to the agent's tasks with their link kinds.
   string description = 6;
+  // URLs of the kind's link type that every task of the agent is linked to
+  // with this kind when it is created, whatever creates it. For a
+  // gritz.schedule kind, they must be the agent's own schedules; in a request
+  // an entry may instead be exactly "gritz://reference/<ref>", naming a
+  // schedule of the request by its ref, and the save replaces it with that
+  // schedule's URL. Editing it doesn't touch existing tasks.
+  repeated string autolink = 7;
 }
 
 // AgentLinkEvent is an event type a link kind delivers.
@@ -1069,7 +1151,7 @@ message AgentLinkEvent {
   // Validated as a trigger's conditions on the event type are.
   repeated RuleCondition conditions = 2;  // All must hold.
   // Whether it also delivers events of this type from people who aren't
-  // members of the org.
+  // members of the org. Required when the event type is public.
   bool public = 3;
   // Whether delivering an event of this type starts the task. Without it, the
   // event is added to the task and the task is left as it is.

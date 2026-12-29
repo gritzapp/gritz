@@ -9,41 +9,47 @@ import (
 func TestFilterPayloads(t *testing.T) {
 	t.Parallel()
 	events := []*Event{
-		{Payload: &InstructionPayload{Text: "first"}},
+		{Payload: &MessagePayload{Text: "first"}},
 		{Payload: &LinkPayload{URL: "https://example.com"}},
-		{Payload: &InstructionPayload{Text: "second"}},
+		{Payload: &MessagePayload{Text: "second"}},
 		{Payload: &ExternalPayload{Description: "webhook"}},
 	}
 
 	// Payloads whose type is in the filter come back in stream order; the
 	// LinkPayload, whose type isn't requested, is dropped.
 	assert.DeepEqual(t,
-		FilterPayloads(events, EventTypeInstruction, EventTypeExternal),
+		FilterPayloads(events, EventTypeMessage, EventTypeExternal),
 		[]EventPayload{
-			&InstructionPayload{Text: "first"},
-			&InstructionPayload{Text: "second"},
+			&MessagePayload{Text: "first"},
+			&MessagePayload{Text: "second"},
 			&ExternalPayload{Description: "webhook"},
 		},
 	)
 }
 
-func TestLifecyclePayload_ProtoRoundTrip(t *testing.T) {
+func TestToAgent(t *testing.T) {
 	t.Parallel()
-	want := &LifecyclePayload{
-		Kind:       LifecycleKindSandboxFailed,
-		Actor:      RunnerActor,
-		FromStatus: "Running",
-		ToStatus:   "Failed",
-		Message:    "container failed",
+	tests := []struct {
+		name    string
+		payload EventPayload
+		want    bool
+	}{
+		{name: "external", payload: &ExternalPayload{Description: "webhook"}, want: true},
+		{name: "message from a user", payload: &MessagePayload{Actor: UserActor("alice")}, want: true},
+		{name: "message from the router", payload: &MessagePayload{Actor: RouterActor}, want: true},
+		{name: "message from the runner", payload: &MessagePayload{Actor: RunnerActor}, want: true},
+		{name: "message from an unspecified actor", payload: &MessagePayload{}, want: true},
+		{name: "message from the task", payload: &MessagePayload{Actor: TaskActor}, want: false},
+		{name: "lifecycle", payload: &LifecyclePayload{Kind: LifecycleKindCreated}, want: false},
+		{name: "link", payload: &LinkPayload{URL: "https://example.com"}, want: false},
+		{name: "command", payload: &CommandPayload{}, want: false},
 	}
-	ev := &Event{TaskID: 7, OrgID: 3, Payload: want}
-
-	// model -> proto -> model preserves the arm and its fields.
-	got := EventFromProto(ev.Proto())
-	payload, ok := got.Payload.(*LifecyclePayload)
-	assert.Assert(t, ok)
-	assert.DeepEqual(t, payload, want)
-	assert.Equal(t, payload.Type(), EventTypeLifecycle)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, ToAgent(tt.payload), tt.want)
+		})
+	}
 }
 
 func TestLifecyclePayload_Summary(t *testing.T) {
@@ -62,6 +68,11 @@ func TestLifecyclePayload_Summary(t *testing.T) {
 			name:    "created by trigger",
 			payload: LifecyclePayload{Kind: LifecycleKindCreated, Actor: RouterActor},
 			want:    "Created by trigger",
+		},
+		{
+			name:    "updated by task",
+			payload: LifecyclePayload{Kind: LifecycleKindUpdated, Actor: TaskActor, Fields: []string{"name"}},
+			want:    "Updated name by task",
 		},
 		{
 			name:    "cancelled no actor name",

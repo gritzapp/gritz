@@ -8,8 +8,6 @@ package sqlc
 import (
 	"context"
 	"time"
-
-	"github.com/lib/pq"
 )
 
 const createLink = `-- name: CreateLink :one
@@ -29,7 +27,7 @@ type CreateLinkParams struct {
 }
 
 func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, createLink,
+	row := q.db.QueryRow(ctx, createLink,
 		arg.TaskID,
 		arg.Relevance,
 		arg.Url,
@@ -43,20 +41,40 @@ func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) (int64, 
 	return id, err
 }
 
-const deleteLink = `-- name: DeleteLink :exec
-DELETE FROM task_links WHERE id = $1
+const disableLink = `-- name: DisableLink :one
+UPDATE task_links SET disabled_at = now()
+WHERE id = $1 AND task_id = $2 AND disabled_at IS NULL
+RETURNING id, task_id, relevance, url, title, created_at, kind, claim, disabled_at
 `
 
-func (q *Queries) DeleteLink(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteLink, id)
-	return err
+type DisableLinkParams struct {
+	ID     int64 `json:"id"`
+	TaskID int64 `json:"task_id"`
+}
+
+func (q *Queries) DisableLink(ctx context.Context, arg DisableLinkParams) (TaskLink, error) {
+	row := q.db.QueryRow(ctx, disableLink, arg.ID, arg.TaskID)
+	var i TaskLink
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.Relevance,
+		&i.Url,
+		&i.Title,
+		&i.CreatedAt,
+		&i.Kind,
+		&i.Claim,
+		&i.DisabledAt,
+	)
+	return i, err
 }
 
 const findSubscribedLinks = `-- name: FindSubscribedLinks :many
 SELECT l.id, l.task_id, l.relevance, l.url, l.title, l.created_at, l.kind, l.claim, t.org_id, t.agent_id
 FROM task_links l
 JOIN tasks t ON l.task_id = t.id
-WHERE l.url = $1 AND l.kind <> '' AND t.archived = FALSE
+WHERE l.url = $1 AND l.kind <> '' AND l.disabled_at IS NULL
+  AND t.archived = FALSE
   AND t.org_id = ANY($2::BIGINT[])
 ORDER BY t.org_id, l.task_id, l.id
 `
@@ -80,7 +98,7 @@ type FindSubscribedLinksRow struct {
 }
 
 func (q *Queries) FindSubscribedLinks(ctx context.Context, arg FindSubscribedLinksParams) ([]FindSubscribedLinksRow, error) {
-	rows, err := q.db.QueryContext(ctx, findSubscribedLinks, arg.Url, pq.Array(arg.OrgIds))
+	rows, err := q.db.Query(ctx, findSubscribedLinks, arg.Url, arg.OrgIds)
 	if err != nil {
 		return nil, err
 	}
@@ -104,9 +122,6 @@ func (q *Queries) FindSubscribedLinks(ctx context.Context, arg FindSubscribedLin
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -114,7 +129,7 @@ func (q *Queries) FindSubscribedLinks(ctx context.Context, arg FindSubscribedLin
 }
 
 const listLinksByTask = `-- name: ListLinksByTask :many
-SELECT l.id, l.task_id, l.relevance, l.url, l.title, l.created_at, l.kind, l.claim
+SELECT l.id, l.task_id, l.relevance, l.url, l.title, l.created_at, l.kind, l.claim, l.disabled_at
 FROM task_links l
 JOIN tasks t ON l.task_id = t.id
 WHERE l.task_id = $1 AND t.org_id = $2
@@ -127,7 +142,7 @@ type ListLinksByTaskParams struct {
 }
 
 func (q *Queries) ListLinksByTask(ctx context.Context, arg ListLinksByTaskParams) ([]TaskLink, error) {
-	rows, err := q.db.QueryContext(ctx, listLinksByTask, arg.TaskID, arg.OrgID)
+	rows, err := q.db.Query(ctx, listLinksByTask, arg.TaskID, arg.OrgID)
 	if err != nil {
 		return nil, err
 	}
@@ -144,16 +159,29 @@ func (q *Queries) ListLinksByTask(ctx context.Context, arg ListLinksByTaskParams
 			&i.CreatedAt,
 			&i.Kind,
 			&i.Claim,
+			&i.DisabledAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockResource = `-- name: LockResource :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::BIGINT::TEXT || ' ' || $2::TEXT, 0))
+`
+
+type LockResourceParams struct {
+	OrgID int64  `json:"org_id"`
+	Url   string `json:"url"`
+}
+
+// Takes the transaction-scoped advisory lock of a resource in an org.
+func (q *Queries) LockResource(ctx context.Context, arg LockResourceParams) error {
+	_, err := q.db.Exec(ctx, lockResource, arg.OrgID, arg.Url)
+	return err
 }

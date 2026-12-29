@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { externalSourceStyle } from '@/components/external-source'
+import { ResourceLink } from '@/components/resource-link'
 import { sourceFromUrl } from '@/lib/timeline'
 import {
   Select,
@@ -198,14 +199,12 @@ function EventRow({ event }: { event: Event }) {
       <TableCell className="w-1/2 max-w-0 py-2.5">
         <div className="text-muted-foreground truncate">{external?.data || '-'}</div>
         {external?.url && (
-          <a
-            href={external.url}
-            target="_blank"
-            rel="noopener noreferrer"
+          <ResourceLink
+            url={external.url}
             className="text-muted-foreground hover:text-foreground block truncate text-xs hover:underline"
           >
             {external.url}
-          </a>
+          </ResourceLink>
         )}
       </TableCell>
       <TableCell className="text-muted-foreground hidden w-px py-2.5 pr-4 whitespace-nowrap md:table-cell">

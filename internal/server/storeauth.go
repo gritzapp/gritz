@@ -2,12 +2,12 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // StoreKeyValidator implements apiauth.KeyValidator using the store.
@@ -55,7 +55,7 @@ func (r *StoreUserResolver) Provision(ctx context.Context, user *apiauth.UserInf
 		Email: user.Email,
 		Name:  user.Name,
 	}
-	err := r.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := r.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := r.store.UpsertUser(ctx, tx, u); err != nil {
 			return err
 		}
@@ -82,7 +82,7 @@ func (r *StoreUserResolver) Provision(ctx context.Context, user *apiauth.UserInf
 			// internally consistent and callers don't have to re-resolve it.
 			u.DefaultOrgID = org.ID
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		return nil, err

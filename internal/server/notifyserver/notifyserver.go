@@ -5,11 +5,13 @@
 package notifyserver
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
 
 	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"go.uber.org/fx"
 )
 
 // OrgResolver validates that a user can subscribe to the requested org and
@@ -25,23 +27,21 @@ type Server struct {
 	orgResolver OrgResolver
 }
 
-// Options configures a Server.
-type Options struct {
-	Log         *slog.Logger
+// Params configures a Server.
+type Params struct {
+	fx.In
+
+	Log         *slog.Logger `optional:"true"`
 	Subscriber  pubsub.Subscriber
 	OrgResolver OrgResolver
 }
 
 // New returns a new Server.
-func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+func New(params Params) *Server {
 	return &Server{
-		log:         log,
-		subscriber:  opts.Subscriber,
-		orgResolver: opts.OrgResolver,
+		log:         cmp.Or(params.Log, slog.Default()),
+		subscriber:  params.Subscriber,
+		orgResolver: params.OrgResolver,
 	}
 }
 

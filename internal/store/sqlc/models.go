@@ -5,28 +5,35 @@
 package sqlc
 
 import (
-	"database/sql"
 	"encoding/json"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Agent struct {
-	ID           int64           `json:"id"`
-	OrgID        int64           `json:"org_id"`
-	Name         string          `json:"name"`
-	Workspace    string          `json:"workspace"`
-	Runner       string          `json:"runner"`
-	Prompt       string          `json:"prompt"`
-	AutoArchive  int64           `json:"auto_archive"`
-	Variables    json.RawMessage `json:"variables"`
-	Triggers     json.RawMessage `json:"triggers"`
-	Links        json.RawMessage `json:"links"`
-	CreatedAt    time.Time       `json:"created_at"`
-	UpdatedAt    time.Time       `json:"updated_at"`
-	DeletedAt    sql.NullTime    `json:"deleted_at"`
-	Features     json.RawMessage `json:"features"`
-	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
-	MonogramText string          `json:"monogram_text"`
+	ID           int64              `json:"id"`
+	OrgID        int64              `json:"org_id"`
+	Name         string             `json:"name"`
+	Workspace    string             `json:"workspace"`
+	Runner       string             `json:"runner"`
+	Prompt       string             `json:"prompt"`
+	AutoArchive  int64              `json:"auto_archive"`
+	Variables    json.RawMessage    `json:"variables"`
+	Triggers     json.RawMessage    `json:"triggers"`
+	Links        json.RawMessage    `json:"links"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+	DeletedAt    pgtype.Timestamptz `json:"deleted_at"`
+	Features     json.RawMessage    `json:"features"`
+	MonogramHue  pgtype.Int4        `json:"monogram_hue"`
+	MonogramText string             `json:"monogram_text"`
+}
+
+type AuthSession struct {
+	ID        string    `json:"id"`
+	Data      []byte    `json:"data"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 type Event struct {
@@ -41,13 +48,13 @@ type Event struct {
 }
 
 type Key struct {
-	ID        string       `json:"id"`
-	Name      string       `json:"name"`
-	TokenHash string       `json:"token_hash"`
-	OrgID     int64        `json:"org_id"`
-	ExpiresAt sql.NullTime `json:"expires_at"`
-	CreatedAt time.Time    `json:"created_at"`
-	Scopes    []string     `json:"scopes"`
+	ID        string           `json:"id"`
+	Name      string           `json:"name"`
+	TokenHash string           `json:"token_hash"`
+	OrgID     int64            `json:"org_id"`
+	ExpiresAt pgtype.Timestamp `json:"expires_at"`
+	CreatedAt time.Time        `json:"created_at"`
+	Scopes    []string         `json:"scopes"`
 }
 
 type LogChunk struct {
@@ -67,7 +74,7 @@ type Org struct {
 	AtlassianWebhookSecret string          `json:"atlassian_webhook_secret"`
 	CreatedAt              time.Time       `json:"created_at"`
 	UpdatedAt              time.Time       `json:"updated_at"`
-	GithubInstallationID   sql.NullInt64   `json:"github_installation_id"`
+	GithubInstallationID   pgtype.Int8     `json:"github_installation_id"`
 	CustomEventTypes       json.RawMessage `json:"custom_event_types"`
 }
 
@@ -78,19 +85,26 @@ type OrgMember struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type PagerdutyWebhook struct {
+	ID        int64     `json:"id"`
+	OrgID     int64     `json:"org_id"`
+	Label     string    `json:"label"`
+	Secret    string    `json:"secret"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Schedule struct {
-	ID         int64         `json:"id"`
-	OrgID      int64         `json:"org_id"`
-	Name       string        `json:"name"`
-	CronExpr   string        `json:"cron_expr"`
-	Timezone   string        `json:"timezone"`
-	Enabled    bool          `json:"enabled"`
-	NextRunAt  sql.NullTime  `json:"next_run_at"`
-	LastRunAt  sql.NullTime  `json:"last_run_at"`
-	LastTaskID sql.NullInt64 `json:"last_task_id"`
-	AgentID    int64         `json:"agent_id"`
-	Position   int32         `json:"position"`
-	Prompt     string        `json:"prompt"`
+	ID         int64            `json:"id"`
+	OrgID      int64            `json:"org_id"`
+	Name       string           `json:"name"`
+	CronExpr   string           `json:"cron_expr"`
+	Timezone   string           `json:"timezone"`
+	Enabled    bool             `json:"enabled"`
+	NextRunAt  pgtype.Timestamp `json:"next_run_at"`
+	LastRunAt  pgtype.Timestamp `json:"last_run_at"`
+	LastTaskID pgtype.Int8      `json:"last_task_id"`
+	AgentID    int64            `json:"agent_id"`
+	Position   int32            `json:"position"`
 }
 
 type SchemaMigration struct {
@@ -117,27 +131,28 @@ type Task struct {
 }
 
 type TaskLink struct {
-	ID        int64     `json:"id"`
-	TaskID    int64     `json:"task_id"`
-	Relevance string    `json:"relevance"`
-	Url       string    `json:"url"`
-	Title     string    `json:"title"`
-	CreatedAt time.Time `json:"created_at"`
-	Kind      string    `json:"kind"`
-	Claim     string    `json:"claim"`
+	ID         int64            `json:"id"`
+	TaskID     int64            `json:"task_id"`
+	Relevance  string           `json:"relevance"`
+	Url        string           `json:"url"`
+	Title      string           `json:"title"`
+	CreatedAt  time.Time        `json:"created_at"`
+	Kind       string           `json:"kind"`
+	Claim      string           `json:"claim"`
+	DisabledAt pgtype.Timestamp `json:"disabled_at"`
 }
 
 type User struct {
-	ID                 string         `json:"id"`
-	Email              string         `json:"email"`
-	Name               string         `json:"name"`
-	GithubUserID       sql.NullInt64  `json:"github_user_id"`
-	GithubUsername     sql.NullString `json:"github_username"`
-	AtlassianAccountID sql.NullString `json:"atlassian_account_id"`
-	AtlassianUsername  string         `json:"atlassian_username"`
-	DefaultOrgID       sql.NullInt64  `json:"default_org_id"`
-	CreatedAt          time.Time      `json:"created_at"`
-	UpdatedAt          time.Time      `json:"updated_at"`
+	ID                 string      `json:"id"`
+	Email              string      `json:"email"`
+	Name               string      `json:"name"`
+	GithubUserID       pgtype.Int8 `json:"github_user_id"`
+	GithubUsername     pgtype.Text `json:"github_username"`
+	AtlassianAccountID pgtype.Text `json:"atlassian_account_id"`
+	AtlassianUsername  string      `json:"atlassian_username"`
+	DefaultOrgID       pgtype.Int8 `json:"default_org_id"`
+	CreatedAt          time.Time   `json:"created_at"`
+	UpdatedAt          time.Time   `json:"updated_at"`
 }
 
 type Workspace struct {

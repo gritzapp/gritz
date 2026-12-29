@@ -1,11 +1,6 @@
 package model
 
-import (
-	"time"
-
-	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"google.golang.org/protobuf/types/known/timestamppb"
-)
+import "time"
 
 // Link represents a link between a task and an external resource.
 type Link struct {
@@ -19,22 +14,11 @@ type Link struct {
 	// URL is the canonical URL of the kind's link type.
 	Kind string `json:"kind,omitempty"`
 	// Claim is copied from the kind when the link is created. The task holds
-	// it on URL while it is unarchived.
+	// it on URL while the link is enabled and the task unarchived.
 	Claim string `json:"claim,omitempty"`
-}
-
-// Proto converts a Link to its protobuf representation.
-func (l *Link) Proto() *gritzv1.TaskLink {
-	return &gritzv1.TaskLink{
-		Id:        l.ID,
-		TaskId:    l.TaskID,
-		Relevance: l.Relevance,
-		Url:       l.URL,
-		Title:     l.Title,
-		Kind:      l.Kind,
-		Claim:     l.Claim,
-		CreatedAt: timestamppb.New(l.CreatedAt),
-	}
+	// DisabledAt is when the link was disabled; nil while it is enabled. A
+	// disabled link receives no events and holds no claim.
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
 }
 
 // EventPayload builds the link event body that mirrors this task_links row.
@@ -52,20 +36,9 @@ func (l *Link) EventPayload() *LinkPayload {
 	}
 }
 
-// LinkFromProto converts a protobuf TaskLink to a model Link.
-func LinkFromProto(pb *gritzv1.TaskLink) *Link {
-	var createdAt time.Time
-	if pb.CreatedAt != nil {
-		createdAt = pb.CreatedAt.AsTime()
-	}
-	return &Link{
-		ID:        pb.Id,
-		TaskID:    pb.TaskId,
-		Relevance: pb.Relevance,
-		URL:       pb.Url,
-		Title:     pb.Title,
-		Kind:      pb.Kind,
-		Claim:     pb.Claim,
-		CreatedAt: createdAt,
-	}
+// DisableEventPayload builds the link event body that records disabling l.
+func (l *Link) DisableEventPayload() *LinkPayload {
+	p := l.EventPayload()
+	p.Disabled = true
+	return p
 }

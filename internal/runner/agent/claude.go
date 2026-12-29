@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -197,10 +198,7 @@ func (a *ClaudeAgent) handleStreamEvent(data []byte) bool {
 		}
 		// Error subtypes carry their messages in errors; a "success" result
 		// with is_error set (e.g. an API error) carries it in result.
-		errText := strings.Join(event.Errors, "; ")
-		if errText == "" {
-			errText = event.Result
-		}
+		errText := cmp.Or(strings.Join(event.Errors, "; "), event.Result)
 		a.log.Error("result", append(attrs, "err", errText)...)
 	}
 	return true

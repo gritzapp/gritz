@@ -33,13 +33,16 @@ export function SectionHeading({
   )
 }
 
-// Hint tucks a field's longer explanation behind an info icon.
+// Hint tucks a field's longer explanation behind an info icon. The icon is
+// out of the tab order so tabbing moves from one input to the next; the
+// tooltip opens on hover.
 export function Hint({ children }: { children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
+          tabIndex={-1}
           aria-label="Help"
           className="text-muted-foreground/70 transition-colors hover:text-foreground"
         >

@@ -2,10 +2,10 @@
 title: Custom events
 description: Send events from any system, such as an alerting tool or a deploy pipeline, to gritz so they create or wake up tasks.
 sidebar:
-  order: 3
+  order: 4
 ---
 
-GitHub and Jira events reach gritz through their own integrations. Any other
+GitHub, Jira and PagerDuty events reach gritz through their own integrations. Any other
 system can send events too: you define a custom event type, and the system
 `POST`s events of that type to the custom events webhook with an API key.
 [Agents](/concepts/agents/) then decide what each event does, as they do for
@@ -92,15 +92,9 @@ Unknown fields are rejected. The
 [envelope reference](/reference/custom-event-envelope/) lists every field and
 its validation.
 
-A valid event gets a `200` response with the number of tasks it created or was
-delivered to:
-
-```json
-{"routed": 1}
-```
-
-`{"routed": 0}` is still a success: the event was valid, but nothing acted on it
-(see [Troubleshooting](#troubleshooting)).
+A valid event gets a `202 Accepted` response with an empty body, and is routed
+right after. A valid event can still reach no task: see
+[Troubleshooting](#troubleshooting).
 
 The `test_event` [MCP tool](/integrations/mcp/#test_event) with `fire` set sends
 the same event with the sign-in or API key the MCP client already uses. It is
@@ -117,7 +111,7 @@ Open **Agents** and add an agent with **+ Agent**, with a runner, a workspace, a
 
 - **Link kinds**: add one with the link type **Custom: URL** and the claim
   `alert-owner`. Check `Alert` in its events, with no conditions, and turn on
-  its **Wake** and **Public**.
+  its **Wake**. Its **Public** is on and can't be turned off.
 - **Triggers**: add one with:
   - **Event type**: the type's label, here `Alert`.
   - **Conditions**: `severity` `equals` `critical`. A condition matches when
@@ -125,7 +119,7 @@ Open **Agents** and add an agent with **+ Agent**, with a runner, a workspace, a
     every condition does.
   - **Link**: `custom.url`, the link kind above.
   - **Yield to claims**: `alert-owner`.
-  - **Public**: on. Custom event triggers must be public; see below.
+  - **Public**: on, and can't be turned off for a custom type; see below.
 
 The task the trigger creates is subscribed to the event's `url`. The next event
 with the same `url` wakes that task, and the trigger yields to it instead of
@@ -137,9 +131,9 @@ A trigger or a link kind's event type that isn't public only acts on events
 whose actor is a member of the organisation, such as a GitHub comment by a
 member. A custom event has no actor: it belongs to the API key's organisation,
 and only that organisation's public triggers and link kinds' public event types
-are considered for it. A member-only trigger for a custom type could never fire,
-so gritz rejects it when you save the agent. A link kind never delivers a custom
-event type it doesn't mark public.
+are considered for it. A member-only trigger or link kind event type for a
+custom type could never act on one, so gritz rejects it when you save the
+agent.
 
 ### Follow-up events
 
@@ -179,4 +173,4 @@ system, and send exactly that string in every event about the alert.
 | `401` | `bearer token required` | No `Authorization: Bearer …` header. A browser session cookie isn't accepted. |
 | `401` | `invalid or expired token` | The key is wrong, deleted or expired. |
 | `403` | `permission denied` | The token can't create events, for example a task's own token. Use an API key. |
-| `200` | `{"routed": 0}` | No public trigger for the type matched the event, or the matching triggers yielded, and no task is subscribed to the `url` with a link kind that delivers the type and marks it public. |
+| `202` | (empty), but no task got the event | No public trigger for the type matched the event, or the matching triggers yielded, and no task is subscribed to the `url` with a link kind that delivers the type and marks it public. |

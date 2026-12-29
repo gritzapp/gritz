@@ -63,8 +63,8 @@ function TaskDetail() {
   } = useQuery(getTask, { id: taskId }, { refetchInterval: 60000 })
   const { data: linkData } = useQuery(listLinks, { taskId }, { refetchInterval: 60000 })
 
-  // The single activity view is the timeline: every instruction, external
-  // event, report, lifecycle transition, and link the task produced, in order.
+  // The single activity view is the timeline: every message, external
+  // event, lifecycle transition, and link the task produced, in order.
   // It is a bidirectional infinite query — opens at the tail, loads older pages
   // on demand, and follows the tail on each SSE task_events signal.
   const {
@@ -77,7 +77,7 @@ function TaskDetail() {
 
   const refetchAll = () => {
     refetch()
-    // A mutation may append a timeline event (a new instruction, a lifecycle
+    // A mutation may append a timeline event (a new message, a lifecycle
     // transition); pull just the newer page so it shows without a full refetch.
     followTimeline()
   }
@@ -180,7 +180,7 @@ function TaskDetail() {
                     updateMutation.mutateAsync({
                       id: taskId,
                       start: true,
-                      addInstructions: [{ text, url: '' }],
+                      addMessages: [{ text }],
                     })
                   }
                   pending={updateMutation.isPending}

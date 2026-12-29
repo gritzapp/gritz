@@ -7,11 +7,9 @@ package sqlc
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"time"
 
-	"github.com/lib/pq"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const agentInUse = `-- name: AgentInUse :one
@@ -28,7 +26,7 @@ type AgentInUseParams struct {
 
 // Whether an unarchived task references the agent.
 func (q *Queries) AgentInUse(ctx context.Context, arg AgentInUseParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, agentInUse, arg.AgentID, arg.OrgID)
+	row := q.db.QueryRow(ctx, agentInUse, arg.AgentID, arg.OrgID)
 	var in_use bool
 	err := row.Scan(&in_use)
 	return in_use, err
@@ -51,12 +49,12 @@ type CreateAgentParams struct {
 	Triggers     json.RawMessage `json:"triggers"`
 	Links        json.RawMessage `json:"links"`
 	Features     json.RawMessage `json:"features"`
-	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
+	MonogramHue  pgtype.Int4     `json:"monogram_hue"`
 	MonogramText string          `json:"monogram_text"`
 }
 
 func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, createAgent,
+	row := q.db.QueryRow(ctx, createAgent,
 		arg.OrgID,
 		arg.Name,
 		arg.Workspace,
@@ -87,7 +85,7 @@ type DeleteAgentParams struct {
 
 // Soft-deletes the agent: archived tasks keep referencing its row.
 func (q *Queries) DeleteAgent(ctx context.Context, arg DeleteAgentParams) error {
-	_, err := q.db.ExecContext(ctx, deleteAgent, arg.ID, arg.OrgID)
+	_, err := q.db.Exec(ctx, deleteAgent, arg.ID, arg.OrgID)
 	return err
 }
 
@@ -103,7 +101,7 @@ type GetAgentParams struct {
 }
 
 func (q *Queries) GetAgent(ctx context.Context, arg GetAgentParams) (Agent, error) {
-	row := q.db.QueryRowContext(ctx, getAgent, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getAgent, arg.OrgID, arg.ID)
 	var i Agent
 	err := row.Scan(
 		&i.ID,
@@ -134,7 +132,7 @@ ORDER BY name, id
 `
 
 func (q *Queries) ListAgents(ctx context.Context, orgID int64) ([]Agent, error) {
-	rows, err := q.db.QueryContext(ctx, listAgents, orgID)
+	rows, err := q.db.Query(ctx, listAgents, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -164,105 +162,6 @@ func (q *Queries) ListAgents(ctx context.Context, orgID int64) ([]Agent, error) 
 		}
 		items = append(items, i)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAgentsForEvent = `-- name: ListAgentsForEvent :many
-WITH event_orgs AS (
-    SELECT o.id, TRUE::boolean AS is_member
-    FROM orgs o
-    JOIN org_members m ON m.org_id = o.id
-    WHERE m.user_id = $1 AND o.archived = FALSE
-    UNION
-    SELECT o.id, FALSE::boolean AS is_member
-    FROM orgs o
-    WHERE o.id = ANY($2::BIGINT[])
-      AND o.archived = FALSE
-      AND NOT EXISTS (
-          SELECT 1 FROM org_members m
-          WHERE m.org_id = o.id AND m.user_id = $1
-      )
-)
-SELECT a.id, a.org_id, a.name, a.workspace, a.runner, a.prompt, a.auto_archive, a.variables, a.triggers, a.links, a.created_at, a.updated_at, a.deleted_at, a.features, a.monogram_hue, a.monogram_text, e.is_member
-FROM agents a
-JOIN event_orgs e ON e.id = a.org_id
-WHERE a.deleted_at IS NULL
-ORDER BY a.org_id, a.name, a.id
-`
-
-type ListAgentsForEventParams struct {
-	UserID string  `json:"user_id"`
-	OrgIds []int64 `json:"org_ids"`
-}
-
-type ListAgentsForEventRow struct {
-	ID           int64           `json:"id"`
-	OrgID        int64           `json:"org_id"`
-	Name         string          `json:"name"`
-	Workspace    string          `json:"workspace"`
-	Runner       string          `json:"runner"`
-	Prompt       string          `json:"prompt"`
-	AutoArchive  int64           `json:"auto_archive"`
-	Variables    json.RawMessage `json:"variables"`
-	Triggers     json.RawMessage `json:"triggers"`
-	Links        json.RawMessage `json:"links"`
-	CreatedAt    time.Time       `json:"created_at"`
-	UpdatedAt    time.Time       `json:"updated_at"`
-	DeletedAt    sql.NullTime    `json:"deleted_at"`
-	Features     json.RawMessage `json:"features"`
-	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
-	MonogramText string          `json:"monogram_text"`
-	IsMember     bool            `json:"is_member"`
-}
-
-// The live agents of every org an event routes in, with whether the actor is
-// a member of the org. Member orgs (joined via org_members) have is_member =
-// TRUE. The orgs in org_ids (the event's orgs) that the actor is NOT a member
-// of have is_member = FALSE; the caller admits only public triggers and public
-// events of link kinds in them. Membership wins on overlap (the NOT EXISTS drops a passed org
-// the actor already belongs to). An empty org_ids reduces this to the member
-// orgs; an empty user_id yields just the non-member branch.
-func (q *Queries) ListAgentsForEvent(ctx context.Context, arg ListAgentsForEventParams) ([]ListAgentsForEventRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAgentsForEvent, arg.UserID, pq.Array(arg.OrgIds))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListAgentsForEventRow{}
-	for rows.Next() {
-		var i ListAgentsForEventRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrgID,
-			&i.Name,
-			&i.Workspace,
-			&i.Runner,
-			&i.Prompt,
-			&i.AutoArchive,
-			&i.Variables,
-			&i.Triggers,
-			&i.Links,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
-			&i.Features,
-			&i.MonogramHue,
-			&i.MonogramText,
-			&i.IsMember,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -281,7 +180,7 @@ type LockAgentForDeleteParams struct {
 }
 
 func (q *Queries) LockAgentForDelete(ctx context.Context, arg LockAgentForDeleteParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, lockAgentForDelete, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, lockAgentForDelete, arg.OrgID, arg.ID)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -302,7 +201,7 @@ type LockLiveAgentParams struct {
 // locks it for update) can't delete it while a task of it is created or
 // unarchived.
 func (q *Queries) LockLiveAgent(ctx context.Context, arg LockLiveAgentParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, lockLiveAgent, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, lockLiveAgent, arg.OrgID, arg.ID)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -326,14 +225,14 @@ type UpdateAgentParams struct {
 	Triggers     json.RawMessage `json:"triggers"`
 	Links        json.RawMessage `json:"links"`
 	Features     json.RawMessage `json:"features"`
-	MonogramHue  sql.NullInt32   `json:"monogram_hue"`
+	MonogramHue  pgtype.Int4     `json:"monogram_hue"`
 	MonogramText string          `json:"monogram_text"`
 	ID           int64           `json:"id"`
 	OrgID        int64           `json:"org_id"`
 }
 
 func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateAgent,
+	result, err := q.db.Exec(ctx, updateAgent,
 		arg.Name,
 		arg.Workspace,
 		arg.Runner,
@@ -351,5 +250,23 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (int64
 	if err != nil {
 		return 0, err
 	}
-	return result.RowsAffected()
+	return result.RowsAffected(), nil
+}
+
+const updateAgentLinks = `-- name: UpdateAgentLinks :exec
+UPDATE agents SET links = $1
+WHERE id = $2 AND org_id = $3
+`
+
+type UpdateAgentLinksParams struct {
+	Links json.RawMessage `json:"links"`
+	ID    int64           `json:"id"`
+	OrgID int64           `json:"org_id"`
+}
+
+// Rewrites the links of an agent written earlier in the same transaction,
+// once its references are resolved.
+func (q *Queries) UpdateAgentLinks(ctx context.Context, arg UpdateAgentLinksParams) error {
+	_, err := q.db.Exec(ctx, updateAgentLinks, arg.Links, arg.ID, arg.OrgID)
+	return err
 }

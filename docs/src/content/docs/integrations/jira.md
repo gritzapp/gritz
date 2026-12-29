@@ -102,7 +102,7 @@ task with a [subscribed link](/concepts/events-and-links/#subscriptions) to
 Jira: Issue Comment, gets every comment on `PROJ-123`.
 
 Jira identifies people by account ID rather than by name, and so do the `user`,
-`mention` and `assignee` attributes. Enter the bare ID, such as
+`mention`, `assignee` and `reporter` attributes. Enter the bare ID, such as
 `5b10ac8d82e05b22cc7d4ef5`, not the `[~accountid:…]` form Jira uses in comment
 text. The account ID is at the end of the URL of the person's Jira profile. See
 [Event types](/reference/event-types/#jira) for every attribute.
@@ -142,6 +142,18 @@ in one project:
   `user equals <the integration's account ID>` and
   `url prefix https://your-domain.atlassian.net/browse/SEC-`, **Public** on,
   since the integration's account isn't linked to a member.
+
+Start a task for every new `Highest` priority issue:
+
+- **Trigger**: event type Jira: Issue Created, condition
+  `priority equals Highest`.
+
+Start a task for every issue a particular person or integration reported, even
+when someone else creates it on their behalf:
+
+- **Trigger**: event type Jira: Issue Created, condition
+  `reporter equals <the reporter's account ID>`, **Public** on, so it also acts
+  on issues created by people who aren't members.
 
 The agent needs its own Jira credentials, from its
 [workspace](/concepts/workspaces/), to read the issue or reply to it.

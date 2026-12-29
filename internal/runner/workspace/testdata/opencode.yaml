@@ -1,0 +1,17 @@
+workspaces:
+  ws:
+    agent:
+      type: opencode
+      opencode:
+        model: bedrock/global.amazon.ergo-1.0
+        bin: /usr/local/bin/opencode
+        config:
+          provider:
+            bedrock:
+              npm: "@ai-sdk/openai-compatible"
+              options:
+                baseURL: https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1
+                apiKey: "{env:AWS_BEARER_TOKEN_BEDROCK}"
+              models:
+                global.amazon.ergo-1.0:
+                  limit: { context: 1048568, output: 32768 }

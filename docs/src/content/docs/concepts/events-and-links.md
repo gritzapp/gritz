@@ -30,24 +30,29 @@ tool, and gritz tells every agent to create a subscribed link for each resource
 it creates, such as a pull request, an issue or a comment, with one of its
 agent's link kinds. A task created by an agent's
 [trigger](/concepts/agents/#the-triggers-link) can also get a subscribed link
-to the resource of the event that created it.
+to the resource of the event that created it, and every task gets a link to
+each of its agent's [autolinks](/concepts/agents/#autolinks) when it is
+created.
 
 Links are listed in the task page's sidebar, with their kind and
 [claim](/concepts/agents/#claims), and appear on its timeline. They can't be
-removed: a task stays subscribed until it is archived.
+removed, but the task's agent can
+[disable](/using/agent-tools/#disable_link) one: a disabled link stays listed,
+greyed out, and receives no events and holds no claim. Otherwise a task stays
+subscribed until it is archived.
 
 ## Subscriptions
 
 A subscribed link names a resource of its kind's link type: a GitHub pull
-request or issue, a GitHub Actions workflow run, a Jira issue, or a custom
-event's URL. When an event arrives about the same resource, gritz delivers it to
+request or issue, a GitHub Actions workflow run, a Jira issue, a PagerDuty
+incident, a [schedule](/concepts/schedules/), or a custom event's URL. When an event arrives about the same resource, gritz delivers it to
 every task with a subscribed link to it whose kind lists the event's type,
 rather than starting a new task.
 
 The resource has to match:
 
-- **GitHub and Jira URLs** are matched by the issue, pull request, workflow run
-  or Jira issue they point at. A comment's URL, a pull request's `/files` page
+- **GitHub, Jira and PagerDuty URLs** are matched by the issue, pull request,
+  workflow run, Jira issue or PagerDuty incident they point at. A comment's URL, a pull request's `/files` page
   and the API URL of the same pull request all match a link to the pull request,
   and every job of a workflow run matches the run. A subscribed link is stored
   with the resource's own URL, and creating one with a URL that isn't a resource
@@ -56,14 +61,16 @@ The resource has to match:
   different query string or a trailing slash is a different resource. See
   [The URL is the subscription key](/integrations/custom-events/#the-url-is-the-subscription-key).
 
-Archived tasks aren't subscribed to anything. An event about a resource whose
+Archived tasks, and disabled links, aren't subscribed to anything. An event about a resource whose
 only subscriber is archived is treated as if nobody were subscribed.
 
 ## How an event reaches a task
 
-Events come from the [GitHub](/integrations/github/) and
-[Jira](/integrations/jira/) integrations and from your own systems
-through [custom events](/integrations/custom-events/). For each event, in each
+Events come from the [GitHub](/integrations/github/),
+[Jira](/integrations/jira/) and [PagerDuty](/integrations/pagerduty/)
+integrations, from your own systems
+through [custom events](/integrations/custom-events/), and from your agents'
+[schedules](/concepts/schedules/). For each event, in each
 organisation it belongs to, gritz:
 
 1. **Delivers it to subscribed tasks.** Every task with a subscribed link to the
@@ -88,8 +95,8 @@ gets the event at the start of its next run.
 ## Where events show up
 
 - **The task's timeline** shows each event delivered to the task, with its
-  source, description, URL and text, next to the instructions and the agent's
-  reports.
+  source, description, URL and text, next to the messages and the agent's
+  replies.
 - **Events → Recent** in the [Web UI](/using/web-ui/#events) lists the
   organisation's latest delivered events. Each one's page shows the task it
   was delivered to. Events that

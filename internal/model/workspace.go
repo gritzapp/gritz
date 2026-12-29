@@ -5,9 +5,7 @@ import (
 	"slices"
 	"time"
 
-	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/taskvar"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Workspace represents a registered workspace from a runner.
@@ -45,72 +43,4 @@ func (w *Workspace) CheckFeatures(names []string) error {
 		}
 	}
 	return nil
-}
-
-// Proto converts a Workspace to its protobuf representation.
-func (w *Workspace) Proto() *gritzv1.RegisteredWorkspace {
-	return &gritzv1.RegisteredWorkspace{
-		Name:        w.Name,
-		RunnerId:    w.RunnerID,
-		Description: w.Description,
-		UpdatedAt:   timestamppb.New(w.UpdatedAt),
-		Variables:   VariableDeclsProto(w.Variables),
-		Features:    FeatureDeclsProto(w.Features),
-	}
-}
-
-// WorkspaceFromProto converts a protobuf RegisteredWorkspace to a model Workspace.
-func WorkspaceFromProto(pb *gritzv1.RegisteredWorkspace) *Workspace {
-	return &Workspace{
-		Name:        pb.Name,
-		Description: pb.Description,
-		Variables:   VariableDeclsFromProto(pb.Variables),
-		Features:    FeatureDeclsFromProto(pb.Features),
-	}
-}
-
-// VariableDeclsProto converts variable declarations to their protobuf representation.
-func VariableDeclsProto(decls []taskvar.Decl) []*gritzv1.VariableDecl {
-	var pb []*gritzv1.VariableDecl
-	for _, d := range decls {
-		pb = append(pb, &gritzv1.VariableDecl{
-			Name:        d.Name,
-			Description: d.Description,
-			Required:    d.Required,
-			Default:     d.Default,
-		})
-	}
-	return pb
-}
-
-// VariableDeclsFromProto converts protobuf variable declarations to taskvar.Decls.
-func VariableDeclsFromProto(pb []*gritzv1.VariableDecl) []taskvar.Decl {
-	var decls []taskvar.Decl
-	for _, d := range pb {
-		decls = append(decls, taskvar.Decl{
-			Name:        d.Name,
-			Description: d.Description,
-			Required:    d.Required,
-			Default:     d.Default,
-		})
-	}
-	return decls
-}
-
-// FeatureDeclsProto converts decls to their protobuf representation.
-func FeatureDeclsProto(decls []FeatureDecl) []*gritzv1.FeatureDecl {
-	var pb []*gritzv1.FeatureDecl
-	for _, d := range decls {
-		pb = append(pb, &gritzv1.FeatureDecl{Name: d.Name, Description: d.Description})
-	}
-	return pb
-}
-
-// FeatureDeclsFromProto converts protobuf feature declarations to the model type.
-func FeatureDeclsFromProto(pbs []*gritzv1.FeatureDecl) []FeatureDecl {
-	var decls []FeatureDecl
-	for _, d := range pbs {
-		decls = append(decls, FeatureDecl{Name: d.Name, Description: d.Description})
-	}
-	return decls
 }

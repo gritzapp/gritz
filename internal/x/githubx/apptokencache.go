@@ -1,6 +1,7 @@
 package githubx
 
 import (
+	"cmp"
 	"context"
 	"crypto/rsa"
 	"net/http"
@@ -41,9 +42,7 @@ func NewAppTokenCache(opts AppTokenCacheOptions) (*AppTokenCache, error) {
 	if opts.MaxSize <= 0 {
 		opts.MaxSize = DefaultAppTokenCacheSize
 	}
-	if opts.Transport == nil {
-		opts.Transport = http.DefaultTransport
-	}
+	opts.Transport = cmp.Or(opts.Transport, http.DefaultTransport)
 	cache, err := lru.New[int64, *ghinstallation.Transport](opts.MaxSize)
 	if err != nil {
 		return nil, err

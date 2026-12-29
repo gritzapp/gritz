@@ -4,21 +4,19 @@
 - Task: https://gritz.dev/ui/tasks/1302?org=12
 
 ## How to work this task
-If you have questions, problems, or take no action, respond on the platform from the most recent instruction or event url.
+If you have questions, problems, or take no action, respond on the platform from the most recent event url.
 Sign every PR body, issue, and comment you create on an external platform. Where Markdown images render (e.g. GitHub), use this badge: `[![gritz task 1302](https://img.shields.io/endpoint?url=https://gritz.dev/badge/1302.json)](https://gritz.dev/ui/tasks/1302?org=12)`. Otherwise, use a plain link: `gritz task 1302: https://gritz.dev/ui/tasks/1302?org=12`.
 When you create a resource (PR, issue, comment), record it with gritz:create_link and the link kind of your agent that fits it, so you receive replies, even after the task is complete. Every link needs a kind.
 Your agent's link kinds (kind: link type, claim — description):
 - `owned-pr`: github.pr, claim `pr-owner` — Pull requests the task opens. Record every PR you create.
 - `jira.issue`: jira.issue
 Prefer web URLs a user can visit over API URLs.
-Use gritz:report to log important observations. Your text responses are not visible to users — only tool calls are.
-If you need to re-check for updates mid-run, call gritz:get_my_task.
+Use gritz:reply to tell the user what you did or found. Your text responses are not visible to users — only tool calls are.
 
-This is your first run on this task. Its full context is below — you already have everything you need and do not need to call get_my_task to begin.
+This is your first run on this task. Its full context is below — you already have everything you need to begin.
 
-### Instruction — 2023-11-14 22:15 UTC
+### Message from alice — 2023-11-14 22:15 UTC
 Implement the first-run brief.
-Source: https://github.com/icholy/gritz/issues/1398
 
 ### External Event — 2023-11-14 22:13 UTC
 
@@ -28,4 +26,8 @@ URL: https://github.com/icholy/gritz/pull/1394
 
 ### Link: feat(agent): first-run brief — 2023-11-14 22:14 UTC
 the PR this task opened
-https://github.com/icholy/gritz/pull/1394 · (subscribed: owned-pr)
+https://github.com/icholy/gritz/pull/1394 (id 7) · (subscribed: owned-pr)
+
+### Link: check-in — 2023-11-14 22:14 UTC
+check in until the PR merges
+gritz://schedule/42 (id 9) · (disabled: checkin-tick)

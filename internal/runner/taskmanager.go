@@ -12,6 +12,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	driverv1 "github.com/gritzapp/gritz/internal/proto/driver/v1"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/runner/backend"
 	"github.com/gritzapp/gritz/internal/runner/runnerstore"
 	"github.com/gritzapp/gritz/internal/runner/taskevents"
@@ -250,8 +251,8 @@ func (m *TaskManager) RegisterWorkspaces(ctx context.Context) error {
 		workspaces = append(workspaces, &gritzv1.RegisteredWorkspace{
 			Name:        name,
 			Description: ws.Description,
-			Variables:   model.VariableDeclsProto(ws.VariableDecls()),
-			Features:    model.FeatureDeclsProto(ws.Features.Decls()),
+			Variables:   protoconv.VariableDeclsToProto(ws.VariableDecls()),
+			Features:    protoconv.FeatureDeclsToProto(ws.Features.Decls()),
 		})
 	}
 	_, err := m.client.RegisterWorkspaces(ctx, &gritzv1.RegisterWorkspacesRequest{

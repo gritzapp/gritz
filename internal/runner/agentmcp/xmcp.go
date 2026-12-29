@@ -2,7 +2,6 @@ package agentmcp
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -12,7 +11,6 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/mcpx"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 type Server struct {
@@ -40,14 +38,14 @@ func (s *Server) AddTools(server *mcp.Server) {
 	}, s.createLink)
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "report",
-		Description: "Report a problem or log message for the current task",
-	}, s.report)
+		Name:        "disable_link",
+		Description: "Stop receiving events on one of the current task's links, and give up its claim. Pass the link id shown when you created it. Disabling can't be undone; create_link again to receive the events again.",
+	}, s.disableLink)
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_my_task",
-		Description: "Get the current task instructions, links, and events",
-	}, s.getMyTask)
+		Name:        "reply",
+		Description: "Post a reply on the task.",
+	}, s.reply)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "update_my_task",
@@ -70,7 +68,7 @@ type createLinkInput struct {
 }
 
 func (s *Server) createLink(ctx context.Context, req *mcp.CallToolRequest, input createLinkInput) (*mcp.CallToolResult, any, error) {
-	_, err := s.client.CreateLink(ctx, &gritzv1.CreateLinkRequest{
+	resp, err := s.client.CreateLink(ctx, &gritzv1.CreateLinkRequest{
 		TaskId:    s.task.ID,
 		Relevance: input.Relevance,
 		Url:       input.URL,
@@ -81,50 +79,38 @@ func (s *Server) createLink(ctx context.Context, req *mcp.CallToolRequest, input
 		return mcpx.ErrorResult("failed to create link: %v", err), nil, nil
 	}
 
-	return textResult("Link created: %s", input.URL), nil, nil
+	return textResult("Link created: %s (id %d)", resp.GetLink().GetUrl(), resp.GetLink().GetId()), nil, nil
 }
 
-type reportInput struct {
-	Message string `json:"message" jsonschema:"The message to report"`
+type disableLinkInput struct {
+	LinkID int64 `json:"link_id" jsonschema:"id of one of the task's links, as create_link and the prompt show it"`
 }
 
-func (s *Server) report(ctx context.Context, req *mcp.CallToolRequest, input reportInput) (*mcp.CallToolResult, any, error) {
-	// The wire is unchanged (UploadLogs) until the agent surface lands, but the
-	// server now re-points the `llm` channel onto the event stream: this upload
-	// appends a from-agent `report` event rather than a logs row.
-	_, err := s.client.UploadLogs(ctx, &gritzv1.UploadLogsRequest{
+func (s *Server) disableLink(ctx context.Context, req *mcp.CallToolRequest, input disableLinkInput) (*mcp.CallToolResult, any, error) {
+	resp, err := s.client.DisableLink(ctx, &gritzv1.DisableLinkRequest{
 		TaskId: s.task.ID,
-		Entries: []*gritzv1.LogEntry{
-			{Type: "llm", Content: input.Message},
-		},
+		LinkId: input.LinkID,
 	})
 	if err != nil {
-		return mcpx.ErrorResult("failed to upload log: %v", err), nil, nil
+		return mcpx.ErrorResult("failed to disable link: %v", err), nil, nil
 	}
 
-	return textResult("Report submitted"), nil, nil
+	return textResult("Link disabled: %s", resp.GetLink().GetUrl()), nil, nil
 }
 
-func (s *Server) getMyTask(ctx context.Context, req *mcp.CallToolRequest, input any) (*mcp.CallToolResult, any, error) {
-	task, err := s.client.GetTask(ctx, &gritzv1.GetTaskRequest{Id: s.task.ID})
-	if err != nil {
-		return mcpx.ErrorResult("failed to get task: %v", err), nil, nil
+type replyInput struct {
+	Text string `json:"text" jsonschema:"The reply"`
+}
+
+func (s *Server) reply(ctx context.Context, req *mcp.CallToolRequest, input replyInput) (*mcp.CallToolResult, any, error) {
+	if _, err := s.client.Reply(ctx, &gritzv1.ReplyRequest{
+		TaskId: s.task.ID,
+		Text:   input.Text,
+	}); err != nil {
+		return mcpx.ErrorResult("failed to reply: %v", err), nil, nil
 	}
 
-	events, err := gritzclient.ListAllEventsByTask(ctx, s.client, s.task.ID, []string{
-		model.EventTypeInstruction,
-		model.EventTypeExternal,
-	})
-	if err != nil {
-		return mcpx.ErrorResult("failed to get task events: %v", err), nil, nil
-	}
-
-	links, err := s.client.ListLinks(ctx, &gritzv1.ListLinksRequest{TaskId: s.task.ID})
-	if err != nil {
-		return mcpx.ErrorResult("failed to get task links: %v", err), nil, nil
-	}
-
-	return mcpx.JSONResult(taskDetailsToMap(task.GetTask(), events, links.GetLinks())), nil, nil
+	return textResult("Reply sent"), nil, nil
 }
 
 type updateMyTaskInput struct {
@@ -161,33 +147,5 @@ func textResult(format string, args ...any) *mcp.CallToolResult {
 		Content: []mcp.Content{
 			&mcp.TextContent{Text: fmt.Sprintf(format, args...)},
 		},
-	}
-}
-
-// taskDetailsToMap renders the task header, links, and raw event stream to a map
-// for JSON output. The event stream is the instruction+external brief; the agent
-// reads instruction-arm events straight from it, so there is no synthesized
-// `instructions` field.
-func taskDetailsToMap(task *gritzv1.Task, taskEvents []*gritzv1.Event, taskLinks []*gritzv1.TaskLink) map[string]any {
-	marshalOpts := protojson.MarshalOptions{Indent: "  "}
-
-	links := make([]json.RawMessage, len(taskLinks))
-	for i, link := range taskLinks {
-		links[i], _ = marshalOpts.Marshal(link)
-	}
-
-	events := make([]json.RawMessage, len(taskEvents))
-	for i, event := range taskEvents {
-		events[i], _ = marshalOpts.Marshal(event)
-	}
-
-	return map[string]any{
-		"id":        task.Id,
-		"name":      task.Name,
-		"status":    task.Status.String(),
-		"workspace": task.Workspace,
-		"url":       task.Url,
-		"links":     links,
-		"events":    events,
 	}
 }

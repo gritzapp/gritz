@@ -22,15 +22,9 @@ func TestGetTask(t *testing.T) {
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
 		Draft: true,
 		Name:  "Test Task",
-		Instructions: []*gritzv1.Instruction{
-			{
-				Text: "Do something important",
-				Url:  "https://example.com/issue/1",
-			},
-			{
-				Text: "Do something else",
-				Url:  "https://example.com/issue/2",
-			},
+		Messages: []*gritzv1.MessageInput{
+			{Text: "Do something important"},
+			{Text: "Do something else"},
 		},
 	})
 	h.Org.UpdateTask(&gritzv1.UpdateTaskRequest{Id: task.ID, Start: true})
@@ -38,8 +32,8 @@ func TestGetTask(t *testing.T) {
 	// Act
 	resp, err := h.Org.Client.GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: task.ID})
 
-	// Assert: instructions are not a task field; they are instruction events in
-	// the stream, asserted below.
+	// Assert: messages are not a task field; they are message events in the
+	// stream, asserted below.
 	assert.NilError(t, err)
 	assert.DeepEqual(t, resp.Task, &gritzv1.Task{
 		Id:          task.ID,
@@ -54,29 +48,33 @@ func TestGetTask(t *testing.T) {
 		UpdatedAt:   resp.Task.UpdatedAt,
 		AutoArchive: durationpb.New(0),
 		AgentId:     h.Org.DefaultAgent.Id,
+		Url:         model.TaskURL(h.Server.URL, task.ID, h.Org.ID),
+		BadgeUrl:    model.TaskBadgeURL(h.Server.URL, task.ID),
 	}, protocmp.Transform())
-	// The initial instructions are seeded into the stream as instruction events.
+	// The initial messages are seeded into the stream as message events from
+	// the creating user.
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: task.ID,
-		Types:  []string{model.EventTypeInstruction},
+		Types:  []string{model.EventTypeMessage},
 	})
+	owner := &gritzv1.Actor{Kind: model.ActorKindUser, Name: h.Org.Owner.UserID}
 	assert.DeepEqual(t,
 		events,
 		[]*gritzv1.Event{
 			{
 				TaskId: task.ID,
 				Wake:   true,
-				Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-					Text: "Do something important",
-					Url:  "https://example.com/issue/1",
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:  "Do something important",
+					Actor: owner,
 				}},
 			},
 			{
 				TaskId: task.ID,
 				Wake:   true,
-				Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-					Text: "Do something else",
-					Url:  "https://example.com/issue/2",
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:  "Do something else",
+					Actor: owner,
 				}},
 			},
 		},
@@ -110,11 +108,8 @@ func TestCreateTask(t *testing.T) {
 	resp, err := h.Org.Client.CreateTask(t.Context(), &gritzv1.CreateTaskRequest{
 		Name:    "New Task",
 		AgentId: h.Org.DefaultAgent.Id,
-		Instructions: []*gritzv1.Instruction{
-			{
-				Text: "Do something",
-				Url:  "https://example.com/issue/1",
-			},
+		Messages: []*gritzv1.MessageInput{
+			{Text: "Do something"},
 		},
 	})
 
@@ -133,20 +128,23 @@ func TestCreateTask(t *testing.T) {
 		UpdatedAt:   resp.Task.UpdatedAt,
 		AutoArchive: durationpb.New(0),
 		AgentId:     h.Org.DefaultAgent.Id,
+		Url:         model.TaskURL(h.Server.URL, resp.Task.Id, h.Org.ID),
+		BadgeUrl:    model.TaskBadgeURL(h.Server.URL, resp.Task.Id),
 	}, protocmp.Transform())
-	// The initial instruction is seeded into the stream as an instruction event.
+	// The initial message is seeded into the stream as a message from the
+	// creating user.
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 		TaskId: resp.Task.Id,
-		Types:  []string{model.EventTypeInstruction},
+		Types:  []string{model.EventTypeMessage},
 	})
 	assert.DeepEqual(t,
 		events,
 		[]*gritzv1.Event{{
 			TaskId: resp.Task.Id,
 			Wake:   true,
-			Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-				Text: "Do something",
-				Url:  "https://example.com/issue/1",
+			Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:  "Do something",
+				Actor: &gritzv1.Actor{Kind: model.ActorKindUser, Name: h.Org.Owner.UserID},
 			}},
 		}},
 		protocmp.Transform(),
@@ -155,7 +153,7 @@ func TestCreateTask(t *testing.T) {
 }
 
 // A draft task carries no command, so no runner picks it up, and the first
-// instruction from the task page's composer starts it.
+// message from the task page's composer starts it.
 func TestCreateTask_Draft(t *testing.T) {
 	t.Parallel()
 	// Arrange
@@ -184,9 +182,11 @@ func TestCreateTask_Draft(t *testing.T) {
 		UpdatedAt:   resp.Task.UpdatedAt,
 		AutoArchive: durationpb.New(0),
 		AgentId:     h.Org.DefaultAgent.Id,
+		Url:         model.TaskURL(h.Server.URL, resp.Task.Id, h.Org.ID),
+		BadgeUrl:    model.TaskBadgeURL(h.Server.URL, resp.Task.Id),
 	}, protocmp.Transform())
 	// The Created lifecycle event is the only event, so the timeline is not
-	// empty, and there is no instruction and no command event: no runner ever
+	// empty, and there is no message and no command event: no runner ever
 	// acts on it, so nothing is launched.
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: resp.Task.Id})
 	assert.DeepEqual(t,
@@ -204,10 +204,10 @@ func TestCreateTask_Draft(t *testing.T) {
 	)
 }
 
-// The first instruction from the composer starts a draft task: it lands on
-// PENDING/START — the row an ordinary create presents — and the instruction
-// event wakes.
-func TestCreateTask_Draft_FirstInstructionStarts(t *testing.T) {
+// The first message from the composer starts a draft task: it lands on
+// PENDING/START — the row an ordinary create presents — and the message event
+// wakes.
+func TestCreateTask_Draft_FirstMessageStarts(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	h := harness.New(t, nil)
@@ -215,9 +215,9 @@ func TestCreateTask_Draft_FirstInstructionStarts(t *testing.T) {
 
 	// Act: exactly what the task page composer sends.
 	_, err := h.Org.Client.UpdateTask(t.Context(), &gritzv1.UpdateTaskRequest{
-		Id:              task.ID,
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "Do something"}},
+		Id:          task.ID,
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "Do something"}},
 	})
 
 	// Assert
@@ -253,17 +253,36 @@ func TestCreateTask_Draft_FirstInstructionStarts(t *testing.T) {
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
 	)
-	// The instruction is in the stream and woke the task.
+	// The message's wake shows the start, so the update records no UPDATED
+	// lifecycle event: Created is the only one.
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
 			TaskId: task.ID,
-			Types:  []string{model.EventTypeInstruction},
+			Types:  []string{model.EventTypeLifecycle},
+		}),
+		[]*gritzv1.Event{{
+			TaskId: task.ID,
+			Payload: &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{
+				Kind:     gritzv1.LifecycleKind_LIFECYCLE_KIND_CREATED,
+				Actor:    &gritzv1.Actor{Kind: "user", Name: h.Org.Owner.UserID},
+				ToStatus: "Draft",
+			}},
+		}},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+	// The message is in the stream, from the user, and woke the task.
+	assert.DeepEqual(t,
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
+			TaskId: task.ID,
+			Types:  []string{model.EventTypeMessage},
 		}),
 		[]*gritzv1.Event{{
 			TaskId: task.ID,
 			Wake:   true,
-			Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-				Text: "Do something",
+			Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:  "Do something",
+				Actor: &gritzv1.Actor{Kind: model.ActorKindUser, Name: h.Org.Owner.UserID},
 			}},
 		}},
 		protocmp.Transform(),
@@ -757,4 +776,84 @@ func TestCreateTask_AgentFeatureNoLongerDeclared(t *testing.T) {
 	// Assert
 	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
 	assert.ErrorContains(t, err, `feature "jira": not declared by the workspace`)
+}
+
+// Every task of an agent, draft or not, is linked from creation to each
+// autolink entry of its kinds, in the agent's order, with the kind's name and
+// claim; and an event on one of those URLs is delivered to it.
+func TestCreateTask_Autolink(t *testing.T) {
+	t.Parallel()
+	for _, draft := range []bool{false, true} {
+		t.Run(fmt.Sprintf("draft=%t", draft), func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			h := harness.New(t, nil)
+			agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+				Name:      "shepherd",
+				Workspace: harness.DefaultWorkspace,
+				Runner:    harness.DefaultRunner,
+				Links: []*gritzv1.AgentLink{
+					{Type: "github.pr"},
+					{
+						Type:     "github.issue",
+						Kind:     "tracker",
+						Claim:    "tracker",
+						Events:   []*gritzv1.AgentLinkEvent{{Type: "issue_comment"}},
+						Autolink: []string{"https://github.com/o/r/issues/100", "https://github.com/o/r/issues/101"},
+					},
+				},
+			}})
+
+			// Act
+			resp, err := h.Org.Client.CreateTask(t.Context(), &gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: draft})
+
+			// Assert
+			assert.NilError(t, err)
+			links := h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: resp.Task.Id})
+			assert.DeepEqual(t,
+				links,
+				[]*gritzv1.TaskLink{
+					{TaskId: resp.Task.Id, Relevance: "autolink", Url: "https://github.com/o/r/issues/100", Kind: "tracker", Claim: "tracker"},
+					{TaskId: resp.Task.Id, Relevance: "autolink", Url: "https://github.com/o/r/issues/101", Kind: "tracker", Claim: "tracker"},
+				},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.TaskLink{}, "id", "created_at"),
+			)
+			events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
+				TaskId: resp.Task.Id,
+				Types:  []string{model.EventTypeLink},
+			})
+			assert.DeepEqual(t,
+				events,
+				[]*gritzv1.Event{
+					{TaskId: resp.Task.Id, Payload: &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
+						LinkId: links[0].Id, Relevance: "autolink", Url: "https://github.com/o/r/issues/100", Kind: "tracker", Claim: "tracker",
+					}}},
+					{TaskId: resp.Task.Id, Payload: &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
+						LinkId: links[1].Id, Relevance: "autolink", Url: "https://github.com/o/r/issues/101", Kind: "tracker", Claim: "tracker",
+					}}},
+				},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+			)
+			// A comment on an autolinked issue reaches the task.
+			fired, err := h.Org.Client.TestEvent(t.Context(), &gritzv1.TestEventRequest{
+				Source: "github",
+				Type:   "issue_comment",
+				Url:    "https://github.com/o/r/issues/101#issuecomment-1",
+				Fire:   true,
+			})
+			assert.NilError(t, err)
+			assert.DeepEqual(t,
+				fired.Agents,
+				[]*gritzv1.TestEventAgent{{
+					AgentId:      agent.Id,
+					TriggerIndex: -1,
+					Deliveries:   []*gritzv1.TestEventDelivery{{TaskId: resp.Task.Id, Kind: "tracker"}},
+				}},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.TestEventDelivery{}, "event_id"),
+			)
+		})
+	}
 }

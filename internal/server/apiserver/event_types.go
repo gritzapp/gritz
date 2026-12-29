@@ -3,17 +3,18 @@ package apiserver
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/x/slicex"
+	"github.com/jackc/pgx/v5"
 )
 
 // GetEventTypes returns the event types the caller's org can route on, so
@@ -33,8 +34,8 @@ func (s *Server) GetEventTypes(ctx context.Context, req *gritzv1.GetEventTypesRe
 	}
 	reg := eventrouter.DefaultSchemaRegistry.With(custom...)
 	return &gritzv1.GetEventTypesResponse{
-		EventTypes: model.ProtoMap(reg.EventTypes()),
-		LinkTypes:  model.ProtoMap(reg.LinkTypes()),
+		EventTypes: slicex.Map(reg.EventTypes(), protoconv.EventTypeDefToProto),
+		LinkTypes:  slicex.Map(reg.LinkTypes(), protoconv.LinkTypeDefToProto),
 	}, nil
 }
 
@@ -49,7 +50,7 @@ func (s *Server) GetCustomEventTypes(ctx context.Context, req *gritzv1.GetCustom
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.GetCustomEventTypesResponse{EventTypes: model.ProtoMap(defs)}, nil
+	return &gritzv1.GetCustomEventTypesResponse{EventTypes: slicex.Map(defs, protoconv.EventTypeDefToProto)}, nil
 }
 
 // SetCustomEventTypes replaces the caller's org's custom event types. Every
@@ -63,12 +64,12 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 	}
 	defs := make([]model.EventTypeDef, len(req.EventTypes))
 	for i, pb := range req.EventTypes {
-		defs[i] = model.EventTypeDefFromProto(pb)
+		defs[i] = protoconv.EventTypeDefFromProto(pb)
 	}
 	if err := eventrouter.DefaultSchemaRegistry.ValidateCustomEventTypes(defs); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	err := s.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
+	err := s.store.WithTx(ctx, nil, func(tx pgx.Tx) error {
 		if err := s.store.LockOrg(ctx, tx, caller.OrgID); err != nil {
 			return err
 		}
@@ -85,7 +86,7 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 		if err := s.store.SetOrgCustomEventTypes(ctx, tx, caller.OrgID, defs); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return tx.Commit(ctx)
 	})
 	if err != nil {
 		if connect.CodeOf(err) != connect.CodeUnknown {
@@ -93,7 +94,7 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.SetCustomEventTypesResponse{EventTypes: model.ProtoMap(defs)}, nil
+	return &gritzv1.SetCustomEventTypesResponse{EventTypes: slicex.Map(defs, protoconv.EventTypeDefToProto)}, nil
 }
 
 // TestEvent feeds a hand-composed synthetic event into the real routing code
@@ -106,11 +107,11 @@ func (s *Server) SetCustomEventTypes(ctx context.Context, req *gritzv1.SetCustom
 //     trigger that matched, whether it would create a task or yield, and the
 //     tasks the event would be delivered to — without writing any events or
 //     tasks rows.
-//   - Fire (fire=true, OpOrgWrite): applies the plan for real via the shared
-//     write path (Router.Apply), waking/creating real tasks and persisting real
-//     events — no different from a webhook-born event (§3). GitHub reactions and
-//     other outbound side effects are deliberately not fired: the injected router
-//     carries no OnRouteOutcome (§5).
+//   - Fire (fire=true, OpOrgWrite): routes the event for real through the
+//     shared routing (jobqueue.Routing.Route), waking/creating real tasks
+//     and persisting real events, and running the same outcome hooks as the
+//     event queue — no different from a webhook-born event (§3). A fired event
+//     carries no source Meta, so the GitHub hook earns it no reaction.
 //
 // Every event is validated against its type's schema, as the custom webhook
 // validates a custom event, and rejected with InvalidArgument for an unknown
@@ -134,7 +135,7 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 		return nil, connect.NewError(connect.CodeInternal, errors.New("event router not configured"))
 	}
 
-	attrs := eventrouter.Attrs{}
+	attrs := model.Attrs{}
 	for key, attr := range req.Attrs {
 		attrs[key] = attr.GetValues()
 	}
@@ -152,17 +153,15 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 	}
 
 	// Compose the synthetic InputEvent. Details pass through verbatim — the
-	// router does not interpret them and they never affect matching. Orgs is
-	// scoped to the caller's org; Meta stays nil (only OnRouteOutcome reads it,
-	// which the test path never invokes).
-	input := eventrouter.InputEvent{
+	// router does not interpret them and they never affect matching. Meta stays
+	// nil (only the outcome hooks read it, which the test path never runs).
+	input := model.InputEvent{
 		Source:      req.Source,
 		Type:        req.Type,
 		Description: cmp.Or(req.Description, def.Label),
 		Data:        req.Body,
 		URL:         req.Url,
 		UserID:      caller.ID,
-		Orgs:        []int64{caller.OrgID},
 		Attrs:       attrs,
 		Details:     req.Details,
 	}
@@ -172,37 +171,29 @@ func (s *Server) TestEvent(ctx context.Context, req *gritzv1.TestEventRequest) (
 		input.UserID = ""
 	}
 
-	// Plan is the shared read-only planner — running it (not a parallel
-	// simulator) is what guarantees the dry-run report agrees with what firing
-	// would do.
-	plan, err := s.router.Plan(ctx, input)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	// Scope to the caller's org (§4): Plan evaluates every org the caller is a
-	// member of, but a test event is explicitly about the one org the operator is
-	// looking at, and firing must only touch that org's tasks.
-	plan.Deliveries = slices.DeleteFunc(plan.Deliveries, func(d eventrouter.Delivery) bool {
-		return d.OrgID != caller.OrgID
-	})
-	plan.Triggers = slices.DeleteFunc(plan.Triggers, func(m eventrouter.TriggerMatch) bool {
-		return m.OrgID != caller.OrgID
-	})
-
-	// Fire: apply the scoped plan for real through the shared write path. The
-	// injected router carries no OnRouteOutcome, so this wakes/creates tasks and
-	// persists events (with the composed Details on each ExternalPayload) but
-	// fires no GitHub reaction or other outbound side effect (§5). A fired event
-	// is an ordinary event — nothing marks it as synthetic (§3). The outcome
-	// carries the plan with the written rows' IDs set.
+	// Fire: route the event for real in the caller's org (§4) through the
+	// shared routing, outcome hooks included: this wakes/creates tasks and
+	// persists events (with the composed Details on each ExternalPayload). A
+	// fired event is an ordinary event — nothing marks it as synthetic (§3) —
+	// but it has no Meta, so it earns no GitHub reaction. It is routed in one
+	// transaction, all or nothing; the outcome carries the plan with the
+	// written rows' IDs set.
+	//
+	// Dry run: Plan is the shared read-only planner — running it (not a
+	// parallel simulator) is what guarantees the dry-run report agrees with
+	// what firing would do.
+	var plan *eventrouter.Plan
 	if req.Fire {
-		applied := &eventrouter.Plan{}
-		for _, outcome := range s.router.Apply(ctx, input, plan) {
-			applied.Deliveries = append(applied.Deliveries, outcome.Deliveries...)
-			applied.Triggers = append(applied.Triggers, outcome.Triggers...)
+		outcome, err := s.routing.Route(ctx, caller.OrgID, input)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
 		}
-		plan = applied
+		plan = &eventrouter.Plan{Deliveries: outcome.Deliveries, Triggers: outcome.Triggers}
+	} else {
+		plan, err = s.router.Plan(ctx, nil, caller.OrgID, input)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
 	}
 
 	agents, err := s.store.ListAgents(ctx, nil, caller.OrgID)
@@ -226,7 +217,6 @@ func testEventAgents(agents []*model.Agent, plan *eventrouter.Plan) []*gritzv1.T
 				pb.TriggerIndex = int32(m.TriggerIndex)
 				pb.YieldedTo = m.YieldedTo
 				pb.CreatedTaskId = m.TaskID
-				pb.CreatedEventId = m.EventID
 			}
 		}
 		for _, d := range plan.Deliveries {

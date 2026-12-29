@@ -12,11 +12,17 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
+	"github.com/gritzapp/gritz/internal/protoconv"
+	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/version"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 //go:generate go tool moq -out github_moq_test.go . GithubServer
@@ -36,6 +42,7 @@ type Server struct {
 	baseURL   string
 	publisher pubsub.Publisher
 	atlassian *atlassianserver.Server
+	pagerduty *pagerdutyserver.Server
 	github    GithubServer
 	// appKey signs the app JWTs minted by CreateTaskToken; it is the same key the
 	// auth layer uses for every other app JWT, so the minted token verifies on the
@@ -48,6 +55,13 @@ type Server struct {
 	// dry-run path. May be nil in tests that don't exercise TestEvent; the
 	// handler errors if it's called without one.
 	router *eventrouter.Router
+	// routing routes TestEvent's fire and FireSchedule in a transaction of
+	// their own, running the same outcome hooks as the event queue.
+	routing *jobqueue.Routing
+	// tasks makes task changes.
+	tasks *taskservice.Service
+	// agents makes agent changes.
+	agents *agentservice.Service
 	// maxOrgsPerUser caps the orgs a user can be a member of. CreateOrg and
 	// AddOrgMember refuse to add a membership beyond it.
 	maxOrgsPerUser int
@@ -66,10 +80,14 @@ type Options struct {
 	BaseURL   string
 	Publisher pubsub.Publisher
 	Atlassian *atlassianserver.Server
+	PagerDuty *pagerdutyserver.Server
 	GitHub    GithubServer
 	AppKey    ed25519.PrivateKey
 	Shells    ShellRegistry
 	Router    *eventrouter.Router
+	Routing   *jobqueue.Routing
+	Tasks     *taskservice.Service
+	Agents    *agentservice.Service
 	// MaxOrgsPerUser defaults to DefaultMaxOrgsPerUser when zero.
 	MaxOrgsPerUser int
 }
@@ -78,20 +96,20 @@ type Options struct {
 const DefaultMaxOrgsPerUser = 20
 
 func New(opts Options) *Server {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
 	return &Server{
-		log:            log,
+		log:            cmp.Or(opts.Log, slog.Default()),
 		store:          opts.Store,
 		baseURL:        opts.BaseURL,
 		publisher:      opts.Publisher,
 		atlassian:      opts.Atlassian,
+		pagerduty:      opts.PagerDuty,
 		github:         opts.GitHub,
 		appKey:         opts.AppKey,
 		shells:         opts.Shells,
 		router:         opts.Router,
+		routing:        opts.Routing,
+		tasks:          opts.Tasks,
+		agents:         opts.Agents,
 		maxOrgsPerUser: cmp.Or(opts.MaxOrgsPerUser, DefaultMaxOrgsPerUser),
 	}
 }
@@ -122,7 +140,7 @@ func (s *Server) GetCaller(ctx context.Context, req *gritzv1.GetCallerRequest) (
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return &gritzv1.GetCallerResponse{Org: org.Proto()}, nil
+	return &gritzv1.GetCallerResponse{Org: protoconv.OrgToProto(org)}, nil
 }
 
 func (s *Server) GetProfile(ctx context.Context, req *gritzv1.GetProfileRequest) (*gritzv1.GetProfileResponse, error) {
@@ -145,8 +163,8 @@ func (s *Server) GetProfile(ctx context.Context, req *gritzv1.GetProfileRequest)
 			Name:  u.Name,
 		},
 		DefaultOrgId:     user.DefaultOrgID,
-		GithubAccount:    user.GitHubAccountProto(),
-		AtlassianAccount: user.AtlassianAccountProto(),
-		Orgs:             model.ProtoMap(orgs),
+		GithubAccount:    protoconv.UserToGitHubAccountProto(user),
+		AtlassianAccount: protoconv.UserToAtlassianAccountProto(user),
+		Orgs:             slicex.Map(orgs, protoconv.OrgToProto),
 	}, nil
 }

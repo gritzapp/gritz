@@ -3,7 +3,6 @@ package atlassianserver
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,8 +10,9 @@ import (
 	"testing"
 
 	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/x/atlassian"
+	"github.com/gritzapp/gritz/internal/x/testx"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -21,7 +21,7 @@ func TestToAtlassianInputEvents(t *testing.T) {
 	tests := []struct {
 		name     string
 		payload  atlassian.WebhookPayload
-		expected []eventrouter.InputEvent
+		expected []model.InputEvent
 		meta     AtlassianMeta
 	}{
 		{
@@ -33,18 +33,21 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Body:   "gritz: do something",
 					Author: atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
 				},
+				// A comment's reduced issue carries no reporter, and its
+				// priority is not an attr of comment_created.
 				Issue: &atlassian.Issue{
-					Key:  "PROJ-123",
-					Self: "https://mycompany.atlassian.net/rest/api/2/issue/12345",
+					Key:    "PROJ-123",
+					Self:   "https://mycompany.atlassian.net/rest/api/2/issue/12345",
+					Fields: atlassian.IssueFields{Priority: &atlassian.Priority{ID: "1", Name: "Highest"}},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "comment_created",
 				Description: "Test User commented on PROJ-123",
 				Data:        "gritz: do something",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-123?focusedCommentId=10001",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"abc123"}},
+				Attrs:       model.Attrs{"mention": nil, "user": {"abc123"}},
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
@@ -62,13 +65,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Self: "https://mycompany.atlassian.net/rest/api/2/issue/12345",
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "comment_created",
 				Description: "Test User commented on PROJ-123",
 				Data:        "[~accountid:557058:abc] and [~accountid:5b10ac] please review",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-123?focusedCommentId=10009",
-				Attrs: eventrouter.Attrs{
+				Attrs: model.Attrs{
 					"mention": {"557058:abc", "5b10ac"},
 					"user":    {"abc123"},
 				},
@@ -88,13 +91,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Self: "https://mycompany.atlassian.net/rest/api/2/issue/12345",
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "comment_created",
 				Description: "Test User commented on PROJ-123",
 				Data:        "just a regular comment",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-123",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"abc123"}},
+				Attrs:       model.Attrs{"mention": nil, "user": {"abc123"}},
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
@@ -158,13 +161,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Self: "https://mycompany.atlassian.net/rest/api/2/issue/1",
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "comment_created",
 				Description: "Test User commented on PROJ-1",
 				Data:        "gritz: trimmed",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-1?focusedCommentId=20002",
-				Attrs:       eventrouter.Attrs{"mention": nil, "user": {"abc123"}},
+				Attrs:       model.Attrs{"mention": nil, "user": {"abc123"}},
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
@@ -174,9 +177,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				WebhookEvent: "jira:issue_updated",
 				User:         &atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
 				Issue: &atlassian.Issue{
-					Key:    "PROJ-7",
-					Self:   "https://mycompany.atlassian.net/rest/api/2/issue/7",
-					Fields: atlassian.IssueFields{Description: "gritz: triage this"},
+					Key:  "PROJ-7",
+					Self: "https://mycompany.atlassian.net/rest/api/2/issue/7",
+					Fields: atlassian.IssueFields{
+						Description: "gritz: triage this",
+						Priority:    &atlassian.Priority{ID: "2", Name: "High"},
+					},
 				},
 				Changelog: &atlassian.Changelog{
 					Items: []atlassian.ChangelogItem{
@@ -184,12 +190,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "label_added",
 				Description: `Test User added label(s) "gritz" to PROJ-7`,
 				Data:        "gritz: triage this",
-				Attrs:       eventrouter.Attrs{"label": {"gritz"}, "user": {"abc123"}},
+				Attrs:       model.Attrs{"label": {"gritz"}, "priority": {"High"}, "user": {"abc123"}},
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-7",
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
@@ -209,11 +215,11 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "label_added",
 				Description: `Test User added label(s) "gritz", "urgent" to PROJ-8`,
-				Attrs:       eventrouter.Attrs{"label": {"gritz", "urgent"}, "user": {"abc123"}},
+				Attrs:       model.Attrs{"label": {"gritz", "urgent"}, "user": {"abc123"}},
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-8",
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
@@ -241,9 +247,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				WebhookEvent: "jira:issue_updated",
 				User:         &atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
 				Issue: &atlassian.Issue{
-					Key:    "PROJ-10",
-					Self:   "https://mycompany.atlassian.net/rest/api/2/issue/10",
-					Fields: atlassian.IssueFields{Description: "gritz: ship it\n"},
+					Key:  "PROJ-10",
+					Self: "https://mycompany.atlassian.net/rest/api/2/issue/10",
+					Fields: atlassian.IssueFields{
+						Description: "gritz: ship it\n",
+						Priority:    &atlassian.Priority{ID: "3", Name: "Medium"},
+						Reporter:    &atlassian.User{AccountID: "rep789", DisplayName: "Reporter"},
+					},
 				},
 				Changelog: &atlassian.Changelog{
 					Items: []atlassian.ChangelogItem{
@@ -251,13 +261,19 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "issue_status_changed",
 				Description: `Test User moved PROJ-10 from "To Do" to "In Progress"`,
 				Data:        "gritz: ship it",
-				Attrs:       eventrouter.Attrs{"status": {"In Progress"}, "from": {"To Do"}, "user": {"abc123"}},
-				URL:         "https://mycompany.atlassian.net/browse/PROJ-10",
+				Attrs: model.Attrs{
+					"status":   {"In Progress"},
+					"from":     {"To Do"},
+					"priority": {"Medium"},
+					"reporter": {"rep789"},
+					"user":     {"abc123"},
+				},
+				URL: "https://mycompany.atlassian.net/browse/PROJ-10",
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
 		},
@@ -284,9 +300,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				WebhookEvent: "jira:issue_updated",
 				User:         &atlassian.User{AccountID: "abc123", DisplayName: "Test User"},
 				Issue: &atlassian.Issue{
-					Key:    "PROJ-11",
-					Self:   "https://mycompany.atlassian.net/rest/api/2/issue/11",
-					Fields: atlassian.IssueFields{Description: "  gritz: pick this up\n"},
+					Key:  "PROJ-11",
+					Self: "https://mycompany.atlassian.net/rest/api/2/issue/11",
+					Fields: atlassian.IssueFields{
+						Description: "  gritz: pick this up\n",
+						Reporter:    &atlassian.User{AccountID: "rep789", DisplayName: "Reporter"},
+					},
 				},
 				Changelog: &atlassian.Changelog{
 					Items: []atlassian.ChangelogItem{
@@ -294,12 +313,12 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "issue_assigned",
 				Description: "Test User assigned PROJ-11 to Gritz Bot",
 				Data:        "gritz: pick this up",
-				Attrs:       eventrouter.Attrs{"assignee": {"bot456"}, "user": {"abc123"}},
+				Attrs:       model.Attrs{"assignee": {"bot456"}, "reporter": {"rep789"}, "user": {"abc123"}},
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-11",
 			}},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
@@ -338,13 +357,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{
+			expected: []model.InputEvent{
 				{
 					Source:      "atlassian",
 					Type:        "label_added",
 					Description: `Test User added label(s) "gritz" to PROJ-12`,
 					Data:        "gritz: both",
-					Attrs:       eventrouter.Attrs{"label": {"gritz"}, "user": {"abc123"}},
+					Attrs:       model.Attrs{"label": {"gritz"}, "user": {"abc123"}},
 					URL:         "https://mycompany.atlassian.net/browse/PROJ-12",
 				},
 				{
@@ -352,7 +371,7 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Type:        "issue_assigned",
 					Description: "Test User assigned PROJ-12 to Gritz Bot",
 					Data:        "gritz: both",
-					Attrs:       eventrouter.Attrs{"assignee": {"bot456"}, "user": {"abc123"}},
+					Attrs:       model.Attrs{"assignee": {"bot456"}, "user": {"abc123"}},
 					URL:         "https://mycompany.atlassian.net/browse/PROJ-12",
 				},
 			},
@@ -366,6 +385,10 @@ func TestToAtlassianInputEvents(t *testing.T) {
 				Issue: &atlassian.Issue{
 					Key:  "PROJ-14",
 					Self: "https://mycompany.atlassian.net/rest/api/2/issue/14",
+					Fields: atlassian.IssueFields{
+						Priority: &atlassian.Priority{ID: "1", Name: "Highest"},
+						Reporter: &atlassian.User{AccountID: "rep789", DisplayName: "Reporter"},
+					},
 				},
 				Changelog: &atlassian.Changelog{
 					Items: []atlassian.ChangelogItem{
@@ -375,27 +398,43 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{
+			expected: []model.InputEvent{
 				{
 					Source:      "atlassian",
 					Type:        "label_added",
 					Description: `Test User added label(s) "gritz" to PROJ-14`,
-					Attrs:       eventrouter.Attrs{"label": {"gritz"}, "user": {"abc123"}},
-					URL:         "https://mycompany.atlassian.net/browse/PROJ-14",
+					Attrs: model.Attrs{
+						"label":    {"gritz"},
+						"priority": {"Highest"},
+						"reporter": {"rep789"},
+						"user":     {"abc123"},
+					},
+					URL: "https://mycompany.atlassian.net/browse/PROJ-14",
 				},
 				{
 					Source:      "atlassian",
 					Type:        "issue_assigned",
 					Description: "Test User assigned PROJ-14 to Gritz Bot",
-					Attrs:       eventrouter.Attrs{"assignee": {"bot456"}, "user": {"abc123"}},
-					URL:         "https://mycompany.atlassian.net/browse/PROJ-14",
+					Attrs: model.Attrs{
+						"assignee": {"bot456"},
+						"priority": {"Highest"},
+						"reporter": {"rep789"},
+						"user":     {"abc123"},
+					},
+					URL: "https://mycompany.atlassian.net/browse/PROJ-14",
 				},
 				{
 					Source:      "atlassian",
 					Type:        "issue_status_changed",
 					Description: `Test User moved PROJ-14 from "In Progress" to "In Review"`,
-					Attrs:       eventrouter.Attrs{"status": {"In Review"}, "from": {"In Progress"}, "user": {"abc123"}},
-					URL:         "https://mycompany.atlassian.net/browse/PROJ-14",
+					Attrs: model.Attrs{
+						"status":   {"In Review"},
+						"from":     {"In Progress"},
+						"priority": {"Highest"},
+						"reporter": {"rep789"},
+						"user":     {"abc123"},
+					},
+					URL: "https://mycompany.atlassian.net/browse/PROJ-14",
 				},
 			},
 			meta: AtlassianMeta{AuthorAccountID: "abc123", AuthorDisplayName: "Test User"},
@@ -428,18 +467,22 @@ func TestToAtlassianInputEvents(t *testing.T) {
 						Description: "  CVE-2026-0001 in libfoo  ",
 						Labels:      []string{"gritz", "sec"},
 						Assignee:    &atlassian.User{AccountID: "bot456", DisplayName: "Gritz Bot"},
+						Priority:    &atlassian.Priority{ID: "1", Name: "Highest"},
+						Reporter:    &atlassian.User{AccountID: "oncall1", DisplayName: "On-call"},
 					},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "issue_created",
 				Description: "Scanner created SEC-7",
 				Data:        "CVE-2026-0001 in libfoo",
 				URL:         "https://mycompany.atlassian.net/browse/SEC-7",
-				Attrs: eventrouter.Attrs{
+				Attrs: model.Attrs{
 					"label":    {"gritz", "sec"},
 					"assignee": {"bot456"},
+					"priority": {"Highest"},
+					"reporter": {"oncall1"},
 					"user":     {"scanner1"},
 				},
 			}},
@@ -456,13 +499,13 @@ func TestToAtlassianInputEvents(t *testing.T) {
 					Fields: atlassian.IssueFields{Description: "a new issue"},
 				},
 			},
-			expected: []eventrouter.InputEvent{{
+			expected: []model.InputEvent{{
 				Source:      "atlassian",
 				Type:        "issue_created",
 				Description: "Test User created PROJ-8",
 				Data:        "a new issue",
 				URL:         "https://mycompany.atlassian.net/browse/PROJ-8",
-				Attrs: eventrouter.Attrs{
+				Attrs: model.Attrs{
 					"label":    nil,
 					"assignee": nil,
 					"user":     {"abc123"},
@@ -502,28 +545,29 @@ func makeAtlassianWebhookRequest(t *testing.T, orgID int64, payload any, secret 
 	req := httptest.NewRequest(http.MethodPost, "/webhook/atlassian?org="+strconv.FormatInt(orgID, 10), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Hub-Signature", atlassian.SignWebhook(body, secret))
+	req.Header.Set(WebhookIDHeader, "delivery-1")
 	return req
 }
 
 func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
 				if id == accountID {
 					return &model.User{ID: "user-1"}, nil
 				}
-				return nil, sql.ErrNoRows
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -545,41 +589,40 @@ func TestHandleAtlassianWebhookRoutesToTask(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []eventrouter.InputEvent{{
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{{
 		Source:      "atlassian",
 		Type:        "comment_created",
 		Description: "Test User commented on PROJ-10",
 		Data:        "gritz: please fix the tests",
 		URL:         "https://mycompany.atlassian.net/browse/PROJ-10?focusedCommentId=30003",
-		Attrs:       eventrouter.Attrs{"mention": nil, "user": {"atlassian-abc123"}},
+		Attrs:       model.Attrs{"mention": nil, "user": {"atlassian-abc123"}},
 		UserID:      "user-1",
-		Orgs:        []int64{1},
-		Meta:        AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: "Test User"},
+		Key:         "delivery-1/0",
 	}})
 }
 
 func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
 				if id == accountID {
 					return &model.User{ID: "user-1"}, nil
 				}
-				return nil, sql.ErrNoRows
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -602,18 +645,17 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []eventrouter.InputEvent{{
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{{
 		Source:      "atlassian",
 		Type:        "label_added",
 		Description: `Test User added label(s) "gritz", "urgent" to PROJ-10`,
-		Attrs:       eventrouter.Attrs{"label": {"gritz", "urgent"}, "user": {"atlassian-abc123"}},
+		Attrs:       model.Attrs{"label": {"gritz", "urgent"}, "user": {"atlassian-abc123"}},
 		URL:         "https://mycompany.atlassian.net/browse/PROJ-10",
 		UserID:      "user-1",
-		Orgs:        []int64{1},
-		Meta:        AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: "Test User"},
+		Key:         "delivery-1/0",
 	}})
 }
 
@@ -622,22 +664,22 @@ func TestHandleAtlassianWebhookRoutesLabelAdded(t *testing.T) {
 func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	secret := "test-webhook-secret"
 	accountID := "atlassian-abc123"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
 				if id == accountID {
 					return &model.User{ID: "user-1"}, nil
 				}
-				return nil, sql.ErrNoRows
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -661,29 +703,30 @@ func TestHandleAtlassianWebhookRoutesEachChange(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
-	assert.DeepEqual(t, router.RoutedInputs(), []eventrouter.InputEvent{
+	// One Enqueue in the ?org= org, each event keyed by the delivery's ID and
+	// its index.
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{1})
+	assert.DeepEqual(t, queue.EnqueuedInputs(), []model.InputEvent{
 		{
 			Source:      "atlassian",
 			Type:        "label_added",
 			Description: `Test User added label(s) "gritz" to PROJ-13`,
-			Attrs:       eventrouter.Attrs{"label": {"gritz"}, "user": {"atlassian-abc123"}},
+			Attrs:       model.Attrs{"label": {"gritz"}, "user": {"atlassian-abc123"}},
 			URL:         "https://mycompany.atlassian.net/browse/PROJ-13",
 			UserID:      "user-1",
-			Orgs:        []int64{1},
-			Meta:        AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: "Test User"},
+			Key:         "delivery-1/0",
 		},
 		{
 			Source:      "atlassian",
 			Type:        "issue_assigned",
 			Description: "Test User assigned PROJ-13 to Gritz Bot",
-			Attrs:       eventrouter.Attrs{"assignee": {"bot456"}, "user": {"atlassian-abc123"}},
+			Attrs:       model.Attrs{"assignee": {"bot456"}, "user": {"atlassian-abc123"}},
 			URL:         "https://mycompany.atlassian.net/browse/PROJ-13",
 			UserID:      "user-1",
-			Orgs:        []int64{1},
-			Meta:        AtlassianMeta{AuthorAccountID: accountID, AuthorDisplayName: "Test User"},
+			Key:         "delivery-1/1",
 		},
 	})
 }
@@ -692,7 +735,7 @@ func TestHandleAtlassianWebhookIgnoredEventType(t *testing.T) {
 	secret := "test-webhook-secret"
 	h := &WebhookHandler{
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
 		},
@@ -713,19 +756,19 @@ func TestHandleAtlassianWebhookIgnoredEventType(t *testing.T) {
 // routes via the org named in the ?org= param, where a Public rule can match.
 func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 	secret := "test-webhook-secret"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
-				return nil, sql.ErrNoRows
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -745,15 +788,15 @@ func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
 
 	// The event routes with an empty UserID and the ?org= org, so a Public rule
 	// on that org can fire.
-	inputs := router.RoutedInputs()
+	inputs := queue.EnqueuedInputs()
 	assert.Assert(t, cmp.Len(inputs, 1))
 	assert.Equal(t, inputs[0].UserID, "")
-	assert.DeepEqual(t, inputs[0].Orgs, []int64{1})
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{1})
 }
 
 // An issue filed by an unlinked integration user, such as a scanner, routes
@@ -761,19 +804,19 @@ func TestHandleAtlassianWebhookUnlinkedActorRoutesViaOrg(t *testing.T) {
 func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 	// Arrange
 	secret := "test-webhook-secret"
-	router := &RouterMock{
-		RouteFunc: func(ctx context.Context, input eventrouter.InputEvent) (int, error) {
-			return 1, nil
+	queue := &EventsMock{
+		EnqueueFunc: func(ctx context.Context, orgID int64, events []model.InputEvent) error {
+			return nil
 		},
 	}
 	h := &WebhookHandler{
-		Router: router,
+		Events: queue,
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
-			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx *sql.Tx, id string) (*model.User, error) {
-				return nil, sql.ErrNoRows
+			GetUserByAtlassianAccountIDFunc: func(ctx context.Context, tx pgx.Tx, id string) (*model.User, error) {
+				return nil, pgx.ErrNoRows
 			},
 		},
 	}
@@ -793,20 +836,20 @@ func TestHandleAtlassianWebhookIssueCreatedUnlinkedCreator(t *testing.T) {
 	h.ServeHTTP(rec, req)
 
 	// Assert
-	assert.Equal(t, rec.Code, http.StatusOK)
-	assert.Equal(t, rec.Body.String(), "processed")
-	inputs := router.RoutedInputs()
+	assert.Equal(t, rec.Code, http.StatusAccepted)
+	assert.Equal(t, rec.Body.String(), "")
+	inputs := queue.EnqueuedInputs()
 	assert.Assert(t, cmp.Len(inputs, 1))
 	assert.Equal(t, inputs[0].Type, EventTypeIssueCreated)
 	assert.Equal(t, inputs[0].UserID, "")
-	assert.DeepEqual(t, inputs[0].Orgs, []int64{1})
+	assert.DeepEqual(t, testx.ExtractField(queue.EnqueueCalls(), "OrgID"), []int64{1})
 }
 
 func TestHandleAtlassianWebhookInvalidSignature(t *testing.T) {
 	secret := "test-webhook-secret"
 	h := &WebhookHandler{
 		Store: &StoreMock{
-			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx *sql.Tx, orgID int64) (string, error) {
+			GetOrgAtlassianWebhookSecretFunc: func(ctx context.Context, tx pgx.Tx, orgID int64) (string, error) {
 				return secret, nil
 			},
 		},

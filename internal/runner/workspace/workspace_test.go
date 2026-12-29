@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gritzapp/gritz/internal/runner/agent"
 	"github.com/gritzapp/gritz/internal/taskvar"
@@ -79,6 +80,145 @@ func TestLoadConfig_GritzRPC(t *testing.T) {
 	}
 }
 
+// TestLoadConfig_OpenCode asserts the opencode options reach the agent
+// config, with the config map passed through as decoded and OpenCode's own
+// {env:VAR} substitution left for the sandbox.
+func TestLoadConfig_OpenCode(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(filepath.Join("testdata", "opencode.yaml"), nil)
+
+	assert.NilError(t, err)
+	ws, err := cfg.Get("ws")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, ws.AgentConfig().OpenCode, &agent.OpenCodeOptions{
+		Model: "bedrock/global.amazon.ergo-1.0",
+		Bin:   "/usr/local/bin/opencode",
+		Config: map[string]any{
+			"provider": map[string]any{
+				"bedrock": map[string]any{
+					"npm": "@ai-sdk/openai-compatible",
+					"options": map[string]any{
+						"baseURL": "https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1",
+						"apiKey":  "{env:AWS_BEARER_TOKEN_BEDROCK}",
+					},
+					"models": map[string]any{
+						"global.amazon.ergo-1.0": map[string]any{
+							"limit": map[string]any{"context": 1048568, "output": 32768},
+						},
+					},
+				},
+			},
+		},
+	})
+}
+
+func TestLoadConfig_OpenCodeInvalid(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		agent string
+		err   string
+	}{
+		{
+			name:  "model without provider",
+			agent: `{type: opencode, opencode: {model: ergo-1.0}}`,
+			err:   `workspace "ws": agent: opencode.model must be provider/model, got "ergo-1.0"`,
+		},
+		{
+			name:  "config sets mcp",
+			agent: `{type: opencode, opencode: {config: {mcp: {linear: {type: remote}}}}}`,
+			err:   `workspace "ws": agent: opencode.config.mcp is set by gritz`,
+		},
+		{
+			name:  "config sets permission",
+			agent: `{type: opencode, opencode: {config: {permission: ask}}}`,
+			err:   `workspace "ws": agent: opencode.config.permission is set by gritz`,
+		},
+		{
+			name:  "config not JSON",
+			agent: `{type: opencode, opencode: {config: {limit: .inf}}}`,
+			err:   `workspace "ws": agent: opencode.config: json: unsupported value: +Inf`,
+		},
+		{
+			name:  "options on another agent",
+			agent: `{type: claude, opencode: {model: bedrock/ergo}}`,
+			err:   `workspace "ws": agent: opencode options are not supported by the "claude" agent`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "workspaces.yaml")
+			data := "workspaces:\n  ws:\n    agent: " + tt.agent
+			assert.NilError(t, os.WriteFile(path, []byte(data), 0o644))
+
+			_, err := LoadConfig(path, nil)
+
+			assert.ErrorContains(t, err, tt.err)
+		})
+	}
+}
+
+// TestLoadConfig_Commands asserts a command decodes from a string or a
+// mapping, and that the agent config gets the defaults for what a command
+// leaves out.
+func TestLoadConfig_Commands(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(filepath.Join("testdata", "commands.yaml"), nil)
+
+	assert.NilError(t, err)
+	ws, err := cfg.Get("ws")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, ws.Commands, []Command{
+		{Run: "git clone https://github.com/gritzapp/gritz /root/gritz"},
+		{Run: "mise use -g ripgrep@14.1.1", Attempts: 3, Delay: 10 * time.Second},
+		{Run: "pnpm install", Attempts: 2},
+		{Run: "make"},
+	})
+	assert.DeepEqual(t, ws.AgentConfig().Commands, []agent.Command{
+		{Run: "git clone https://github.com/gritzapp/gritz /root/gritz", Attempts: 1, Delay: 5 * time.Second},
+		{Run: "mise use -g ripgrep@14.1.1", Attempts: 3, Delay: 10 * time.Second},
+		{Run: "pnpm install", Attempts: 2, Delay: 5 * time.Second},
+		{Run: "make", Attempts: 1, Delay: 5 * time.Second},
+	})
+}
+
+func TestLoadConfig_CommandsInvalid(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		yaml string
+		err  string
+	}{
+		{name: "empty string", yaml: `- ""`, err: `commands[0]: run is required`},
+		{name: "no run", yaml: `- {attempts: 2}`, err: `commands[0]: run is required`},
+		{name: "sequence", yaml: `- [make, test]`, err: `a command must be a string or a mapping`},
+		{name: "negative attempts", yaml: `- {run: make, attempts: -1}`, err: `commands[0]: attempts must be between 1 and 10, got -1`},
+		{name: "too many attempts", yaml: `- {run: make, attempts: 11}`, err: `commands[0]: attempts must be between 1 and 10, got 11`},
+		{name: "attempts not a number", yaml: `- {run: make, attempts: many}`, err: `cannot unmarshal !!str`},
+		{name: "delay without unit", yaml: `- {run: make, attempts: 2, delay: 10}`, err: `cannot unmarshal !!int`},
+		{name: "delay not a duration", yaml: `- {run: make, attempts: 2, delay: soon}`, err: `cannot unmarshal !!str`},
+		{name: "negative delay", yaml: `- {run: make, attempts: 2, delay: -1s}`, err: `commands[0]: delay must be between 0s and 5m0s, got -1s`},
+		{name: "delay too long", yaml: `- {run: make, attempts: 2, delay: 6m}`, err: `commands[0]: delay must be between 0s and 5m0s, got 6m0s`},
+		{name: "delay with one attempt", yaml: `- {run: make, attempts: 1, delay: 5s}`, err: `commands[0]: delay requires attempts above 1`},
+		{name: "delay without attempts", yaml: `- {run: make, delay: 5s}`, err: `commands[0]: delay requires attempts above 1`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "workspaces.yaml")
+			data := "workspaces:\n  ws:\n    agent: {type: claude}\n    commands:\n      " + tt.yaml
+			assert.NilError(t, os.WriteFile(path, []byte(data), 0o644))
+
+			_, err := LoadConfig(path, nil)
+
+			assert.ErrorContains(t, err, tt.err)
+		})
+	}
+}
+
 func TestLoadConfig_Features(t *testing.T) {
 	t.Parallel()
 
@@ -88,7 +228,10 @@ func TestLoadConfig_Features(t *testing.T) {
 	ws, err := cfg.Get("ws")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, ws.Features, Features{
-		"node": {Description: "Node.js", Commands: []string{"mise use -g node@22"}},
+		"node": {Description: "Node.js", Commands: []Command{
+			{Run: "mise use -g node@22", Attempts: 3, Delay: 10 * time.Second},
+			{Run: "corepack enable"},
+		}},
 		"jira": {
 			Environment: map[string]string{"JIRA_SITE": "gritz.atlassian.net"},
 			Secrets:     map[string]string{"JIRA_API_TOKEN": "jira-token"},
@@ -129,6 +272,17 @@ features:
         type: carrier-pigeon`,
 			err: `workspace "ws": features.jira: mcp_servers.jira: `,
 		},
+		{
+			name: "invalid command",
+			yaml: `
+features:
+  node:
+    commands:
+      - corepack enable
+      - run: mise use -g node@22
+        attempts: 11`,
+			err: `workspace "ws": features.node: commands[1]: attempts must be between 1 and 10, got 11`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -165,20 +319,20 @@ func TestWithFeatures_LeavesWorkspace(t *testing.T) {
 			Type:       "claude",
 			McpServers: map[string]agent.McpServer{"github": {Type: "stdio", Command: "github-mcp"}},
 		},
-		Commands: append(make([]string, 0, 8), "git clone repo"),
+		Commands: append(make([]Command, 0, 8), Command{Run: "git clone repo"}),
 		Secrets:  map[string]string{"GH_TOKEN": "gho_base"},
 		Features: Features{
 			"codex": {
 				Environment: map[string]string{"CODEX_HOME": "/codex"},
 				Secrets:     map[string]string{"OPENAI_API_KEY": "openai"},
 				McpServers:  map[string]agent.McpServer{"jira": {Type: "stdio", Command: "jira-mcp"}},
-				Commands:    []string{"install codex"},
+				Commands:    []Command{{Run: "install codex"}},
 				Agent: &Agent{
 					Type:       "codex",
 					McpServers: map[string]agent.McpServer{"github": {Type: "stdio", Command: "github-mcp"}},
 				},
 			},
-			"node": {Commands: []string{"install node"}},
+			"node": {Commands: []Command{{Run: "install node"}}},
 		},
 	}
 
@@ -202,24 +356,24 @@ func TestWithFeatures_LeavesWorkspace(t *testing.T) {
 			Type:       "claude",
 			McpServers: map[string]agent.McpServer{"github": {Type: "stdio", Command: "github-mcp"}},
 		},
-		Commands: []string{"git clone repo"},
+		Commands: []Command{{Run: "git clone repo"}},
 		Secrets:  map[string]string{"GH_TOKEN": "gho_base"},
 		Features: Features{
 			"codex": {
 				Environment: map[string]string{"CODEX_HOME": "/codex"},
 				Secrets:     map[string]string{"OPENAI_API_KEY": "openai"},
 				McpServers:  map[string]agent.McpServer{"jira": {Type: "stdio", Command: "jira-mcp"}},
-				Commands:    []string{"install codex"},
+				Commands:    []Command{{Run: "install codex"}},
 				Agent: &Agent{
 					Type:       "codex",
 					McpServers: map[string]agent.McpServer{"github": {Type: "stdio", Command: "github-mcp"}},
 				},
 			},
-			"node": {Commands: []string{"install node"}},
+			"node": {Commands: []Command{{Run: "install node"}}},
 		},
 	}
 	assert.DeepEqual(t, ws, want)
-	assert.DeepEqual(t, codex.Commands, []string{"git clone repo", "install codex"})
+	assert.DeepEqual(t, codex.Commands, []Command{{Run: "git clone repo"}, {Run: "install codex"}})
 }
 
 func TestWithFeatures_Unknown(t *testing.T) {
@@ -375,11 +529,11 @@ func TestWithFeatures_EnvironmentOnly(t *testing.T) {
 func TestWithFeatures_Commands(t *testing.T) {
 	t.Parallel()
 	// Arrange
-	ws := &Workspace{Commands: []string{"git clone repo"}}
+	ws := &Workspace{Commands: []Command{{Run: "git clone repo"}}}
 	ws.Features = Features{
-		"node":       {Commands: []string{"install node", "install pnpm"}},
-		"codex":      {Commands: []string{"install codex"}, Agent: &Agent{Type: "codex"}},
-		"playwright": {Commands: []string{"install playwright"}},
+		"node":       {Commands: []Command{{Run: "install node"}, {Run: "install pnpm", Attempts: 3, Delay: 10 * time.Second}}},
+		"codex":      {Commands: []Command{{Run: "install codex"}}, Agent: &Agent{Type: "codex"}},
+		"playwright": {Commands: []Command{{Run: "install playwright"}}},
 	}
 
 	// Act
@@ -387,7 +541,11 @@ func TestWithFeatures_Commands(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got.Commands, []string{
-		"git clone repo", "install node", "install pnpm", "install codex", "install playwright",
+	assert.DeepEqual(t, got.Commands, []Command{
+		{Run: "git clone repo"},
+		{Run: "install node"},
+		{Run: "install pnpm", Attempts: 3, Delay: 10 * time.Second},
+		{Run: "install codex"},
+		{Run: "install playwright"},
 	})
 }

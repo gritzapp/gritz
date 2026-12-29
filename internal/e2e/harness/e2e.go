@@ -4,6 +4,7 @@ package harness
 
 import (
 	"cmp"
+	"context"
 	"io"
 	"log/slog"
 	"net/http/httptest"
@@ -11,12 +12,21 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
+
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/server"
+	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/atlassianserver"
 	"github.com/gritzapp/gritz/internal/server/customserver"
+	"github.com/gritzapp/gritz/internal/server/eventrouter"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
+	"github.com/gritzapp/gritz/internal/server/jobqueue/testjobqueue"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
+	"github.com/gritzapp/gritz/internal/server/pagerdutyserver"
 	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 )
 
@@ -64,54 +74,57 @@ func New(t *testing.T, opts *Options) *Harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolver := server.NewStoreUserResolver(st)
-	auth, err := apiauth.New(t.Context(), apiauth.Config{
-		KeyValidator: server.NewStoreKeyValidator(st),
-		UserResolver: resolver,
-		AppKey:       appKey,
-		// A DevUser skips the OIDC discovery a real login needs. Like the
-		// --no-auth dev user it holds no org and no scopes, so a request without
-		// a token is authenticated but allowed nothing.
-		DevUser: &apiauth.UserInfo{ID: "e2e-dev"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ps := pubsub.NewLocalPubSub()
+	jobs := testjobqueue.New(t)
 	s := &Server{
-		t:         t,
-		Store:     st,
-		appKey:    appKey,
-		publisher: ps,
-		timeout:   cmp.Or(opts.Timeout, 30*time.Second),
+		t:       t,
+		Store:   st,
+		appKey:  appKey,
+		timeout: cmp.Or(opts.Timeout, 30*time.Second),
+		jobs:    jobs,
 	}
 	// The server needs its own URL (the Atlassian webhook URL is built from
 	// it); an unstarted test server has already bound its listener.
 	ts := httptest.NewUnstartedServer(nil)
 	t.Cleanup(ts.Close)
 	baseURL := "http://" + ts.Listener.Addr().String()
-	srv := server.New(server.Options{
-		Store:     st,
-		Auth:      auth,
-		Publisher: ps,
-		Atlassian: atlassianserver.New(atlassianserver.Options{
-			Store:     st,
-			BaseURL:   baseURL,
-			Publisher: ps,
-		}),
-		Custom: customserver.New(customserver.Options{
-			Store:     st,
-			Publisher: ps,
-		}),
-		Notify: notifyserver.New(notifyserver.Options{
-			Subscriber:  ps,
-			OrgResolver: resolver,
-		}),
-		AppKey:         appKey,
-		OrgResolver:    resolver,
-		MaxOrgsPerUser: opts.MaxOrgsPerUser,
-		Wrap:           s.route,
-	})
+	// The server's own modules, on the test's store and the process's job
+	// queue client, supplied in place of their modules. The webhooks
+	// enqueue their events, and the process's client routes them with this
+	// harness's route worker (see testjobqueue.HandleRoutes); TestEvent fire
+	// and FireSchedule route inline. The harness has no GitHub integration, so
+	// only gritz's outcome hook.
+	var srv *server.Server
+	app := fxtest.New(t,
+		fx.NopLogger,
+		fx.Supply(
+			fx.Annotate(t.Context(), fx.As(new(context.Context))),
+			st,
+			appKey,
+			jobs,
+			server.WrapAPI(s.route),
+			server.Config{BaseURL: baseURL, MaxOrgsPerUser: opts.MaxOrgsPerUser},
+			// A DevUser skips the OIDC discovery a real login needs. Like the
+			// --no-auth dev user it holds no org and no scopes, so a request
+			// without a token is authenticated but allowed nothing.
+			apiauth.Config{DevUser: &apiauth.UserInfo{ID: "e2e-dev"}},
+			atlassianserver.Config{BaseURL: baseURL},
+			pagerdutyserver.Config{BaseURL: baseURL},
+		),
+		apiauth.Module,
+		server.Module,
+		pubsub.LocalModule,
+		taskservice.Module,
+		agentservice.Module,
+		notifyserver.Module,
+		eventrouter.Module,
+		jobqueue.Module,
+		customserver.Module,
+		pagerdutyserver.Module,
+		atlassianserver.Module,
+		fx.Populate(&srv, &s.tasks, &s.routes),
+	)
+	app.RequireStart()
+	t.Cleanup(app.RequireStop)
 	ts.Config.Handler = srv.Handler()
 	ts.Start()
 	s.URL = ts.URL

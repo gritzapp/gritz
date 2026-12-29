@@ -10,7 +10,7 @@ import { NewTaskSidebar } from '@/components/task-sidebar'
 import { Label } from '@/components/ui/label'
 import { TaskComposer } from '@/components/task-composer'
 
-// agent pre-selects an agent and pre-fills the first instruction with its
+// agent pre-selects an agent and pre-fills the first message with its
 // prompt, as the Agents list's run button does.
 type NewTaskSearch = { agent?: string }
 
@@ -25,7 +25,7 @@ export const Route = createFileRoute('/tasks/new')({
 
 // NewTaskPage is the task page before its task exists: the same sidebar
 // and composer, with the agent picker where the timeline will be. Sending
-// the first instruction creates the task and swaps in its own page.
+// the first message creates the task and swaps in its own page.
 function NewTaskPage() {
   const navigate = useNavigate()
   const orgId = useOrgId()
@@ -94,12 +94,12 @@ function NewTaskPage() {
               mutation.mutateAsync({
                 name: name.trim(),
                 agentId: agent!.id,
-                instructions: [{ text, url: '' }],
+                messages: [{ text }],
               })
             }
             pending={mutation.isPending}
             disabled={!agent}
-            initialInstruction={urlAgent?.prompt}
+            initialMessage={urlAgent?.prompt}
           />
         </div>
       </main>

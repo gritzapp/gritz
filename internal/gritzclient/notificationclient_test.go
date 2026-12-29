@@ -29,7 +29,7 @@ const (
 func newTestNotifyServer(t *testing.T) (*httptest.Server, *pubsub.LocalPubSub) {
 	t.Helper()
 	ps := pubsub.NewLocalPubSub()
-	srv := notifyserver.New(notifyserver.Options{Subscriber: ps})
+	srv := notifyserver.New(notifyserver.Params{Subscriber: ps})
 	handler := apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "test-user",
 		OrgID: testOrgID,

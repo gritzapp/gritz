@@ -9,6 +9,7 @@ import (
 	"github.com/gritzapp/gritz/internal/proto/driver/v1/driverv1connect"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner/backend"
+	"github.com/gritzapp/gritz/internal/runner/workspace"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
 	"github.com/gritzapp/gritz/internal/x/testx"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -21,7 +22,7 @@ func TestRunnerRestart_MidRun(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
@@ -43,12 +44,12 @@ func TestRunnerRestart_PendingWake(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "more"}},
 	})
 	// The wake landed on the open run.
 	assert.DeepEqual(t,
@@ -79,7 +80,7 @@ func TestRunnerRestart_SandboxGone(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
@@ -101,7 +102,7 @@ func TestRunnerRestart_DriverKilled(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
@@ -127,7 +128,7 @@ func TestRunnerRestart_Archived(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -156,10 +157,10 @@ func TestRunnerRestart_Archived(t *testing.T) {
 func TestRunnerRestart_Completed(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{
-		Commands: []string{"echo setup >> setup"},
+		Commands: []workspace.Command{{Run: "echo setup >> setup"}},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -170,8 +171,8 @@ func TestRunnerRestart_Completed(t *testing.T) {
 	// The new runner kept the suspended sandbox, so a wake boots it again
 	// rather than creating another.
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "more"}},
 	})
 	run2 := h.Agent.WaitRun(task.ID)
 	assert.Assert(t, cmp.Contains(run2.Prompt, "more"))
@@ -185,7 +186,7 @@ func TestRunnerRestart_CancelledSandboxGone(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
@@ -207,7 +208,7 @@ func TestRunnerRestart_RestartCancelled(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
@@ -230,7 +231,7 @@ func TestRunnerRestart_RestartCancelledAfterRun(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
@@ -252,8 +253,8 @@ func TestRunnerRestart_DriverNeverRan(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
-		Draft:        true,
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
+		Draft:    true,
 	})
 	// The runner boots the sandbox but can't reach its driver, and stops
 	// before it does: the driver is up and has never run.

@@ -85,10 +85,13 @@ a program calling the [API](/reference/api/) sends it on every request.
 
 ## Task tokens
 
-Agents don't use API keys. Each task gets a token of its own that can only read
-and update that task: fetch its instructions, rename it, add links and post
-reports, through the [agent tools](/using/agent-tools/). It can't see or change
-other tasks. The token stops working when the task is archived.
+Agents don't use API keys. Each run of a task gets a token of its own that can
+only update that task: rename it, add and disable links and post replies,
+through the [agent tools](/using/agent-tools/). It can't see or change other
+tasks, and can't send the task messages. The token expires 8 hours after the run
+starts, and stops working sooner when the task is archived. Everything the
+task records with it, such as renaming itself, shows on the timeline as done by
+the task.
 
 A workspace can ask for one more permission for its tasks' tokens, getting GitHub
 tokens through the organisation's GitHub App, with the `github_token`

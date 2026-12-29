@@ -1,5 +1,95 @@
 # Changelog
 
+## [5.10.0](https://github.com/gritzapp/gritz/compare/v5.9.0...v5.10.0) (2026-12-03)
+
+
+### Features
+
+* **atlassian:** add priority and reporter attrs to Jira issue events ([#2550](https://github.com/gritzapp/gritz/issues/2550)) ([a412861](https://github.com/gritzapp/gritz/commit/a41286199f2b2a0f5d5da6b3f379cb2613b4e291))
+* **atlassian:** parse Jira issue priority and reporter ([#2545](https://github.com/gritzapp/gritz/issues/2545)) ([8f24d1b](https://github.com/gritzapp/gritz/commit/8f24d1ba4367df9c111bb1021ff78a2e113595d3))
+
+
+### Miscellaneous
+
+* document Jira priority and reporter attributes ([#2551](https://github.com/gritzapp/gritz/issues/2551)) ([d86e7c3](https://github.com/gritzapp/gritz/commit/d86e7c3c467a4161b7fadd93e8ef6c049bec25d2))
+
+## [5.9.0](https://github.com/gritzapp/gritz/compare/v5.8.0...v5.9.0) (2026-12-01)
+
+
+### Features
+
+* add PagerDuty webhook RPCs ([#2530](https://github.com/gritzapp/gritz/issues/2530)) ([b357062](https://github.com/gritzapp/gritz/commit/b35706265b7cce2365565a0ca7a95ecf0c208e57))
+* add pagerduty_webhooks table and store queries ([#2523](https://github.com/gritzapp/gritz/issues/2523)) ([cd18ce7](https://github.com/gritzapp/gritz/commit/cd18ce71a890a0b54920e11c0c5dfac2f980f630))
+* add x/pagerduty webhook parsing and verification ([#2520](https://github.com/gritzapp/gritz/issues/2520)) ([ccac917](https://github.com/gritzapp/gritz/commit/ccac91774d81734945b080057a438967fb06e91f))
+* declare enum values on event attributes ([#2493](https://github.com/gritzapp/gritz/issues/2493)) ([fa9931a](https://github.com/gritzapp/gritz/commit/fa9931a1c6c900580b48c9fe00e440f6726e9aeb))
+* let an event type's schema require public ([#2492](https://github.com/gritzapp/gritz/issues/2492)) ([b8dab1d](https://github.com/gritzapp/gritz/commit/b8dab1dd28c00e3435db8bf25761ed16ed0357dd))
+* receive PagerDuty webhooks ([#2529](https://github.com/gritzapp/gritz/issues/2529)) ([f88a2a3](https://github.com/gritzapp/gritz/commit/f88a2a3c9a38df85d5d699c57889713fcae12a88))
+* register PagerDuty event and link types ([#2522](https://github.com/gritzapp/gritz/issues/2522)) ([f405836](https://github.com/gritzapp/gritz/commit/f405836788cb8f1204820e7bd6a4d42ec550b410))
+* require public on GitHub check-run event types ([#2496](https://github.com/gritzapp/gritz/issues/2496)) ([4fdbf65](https://github.com/gritzapp/gritz/commit/4fdbf65b204b0fe63908f3aa6ec344d5c4eead34))
+* **runner:** accept a mapping form for workspace setup commands ([#2506](https://github.com/gritzapp/gritz/issues/2506)) ([44fcf0f](https://github.com/gritzapp/gritz/commit/44fcf0f3d22f38297a918e8a56b830d56bb913ed))
+* **runner:** add the OpenCode agent ([#2528](https://github.com/gritzapp/gritz/issues/2528)) ([1b2e8d2](https://github.com/gritzapp/gritz/commit/1b2e8d203310b6d458dc9d45737bd6447643e25e))
+* **runner:** configure the OpenCode agent from workspaces.yaml ([#2531](https://github.com/gritzapp/gritz/issues/2531)) ([317071e](https://github.com/gritzapp/gritz/commit/317071ebbe93d05729d2637421c8a4096fbcc9e5))
+* **runner:** retry failed setup commands in the driver ([#2507](https://github.com/gritzapp/gritz/issues/2507)) ([152e082](https://github.com/gritzapp/gritz/commit/152e082b3e62699206f2f3a9b95c4b92b0ef3d0c))
+* **webui:** add PagerDuty settings and event rendering ([#2532](https://github.com/gritzapp/gritz/issues/2532)) ([c67b873](https://github.com/gritzapp/gritz/commit/c67b8730519be11c4f6b6a48cb89ec9e7a64aff2))
+
+
+### Bug Fixes
+
+* **github:** match mentions GitHub links and lowercase them ([#2498](https://github.com/gritzapp/gritz/issues/2498)) ([d3cc339](https://github.com/gritzapp/gritz/commit/d3cc3390904dc0f278ceb21a404b9b3c3ab13384)), closes [#2497](https://github.com/gritzapp/gritz/issues/2497)
+* **webui:** show the new task's agent in the sidebar header ([#2489](https://github.com/gritzapp/gritz/issues/2489)) ([149d1dd](https://github.com/gritzapp/gritz/commit/149d1ddde459b51138cfa6cc339dca40a6ac5e7e))
+
+
+### Miscellaneous
+
+* document retries for workspace setup commands ([#2508](https://github.com/gritzapp/gritz/issues/2508)) ([547685d](https://github.com/gritzapp/gritz/commit/547685d5fa9aa1938720cf2a0d9e817c7df0bfd9))
+* document the PagerDuty integration ([#2533](https://github.com/gritzapp/gritz/issues/2533)) ([7ea24e7](https://github.com/gritzapp/gritz/commit/7ea24e77ca604e8deab164fb56845e6e046f27b8))
+* document the pull_request_push GitHub event ([#2485](https://github.com/gritzapp/gritz/issues/2485)) ([5929fa5](https://github.com/gritzapp/gritz/commit/5929fa55ee7e258872ee7264d45261e31e0c5e0f))
+* note that GitHub mention values are lowercased ([#2499](https://github.com/gritzapp/gritz/issues/2499)) ([e85fa09](https://github.com/gritzapp/gritz/commit/e85fa09a63fc01764958732a26d7686ac5f3688e))
+* require public on GitHub check-run event types ([#2500](https://github.com/gritzapp/gritz/issues/2500)) ([9bfa2c5](https://github.com/gritzapp/gritz/commit/9bfa2c5f475e1c95868655de054857d31606b486))
+* require public on link kind event types for custom events ([#2494](https://github.com/gritzapp/gritz/issues/2494)) ([920d1aa](https://github.com/gritzapp/gritz/commit/920d1aac7a875c743e27339b5cfc68ca2370aefc))
+
+## [5.8.0](https://github.com/gritzapp/gritz/compare/v5.7.0...v5.8.0) (2026-11-30)
+
+
+### Features
+
+* **github:** add a pull_request_push event for commits pushed to a PR ([#2483](https://github.com/gritzapp/gritz/issues/2483)) ([bb2df6a](https://github.com/gritzapp/gritz/commit/bb2df6a9d37b38a7707b26c75efb5602b2541c2c))
+
+## [5.7.0](https://github.com/gritzapp/gritz/compare/v5.6.0...v5.7.0) (2026-11-30)
+
+
+### Features
+
+* **github:** add a repo attribute to every GitHub event type ([#2478](https://github.com/gritzapp/gritz/issues/2478)) ([9a5ff88](https://github.com/gritzapp/gritz/commit/9a5ff88f85f01f4b1cddec769b2c63f71d2e1d19))
+
+
+### Bug Fixes
+
+* **webui:** show an attribute by its key when it has no label ([#2481](https://github.com/gritzapp/gritz/issues/2481)) ([1df0d63](https://github.com/gritzapp/gritz/commit/1df0d6395622f2c75dcdf8675453ab30c6180fe7))
+* **webui:** skip field help icons when tabbing through inputs ([#2482](https://github.com/gritzapp/gritz/issues/2482)) ([436bbf4](https://github.com/gritzapp/gritz/commit/436bbf467642096304b668b2ae8ffe7196bdfaad)), closes [#2473](https://github.com/gritzapp/gritz/issues/2473)
+
+
+### Miscellaneous
+
+* document the repo attribute on every GitHub event type ([#2480](https://github.com/gritzapp/gritz/issues/2480)) ([9eb4a3a](https://github.com/gritzapp/gritz/commit/9eb4a3afa23dd9d50bbdd0d19878e0774d862fc9))
+
+## [5.6.0](https://github.com/gritzapp/gritz/compare/v5.5.0...v5.6.0) (2026-11-29)
+
+
+### Features
+
+* **webui:** create a link kind from a trigger's link select ([dd7427a](https://github.com/gritzapp/gritz/commit/dd7427a39278167295c4cac31137b00852e36b25))
+
+
+### Bug Fixes
+
+* **webui:** clear a trigger's link when its link kind is removed ([db7a6de](https://github.com/gritzapp/gritz/commit/db7a6de9a966c70c23aa010a830efbceee6c4824))
+
+
+### Miscellaneous
+
+* describe an agent's monogram colour and emoji ([#2467](https://github.com/gritzapp/gritz/issues/2467)) ([0b04eda](https://github.com/gritzapp/gritz/commit/0b04edaf917305af7f7e43b5023febcb093743f3))
+
 ## [5.5.0](https://github.com/gritzapp/gritz/compare/v5.4.0...v5.5.0) (2026-11-28)
 
 

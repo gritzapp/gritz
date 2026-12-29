@@ -6,8 +6,6 @@ import (
 	"maps"
 	"net/url"
 	"slices"
-
-	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 )
 
 // AttrDef is a self-describing attribute dimension a trigger may condition on.
@@ -20,12 +18,15 @@ type AttrDef struct {
 	Label       string `json:"label,omitempty"`       // human label for the attr dropdown, e.g. "Mention"
 	Help        string `json:"help,omitempty"`        // one-line help shown under the condition row
 	Placeholder string `json:"placeholder,omitempty"` // example value for the condition's value input
+	// Values lists every value the attr can take, when that set is closed,
+	// for the trigger editor to offer. Empty when any value is possible.
+	Values []string `json:"values,omitempty"`
 }
 
 // EventTypeDef declares a (Source, Type) event kind and the complete set of
 // attribute dimensions a trigger may condition on for that kind. Attrs is that full
 // set: it always includes the derived views "body" and "url" (see
-// eventrouter.InputEvent.Attr) plus the type's own emitted dimensions. Each
+// InputEvent.Attr) plus the type's own emitted dimensions. Each
 // AttrDef carries its own display copy so clients render
 // labels/help/placeholders from the schema.
 type EventTypeDef struct {
@@ -37,6 +38,10 @@ type EventTypeDef struct {
 	// e.g. github.pr for a PR comment. Empty when the URL names no linkable
 	// resource (a push's head commit).
 	LinkTypes []string `json:"link_types,omitempty"`
+	// Public marks a type whose events arrive without an actor, so
+	// only a public trigger or link kind event entry can ever admit them:
+	// selecting it requires public. Every custom event type sets it.
+	Public bool `json:"public,omitempty"`
 }
 
 // LinkTypeDef describes a resource that links can name, registered by the
@@ -48,15 +53,6 @@ type LinkTypeDef struct {
 	// Canonical returns the resource's canonical URL, and false if raw isn't
 	// one. Every URL naming the same resource has the same canonical URL.
 	Canonical func(raw string) (string, bool)
-}
-
-// Proto converts def to its protobuf representation.
-func (def LinkTypeDef) Proto() *gritzv1.LinkTypeDef {
-	return &gritzv1.LinkTypeDef{
-		Name:   def.Name,
-		Source: def.Source,
-		Label:  def.Label,
-	}
 }
 
 // ValidateEvent checks an event of this type: url must be an absolute http or
@@ -96,47 +92,4 @@ func (def EventTypeDef) Attr(key string) (AttrDef, bool) {
 		return AttrDef{}, false
 	}
 	return def.Attrs[i], true
-}
-
-// Proto converts def to its protobuf representation.
-func (def EventTypeDef) Proto() *gritzv1.EventTypeDef {
-	attrs := make([]*gritzv1.AttrDef, len(def.Attrs))
-	for i, attr := range def.Attrs {
-		attrs[i] = &gritzv1.AttrDef{
-			Key:         attr.Key,
-			Label:       attr.Label,
-			Help:        attr.Help,
-			Placeholder: attr.Placeholder,
-		}
-	}
-	return &gritzv1.EventTypeDef{
-		Source:    def.Source,
-		Type:      def.Type,
-		Label:     def.Label,
-		Attrs:     attrs,
-		LinkTypes: def.LinkTypes,
-	}
-}
-
-// EventTypeDefFromProto converts a protobuf EventTypeDef to a model
-// EventTypeDef.
-func EventTypeDefFromProto(pb *gritzv1.EventTypeDef) EventTypeDef {
-	def := EventTypeDef{
-		Source:    pb.GetSource(),
-		Type:      pb.GetType(),
-		Label:     pb.GetLabel(),
-		LinkTypes: pb.GetLinkTypes(),
-	}
-	if len(pb.GetAttrs()) > 0 {
-		def.Attrs = make([]AttrDef, len(pb.GetAttrs()))
-		for i, attr := range pb.GetAttrs() {
-			def.Attrs[i] = AttrDef{
-				Key:         attr.GetKey(),
-				Label:       attr.GetLabel(),
-				Help:        attr.GetHelp(),
-				Placeholder: attr.GetPlaceholder(),
-			}
-		}
-	}
-	return def
 }

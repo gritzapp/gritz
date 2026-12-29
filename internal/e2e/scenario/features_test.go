@@ -1,7 +1,7 @@
 package scenario_test
 
 import (
-	"encoding/json/v2"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -22,13 +22,13 @@ func TestFeatures(t *testing.T) {
 			"jira": {
 				Secrets:    map[string]string{"JIRA_TOKEN": "j1ra-t0ken"},
 				McpServers: map[string]agent.McpServer{"jira": jira},
-				Commands:   []string{"echo $JIRA_TOKEN"},
+				Commands:   []workspace.Command{{Run: "echo $JIRA_TOKEN"}},
 			},
 		},
 		AgentFeatures: []string{"jira"},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -60,7 +60,7 @@ func TestFeatures_Agent(t *testing.T) {
 		AgentFeatures: []string{"dummy"},
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 
 	// The dummy harness replaces the workspace's puppet: it ran its command

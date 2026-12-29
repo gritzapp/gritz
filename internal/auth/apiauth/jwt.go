@@ -20,6 +20,8 @@ type AppClaims struct {
 	OrgID  int64            `json:"org_id"`
 	Role   string           `json:"role,omitempty"`
 	Scopes authscope.Scopes `json:"scopes,omitempty"`
+	// TaskID is the task a task token is for, set only on task tokens.
+	TaskID int64 `json:"task_id,omitempty"`
 	// TokenType is set by the other JWTs signed with the app key (OAuth auth
 	// codes and refresh tokens) and never by app JWTs; VerifyAppToken rejects
 	// any token carrying it.
@@ -47,19 +49,27 @@ func NewAppClaims(user *UserInfo) *AppClaims {
 	}
 }
 
+// TaskTokenTTL is the lifetime of a task token. The runner mints a fresh token
+// for every run, so it only has to outlive the run it was minted for.
+const TaskTokenTTL = 8 * time.Hour
+
 // NewTaskTokenClaims builds the AppClaims for a server-minted task token: an
 // ordinary app JWT carrying the task's org and a narrow scope set instead of the
-// admin wildcard. There is no expiry — revocation is the task.archived scope
-// predicate, not the clock (see
+// admin wildcard. It expires TaskTokenTTL after minting; the task.archived scope
+// predicate revokes it sooner once the task is archived (see
 // docs/src/content/docs/proposals/implemented/eliminate-runner-socket-proxy.md
 // §2/§3). The token verifies on the normal VerifyAppToken path like any other app
-// JWT; its authority lives entirely in scopes.
-func NewTaskTokenClaims(orgID int64, scopes authscope.Scopes) *AppClaims {
+// JWT; its authority lives entirely in scopes. TaskID makes the caller a task
+// (UserInfo.TaskID).
+func NewTaskTokenClaims(orgID, taskID int64, scopes authscope.Scopes) *AppClaims {
+	now := time.Now()
 	return &AppClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
-			IssuedAt: jwt.NewNumericDate(time.Now()),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(TaskTokenTTL)),
 		},
 		OrgID:  orgID,
+		TaskID: taskID,
 		Scopes: scopes,
 	}
 }

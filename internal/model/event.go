@@ -7,52 +7,27 @@ import (
 	"time"
 
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Event type discriminators. These are the values of the events.type column —
 // a storage detail used to pick the concrete payload on read. They are not a
 // field on the Event value; the type is Payload.Type().
 const (
-	EventTypeInstruction = "instruction"
-	EventTypeExternal    = "external"
-	EventTypeReport      = "report"
-	EventTypeLifecycle   = "lifecycle"
-	EventTypeLink        = "link"
-	EventTypeCommand     = "command"
+	EventTypeExternal  = "external"
+	EventTypeLifecycle = "lifecycle"
+	EventTypeLink      = "link"
+	EventTypeCommand   = "command"
+	EventTypeMessage   = "message"
 )
 
 // EventPayload is the sealed set of event bodies — one per arm of the
-// gritzv1.Event.payload oneof. Each arm reports its discriminator via Type()
-// and maps itself onto the wire via SetPayloadProto, keeping the arm switch off
-// Event.Proto(). The set is closed: implementations must live in this package
-// because the interface is sealed with the unexported isEventPayload marker.
+// gritzv1.Event.payload oneof. Each arm reports its discriminator via Type().
+// The set is closed: implementations must live in this package because the
+// interface is sealed with the unexported isEventPayload marker.
 type EventPayload interface {
 	// Type returns the discriminator stored in the events.type column.
 	Type() string
-	// SetPayloadProto assigns this arm onto pb.Payload. It does the assignment
-	// rather than returning the arm because protoc-gen-go's oneof wrapper type
-	// is unexported and unnameable from this package.
-	SetPayloadProto(pb *gritzv1.Event)
 	isEventPayload()
-}
-
-// InstructionPayload is the body of an instruction event — a to-agent
-// instruction. It is the stream replacement for the old tasks.instructions JSON
-// column and carries the same text/url parity (no actor, per #957's trimming).
-type InstructionPayload struct {
-	Text string `json:"text"`
-	URL  string `json:"url,omitempty"`
-}
-
-func (*InstructionPayload) Type() string    { return EventTypeInstruction }
-func (*InstructionPayload) isEventPayload() {}
-
-func (p *InstructionPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{
-		Text: p.Text,
-		Url:  p.URL,
-	}}
 }
 
 // ExternalPayload is the body of an external event — a self-contained webhook
@@ -75,31 +50,31 @@ type ExternalPayload struct {
 func (*ExternalPayload) Type() string    { return EventTypeExternal }
 func (*ExternalPayload) isEventPayload() {}
 
-func (p *ExternalPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
-		Description: p.Description,
-		Url:         p.URL,
-		Data:        p.Data,
-		Details:     p.Details,
-		Source:      p.Source,
-		Type:        p.EventType,
-	}}
+// MessagePayload is the body of a message event: text written to the task.
+// Its actor decides its direction (see Inbound).
+type MessagePayload struct {
+	Text  string `json:"text"`
+	Actor Actor  `json:"actor"`
 }
 
-// ReportPayload is the body of a report event — a from-agent message written by
-// the agent's report tool. It is the stream replacement for the old logs rows
-// with type='llm'. Reports are not to-agent, so they never enter the brief.
-type ReportPayload struct {
-	Content string `json:"content"`
-}
+func (*MessagePayload) Type() string    { return EventTypeMessage }
+func (*MessagePayload) isEventPayload() {}
 
-func (*ReportPayload) Type() string    { return EventTypeReport }
-func (*ReportPayload) isEventPayload() {}
+// Inbound reports whether the message is written to the task's agent rather
+// than by it: every actor but the task's own, the unspecified one included.
+func (p *MessagePayload) Inbound() bool { return p.Actor.Kind != ActorKindTask }
 
-func (p *ReportPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Report{Report: &gritzv1.ReportPayload{
-		Content: p.Content,
-	}}
+// ToAgent reports whether an event belongs in the agent's brief: an external
+// event or an inbound message.
+func ToAgent(p EventPayload) bool {
+	switch p := p.(type) {
+	case *ExternalPayload:
+		return true
+	case *MessagePayload:
+		return p.Inbound()
+	default:
+		return false
+	}
 }
 
 // LinkPayload is the body of a link event — an about-task record of a link the
@@ -112,21 +87,12 @@ type LinkPayload struct {
 	Title     string `json:"title,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Claim     string `json:"claim,omitempty"`
+	// Disabled marks the event that disabled the link.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 func (*LinkPayload) Type() string    { return EventTypeLink }
 func (*LinkPayload) isEventPayload() {}
-
-func (p *LinkPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
-		LinkId:    p.LinkID,
-		Relevance: p.Relevance,
-		Url:       p.URL,
-		Title:     p.Title,
-		Kind:      p.Kind,
-		Claim:     p.Claim,
-	}}
-}
 
 // CommandPayload is the body of a command event: Task.Command, or the version
 // it applies to, changed. Every site that changes either writes one (see
@@ -144,58 +110,57 @@ type CommandPayload struct {
 func (*CommandPayload) Type() string    { return EventTypeCommand }
 func (*CommandPayload) isEventPayload() {}
 
-func (p *CommandPayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{
-		Command:   gritzv1.TaskCommand(p.Command),
-		Version:   p.Version,
-		Runner:    p.Runner,
-		Workspace: p.Workspace,
-	}}
-}
-
-// Actor identifies who caused a lifecycle event. Kind is one of the ActorKind*
-// constants; Name is the human-readable name for user actors and empty for the
-// server-internal runner/router actors.
+// Actor identifies who wrote a message or caused a lifecycle event. Kind is
+// one of the ActorKind* constants, or empty for the unspecified actor of
+// messages whose author was never recorded; Name is the human-readable name
+// for user actors and empty for the others.
 type Actor struct {
 	Kind string `json:"kind"`
 	Name string `json:"name,omitempty"`
 }
 
 // Actor kinds. user actions carry a Name; the server-internal
-// runner/router/schedule actors do not.
+// runner/router actors and the task actor do not.
 const (
-	ActorKindUser     = "user"
-	ActorKindRunner   = "runner"
-	ActorKindRouter   = "router"
-	ActorKindSchedule = "schedule"
+	ActorKindUser   = "user"
+	ActorKindRunner = "runner"
+	ActorKindRouter = "router"
+	ActorKindTask   = "task"
 )
 
 // UserActor returns a user Actor with the given display name.
 func UserActor(name string) Actor { return Actor{Kind: ActorKindUser, Name: name} }
 
-// RunnerActor, RouterActor, and ScheduleActor are the server-internal actors for
-// container lifecycle transitions, trigger-created tasks, and
-// scheduler-fired tasks respectively.
+// RunnerActor and RouterActor are the server-internal actors for container
+// lifecycle transitions and trigger-created tasks respectively.
 var (
-	RunnerActor   = Actor{Kind: ActorKindRunner}
-	RouterActor   = Actor{Kind: ActorKindRouter}
-	ScheduleActor = Actor{Kind: ActorKindSchedule}
+	RunnerActor = Actor{Kind: ActorKindRunner}
+	RouterActor = Actor{Kind: ActorKindRouter}
 )
 
-// Proto converts an Actor to its protobuf representation.
-func (a Actor) Proto() *gritzv1.Actor {
-	return &gritzv1.Actor{Kind: a.Kind, Name: a.Name}
-}
+// TaskActor is the actor of the task's own coding agent.
+var TaskActor = Actor{Kind: ActorKindTask}
 
-func actorFromProto(pb *gritzv1.Actor) Actor {
-	if pb == nil {
-		return Actor{}
+// Label names the actor for a timeline or prompt line, such as a user's name
+// or "trigger"; empty for the unspecified actor and for the runner, which
+// isn't named.
+func (a Actor) Label() string {
+	switch a.Kind {
+	case ActorKindUser:
+		return a.Name
+	case ActorKindRouter:
+		return "trigger"
+	case ActorKindTask:
+		return "task"
+	default:
+		return ""
 	}
-	return Actor{Kind: pb.Kind, Name: pb.Name}
 }
 
 // LifecycleKind is the closed set of lifecycle transitions, mapped 1:1 onto the
-// gritzv1.LifecycleKind enum (the TaskChange set, minus Woken).
+// gritzv1.LifecycleKind enum (the TaskChange set, minus Woken). Importing the
+// generated proto package for enum values is the one accepted exception to
+// model not depending on it.
 type LifecycleKind int32
 
 const (
@@ -236,21 +201,10 @@ type LifecyclePayload struct {
 func (*LifecyclePayload) Type() string    { return EventTypeLifecycle }
 func (*LifecyclePayload) isEventPayload() {}
 
-func (p *LifecyclePayload) SetPayloadProto(pb *gritzv1.Event) {
-	pb.Payload = &gritzv1.Event_Lifecycle{Lifecycle: &gritzv1.LifecyclePayload{
-		Kind:       gritzv1.LifecycleKind(p.Kind),
-		Actor:      p.Actor.Proto(),
-		FromStatus: p.FromStatus,
-		ToStatus:   p.ToStatus,
-		Message:    p.Message,
-		Fields:     p.Fields,
-	}}
-}
-
 // Summary renders a lifecycle event as a human-readable timeline line — e.g.
 // "Created by icholy", "Created by trigger", "Cancelled", "Sandbox exited
 // (Running -> Completed)", "Sandbox failed: <message>". It is the Go-side
-// renderer (used by the local MCP get_my_task tool); the web UI timeline has a
+// renderer (used by the agent prompt); the web UI timeline has a
 // parallel renderer in TypeScript.
 func (p *LifecyclePayload) Summary() string {
 	var s string
@@ -294,11 +248,8 @@ func (p *LifecyclePayload) Summary() string {
 	default:
 		s = "Lifecycle event"
 	}
-	switch {
-	case p.Actor.Kind == ActorKindUser && p.Actor.Name != "":
-		s += " by " + p.Actor.Name
-	case p.Actor.Kind == ActorKindRouter:
-		s += " by trigger"
+	if l := p.Actor.Label(); l != "" {
+		s += " by " + l
 	}
 	return s
 }
@@ -314,36 +265,8 @@ type Event struct {
 	Payload   EventPayload `json:"payload"`
 	CreatedAt time.Time    `json:"created_at"`
 	// XID is the id of the transaction that inserted the row (events.xid),
-	// set by the store. It stays on the server: Proto does not carry it.
+	// set by the store. It stays on the server: the proto does not carry it.
 	XID uint64 `json:"-"`
-}
-
-// Proto converts an Event to its protobuf representation, delegating the arm
-// mapping to the payload.
-func (e *Event) Proto() *gritzv1.Event {
-	pb := &gritzv1.Event{
-		Id:        e.ID,
-		TaskId:    e.TaskID,
-		Wake:      e.Wake,
-		CreatedAt: timestamppb.New(e.CreatedAt),
-	}
-	e.Payload.SetPayloadProto(pb)
-	return pb
-}
-
-// EventFromProto converts a protobuf Event to a model Event, delegating the arm
-// mapping to EventPayloadFromProto.
-func EventFromProto(pb *gritzv1.Event) *Event {
-	e := &Event{
-		ID:      pb.Id,
-		TaskID:  pb.TaskId,
-		Wake:    pb.Wake,
-		Payload: EventPayloadFromProto(pb),
-	}
-	if pb.CreatedAt != nil {
-		e.CreatedAt = pb.CreatedAt.AsTime()
-	}
-	return e
 }
 
 // FilterPayloads returns the payloads of the given events whose discriminator
@@ -357,56 +280,4 @@ func FilterPayloads(events []*Event, types ...string) []EventPayload {
 		}
 	}
 	return payloads
-}
-
-// EventPayloadFromProto maps the set oneof arm of pb to its typed payload. It
-// is the only proto→model arm switch; it returns nil when no arm is set.
-func EventPayloadFromProto(pb *gritzv1.Event) EventPayload {
-	switch arm := pb.Payload.(type) {
-	case *gritzv1.Event_Instruction:
-		return &InstructionPayload{
-			Text: arm.Instruction.Text,
-			URL:  arm.Instruction.Url,
-		}
-	case *gritzv1.Event_External:
-		return &ExternalPayload{
-			Description: arm.External.Description,
-			URL:         arm.External.Url,
-			Data:        arm.External.Data,
-			Details:     arm.External.Details,
-			Source:      arm.External.Source,
-			EventType:   arm.External.Type,
-		}
-	case *gritzv1.Event_Report:
-		return &ReportPayload{
-			Content: arm.Report.Content,
-		}
-	case *gritzv1.Event_Lifecycle:
-		return &LifecyclePayload{
-			Kind:       LifecycleKind(arm.Lifecycle.Kind),
-			Actor:      actorFromProto(arm.Lifecycle.Actor),
-			FromStatus: arm.Lifecycle.FromStatus,
-			ToStatus:   arm.Lifecycle.ToStatus,
-			Message:    arm.Lifecycle.Message,
-			Fields:     arm.Lifecycle.Fields,
-		}
-	case *gritzv1.Event_Link:
-		return &LinkPayload{
-			LinkID:    arm.Link.LinkId,
-			Relevance: arm.Link.Relevance,
-			URL:       arm.Link.Url,
-			Title:     arm.Link.Title,
-			Kind:      arm.Link.Kind,
-			Claim:     arm.Link.Claim,
-		}
-	case *gritzv1.Event_Command:
-		return &CommandPayload{
-			Command:   TaskCommand(arm.Command.Command),
-			Version:   arm.Command.Version,
-			Runner:    arm.Command.Runner,
-			Workspace: arm.Command.Workspace,
-		}
-	default:
-		return nil
-	}
 }

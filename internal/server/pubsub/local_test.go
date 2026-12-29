@@ -188,3 +188,35 @@ func TestSubscribe_ContextCancellation(t *testing.T) {
 		t.Fatal("timed out waiting for channel close after context cancel")
 	}
 }
+
+func TestCloseAll(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	ps := NewLocalPubSub()
+	ch1, cancel1, err := ps.Subscribe(context.Background(), 1)
+	assert.NilError(t, err)
+	ch2, cancel2, err := ps.Subscribe(context.Background(), 1)
+	assert.NilError(t, err)
+	ch3, cancel3, err := ps.Subscribe(context.Background(), 2)
+	assert.NilError(t, err)
+
+	// Act
+	ps.CloseAll()
+
+	// Assert - every subscriber's channel is closed
+	for _, ch := range []<-chan model.Notification{ch1, ch2, ch3} {
+		_, ok := <-ch
+		assert.Assert(t, !ok, "expected channel to be closed")
+	}
+
+	// Cancelling an ended subscription must not panic.
+	cancel1()
+	cancel2()
+	cancel3()
+
+	// A later subscription is rejected, and publishing still works.
+	_, _, err = ps.Subscribe(context.Background(), 1)
+	assert.ErrorIs(t, err, ErrClosed)
+	err = ps.Publish(context.Background(), model.Notification{Type: "change", OrgID: 1})
+	assert.NilError(t, err)
+}

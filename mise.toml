@@ -9,6 +9,7 @@ dbmate = "2.33.0"
 "aqua:siderolabs/conform" = "0.1.0-alpha.31"
 "aqua:golangci/golangci-lint" = "2.15.0"
 "aqua:terrastruct/d2" = "0.9.0"
+"aqua:orhun/git-cliff" = "2.14.2"
 
 [tasks.build]
 description = "Build gritz binaries for all architectures"
@@ -79,10 +80,27 @@ description = "Run database migrations"
 env = { DATABASE_URL = "postgres://gritz:gritz@localhost:5433/gritz?sslmode=disable" }
 run = "go run ./cmd/migrate"
 
+# River's tables live in the river schema, which the migrate task creates and
+# schema.sql leaves out: dbmate never dumps on its own, and dump:schema dumps
+# without that schema.
 [tasks.dbmate]
 description = "Run dbmate CLI against the local database (for experiments)"
-env = { DATABASE_URL = "postgres://gritz:gritz@localhost:5433/gritz?sslmode=disable", DBMATE_MIGRATIONS_DIR = "internal/store/sql/migrations", DBMATE_SCHEMA_FILE = "internal/store/sql/schema.sql" }
 run = "dbmate"
+
+[tasks.dbmate.env]
+DATABASE_URL = "postgres://gritz:gritz@localhost:5433/gritz?sslmode=disable"
+DBMATE_MIGRATIONS_DIR = "internal/store/sql/migrations"
+DBMATE_SCHEMA_FILE = "internal/store/sql/schema.sql"
+DBMATE_NO_DUMP_SCHEMA = "true"
+
+[tasks."dump:schema"]
+description = "Write internal/store/sql/schema.sql from the local database"
+run = "dbmate dump -- --exclude-schema=river"
+
+[tasks."dump:schema".env]
+DATABASE_URL = "postgres://gritz:gritz@localhost:5433/gritz?sslmode=disable"
+DBMATE_MIGRATIONS_DIR = "internal/store/sql/migrations"
+DBMATE_SCHEMA_FILE = "internal/store/sql/schema.sql"
 
 [tasks.test]
 description = "Run tests"
@@ -120,6 +138,24 @@ run = [
 [tasks.localhost_run]
 description = "Use localhost.run to expose the vite proxy to the web"
 run = "ssh -R 80:localhost:5173 nokey@localhost.run"
+
+# Tags HEAD as the next beta and runs the Release workflow on the tag. git-cliff
+# bumps the last stable tag on HEAD from the conventional commits since, as
+# release-please does; N counts the betas already cut for that version. Pushing
+# the tag also pushes its commit.
+[tasks."release:beta"]
+description = "Tag HEAD as the next beta and run the Release workflow on it"
+usage = 'flag "--deploy" help="Deploy the beta to production"'
+env = { RUST_LOG = "error" }
+run = '''
+git fetch --tags origin
+base=$(git-cliff --bumped-version --use-branch-tags --tag-pattern '^v[0-9]+\.[0-9]+\.[0-9]+$')
+n=$(git tag -l "${base}-beta.*" | sed "s/^${base}-beta\.//" | sort -n | tail -n1)
+tag="${base}-beta.$(( ${n:-0} + 1 ))"
+git tag "$tag"
+git push origin "refs/tags/$tag"
+gh workflow run release.yml --ref "$tag" -f deploy="${usage_deploy:-false}"
+'''
 
 [tasks."install:hooks"]
 description = "Install git hooks (commit-msg via conform)"

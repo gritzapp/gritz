@@ -24,6 +24,7 @@ func TestPostCustomEvent(t *testing.T) {
 				Source: "custom",
 				Type:   "problem",
 				Label:  "Dynatrace Problem",
+				Public: true,
 				Attrs: []*gritzv1.AttrDef{
 					{Key: "body"},
 					{Key: "url"},
@@ -61,7 +62,7 @@ func TestPostCustomEvent(t *testing.T) {
 	// Assert
 	assert.DeepEqual(t,
 		resp,
-		&harness.WebhookResponse{StatusCode: http.StatusOK, Body: "{\"routed\":1}\n"},
+		&harness.WebhookResponse{StatusCode: http.StatusAccepted},
 	)
 	assert.DeepEqual(t,
 		h.Org.ListTasks(&gritzv1.ListTasksRequest{}),
@@ -76,7 +77,7 @@ func TestPostCustomEvent(t *testing.T) {
 			AgentId:     agent.Id,
 		}},
 		protocmp.Transform(),
-		protocmp.IgnoreFields(&gritzv1.Task{}, "id", "created_at", "updated_at"),
+		protocmp.IgnoreFields(&gritzv1.Task{}, "id", "url", "badge_url", "created_at", "updated_at"),
 	)
 	assert.DeepEqual(t,
 		h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}),
@@ -107,6 +108,7 @@ func TestPostCustomEventDescription(t *testing.T) {
 				Source: "custom",
 				Type:   "problem",
 				Label:  "Dynatrace Problem",
+				Public: true,
 				Attrs:  []*gritzv1.AttrDef{{Key: "body"}, {Key: "url"}},
 			},
 		},
@@ -131,7 +133,7 @@ func TestPostCustomEventDescription(t *testing.T) {
 	// Assert
 	assert.DeepEqual(t,
 		resp,
-		&harness.WebhookResponse{StatusCode: http.StatusOK, Body: "{\"routed\":1}\n"},
+		&harness.WebhookResponse{StatusCode: http.StatusAccepted},
 	)
 	assert.DeepEqual(t,
 		h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}),

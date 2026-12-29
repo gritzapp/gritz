@@ -29,7 +29,7 @@ type CreateLogChunkParams struct {
 // assigned in the order the bytes were written, by construction rather than by
 // any assumption about how a multi-row insert orders its rows.
 func (q *Queries) CreateLogChunk(ctx context.Context, arg CreateLogChunkParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, createLogChunk,
+	row := q.db.QueryRow(ctx, createLogChunk,
 		arg.OrgID,
 		arg.TaskID,
 		arg.Version,
@@ -62,7 +62,7 @@ type ListLogChunksByTaskAscParams struct {
 // walk; a cursor of 0 follows from the start. Covered by
 // idx_log_chunks_task_id_id (no new migration).
 func (q *Queries) ListLogChunksByTaskAsc(ctx context.Context, arg ListLogChunksByTaskAscParams) ([]LogChunk, error) {
-	rows, err := q.db.QueryContext(ctx, listLogChunksByTaskAsc,
+	rows, err := q.db.Query(ctx, listLogChunksByTaskAsc,
 		arg.TaskID,
 		arg.OrgID,
 		arg.CursorID,
@@ -86,9 +86,6 @@ func (q *Queries) ListLogChunksByTaskAsc(ctx context.Context, arg ListLogChunksB
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -118,7 +115,7 @@ type ListLogChunksByTaskDescParams struct {
 // Backs pagination.History's Older walk, which reverses pages to ascending.
 // Covered by idx_log_chunks_task_id_id (no new migration).
 func (q *Queries) ListLogChunksByTaskDesc(ctx context.Context, arg ListLogChunksByTaskDescParams) ([]LogChunk, error) {
-	rows, err := q.db.QueryContext(ctx, listLogChunksByTaskDesc,
+	rows, err := q.db.Query(ctx, listLogChunksByTaskDesc,
 		arg.TaskID,
 		arg.OrgID,
 		arg.UseCursor,
@@ -143,9 +140,6 @@ func (q *Queries) ListLogChunksByTaskDesc(ctx context.Context, arg ListLogChunks
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

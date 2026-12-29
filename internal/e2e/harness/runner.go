@@ -25,7 +25,7 @@ type RunnerOptions struct {
 	// Concurrency is the runner's slots; default 2.
 	Concurrency int
 	// Commands are the workspace's setup commands.
-	Commands []string
+	Commands []workspace.Command
 	// Secrets are the workspace's secrets.
 	Secrets map[string]string
 	// Variables are the workspace's task variable declarations.

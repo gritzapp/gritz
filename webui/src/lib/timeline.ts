@@ -5,13 +5,12 @@
 //
 // Every event is a typed union over the `payload` oneof — the set arm IS the
 // event type. The lane mapping is:
-//   instruction -> Instructions (to-agent)
+//   message     -> Messages (inbound to the agent, or outbound from it)
 //   external    -> Events
-//   report      -> Agent output (the report IS the agent's output)
 //   lifecycle   -> System
 //   link        -> Links
 import { LifecycleKind } from '@/gen/gritz/v1/gritz_pb'
-import type { Event, LifecyclePayload } from '@/gen/gritz/v1/gritz_pb'
+import type { Actor, Event, LifecyclePayload } from '@/gen/gritz/v1/gritz_pb'
 import { timestampDate } from '@bufbuild/protobuf/wkt'
 
 // A coarse category for a lifecycle event, used only to pick an icon and tone.
@@ -31,11 +30,16 @@ export type LifecycleCategory =
 // the visual treatment.
 export type TimelineItem =
   | {
-      kind: 'instruction'
+      kind: 'message'
       id: string
       at: Date
       text: string
-      url?: string
+      // False for the task's own messages (actor kind "task"), which render
+      // under the agent's name.
+      inbound: boolean
+      // Who wrote an inbound message: the user's name or "Trigger", or empty
+      // for the unspecified actor.
+      author: string
       wakes?: boolean
     }
   | {
@@ -54,12 +58,6 @@ export type TimelineItem =
       // no knowledge of any particular key.
       details?: Record<string, string>
       wakes?: boolean
-    }
-  | {
-      kind: 'report'
-      id: string
-      at: Date
-      content: string
     }
   | {
       kind: 'lifecycle'
@@ -81,6 +79,8 @@ export type TimelineItem =
       // The link's kind and claim; empty for a link stored without a kind.
       linkKind: string
       claim: string
+      // Set on the event that disabled the link rather than created it.
+      disabled: boolean
     }
 
 // Hostname suffixes of Dynatrace SaaS and Managed environments. Self-hosted
@@ -97,15 +97,17 @@ const dynatraceHostSuffixes = [
 // no source field (LinkPayload has none), and for custom external events, whose
 // persisted source is always "custom".
 export function sourceFromUrl(url: string): string {
+  if (url.startsWith('gritz://')) return 'gritz'
   if (/github\.com/i.test(url)) return 'github'
   if (/atlassian\.net|jira/i.test(url)) return 'jira'
   if (dynatraceHostSuffixes.some((suffix) => hostname(url).endsWith(suffix))) return 'dynatrace'
+  if (isPagerDutyAccountHost(hostname(url))) return 'pagerduty'
   return 'other'
 }
 
 // linkTypeFromUrl infers the link type a URL would be linked as (github.pr,
-// github.issue, github.workflow_run, jira.issue), or '' when it isn't
-// recognized. Links don't carry their type, only their kind, which an agent may
+// github.issue, github.workflow_run, jira.issue, pagerduty.incident,
+// gritz.schedule), or '' when it isn't recognized. Links don't carry their type, only their kind, which an agent may
 // name anything.
 export function linkTypeFromUrl(url: string): string {
   switch (sourceFromUrl(url)) {
@@ -116,8 +118,36 @@ export function linkTypeFromUrl(url: string): string {
       return ''
     case 'jira':
       return 'jira.issue'
+    case 'pagerduty':
+      return /^\/incidents\/[A-Z0-9]+(\/|$)/.test(pathname(url)) ? 'pagerduty.incident' : ''
+    case 'gritz':
+      return scheduleIdFromUrl(url) === undefined ? '' : 'gritz.schedule'
     default:
       return ''
+  }
+}
+
+// scheduleIdFromUrl returns the ID of the schedule a gritz://schedule/<id> URL
+// names, or undefined for any other URL.
+export function scheduleIdFromUrl(url: string): bigint | undefined {
+  const m = /^gritz:\/\/schedule\/([1-9]\d*)$/.exec(url)
+  return m ? BigInt(m[1]) : undefined
+}
+
+// isPagerDutyAccountHost reports whether host is a PagerDuty account's web app,
+// <subdomain>.pagerduty.com or <subdomain>.eu.pagerduty.com, rather than one of
+// PagerDuty's own hosts (api., app., events.).
+function isPagerDutyAccountHost(host: string): boolean {
+  const m = /^([a-z0-9-]+)\.(?:eu\.)?pagerduty\.com$/.exec(host)
+  return m !== null && !['api', 'app', 'events', 'eu', 'www'].includes(m[1])
+}
+
+// pathname returns the URL's path, or '' if it doesn't parse.
+function pathname(url: string): string {
+  try {
+    return new URL(url).pathname
+  } catch {
+    return ''
   }
 }
 
@@ -181,7 +211,21 @@ export function lifecycleSummary(p: LifecyclePayload): string {
   }
   if (p.actor?.kind === 'user' && p.actor.name) s += ` by ${p.actor.name}`
   else if (p.actor?.kind === 'router') s += ' by trigger'
+  else if (p.actor?.kind === 'task') s += ' by task'
   return s
+}
+
+// messageAuthor names the writer of an inbound message for its timeline
+// header: the user's name, "Trigger", or empty for the unspecified actor.
+function messageAuthor(actor: Actor | undefined): string {
+  switch (actor?.kind) {
+    case 'user':
+      return actor.name
+    case 'router':
+      return 'Trigger'
+    default:
+      return ''
+  }
 }
 
 // Pick a coarse category for icon/tone selection.
@@ -211,23 +255,24 @@ function lifecycleCategory(p: LifecyclePayload): LifecycleCategory {
 }
 
 // eventsToTimeline projects the task's event stream into timeline items. Events
-// arrive in chronological stream order (ORDER BY id), which is preserved. Every
-// arm of the `payload` oneof is handled; command events and an event with no
-// arm set are skipped.
+// arrive in chronological stream order (ORDER BY id), which is preserved.
+// Command events, the deprecated instruction and report arms (never served:
+// the server converts them) and an event with no arm set are skipped.
 export function eventsToTimeline(events: Event[]): TimelineItem[] {
   const items: TimelineItem[] = []
   for (const e of events) {
     const id = String(e.id)
     const at = e.createdAt ? timestampDate(e.createdAt) : new Date(0)
     switch (e.payload.case) {
-      case 'instruction': {
+      case 'message': {
         const v = e.payload.value
         items.push({
-          kind: 'instruction',
+          kind: 'message',
           id,
           at,
           text: v.text,
-          url: v.url || undefined,
+          inbound: v.actor?.kind !== 'task',
+          author: messageAuthor(v.actor),
           wakes: e.wake,
         })
         break
@@ -248,10 +293,6 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           details: Object.keys(v.details).length > 0 ? v.details : undefined,
           wakes: e.wake,
         })
-        break
-      }
-      case 'report': {
-        items.push({ kind: 'report', id, at, content: e.payload.value.content })
         break
       }
       case 'lifecycle': {
@@ -277,6 +318,7 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           relevance: v.relevance || undefined,
           linkKind: v.kind,
           claim: v.claim,
+          disabled: v.disabled,
         })
         break
       }

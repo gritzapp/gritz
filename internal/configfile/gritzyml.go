@@ -181,9 +181,7 @@ func (m *Merged) add(path string, f *File) {
 	if m.Org == "" && f.Org != "" {
 		m.Org, m.OrgFrom = f.Org, path
 	}
-	if m.Server == "" {
-		m.Server = f.Server
-	}
+	m.Server = cmp.Or(m.Server, f.Server)
 	if m.Allowed == nil && f.Allowed != nil {
 		m.Allowed, m.AllowedFrom = f.Allowed, path
 	}

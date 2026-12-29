@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -37,7 +38,7 @@ func TestSSE_Unauthenticated(t *testing.T) {
 	t.Parallel()
 
 	ps := pubsub.NewLocalPubSub()
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	// No user in context — bare handler without WithTestUser.
 	ts := httptest.NewServer(srv.Handler())
@@ -55,7 +56,7 @@ func TestSSE(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgID int64 = 1
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "u",
@@ -112,7 +113,7 @@ func TestSSE_SelfNotificationDelivered(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgID int64 = 1
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "u",
@@ -165,7 +166,7 @@ func TestSSE_RunnerFilter(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgID int64 = 1
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "u",
@@ -237,7 +238,7 @@ func TestSSE_OrgIsolation(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgA, orgB int64 = 1, 2
-	srv := New(Options{Subscriber: ps})
+	srv := New(Params{Subscriber: ps})
 
 	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
 		ID:    "u",
@@ -299,7 +300,7 @@ func TestSSE_CookieAuth(t *testing.T) {
 
 	ps := pubsub.NewLocalPubSub()
 	const orgID int64 = 1
-	srv := New(Options{
+	srv := New(Params{
 		Subscriber:  ps,
 		OrgResolver: allowOrgResolver("u", orgID),
 	})
@@ -355,7 +356,7 @@ func TestSSE_CookieAuthForbidden(t *testing.T) {
 	t.Parallel()
 
 	ps := pubsub.NewLocalPubSub()
-	srv := New(Options{
+	srv := New(Params{
 		Subscriber:  ps,
 		OrgResolver: allowOrgResolver("u", 1),
 	})
@@ -372,4 +373,79 @@ func TestSSE_CookieAuthForbidden(t *testing.T) {
 	defer resp.Body.Close()
 
 	assert.Equal(t, resp.StatusCode, http.StatusForbidden)
+}
+
+func TestSSE_SubscriptionClosed(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	ps := pubsub.NewLocalPubSub()
+	const orgID int64 = 1
+	srv := New(Params{Subscriber: ps})
+
+	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
+		ID:    "u",
+		OrgID: orgID,
+		Type:  apiauth.AuthTypeApp,
+	}))
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, "GET", ts.URL+"/events", nil)
+	assert.NilError(t, err)
+
+	resp, err := http.DefaultClient.Do(req)
+	assert.NilError(t, err)
+	defer resp.Body.Close()
+
+	assert.Equal(t, resp.StatusCode, http.StatusOK)
+
+	r := sse.NewReader(resp.Body)
+
+	ev, err := r.Read()
+	assert.NilError(t, err)
+	assert.Equal(t, ev.Event, "ready")
+
+	// Act
+	ps.CloseAll()
+
+	// Assert - the response ends cleanly, well before the request timeout.
+	rest, err := io.ReadAll(resp.Body)
+	assert.NilError(t, err)
+	assert.Equal(t, string(rest), "")
+}
+
+func TestSSE_SubscribeAfterCloseAll(t *testing.T) {
+	t.Parallel()
+
+	// Arrange - a pubsub that has ended its subscriptions, as a shutting down
+	// server's has
+	ps := pubsub.NewLocalPubSub()
+	ps.CloseAll()
+	srv := New(Params{Subscriber: ps})
+
+	ts := httptest.NewServer(apiauth.WithTestUser(srv.Handler(), &apiauth.UserInfo{
+		ID:    "u",
+		OrgID: 1,
+		Type:  apiauth.AuthTypeApp,
+	}))
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, "GET", ts.URL+"/events", nil)
+	assert.NilError(t, err)
+
+	// Act
+	resp, err := http.DefaultClient.Do(req)
+	assert.NilError(t, err)
+	defer resp.Body.Close()
+
+	// Assert - the stream fails right away instead of staying open
+	assert.Equal(t, resp.StatusCode, http.StatusInternalServerError)
+	_, err = io.ReadAll(resp.Body)
+	assert.NilError(t, err)
 }

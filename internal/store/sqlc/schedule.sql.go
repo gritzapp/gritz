@@ -7,32 +7,29 @@ package sqlc
 
 import (
 	"context"
-	"database/sql"
 
-	"github.com/lib/pq"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const advanceSchedule = `-- name: AdvanceSchedule :exec
 UPDATE schedules
-SET enabled = $1, next_run_at = $2, last_run_at = $3, last_task_id = $4
-WHERE id = $5 AND org_id = $6
+SET enabled = $1, next_run_at = $2, last_run_at = $3, last_task_id = NULL
+WHERE id = $4 AND org_id = $5
 `
 
 type AdvanceScheduleParams struct {
-	Enabled    bool          `json:"enabled"`
-	NextRunAt  sql.NullTime  `json:"next_run_at"`
-	LastRunAt  sql.NullTime  `json:"last_run_at"`
-	LastTaskID sql.NullInt64 `json:"last_task_id"`
-	ID         int64         `json:"id"`
-	OrgID      int64         `json:"org_id"`
+	Enabled   bool             `json:"enabled"`
+	NextRunAt pgtype.Timestamp `json:"next_run_at"`
+	LastRunAt pgtype.Timestamp `json:"last_run_at"`
+	ID        int64            `json:"id"`
+	OrgID     int64            `json:"org_id"`
 }
 
 func (q *Queries) AdvanceSchedule(ctx context.Context, arg AdvanceScheduleParams) error {
-	_, err := q.db.ExecContext(ctx, advanceSchedule,
+	_, err := q.db.Exec(ctx, advanceSchedule,
 		arg.Enabled,
 		arg.NextRunAt,
 		arg.LastRunAt,
-		arg.LastTaskID,
 		arg.ID,
 		arg.OrgID,
 	)
@@ -42,7 +39,7 @@ func (q *Queries) AdvanceSchedule(ctx context.Context, arg AdvanceScheduleParams
 const claimDueSchedules = `-- name: ClaimDueSchedules :many
 SELECT id, org_id, name,
        cron_expr, timezone, enabled,
-       next_run_at, last_run_at, last_task_id, agent_id, position, prompt
+       next_run_at, last_run_at, last_task_id, agent_id, position
 FROM schedules
 WHERE enabled = TRUE
   AND next_run_at IS NOT NULL
@@ -58,7 +55,7 @@ FOR UPDATE SKIP LOCKED
 // the same schedule. The locks are held until the caller's transaction commits, by which
 // point next_run_at has been advanced past now, so the row is no longer due.
 func (q *Queries) ClaimDueSchedules(ctx context.Context, limit int32) ([]Schedule, error) {
-	rows, err := q.db.QueryContext(ctx, claimDueSchedules, limit)
+	rows, err := q.db.Query(ctx, claimDueSchedules, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -78,14 +75,10 @@ func (q *Queries) ClaimDueSchedules(ctx context.Context, limit int32) ([]Schedul
 			&i.LastTaskID,
 			&i.AgentID,
 			&i.Position,
-			&i.Prompt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -105,7 +98,7 @@ type DeleteAgentSchedulesExceptParams struct {
 }
 
 func (q *Queries) DeleteAgentSchedulesExcept(ctx context.Context, arg DeleteAgentSchedulesExceptParams) error {
-	_, err := q.db.ExecContext(ctx, deleteAgentSchedulesExcept, arg.OrgID, arg.AgentID, pq.Array(arg.KeepIds))
+	_, err := q.db.Exec(ctx, deleteAgentSchedulesExcept, arg.OrgID, arg.AgentID, arg.KeepIds)
 	return err
 }
 
@@ -116,32 +109,61 @@ WHERE org_id = $1
 `
 
 func (q *Queries) DisableSchedules(ctx context.Context, orgID int64) error {
-	_, err := q.db.ExecContext(ctx, disableSchedules, orgID)
+	_, err := q.db.Exec(ctx, disableSchedules, orgID)
 	return err
 }
 
+const getSchedule = `-- name: GetSchedule :one
+SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position
+FROM schedules
+WHERE id = $1 AND org_id = $2
+`
+
+type GetScheduleParams struct {
+	ID    int64 `json:"id"`
+	OrgID int64 `json:"org_id"`
+}
+
+func (q *Queries) GetSchedule(ctx context.Context, arg GetScheduleParams) (Schedule, error) {
+	row := q.db.QueryRow(ctx, getSchedule, arg.ID, arg.OrgID)
+	var i Schedule
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.CronExpr,
+		&i.Timezone,
+		&i.Enabled,
+		&i.NextRunAt,
+		&i.LastRunAt,
+		&i.LastTaskID,
+		&i.AgentID,
+		&i.Position,
+	)
+	return i, err
+}
+
 const insertAgentSchedule = `-- name: InsertAgentSchedule :one
-INSERT INTO schedules (org_id, name, agent_id, position, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, prompt)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO schedules (org_id, name, agent_id, position, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id
 `
 
 type InsertAgentScheduleParams struct {
-	OrgID      int64         `json:"org_id"`
-	Name       string        `json:"name"`
-	AgentID    int64         `json:"agent_id"`
-	Position   int32         `json:"position"`
-	CronExpr   string        `json:"cron_expr"`
-	Timezone   string        `json:"timezone"`
-	Enabled    bool          `json:"enabled"`
-	NextRunAt  sql.NullTime  `json:"next_run_at"`
-	LastRunAt  sql.NullTime  `json:"last_run_at"`
-	LastTaskID sql.NullInt64 `json:"last_task_id"`
-	Prompt     string        `json:"prompt"`
+	OrgID      int64            `json:"org_id"`
+	Name       string           `json:"name"`
+	AgentID    int64            `json:"agent_id"`
+	Position   int32            `json:"position"`
+	CronExpr   string           `json:"cron_expr"`
+	Timezone   string           `json:"timezone"`
+	Enabled    bool             `json:"enabled"`
+	NextRunAt  pgtype.Timestamp `json:"next_run_at"`
+	LastRunAt  pgtype.Timestamp `json:"last_run_at"`
+	LastTaskID pgtype.Int8      `json:"last_task_id"`
 }
 
 func (q *Queries) InsertAgentSchedule(ctx context.Context, arg InsertAgentScheduleParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertAgentSchedule,
+	row := q.db.QueryRow(ctx, insertAgentSchedule,
 		arg.OrgID,
 		arg.Name,
 		arg.AgentID,
@@ -152,7 +174,6 @@ func (q *Queries) InsertAgentSchedule(ctx context.Context, arg InsertAgentSchedu
 		arg.NextRunAt,
 		arg.LastRunAt,
 		arg.LastTaskID,
-		arg.Prompt,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -160,7 +181,7 @@ func (q *Queries) InsertAgentSchedule(ctx context.Context, arg InsertAgentSchedu
 }
 
 const listAgentSchedules = `-- name: ListAgentSchedules :many
-SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position, prompt
+SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position
 FROM schedules
 WHERE org_id = $1 AND agent_id = $2
 ORDER BY position, id
@@ -172,7 +193,7 @@ type ListAgentSchedulesParams struct {
 }
 
 func (q *Queries) ListAgentSchedules(ctx context.Context, arg ListAgentSchedulesParams) ([]Schedule, error) {
-	rows, err := q.db.QueryContext(ctx, listAgentSchedules, arg.OrgID, arg.AgentID)
+	rows, err := q.db.Query(ctx, listAgentSchedules, arg.OrgID, arg.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -192,14 +213,10 @@ func (q *Queries) ListAgentSchedules(ctx context.Context, arg ListAgentSchedules
 			&i.LastTaskID,
 			&i.AgentID,
 			&i.Position,
-			&i.Prompt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -208,14 +225,14 @@ func (q *Queries) ListAgentSchedules(ctx context.Context, arg ListAgentSchedules
 }
 
 const listOrgAgentSchedules = `-- name: ListOrgAgentSchedules :many
-SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position, prompt
+SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position
 FROM schedules
 WHERE org_id = $1
 ORDER BY agent_id, position, id
 `
 
 func (q *Queries) ListOrgAgentSchedules(ctx context.Context, orgID int64) ([]Schedule, error) {
-	rows, err := q.db.QueryContext(ctx, listOrgAgentSchedules, orgID)
+	rows, err := q.db.Query(ctx, listOrgAgentSchedules, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -235,14 +252,10 @@ func (q *Queries) ListOrgAgentSchedules(ctx context.Context, orgID int64) ([]Sch
 			&i.LastTaskID,
 			&i.AgentID,
 			&i.Position,
-			&i.Prompt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -251,7 +264,7 @@ func (q *Queries) ListOrgAgentSchedules(ctx context.Context, orgID int64) ([]Sch
 }
 
 const lockAgentSchedules = `-- name: LockAgentSchedules :many
-SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position, prompt
+SELECT id, org_id, name, cron_expr, timezone, enabled, next_run_at, last_run_at, last_task_id, agent_id, position
 FROM schedules
 WHERE org_id = $1 AND agent_id = $2
 FOR UPDATE
@@ -265,7 +278,7 @@ type LockAgentSchedulesParams struct {
 // Locks the agent's schedules until the transaction ends. Saving or deleting
 // an agent takes these locks before the agent's, in the scheduler's order.
 func (q *Queries) LockAgentSchedules(ctx context.Context, arg LockAgentSchedulesParams) ([]Schedule, error) {
-	rows, err := q.db.QueryContext(ctx, lockAgentSchedules, arg.OrgID, arg.AgentID)
+	rows, err := q.db.Query(ctx, lockAgentSchedules, arg.OrgID, arg.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -285,14 +298,10 @@ func (q *Queries) LockAgentSchedules(ctx context.Context, arg LockAgentSchedules
 			&i.LastTaskID,
 			&i.AgentID,
 			&i.Position,
-			&i.Prompt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -300,38 +309,59 @@ func (q *Queries) LockAgentSchedules(ctx context.Context, arg LockAgentSchedules
 	return items, nil
 }
 
+const setScheduleLastTask = `-- name: SetScheduleLastTask :exec
+UPDATE schedules
+SET last_task_id = $1
+WHERE id = $2 AND org_id = $3 AND last_run_at = $4
+`
+
+type SetScheduleLastTaskParams struct {
+	LastTaskID pgtype.Int8      `json:"last_task_id"`
+	ID         int64            `json:"id"`
+	OrgID      int64            `json:"org_id"`
+	LastRunAt  pgtype.Timestamp `json:"last_run_at"`
+}
+
+func (q *Queries) SetScheduleLastTask(ctx context.Context, arg SetScheduleLastTaskParams) error {
+	_, err := q.db.Exec(ctx, setScheduleLastTask,
+		arg.LastTaskID,
+		arg.ID,
+		arg.OrgID,
+		arg.LastRunAt,
+	)
+	return err
+}
+
 const updateAgentSchedule = `-- name: UpdateAgentSchedule :execrows
 UPDATE schedules
-SET name = $1, position = $2, cron_expr = $3, timezone = $4, enabled = $5, prompt = $6,
-    next_run_at = $7, last_run_at = $8, last_task_id = $9
-WHERE id = $10 AND agent_id = $11 AND org_id = $12
+SET name = $1, position = $2, cron_expr = $3, timezone = $4, enabled = $5,
+    next_run_at = $6, last_run_at = $7, last_task_id = $8
+WHERE id = $9 AND agent_id = $10 AND org_id = $11
 `
 
 type UpdateAgentScheduleParams struct {
-	Name       string        `json:"name"`
-	Position   int32         `json:"position"`
-	CronExpr   string        `json:"cron_expr"`
-	Timezone   string        `json:"timezone"`
-	Enabled    bool          `json:"enabled"`
-	Prompt     string        `json:"prompt"`
-	NextRunAt  sql.NullTime  `json:"next_run_at"`
-	LastRunAt  sql.NullTime  `json:"last_run_at"`
-	LastTaskID sql.NullInt64 `json:"last_task_id"`
-	ID         int64         `json:"id"`
-	AgentID    int64         `json:"agent_id"`
-	OrgID      int64         `json:"org_id"`
+	Name       string           `json:"name"`
+	Position   int32            `json:"position"`
+	CronExpr   string           `json:"cron_expr"`
+	Timezone   string           `json:"timezone"`
+	Enabled    bool             `json:"enabled"`
+	NextRunAt  pgtype.Timestamp `json:"next_run_at"`
+	LastRunAt  pgtype.Timestamp `json:"last_run_at"`
+	LastTaskID pgtype.Int8      `json:"last_task_id"`
+	ID         int64            `json:"id"`
+	AgentID    int64            `json:"agent_id"`
+	OrgID      int64            `json:"org_id"`
 }
 
 // Matches the schedule by its agent too, so a save can't take over another
 // agent's schedule.
 func (q *Queries) UpdateAgentSchedule(ctx context.Context, arg UpdateAgentScheduleParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateAgentSchedule,
+	result, err := q.db.Exec(ctx, updateAgentSchedule,
 		arg.Name,
 		arg.Position,
 		arg.CronExpr,
 		arg.Timezone,
 		arg.Enabled,
-		arg.Prompt,
 		arg.NextRunAt,
 		arg.LastRunAt,
 		arg.LastTaskID,
@@ -342,5 +372,5 @@ func (q *Queries) UpdateAgentSchedule(ctx context.Context, arg UpdateAgentSchedu
 	if err != nil {
 		return 0, err
 	}
-	return result.RowsAffected()
+	return result.RowsAffected(), nil
 }

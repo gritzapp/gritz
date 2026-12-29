@@ -1,81 +1,109 @@
-// Package archiver runs a periodic background loop that archives terminal
-// tasks whose auto_archive deadline has elapsed.
+// Package archiver archives terminal tasks whose auto_archive deadline has
+// elapsed, from a periodic tick job.
 //
-// The worker is a single goroutine; each tick it asks the store for a small
-// batch of due tasks and archives them through the same transactional path
-// the manual ArchiveTask handler uses, so the same "change" notification fires
-// and the archive event reaches the task's runner, which destroys its sandbox.
+// Each tick job asks the store for a small batch of due tasks and archives
+// them through the task service, like the manual ArchiveTask handler, so the
+// same "change" notification fires and the archive event reaches the task's
+// runner, which destroys its sandbox.
 package archiver
 
 import (
 	"cmp"
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
-	"github.com/gritzapp/gritz/internal/model"
-	"github.com/gritzapp/gritz/internal/server/pubsub"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
+	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
+	"github.com/riverqueue/river"
+	"go.uber.org/fx"
 )
 
-// DefaultInterval is how often the archiver tick fires when no override is set.
+// DefaultInterval is how often a tick job is inserted when no override is set.
 const DefaultInterval = time.Minute
 
 // DefaultBatchSize is the maximum number of tasks archived per tick.
 const DefaultBatchSize = 100
 
-// Archiver periodically archives terminal tasks past their auto_archive deadline.
+// TickArgs is the periodic tick job's args: a job archives one batch of due
+// tasks.
+type TickArgs struct{}
+
+// Kind names the job kind.
+func (TickArgs) Kind() string { return "archive_tasks" }
+
+// InsertOpts puts tick jobs on the archive queue with a single attempt: the
+// next tick is the retry, and the tasks a failed tick left stay due.
+func (TickArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobqueue.QueueArchive, MaxAttempts: 1}
+}
+
+// Archiver is the tick job's worker: it archives terminal tasks past their
+// auto_archive deadline.
 type Archiver struct {
+	river.WorkerDefaults[TickArgs]
+
 	store     *store.Store
-	publisher pubsub.Publisher
+	tasks     *taskservice.Service
 	interval  time.Duration
 	batchSize int
 	log       *slog.Logger
 }
 
-// Options configures the Archiver.
-type Options struct {
-	Store     *store.Store
-	Publisher pubsub.Publisher
+// Params are the Archiver's dependencies.
+type Params struct {
+	fx.In
+
+	Config Config
+	Store  *store.Store
+	Tasks  *taskservice.Service
+	Log    *slog.Logger `optional:"true"`
+}
+
+// Config is the Archiver's settings. Interval and BatchSize fall back to
+// DefaultInterval / DefaultBatchSize when unset.
+type Config struct {
 	Interval  time.Duration
 	BatchSize int
-	Log       *slog.Logger
 }
 
-// New returns a new Archiver. Store is required; Publisher is optional (no
-// SSE notifications are emitted if nil). Interval and BatchSize fall back to
-// DefaultInterval / DefaultBatchSize when unset.
-func New(opts Options) *Archiver {
-	return &Archiver{
-		store:     opts.Store,
-		publisher: opts.Publisher,
-		interval:  cmp.Or(opts.Interval, DefaultInterval),
-		batchSize: cmp.Or(opts.BatchSize, DefaultBatchSize),
-		log:       cmp.Or(opts.Log, slog.Default()),
+// New returns a new Archiver. Store and Tasks are required.
+func New(params Params) *Archiver {
+	if params.Store == nil || params.Tasks == nil {
+		panic("archiver: New requires a Store and Tasks")
 	}
-}
-
-// Run blocks until ctx is cancelled, calling Tick at the configured interval.
-func (a *Archiver) Run(ctx context.Context) error {
-	t := time.NewTicker(a.interval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-t.C:
-			if err := a.Tick(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				a.log.Error("archiver tick failed", "err", err)
-			}
-		}
+	a := &Archiver{
+		store:     params.Store,
+		tasks:     params.Tasks,
+		interval:  cmp.Or(params.Config.Interval, DefaultInterval),
+		batchSize: cmp.Or(params.Config.BatchSize, DefaultBatchSize),
+		log:       cmp.Or(params.Log, slog.With("component", "archiver")),
 	}
+	return a
 }
 
-// Tick performs one batch of archive work. Exported so tests (and ad-hoc
-// callers) can drive the loop deterministically.
+// PeriodicJob returns the tick job, which inserts TickArgs, on their
+// InsertOpts, every interval. The Archiver works it.
+func (a *Archiver) PeriodicJob() *river.PeriodicJob {
+	return river.NewPeriodicJob(
+		river.PeriodicInterval(a.interval),
+		func() (river.JobArgs, *river.InsertOpts) { return TickArgs{}, nil },
+		nil,
+	)
+}
+
+// Work runs one Tick.
+func (a *Archiver) Work(ctx context.Context, _ *river.Job[TickArgs]) error {
+	return a.Tick(ctx)
+}
+
+// Timeout caps each tick job. A tick archives a bounded batch.
+func (a *Archiver) Timeout(*river.Job[TickArgs]) time.Duration { return time.Minute }
+
+// Tick performs one batch of archive work. Exported so tests can drive it
+// deterministically.
 func (a *Archiver) Tick(ctx context.Context) error {
 	due, err := a.store.ListTasksDueForArchive(ctx, nil, a.batchSize)
 	if err != nil {
@@ -104,62 +132,12 @@ func (a *Archiver) Tick(ctx context.Context) error {
 	return nil
 }
 
-// archive runs the same transactional archive flow as ArchiveTask. The version
-// is read from the candidate list; if it no longer matches (because the task
-// was restarted or already archived between the list and the update), the
-// archive is skipped silently.
+// archive auto-archives the task through the task service. The version is
+// read from the candidate list; if it no longer matches (because the task was
+// restarted or already archived between the list and the update), the archive
+// is skipped silently.
 func (a *Archiver) archive(ctx context.Context, due store.TaskDueForArchive) (bool, error) {
-	err := a.store.WithTx(ctx, nil, func(tx *sql.Tx) error {
-		t, err := a.store.GetTaskForUpdate(ctx, tx, due.ID, due.OrgID)
-		if err != nil {
-			return err
-		}
-		if t.Archived || t.Version != due.Version {
-			return errSkip
-		}
-		from := t.Status
-		if !t.Archive() {
-			return errSkip
-		}
-		if err := a.store.UpdateTask(ctx, tx, t); err != nil {
-			return err
-		}
-		// The auto-archive is a runner-side (server worker) action, not a user
-		// one, so the lifecycle event's actor is the runner.
-		if err := a.store.CreateEvent(ctx, tx, &model.Event{
-			TaskID: t.ID,
-			OrgID:  t.OrgID,
-			Payload: &model.LifecyclePayload{
-				Kind:       model.LifecycleKindAutoArchived,
-				Actor:      model.RunnerActor,
-				FromStatus: from.Label(),
-				ToStatus:   t.Status.Label(),
-			},
-		}); err != nil {
-			return err
-		}
-		return tx.Commit()
+	return a.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (bool, error) {
+		return tx.AutoArchive(ctx, taskservice.Ref{ID: due.ID, OrgID: due.OrgID}, due.Version)
 	})
-	if errors.Is(err, errSkip) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if a.publisher != nil {
-		if err := a.publisher.Publish(ctx, model.Notification{
-			Type: "change",
-			Resources: []model.NotificationResource{
-				{Action: "archived", Type: "task", ID: due.ID},
-				{Action: "appended", Type: "task_events", ID: due.ID},
-			},
-			OrgID: due.OrgID,
-			Time:  time.Now(),
-		}); err != nil {
-			a.log.Warn("failed to publish archive notification", "id", due.ID, "err", err)
-		}
-	}
-	return true, nil
 }
-
-var errSkip = errors.New("archiver: skip task")

@@ -81,7 +81,12 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 			if err := sw.Write(sse.Event{Event: "keepalive"}); err != nil {
 				return
 			}
-		case n := <-ch:
+		case n, ok := <-ch:
+			if !ok {
+				// The subscription ended; end the response so the client
+				// reconnects and resyncs.
+				return
+			}
 			if runner != "" && n.Runner != runner {
 				continue
 			}

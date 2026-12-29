@@ -82,13 +82,12 @@ export const openShell = GritzService.method.openShell;
 export const resetSandbox = GritzService.method.resetSandbox;
 
 /**
- * Called by the agent's `report` tool in a task's sandbox. Each entry of type
- * `llm` is added to the task as a report event; entries of other types are
- * ignored.
+ * Called by the `reply` tool of the agent in a task's sandbox. Adds a message
+ * from the task to its own timeline. Only the task's own token may call it.
  *
- * @generated from rpc gritz.v1.GritzService.UploadLogs
+ * @generated from rpc gritz.v1.GritzService.Reply
  */
-export const uploadLogs = GritzService.method.uploadLogs;
+export const reply = GritzService.method.reply;
 
 /**
  * Called by the driver in a task's sandbox to ship the task's log.
@@ -111,6 +110,11 @@ export const createLink = GritzService.method.createLink;
  * @generated from rpc gritz.v1.GritzService.ListLinks
  */
 export const listLinks = GritzService.method.listLinks;
+
+/**
+ * @generated from rpc gritz.v1.GritzService.DisableLink
+ */
+export const disableLink = GritzService.method.disableLink;
 
 /**
  * @generated from rpc gritz.v1.GritzService.ListExternalEvents
@@ -247,6 +251,24 @@ export const getOrgSettings = GritzService.method.getOrgSettings;
 export const generateAtlassianWebhookSecret = GritzService.method.generateAtlassianWebhookSecret;
 
 /**
+ * AddPagerDutyWebhook stores a PagerDuty v3 webhook subscription's signing
+ * secret for the org. It fails with `invalid_argument` without a label or a
+ * secret, and with `resource_exhausted` when the org already has 20.
+ *
+ * @generated from rpc gritz.v1.GritzService.AddPagerDutyWebhook
+ */
+export const addPagerDutyWebhook = GritzService.method.addPagerDutyWebhook;
+
+/**
+ * DeletePagerDutyWebhook removes one of the org's PagerDuty webhook secrets.
+ * Deliveries signed only with it are refused from then on. Deleting an id
+ * the org doesn't have succeeds and changes nothing.
+ *
+ * @generated from rpc gritz.v1.GritzService.DeletePagerDutyWebhook
+ */
+export const deletePagerDutyWebhook = GritzService.method.deletePagerDutyWebhook;
+
+/**
  * @generated from rpc gritz.v1.GritzService.GetEventTypes
  */
 export const getEventTypes = GritzService.method.getEventTypes;
@@ -307,3 +329,11 @@ export const updateAgent = GritzService.method.updateAgent;
  * @generated from rpc gritz.v1.GritzService.DeleteAgent
  */
 export const deleteAgent = GritzService.method.deleteAgent;
+
+/**
+ * FireSchedule routes one schedule.fired event of the schedule, as an
+ * occurrence would, without moving its next or last run. Requires org.write.
+ *
+ * @generated from rpc gritz.v1.GritzService.FireSchedule
+ */
+export const fireSchedule = GritzService.method.fireSchedule;

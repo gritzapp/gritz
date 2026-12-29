@@ -44,18 +44,24 @@ func TestSchemaRegistration(t *testing.T) {
 		},
 	})
 
-	// label_added also registers.
-	_, ok = reg.EventTypeFor("atlassian", EventTypeLabelAdded)
+	// label_added matches on the added label; like every issue event, it also
+	// carries the issue's priority and reporter.
+	def, ok = reg.EventTypeFor("atlassian", EventTypeLabelAdded)
 	assert.Assert(t, ok, "EventTypeFor(atlassian, %q) = _, false; want hit", EventTypeLabelAdded)
-
-	// issue_assigned matches on the new assignee's account id.
-	def, ok = reg.EventTypeFor("atlassian", EventTypeIssueAssigned)
-	assert.Assert(t, ok, "EventTypeFor(atlassian, %q) = _, false; want hit", EventTypeIssueAssigned)
 	var keys []string
 	for _, a := range def.Attrs {
 		keys = append(keys, a.Key)
 	}
-	assert.DeepEqual(t, keys, []string{"body", "url", "assignee", "user"})
+	assert.DeepEqual(t, keys, []string{"body", "url", "label", "priority", "reporter", "user"})
+
+	// issue_assigned matches on the new assignee's account id.
+	def, ok = reg.EventTypeFor("atlassian", EventTypeIssueAssigned)
+	assert.Assert(t, ok, "EventTypeFor(atlassian, %q) = _, false; want hit", EventTypeIssueAssigned)
+	keys = nil
+	for _, a := range def.Attrs {
+		keys = append(keys, a.Key)
+	}
+	assert.DeepEqual(t, keys, []string{"body", "url", "assignee", "priority", "reporter", "user"})
 
 	// issue_created carries the labels and assignee the issue was created with.
 	def, ok = reg.EventTypeFor("atlassian", EventTypeIssueCreated)
@@ -64,7 +70,7 @@ func TestSchemaRegistration(t *testing.T) {
 	for _, a := range def.Attrs {
 		keys = append(keys, a.Key)
 	}
-	assert.DeepEqual(t, keys, []string{"body", "url", "label", "assignee", "user"})
+	assert.DeepEqual(t, keys, []string{"body", "url", "label", "assignee", "priority", "reporter", "user"})
 
 	// issue_status_changed matches on the new and previous status names.
 	def, ok = reg.EventTypeFor("atlassian", EventTypeIssueStatusChanged)
@@ -73,7 +79,7 @@ func TestSchemaRegistration(t *testing.T) {
 	for _, a := range def.Attrs {
 		keys = append(keys, a.Key)
 	}
-	assert.DeepEqual(t, keys, []string{"body", "url", "status", "from", "user"})
+	assert.DeepEqual(t, keys, []string{"body", "url", "status", "from", "priority", "reporter", "user"})
 }
 
 func TestLinkTypeCanonical(t *testing.T) {

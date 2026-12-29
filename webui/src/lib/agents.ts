@@ -2,7 +2,13 @@ import { create } from '@bufbuild/protobuf'
 import { createConnectQueryKey } from '@connectrpc/connect-query'
 import { useQueryClient } from '@tanstack/react-query'
 import { getAgent, listAgents } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
-import { type Agent, type AgentLink, AgentSchema, type EventTypeDef } from '@/gen/gritz/v1/gritz_pb'
+import {
+  type Agent,
+  type AgentLink,
+  AgentSchema,
+  type AgentSchedule,
+  type EventTypeDef,
+} from '@/gen/gritz/v1/gritz_pb'
 import { autoArchiveSelectValue, durationFromAutoArchiveSelect } from '@/lib/duration'
 import { browserTimezone, DEFAULT_CRON } from '@/lib/schedule'
 
@@ -54,7 +60,7 @@ export interface TriggerDraft {
   yieldTo: string
   // A link kind of the agent, or '' for none.
   link: string
-  // An instruction after the agent's prompt, or '' for none.
+  // A message after the agent's prompt, or '' for none.
   prompt: string
 }
 
@@ -77,19 +83,24 @@ export interface LinkKindDraft {
   // Event types of the link type's source; with none, the kind delivers
   // nothing.
   events: LinkEventDraft[]
+  // URLs of the link type every task of the agent is linked to when it is
+  // created, one row each as typed. In a gritz.schedule kind each is one of
+  // the agent's schedules: a saved one's URL, or an unsaved one's reference
+  // URL (see scheduleUrl).
+  autolink: string[]
 }
 
 // ScheduleDraft is a schedule as the agent editor edits it. id is the saved
 // schedule's decimal ID, or '' for one the save adds; it is a string so the
-// draft stays JSON-comparable.
+// draft stays JSON-comparable. ref names an unsaved schedule within the save,
+// for the autolink entries that point at it, and is '' for a saved one.
 export interface ScheduleDraft {
   id: string
+  ref: string
   name: string
   cronExpr: string
   timezone: string
   enabled: boolean
-  // An instruction after the agent's prompt, or '' for none.
-  prompt: string
 }
 
 // MonogramStyle is how an agent's monogram is customised. An undefined hue is
@@ -153,11 +164,11 @@ export const emptyTrigger: TriggerDraft = {
 export function emptySchedule(): ScheduleDraft {
   return {
     id: '',
+    ref: newScheduleRef(),
     name: '',
     cronExpr: DEFAULT_CRON,
     timezone: browserTimezone(),
     enabled: true,
-    prompt: '',
   }
 }
 
@@ -167,6 +178,7 @@ export const emptyLinkKind: LinkKindDraft = {
   claim: '',
   description: '',
   events: [],
+  autolink: [],
 }
 
 export function agentFormValues(agent: Agent): AgentFormValues {
@@ -193,14 +205,7 @@ export function agentFormValues(agent: Agent): AgentFormValues {
       link: t.link,
       prompt: t.prompt,
     })),
-    schedules: agent.schedules.map((s) => ({
-      id: String(s.id),
-      name: s.name,
-      cronExpr: s.cronExpr,
-      timezone: s.timezone,
-      enabled: s.enabled,
-      prompt: s.prompt,
-    })),
+    schedules: agent.schedules.map(scheduleDraft),
     links: agent.links.map((l) => ({
       type: l.type,
       kind: l.kind,
@@ -217,20 +222,42 @@ export function agentFormValues(agent: Agent): AgentFormValues {
         public: e.public,
         wake: e.wake,
       })),
+      autolink: [...l.autolink],
     })),
+  }
+}
+
+// scheduleDraft is a saved schedule as the editor edits it.
+export function scheduleDraft(s: AgentSchedule): ScheduleDraft {
+  return {
+    id: String(s.id),
+    ref: '',
+    name: s.name,
+    cronExpr: s.cronExpr,
+    timezone: s.timezone,
+    enabled: s.enabled,
   }
 }
 
 // agentCloneValues is the new-agent draft that copies agent: everything the
 // editor edits, named "<name> (copy)". Its schedules lose their ids, so saving
 // adds new ones rather than taking over the original's, and with them their
-// run state.
+// run state. Each gets a ref, and the autolink entries that point at the
+// original schedule point at its copy instead.
 export function agentCloneValues(agent: Agent): AgentFormValues {
   const values = agentFormValues(agent)
+  const schedules = values.schedules.map((s) => ({ ...s, id: '', ref: newScheduleRef() }))
+  const copies = new Map(
+    values.schedules.map((s, i) => [scheduleUrl(s), scheduleUrl(schedules[i])]),
+  )
   return {
     ...values,
     name: `${agent.name} (copy)`,
-    schedules: values.schedules.map((s) => ({ ...s, id: '' })),
+    schedules,
+    links: values.links.map((l) => ({
+      ...l,
+      autolink: l.autolink.map((url) => copies.get(url) ?? url),
+    })),
   }
 }
 
@@ -264,11 +291,11 @@ export function buildAgent(values: AgentFormValues, id: bigint): Agent {
     })),
     schedules: values.schedules.map((s) => ({
       id: s.id ? BigInt(s.id) : 0n,
+      ref: s.ref,
       name: s.name.trim(),
       cronExpr: s.cronExpr.trim(),
       timezone: s.timezone,
       enabled: s.enabled,
-      prompt: s.prompt,
     })),
     links: values.links.map((l) => ({
       type: l.type,
@@ -286,8 +313,66 @@ export function buildAgent(values: AgentFormValues, id: bigint): Agent {
         public: e.public,
         wake: e.wake,
       })),
+      autolink: l.autolink.map((url) => url.trim()),
     })),
   })
+}
+
+// The link type of a schedule, and the URL prefixes of a saved schedule and
+// of a reference to an unsaved one in an autolink entry.
+export const SCHEDULE_LINK_TYPE = 'gritz.schedule'
+const SCHEDULE_URL_PREFIX = 'gritz://schedule/'
+const REFERENCE_URL_PREFIX = 'gritz://reference/'
+
+// Refs only need to be unique within one save, and every unsaved schedule of
+// a draft gets its ref here.
+let scheduleRefSeq = 0
+function newScheduleRef(): string {
+  return `s${++scheduleRefSeq}`
+}
+
+// scheduleUrl is the autolink entry that names a schedule: a saved one's URL,
+// or an unsaved one's reference URL, which the save replaces with its URL.
+export function scheduleUrl(s: Pick<ScheduleDraft, 'id' | 'ref'>): string {
+  return s.id ? SCHEDULE_URL_PREFIX + s.id : REFERENCE_URL_PREFIX + s.ref
+}
+
+// scheduleName is how a schedule is referred to: its name, or "schedule 42"
+// when unnamed and saved, "new schedule" when unnamed and unsaved.
+export function scheduleName(s: Pick<ScheduleDraft, 'id' | 'name'>): string {
+  return s.name.trim() || (s.id ? `schedule ${s.id}` : 'new schedule')
+}
+
+// autolinkLabel is how an autolink entry reads: the name of the schedule it
+// names, or the URL itself.
+export function autolinkLabel(
+  url: string,
+  schedules: Pick<ScheduleDraft, 'id' | 'ref' | 'name'>[],
+): string {
+  const s = schedules.find((s) => scheduleUrl(s) === url)
+  return s ? scheduleName(s) : url
+}
+
+// AUTOLINK_PLACEHOLDERS are example URLs of the link types, for an autolink
+// row's input.
+const AUTOLINK_PLACEHOLDERS: Record<string, string> = {
+  'github.pr': 'https://github.com/owner/repo/pull/1',
+  'github.issue': 'https://github.com/owner/repo/issues/1',
+  'github.workflow_run': 'https://github.com/owner/repo/actions/runs/1',
+  'jira.issue': 'https://your-domain.atlassian.net/browse/PROJ-1',
+  'pagerduty.incident': 'https://your-subdomain.pagerduty.com/incidents/Q1ABCDEF',
+}
+
+export function autolinkPlaceholder(linkType: string): string {
+  return AUTOLINK_PLACEHOLDERS[linkType] ?? 'https://'
+}
+
+// withoutAutolink drops the autolink entries equal to url from every kind, as
+// removing the schedule it names does.
+export function withoutAutolink(links: LinkKindDraft[], url: string): LinkKindDraft[] {
+  return links.map((l) =>
+    l.autolink.includes(url) ? { ...l, autolink: l.autolink.filter((u) => u !== url) } : l,
+  )
 }
 
 // splitClaims parses a comma- or space-separated list of claim names.
@@ -319,6 +404,24 @@ export function triggerLinkKinds(
     .map(linkKindName)
 }
 
+// The source of gritz's own events, and the event a schedule emits on each
+// occurrence.
+export const GRITZ_SOURCE = 'gritz'
+export const SCHEDULE_FIRED = 'schedule.fired'
+
+// scheduleTrigger is the trigger adding a schedule adds: every schedule.fired
+// of the agent, with no condition.
+export const scheduleTrigger: TriggerDraft = {
+  ...emptyTrigger,
+  source: GRITZ_SOURCE,
+  type: SCHEDULE_FIRED,
+}
+
+// isScheduleTrigger reports whether trigger is on schedule.fired.
+export function isScheduleTrigger(trigger: TriggerDraft): boolean {
+  return trigger.source === GRITZ_SOURCE && trigger.type === SCHEDULE_FIRED
+}
+
 // agentFormError returns why the draft can't be saved, or null. The server
 // validates the agent fully; this only catches incomplete rows and duplicate
 // kinds before sending.
@@ -336,6 +439,9 @@ export function agentFormError(values: AgentFormValues): string | null {
     return 'Every schedule needs a cron expression.'
   }
   if (values.links.some((l) => !l.type)) return 'Every link kind needs a link type.'
+  if (values.links.some((l) => l.autolink.some((url) => !url.trim()))) {
+    return 'Every autolink entry needs a URL.'
+  }
   const kinds = values.links.map(linkKindName)
   const dup = kinds.find((k, i) => kinds.indexOf(k) !== i)
   if (dup) return `Link kind "${dup}" is defined twice; give one of them a kind name.`

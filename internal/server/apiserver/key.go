@@ -11,6 +11,8 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/protoconv"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 )
 
 func (s *Server) CreateKey(ctx context.Context, req *gritzv1.CreateKeyRequest) (*gritzv1.CreateKeyResponse, error) {
@@ -52,7 +54,7 @@ func (s *Server) CreateKey(ctx context.Context, req *gritzv1.CreateKeyRequest) (
 		Time:      time.Now(),
 	})
 	return &gritzv1.CreateKeyResponse{
-		Key:      key.Proto(),
+		Key:      protoconv.KeyToProto(key),
 		RawToken: rawKey,
 	}, nil
 }
@@ -67,7 +69,7 @@ func (s *Server) ListKeys(ctx context.Context, req *gritzv1.ListKeysRequest) (*g
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	return &gritzv1.ListKeysResponse{
-		Keys: model.ProtoMap(keys),
+		Keys: slicex.Map(keys, protoconv.KeyToProto),
 	}, nil
 }
 

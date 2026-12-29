@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"context"
-	"database/sql"
 	"sync"
 	"testing"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -35,8 +35,9 @@ func TestAdvanceSchedule(t *testing.T) {
 			org := teststore.CreateOrg(t, s, nil)
 			ctx := t.Context()
 			next := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Microsecond)
+			prev := teststore.CreateTask(t, s, org, nil)
 			agent := teststore.CreateAgent(t, s, org, &model.Agent{Schedules: []*model.Schedule{
-				{CronExpr: "0 9 * * *", Timezone: "UTC", Enabled: true, NextRunAt: &next},
+				{CronExpr: "0 9 * * *", Timezone: "UTC", Enabled: true, NextRunAt: &next, LastTaskID: &prev.ID},
 			}})
 			sched := agent.Schedules[0]
 			task := teststore.CreateTask(t, s, org, nil)
@@ -44,27 +45,36 @@ func TestAdvanceSchedule(t *testing.T) {
 
 			// Act
 			err := s.AdvanceSchedule(ctx, nil, sched.ID, org.OrgID, store.ScheduleAdvance{
-				NextRunAt:  tt.next,
-				LastRunAt:  &firedAt,
-				LastTaskID: &task.ID,
+				NextRunAt: tt.next,
+				LastRunAt: &firedAt,
 			})
 
-			// Assert - the fire is recorded: next_run_at, last_run_at,
-			// last_task_id, and enabled only with a next occurrence.
+			// Assert - the fire is recorded: next_run_at, last_run_at, enabled
+			// only with a next occurrence, and the previous fire's task cleared.
 			assert.NilError(t, err)
+			want := &model.Schedule{
+				ID:        sched.ID,
+				OrgID:     org.OrgID,
+				AgentID:   agent.ID,
+				CronExpr:  "0 9 * * *",
+				Timezone:  "UTC",
+				Enabled:   tt.enabled,
+				NextRunAt: tt.next,
+				LastRunAt: &firedAt,
+			}
 			got, err := s.GetAgent(ctx, nil, org.OrgID, agent.ID)
 			assert.NilError(t, err)
-			assert.DeepEqual(t, got.Schedules, []*model.Schedule{{
-				ID:         sched.ID,
-				OrgID:      org.OrgID,
-				AgentID:    agent.ID,
-				CronExpr:   "0 9 * * *",
-				Timezone:   "UTC",
-				Enabled:    tt.enabled,
-				NextRunAt:  tt.next,
-				LastRunAt:  &firedAt,
-				LastTaskID: &task.ID,
-			}})
+			assert.DeepEqual(t, got.Schedules, []*model.Schedule{want})
+
+			// Act - the task of an earlier fire, then of this one.
+			assert.NilError(t, s.SetScheduleLastTask(ctx, nil, org.OrgID, sched.ID, firedAt.Add(-time.Hour), prev.ID))
+			assert.NilError(t, s.SetScheduleLastTask(ctx, nil, org.OrgID, sched.ID, firedAt, task.ID))
+
+			// Assert - only this fire's task is recorded.
+			want.LastTaskID = &task.ID
+			got, err = s.GetAgent(ctx, nil, org.OrgID, agent.ID)
+			assert.NilError(t, err)
+			assert.DeepEqual(t, got.Schedules, []*model.Schedule{want})
 		})
 	}
 }
@@ -99,11 +109,11 @@ func TestClaimDueSchedules_Concurrent(t *testing.T) {
 	}
 	agent := teststore.CreateAgent(t, s, org, &model.Agent{Schedules: scheds})
 	t.Cleanup(func() {
-		assert.NilError(t, s.WithTx(context.Background(), nil, func(tx *sql.Tx) error {
+		assert.NilError(t, s.WithTx(context.Background(), nil, func(tx pgx.Tx) error {
 			if err := s.DeleteAgent(context.Background(), tx, org.OrgID, agent.ID); err != nil {
 				return err
 			}
-			return tx.Commit()
+			return tx.Commit(context.Background())
 		}))
 	})
 	want := map[int64]bool{}
@@ -123,7 +133,7 @@ func TestClaimDueSchedules_Concurrent(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		err1 = s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+		err1 = s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 			var e error
 			claim1, e = s.ClaimDueSchedules(ctx, tx, n/2)
 			close(claimed1)
@@ -134,7 +144,7 @@ func TestClaimDueSchedules_Concurrent(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		<-claimed1 // claim only once caller 1 holds its locks
-		err2 = s.WithTx(ctx, nil, func(tx *sql.Tx) error {
+		err2 = s.WithTx(ctx, nil, func(tx pgx.Tx) error {
 			var e error
 			claim2, e = s.ClaimDueSchedules(ctx, tx, n/2)
 			close(claimed2)

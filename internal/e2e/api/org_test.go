@@ -118,6 +118,7 @@ func TestAddAndListOrgMembers(t *testing.T) {
 	// Assert
 	assert.NilError(t, err)
 	assert.Equal(t, resp.Member.Role, "member")
+	assert.Assert(t, resp.Member.CreatedAt != nil)
 	assert.Assert(t, cmp.Len(h.Org.ListOrgMembers(&gritzv1.ListOrgMembersRequest{}), 2))
 }
 

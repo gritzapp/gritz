@@ -95,8 +95,8 @@ func TestCreateTask_UsesServerURL(t *testing.T) {
 	client := &gritzclient.ClientMock{
 		CreateTaskFunc: func(ctx context.Context, req *gritzv1.CreateTaskRequest) (*gritzv1.CreateTaskResponse, error) {
 			assert.Equal(t, req.AgentId, int64(5))
-			assert.Equal(t, len(req.Instructions), 1)
-			assert.Equal(t, req.Instructions[0].Text, "do it")
+			assert.Equal(t, len(req.Messages), 1)
+			assert.Equal(t, req.Messages[0].Text, "do it")
 			return &gritzv1.CreateTaskResponse{
 				Task: &gritzv1.Task{
 					Id:        42,
@@ -115,8 +115,8 @@ func TestCreateTask_UsesServerURL(t *testing.T) {
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name: "create_task",
 		Arguments: map[string]any{
-			"agent_id":    5,
-			"instruction": "do it",
+			"agent_id": 5,
+			"message":  "do it",
 		},
 	})
 	assert.NilError(t, err)
@@ -158,8 +158,8 @@ func TestGetTask_EventNative(t *testing.T) {
 			assert.Equal(t, len(req.Types), 0)
 			return &gritzv1.ListEventsByTaskResponse{
 				Events: []*gritzv1.Event{
-					{Id: 1, TaskId: 7, Payload: &gritzv1.Event_Instruction{
-						Instruction: &gritzv1.InstructionPayload{Text: "do it"},
+					{Id: 1, TaskId: 7, Payload: &gritzv1.Event_Message{
+						Message: &gritzv1.MessagePayload{Text: "do it", Actor: &gritzv1.Actor{Kind: "user", Name: "alice"}},
 					}},
 					{Id: 2, TaskId: 7, Payload: &gritzv1.Event_Command{
 						Command: &gritzv1.CommandPayload{
@@ -168,8 +168,8 @@ func TestGetTask_EventNative(t *testing.T) {
 							Runner:  "r1",
 						},
 					}},
-					{Id: 3, TaskId: 7, Payload: &gritzv1.Event_Report{
-						Report: &gritzv1.ReportPayload{Content: "working"},
+					{Id: 3, TaskId: 7, Payload: &gritzv1.Event_Message{
+						Message: &gritzv1.MessagePayload{Text: "working", Actor: &gritzv1.Actor{Kind: "task"}},
 					}},
 				},
 			}, nil
@@ -179,6 +179,10 @@ func TestGetTask_EventNative(t *testing.T) {
 			return &gritzv1.ListLinksResponse{
 				Links: []*gritzv1.TaskLink{
 					{Id: 10, Relevance: "pr", Url: "https://example.com/pr/1", Kind: "github.pr"},
+					{
+						Id: 11, Url: "https://example.com/pr/2", Kind: "github.pr",
+						DisabledAt: timestamppb.New(time.Date(2026, 12, 8, 22, 30, 0, 0, time.UTC)),
+					},
 				},
 			}, nil
 		},
@@ -212,19 +216,21 @@ func TestGetTask_EventNative(t *testing.T) {
 
 	links, ok := got["links"].([]any)
 	assert.Assert(t, ok, "links should be a list")
-	assert.Equal(t, len(links), 1)
+	assert.Equal(t, len(links), 2)
+	// disabled_at is omitted while the link is enabled, RFC 3339 once disabled.
+	_, enabledHasDisabledAt := links[0].(map[string]any)["disabled_at"]
+	assert.Assert(t, !enabledHasDisabledAt, "an enabled link should omit disabled_at")
+	assert.Equal(t, links[1].(map[string]any)["disabled_at"], "2026-12-08T22:30:00Z")
 
-	// The history stream, in stream order (instruction then report); the
+	// The history stream, in stream order (the message, then the reply); the
 	// command event is not history.
 	events, ok := got["events"].([]any)
 	assert.Assert(t, ok, "events should be a list")
 	assert.Equal(t, len(events), 2)
 	first := events[0].(map[string]any)
-	_, hasInstructionArm := first["instruction"]
-	assert.Assert(t, hasInstructionArm, "first event should carry the instruction arm")
+	assert.Equal(t, first["message"].(map[string]any)["text"], "do it")
 	second := events[1].(map[string]any)
-	_, hasReportArm := second["report"]
-	assert.Assert(t, hasReportArm, "second event should carry the report arm")
+	assert.Equal(t, second["message"].(map[string]any)["text"], "working")
 }
 
 func TestCreateTask_Draft(t *testing.T) {
@@ -251,7 +257,7 @@ func TestCreateTask_Draft(t *testing.T) {
 	assert.Assert(t, !result.IsError, "unexpected error result: %v", result.Content)
 	assert.Equal(t, got.Draft, true)
 	assert.Equal(t, got.AgentId, int64(5))
-	assert.Equal(t, len(got.Instructions), 0)
+	assert.Equal(t, len(got.Messages), 0)
 	var summary map[string]any
 	mcptest.UnmarshalCallToolResult(t, result, &summary)
 	assert.Equal(t, summary["status"], "DRAFT")
@@ -294,8 +300,12 @@ func TestGetTask(t *testing.T) {
 			}, nil
 		},
 		ListEventsByTaskFunc: func(ctx context.Context, req *gritzv1.ListEventsByTaskRequest) (*gritzv1.ListEventsByTaskResponse, error) {
-			assert.DeepEqual(t, req.Types, []string{"instruction", "external"})
-			return &gritzv1.ListEventsByTaskResponse{}, nil
+			assert.DeepEqual(t, req.Types, []string{"message", "external"})
+			return &gritzv1.ListEventsByTaskResponse{Events: []*gritzv1.Event{{
+				Id:      3,
+				TaskId:  7,
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "keep going", Actor: &gritzv1.Actor{Kind: "user", Name: "alice"}}},
+			}}}, nil
 		},
 		ListLinksFunc: func(ctx context.Context, req *gritzv1.ListLinksRequest) (*gritzv1.ListLinksResponse, error) {
 			return &gritzv1.ListLinksResponse{}, nil
@@ -307,7 +317,7 @@ func TestGetTask(t *testing.T) {
 		Name: "get_task",
 		Arguments: map[string]any{
 			"id":          7,
-			"event_types": []string{"instruction", "external"},
+			"event_types": []string{"message", "external"},
 		},
 	})
 
@@ -334,8 +344,15 @@ func TestGetTask(t *testing.T) {
 			"unarchive": true,
 			"reset":     false,
 		},
-		"links":  nil,
-		"events": nil,
+		"links": nil,
+		"events": []any{map[string]any{
+			"id":     "3",
+			"taskId": "7",
+			"message": map[string]any{
+				"text":  "keep going",
+				"actor": map[string]any{"kind": "user", "name": "alice"},
+			},
+		}},
 	})
 }
 
@@ -420,7 +437,7 @@ func TestUpdateTask(t *testing.T) {
 	assert.Equal(t, got.Id, int64(42))
 	assert.Equal(t, got.Name, "renamed")
 	assert.Equal(t, got.Start, false)
-	assert.Equal(t, len(got.AddInstructions), 0)
+	assert.Equal(t, len(got.AddMessages), 0)
 	assert.Assert(t, got.AutoArchive != nil)
 	assert.Equal(t, got.AutoArchive.AsDuration(), time.Duration(0))
 	var summary map[string]any
@@ -428,7 +445,7 @@ func TestUpdateTask(t *testing.T) {
 	assert.Equal(t, summary["name"], "renamed")
 }
 
-func TestUpdateTask_Instruction(t *testing.T) {
+func TestUpdateTask_Message(t *testing.T) {
 	var got *gritzv1.UpdateTaskRequest
 	client := &gritzclient.ClientMock{
 		UpdateTaskFunc: func(ctx context.Context, req *gritzv1.UpdateTaskRequest) (*gritzv1.UpdateTaskResponse, error) {
@@ -444,10 +461,9 @@ func TestUpdateTask_Instruction(t *testing.T) {
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name: "update_task",
 		Arguments: map[string]any{
-			"id":          42,
-			"instruction": "do more",
-			"url":         "https://example.com/issue/1",
-			"start":       true,
+			"id":      42,
+			"message": "do more",
+			"start":   true,
 		},
 	})
 
@@ -456,9 +472,8 @@ func TestUpdateTask_Instruction(t *testing.T) {
 	assert.Equal(t, got.Start, true)
 	assert.Equal(t, got.Name, "")
 	assert.Assert(t, got.AutoArchive == nil)
-	assert.Equal(t, len(got.AddInstructions), 1)
-	assert.Equal(t, got.AddInstructions[0].Text, "do more")
-	assert.Equal(t, got.AddInstructions[0].Url, "https://example.com/issue/1")
+	assert.Equal(t, len(got.AddMessages), 1)
+	assert.Equal(t, got.AddMessages[0].Text, "do more")
 }
 
 func TestUpdateTask_Invalid(t *testing.T) {
@@ -467,7 +482,6 @@ func TestUpdateTask_Invalid(t *testing.T) {
 		args map[string]any
 	}{
 		{"nothing to do", map[string]any{"id": 42}},
-		{"url without instruction", map[string]any{"id": 42, "url": "https://example.com", "start": true}},
 		{"bad auto_archive", map[string]any{"id": 42, "auto_archive": "soon"}},
 	}
 	for _, tt := range tests {

@@ -23,8 +23,10 @@ checksum:
   name_template: checksums.txt
 
 release:
-  # release-please creates the release and writes its notes.
+  # release-please creates stable releases and writes their notes. A beta has
+  # no release yet, so goreleaser creates it, marked prerelease from the tag.
   mode: keep-existing
+  prerelease: auto
   replace_existing_artifacts: true
 
 changelog:

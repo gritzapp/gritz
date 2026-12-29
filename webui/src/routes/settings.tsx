@@ -11,11 +11,14 @@ import {
   getOrgSettings,
   generateAtlassianWebhookSecret,
   linkGitHubInstallation,
+  addPagerDutyWebhook,
+  deletePagerDutyWebhook,
 } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
-import type { Org } from '@/gen/gritz/v1/gritz_pb'
+import type { Org, PagerDutyWebhook } from '@/gen/gritz/v1/gritz_pb'
 import { timestampDate } from '@bufbuild/protobuf/wkt'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { ListHead, ListTable } from '@/components/list-table'
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
 import {
@@ -31,6 +34,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -39,6 +43,7 @@ import { RelativeTime } from '@/components/relative-time'
 import { CopyButton } from '@/components/copy-button'
 import { GithubIcon } from '@/components/github-icon'
 import { AtlassianIcon } from '@/components/atlassian-icon'
+import { PagerDutyIcon } from '@/components/pagerduty-icon'
 import {
   Building2,
   Ellipsis,
@@ -391,7 +396,194 @@ function OrgSettings() {
           )}
         </div>
       </section>
+
+      <section className="space-y-5">
+        <SectionHeading
+          title="PagerDuty"
+          description="Point PagerDuty v3 webhook subscriptions at this URL, then add each subscription's signing secret to receive incident events."
+          action={<AddPagerDutyWebhookDialog onAdded={refetch} />}
+        />
+        <div className="space-y-2">
+          <SectionLabel>Webhook URL</SectionLabel>
+          {data?.pagerdutyWebhookUrl && (
+            <CopyField value={data.pagerdutyWebhookUrl} label="Copy webhook URL" />
+          )}
+        </div>
+        <div className="space-y-2">
+          <SectionLabel>Webhooks</SectionLabel>
+          {data?.pagerdutyWebhooks.length ? (
+            <ListTable
+              header={
+                <>
+                  <ListHead>Label</ListHead>
+                  <ListHead className="hidden sm:table-cell">Created</ListHead>
+                  <ListHead />
+                </>
+              }
+            >
+              <TableBody>
+                {data.pagerdutyWebhooks.map((webhook) => (
+                  <PagerDutyWebhookRow
+                    key={String(webhook.id)}
+                    webhook={webhook}
+                    onRemove={refetch}
+                  />
+                ))}
+              </TableBody>
+            </ListTable>
+          ) : (
+            <p className="text-sm text-muted-foreground">No webhooks added</p>
+          )}
+        </div>
+      </section>
     </div>
+  )
+}
+
+// AddPagerDutyWebhookDialog is the PagerDuty section's "Add webhook" button
+// and the dialog it opens: a label and the signing secret PagerDuty showed when
+// the subscription was created. The secret is never shown again.
+function AddPagerDutyWebhookDialog({ onAdded }: { onAdded: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [label, setLabel] = useState('')
+  const [secret, setSecret] = useState('')
+  const mutation = useMutation(addPagerDutyWebhook, {
+    onSuccess: () => {
+      handleOpenChange(false)
+      onAdded()
+    },
+  })
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next)
+    if (!next) {
+      setLabel('')
+      setSecret('')
+      mutation.reset()
+    }
+  }
+
+  const valid = label.trim() !== '' && secret.trim() !== ''
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Plus className="h-4 w-4" />
+          Add webhook
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form
+          className="contents"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (valid) mutation.mutate({ label: label.trim(), secret: secret.trim() })
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PagerDutyIcon className="size-4" />
+              Add PagerDuty webhook
+            </DialogTitle>
+            <DialogDescription>
+              Paste the signing secret PagerDuty showed when you created the subscription. It is not
+              shown again here; the label is how the webhook is listed.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="pagerduty-webhook-label">Label</Label>
+              <Input
+                id="pagerduty-webhook-label"
+                placeholder="payments service"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                autoFocus
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pagerduty-webhook-secret">Secret</Label>
+              <Input
+                id="pagerduty-webhook-secret"
+                type="password"
+                autoComplete="off"
+                className="font-mono"
+                value={secret}
+                onChange={(e) => setSecret(e.target.value)}
+                required
+              />
+            </div>
+            {mutation.error && (
+              <div className="text-destructive text-sm">{mutation.error.message}</div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={mutation.isPending || !valid}>
+              {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Add webhook
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PagerDutyWebhookRow({
+  webhook,
+  onRemove,
+}: {
+  webhook: PagerDutyWebhook
+  onRemove: () => void
+}) {
+  const deleteMutation = useMutation(deletePagerDutyWebhook, {
+    onSuccess: () => onRemove(),
+  })
+
+  return (
+    <TableRow>
+      <TableCell className="py-2.5 pl-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <PagerDutyIcon className="size-4 shrink-0 text-muted-foreground" />
+          <span className="truncate font-medium">{webhook.label}</span>
+        </div>
+      </TableCell>
+      <TableCell className="hidden py-2.5 text-muted-foreground sm:table-cell">
+        {webhook.createdAt ? <RelativeTime date={timestampDate(webhook.createdAt)} /> : '-'}
+      </TableCell>
+      <TableCell className="w-px py-2.5 pr-3">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`More actions for ${webhook.label}`}
+              disabled={deleteMutation.isPending}
+            >
+              {deleteMutation.isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Ellipsis className="size-4" />
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => deleteMutation.mutate({ id: webhook.id })}
+            >
+              <Trash2 />
+              Remove
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </TableCell>
+    </TableRow>
   )
 }
 

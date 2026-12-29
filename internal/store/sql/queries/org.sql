@@ -30,10 +30,13 @@ WHERE id = $1;
 -- name: ArchiveOrg :exec
 UPDATE orgs SET archived = TRUE, updated_at = CURRENT_TIMESTAMP WHERE id = $1;
 
--- name: AddOrgMember :exec
+-- name: AddOrgMember :one
+-- An existing membership is kept as it is; the no-op update makes RETURNING
+-- yield its stored role and creation time.
 INSERT INTO org_members (org_id, user_id, role, created_at)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_id, user_id) DO NOTHING;
+ON CONFLICT (org_id, user_id) DO UPDATE SET role = org_members.role
+RETURNING role, created_at;
 
 -- name: RemoveOrgMember :exec
 DELETE FROM org_members

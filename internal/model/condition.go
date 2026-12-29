@@ -1,6 +1,11 @@
 package model
 
-import gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+import (
+	"slices"
+	"strings"
+
+	"github.com/bmatcuk/doublestar/v4"
+)
 
 // Condition constrains one attribute dimension of an event. Op is one of
 // "equals", "prefix", "contains", or "glob"; comparisons are case-sensitive.
@@ -8,7 +13,7 @@ import gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 // against a pattern where * and ? don't cross /, ** spans path segments, and
 // [a-z] and {a,b} work as in a shell. Negate inverts the condition: it holds
 // exactly when the condition without Negate does not. It is the canonical conditions type the
-// eventrouter matcher, registry, and store all operate on directly.
+// matcher, the eventrouter registry, and the store all operate on directly.
 type Condition struct {
 	Attr   string `json:"attr,omitempty"`
 	Op     string `json:"op,omitempty"`
@@ -16,25 +21,27 @@ type Condition struct {
 	Negate bool   `json:"negate,omitempty"`
 }
 
-// Proto converts c to its protobuf representation.
-func (c Condition) Proto() *gritzv1.RuleCondition {
-	return &gritzv1.RuleCondition{
-		Attr:   c.Attr,
-		Op:     c.Op,
-		Value:  c.Value,
-		Negate: c.Negate,
-	}
-}
-
-func conditionsFromProto(pb []*gritzv1.RuleCondition) []Condition {
-	var conds []Condition
-	for _, c := range pb {
-		conds = append(conds, Condition{
-			Attr:   c.Attr,
-			Op:     c.Op,
-			Value:  c.Value,
-			Negate: c.Negate,
-		})
-	}
-	return conds
+// Match reports whether the condition holds for the given values (the
+// event's values for the condition's attr): whether any of them satisfies the
+// condition's op against its value, inverted when the condition is negated. An
+// empty slice — an attr the event does not carry — satisfies no op, so it fails
+// a condition and holds for a negated one. An unknown op satisfies no value;
+// ValidateAgent rejects one before a trigger is saved.
+func (c Condition) Match(values []string) bool {
+	matched := slices.ContainsFunc(values, func(v string) bool {
+		switch c.Op {
+		case "equals":
+			return v == c.Value
+		case "prefix":
+			return strings.HasPrefix(v, c.Value)
+		case "contains":
+			return strings.Contains(v, c.Value)
+		case "glob":
+			// ValidateAgent rejects malformed patterns before a trigger is saved;
+			// MatchUnvalidated reports false for one rather than erroring.
+			return doublestar.MatchUnvalidated(c.Value, v)
+		}
+		return false
+	})
+	return matched != c.Negate
 }

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -48,10 +49,7 @@ type ServeOptions struct {
 // It leaves sandboxes up when ctx ends. It returns a FatalError when a
 // durable write fails.
 func Serve(ctx context.Context, opts ServeOptions) error {
-	log := opts.Log
-	if log == nil {
-		log = slog.Default()
-	}
+	log := cmp.Or(opts.Log, slog.Default())
 
 	// Wrap the incoming ctx so a durable local-store write failure can
 	// terminate the runner by cancelling it with a FatalError cause. This

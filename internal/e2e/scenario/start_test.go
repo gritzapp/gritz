@@ -16,7 +16,7 @@ func TestStart(t *testing.T) {
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run := h.Agent.WaitRun(task.ID)
 	h.Backend.WaitSandbox(task.ID, backend.StatusUp)

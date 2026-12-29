@@ -248,13 +248,13 @@ Creates a task and starts it straight away, then prints it as JSON.
 
 ```bash
 gritz task create --agent 7 \
-  -i "Add a --json flag to the list command and open a pull request."
+  -m "Add a --json flag to the list command and open a pull request."
 ```
 
 | Flag | |
 | --- | --- |
 | `--agent`, `-a` | The ID of the [agent](/concepts/agents/) the task belongs to. The task runs with the agent's runner, workspace, auto-archive delay, variables and features. Required. |
-| `--instruction`, `-i` | An instruction. Repeat it for several. |
+| `--message`, `-m` | A message to the task's agent. Repeat it for several. |
 | `--name`, `-n` | The task's name. The agent names it if you don't. |
 
 An agent's ID is at the end of its page's URL in the Web UI, such as
@@ -271,18 +271,34 @@ agent ID, runner, workspace and URL.
 Changes a task.
 
 ```bash
-gritz task update 1234 --start -i "Also update the README."
+gritz task update 1234 --start -m "Also update the README."
 ```
 
 | Flag | |
 | --- | --- |
-| `--add-instruction`, `-i` | Add an instruction. Repeat it for several. |
-| `--start`, `-r` | Start the task, as the Web UI does when you send an instruction. A running task isn't interrupted: it runs again when its current run ends. |
+| `--message`, `-m` | Add a message to the task. Repeat it for several. |
+| `--start`, `-r` | Start the task, as the Web UI does when you send a message. A running task isn't interrupted: it runs again when its current run ends. |
 | `--name`, `-n` | Rename the task. |
 | `--auto-archive` | Set the auto-archive delay. Left out, the task keeps the delay it has. |
 
-An instruction added without `--start` waits on the task until something else
+A message added without `--start` waits on the task until something else
 starts it, such as an event or a later `--start`.
+
+### `gritz task wait`
+
+Blocks until the first of the given tasks stops: completed, failed, cancelled
+or archived. It prints that task's ID, status and name, and exits with status 0
+only if it completed. A task that has already stopped returns straight away,
+so to wait for a task's next run, start it first and then wait.
+
+```bash
+gritz task update 1234 --start -m "Also update the README."
+gritz task wait 1234 1235 --timeout 1h
+```
+
+This is how a script, or a Claude Code session without
+[channels](/integrations/mcp/#channels), finds out that a task it started has
+finished. With `--timeout`, it gives up after that long and exits non-zero.
 
 Cancelling, restarting and archiving tasks, and resetting their sandboxes, are
 done in the

@@ -14,23 +14,23 @@ func TestProtoVariants(t *testing.T) {
 	events := []*gritzv1.Event{
 		{Id: 1, Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{Version: 1}}},
 		{Id: 2},
-		{Id: 3, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "go"}}},
+		{Id: 3, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "go"}}},
 	}
 	assert.DeepEqual(t, testx.ProtoVariants(events), []proto.Message{
 		&gritzv1.CommandPayload{Version: 1},
-		&gritzv1.InstructionPayload{Text: "go"},
+		&gritzv1.MessagePayload{Text: "go"},
 	}, protocmp.Transform())
 }
 
 func TestProtoVariantsOf(t *testing.T) {
 	events := []*gritzv1.Event{
 		{Id: 1, Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{Version: 1}}},
-		{Id: 2, Payload: &gritzv1.Event_Instruction{Instruction: &gritzv1.InstructionPayload{Text: "go"}}},
+		{Id: 2, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{Text: "go"}}},
 		{Id: 3, Payload: &gritzv1.Event_Command{Command: &gritzv1.CommandPayload{Version: 2}}},
 	}
 	assert.DeepEqual(t, testx.ProtoVariantsOf[*gritzv1.CommandPayload](events), []*gritzv1.CommandPayload{
 		{Version: 1},
 		{Version: 2},
 	}, protocmp.Transform())
-	assert.Assert(t, testx.ProtoVariantsOf[*gritzv1.ReportPayload](events) == nil)
+	assert.Assert(t, testx.ProtoVariantsOf[*gritzv1.LinkPayload](events) == nil)
 }

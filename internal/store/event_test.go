@@ -1,7 +1,6 @@
 package store_test
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"testing"
@@ -11,13 +10,14 @@ import (
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/pagination"
 	"github.com/gritzapp/gritz/internal/x/testx"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
 
 func TestListEventsByTaskPage(t *testing.T) {
 	t.Parallel()
-	// Arrange - seed 10 report events, recording their ids in insertion order.
+	// Arrange - seed 10 message events, recording their ids in insertion order.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
@@ -26,7 +26,7 @@ func TestListEventsByTaskPage(t *testing.T) {
 		event := &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
+			Payload: &model.MessagePayload{Text: fmt.Sprintf("message %d", i+1)},
 		}
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 		want = append(want, event.ID)
@@ -71,7 +71,7 @@ func TestListEventsByTaskPage_More(t *testing.T) {
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
+			Payload: &model.MessagePayload{Text: fmt.Sprintf("message %d", i+1)},
 		}))
 	}
 
@@ -110,7 +110,7 @@ func TestListEventsByTaskPage_LiveFollow(t *testing.T) {
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+1)},
+			Payload: &model.MessagePayload{Text: fmt.Sprintf("message %d", i+1)},
 		}))
 	}
 
@@ -140,7 +140,7 @@ func TestListEventsByTaskPage_LiveFollow(t *testing.T) {
 	newEvent := &model.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "report 4"},
+		Payload: &model.MessagePayload{Text: "message 4"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, newEvent))
 	page, err = s.ListEventsByTaskPage(t.Context(), nil, store.ListEventsByTaskPageParams{
@@ -161,7 +161,7 @@ func TestListEventsByTaskPage_LiveFollow(t *testing.T) {
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprintf("report %d", i+5)},
+			Payload: &model.MessagePayload{Text: fmt.Sprintf("message %d", i+5)},
 		}))
 	}
 	backlog, err := s.ListEventsByTaskPage(t.Context(), nil, store.ListEventsByTaskPageParams{
@@ -190,7 +190,7 @@ func TestListEventsByTaskPage_FollowFromEmpty(t *testing.T) {
 	event := &model.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "report 1"},
+		Payload: &model.MessagePayload{Text: "message 1"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 
@@ -211,33 +211,44 @@ func TestListEventsByTaskPage_FollowFromEmpty(t *testing.T) {
 
 func TestListEventsByTaskPage_TypesFilter(t *testing.T) {
 	t.Parallel()
-	// Arrange - a mix of report and external events on the same task.
+	// Arrange - a lifecycle event, an external event and a message of every actor kind,
+	// the unspecified one included, on the same task.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "report"},
+		Payload: &model.LifecyclePayload{Kind: model.LifecycleKindCreated},
 	}))
-	external := &model.Event{
-		TaskID:  task.ID,
-		OrgID:   org.OrgID,
-		Payload: &model.ExternalPayload{Description: "external"},
+	want := []model.EventPayload{
+		&model.ExternalPayload{Description: "external"},
+		&model.MessagePayload{Text: "from alice", Actor: model.UserActor("alice")},
+		&model.MessagePayload{Text: "from the trigger", Actor: model.RouterActor},
+		&model.MessagePayload{Text: "from the runner", Actor: model.RunnerActor},
+		&model.MessagePayload{Text: "from the task", Actor: model.TaskActor},
+		&model.MessagePayload{Text: "from nobody recorded"},
 	}
-	assert.NilError(t, s.CreateEvent(t.Context(), nil, external))
+	for _, p := range want {
+		assert.NilError(t, s.CreateEvent(t.Context(), nil, &model.Event{
+			TaskID:  task.ID,
+			OrgID:   org.OrgID,
+			Payload: p,
+		}))
+	}
 
 	// Act
 	page, err := s.ListEventsByTaskPage(t.Context(), nil, store.ListEventsByTaskPageParams{
 		TaskID:   task.ID,
 		OrgID:    org.OrgID,
-		Types:    []string{model.EventTypeExternal},
+		Types:    []string{model.EventTypeExternal, model.EventTypeMessage},
 		PageSize: 50,
 	})
 
-	// Assert - only the external event comes back.
+	// Assert - the lifecycle event is filtered out, and the external event and the
+	// messages come back with their payloads intact.
 	assert.NilError(t, err)
-	assert.DeepEqual(t, testx.ExtractField(page.Items, "ID"), []int64{external.ID})
+	assert.DeepEqual(t, testx.ExtractField(page.Items, "Payload"), want)
 }
 
 func TestListEventsByTaskPage_BadPageSize(t *testing.T) {
@@ -287,22 +298,22 @@ func TestListRunnerEvents_CommitOutOfIDOrder(t *testing.T) {
 	eventA := &model.Event{
 		TaskID:  taskA.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "a"},
+		Payload: &model.MessagePayload{Text: "a"},
 	}
 	eventB := &model.Event{
 		TaskID:  taskB.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "b"},
+		Payload: &model.MessagePayload{Text: "b"},
 	}
 	var heldBack *pagination.StreamPage[*model.Event]
 
 	// Act - Tx A inserts first (lower id), Tx B inserts second and commits
 	// first; read while A is still open, then again once A commits.
-	err := s.WithTx(t.Context(), nil, func(txA *sql.Tx) error {
+	err := s.WithTx(t.Context(), nil, func(txA pgx.Tx) error {
 		assert.NilError(t, s.CreateEvent(t.Context(), txA, eventA))
-		err := s.WithTx(t.Context(), nil, func(txB *sql.Tx) error {
+		err := s.WithTx(t.Context(), nil, func(txB pgx.Tx) error {
 			assert.NilError(t, s.CreateEvent(t.Context(), txB, eventB))
-			return txB.Commit()
+			return txB.Commit(t.Context())
 		})
 		assert.NilError(t, err)
 		heldBack, err = s.ListRunnerEvents(t.Context(), nil, store.ListRunnerEventsParams{
@@ -310,7 +321,7 @@ func TestListRunnerEvents_CommitOutOfIDOrder(t *testing.T) {
 			Runner: "runner-1",
 		})
 		assert.NilError(t, err)
-		return txA.Commit()
+		return txA.Commit(t.Context())
 	})
 	assert.NilError(t, err)
 	got, _ := teststore.WaitRunnerEvents(t, s, org, teststore.WaitRunnerEventsOptions{
@@ -336,7 +347,7 @@ func TestListRunnerEvents_EmptyPage(t *testing.T) {
 	event := &model.Event{
 		TaskID:  task.ID,
 		OrgID:   org.OrgID,
-		Payload: &model.ReportPayload{Content: "a"},
+		Payload: &model.MessagePayload{Text: "a"},
 	}
 	assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 	_, token := teststore.WaitRunnerEvents(t, s, org, teststore.WaitRunnerEventsOptions{
@@ -368,7 +379,7 @@ func TestListRunnerEvents_Pages(t *testing.T) {
 		event := &model.Event{
 			TaskID:  task.ID,
 			OrgID:   org.OrgID,
-			Payload: &model.ReportPayload{Content: fmt.Sprint(i)},
+			Payload: &model.MessagePayload{Text: fmt.Sprint(i)},
 		}
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 		want = append(want, event.ID)
@@ -418,7 +429,7 @@ func TestListRunnerEvents_ScopedToRunner(t *testing.T) {
 		event := &model.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
-			Payload: &model.ReportPayload{Content: "x"},
+			Payload: &model.MessagePayload{Text: "x"},
 		}
 		assert.NilError(t, s.CreateEvent(t.Context(), nil, event))
 		if task == mine {

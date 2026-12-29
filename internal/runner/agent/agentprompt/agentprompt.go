@@ -4,6 +4,7 @@
 package agentprompt
 
 import (
+	"cmp"
 	_ "embed"
 	"strconv"
 	"strings"
@@ -27,14 +28,15 @@ func renderHeader(task *gritzv1.Task) string {
 }
 
 // renderLink renders a task's standing link through the shared linkBlock
-// formatter, so a link listed under the first-run brief is byte-identical to the
-// same link rendered inline as an event's link arm. Registered as the renderLink
+// formatter, so a link listed under the first-run brief reads like the same
+// link rendered inline as an event's link arm. A disabled link keeps its
+// `Link` heading and creation time, and shows its kind as disabled. Registered as the renderLink
 // template func; the init branch loops over Options.Links. Nil-safe via the
 // proto getters.
 func renderLink(link *gritzv1.TaskLink) string {
-	return linkBlock(
+	return linkBlock("Link",
 		link.GetTitle(), formatEventTime(link.GetCreatedAt()),
-		link.GetRelevance(), link.GetUrl(), link.GetKind())
+		link.GetRelevance(), link.GetUrl(), link.GetId(), link.GetKind(), link.GetDisabledAt() != nil)
 }
 
 // renderLinkKind renders one of the agent's link kinds as a list item: the
@@ -42,10 +44,7 @@ func renderLink(link *gritzv1.TaskLink) string {
 // has one, and its description when it has one, collapsed onto the line. Registered as the renderLinkKind template func; the init branch
 // loops over Options.LinkKinds.
 func renderLinkKind(kind *gritzv1.AgentLink) string {
-	name := kind.GetKind()
-	if name == "" {
-		name = kind.GetType()
-	}
+	name := cmp.Or(kind.GetKind(), kind.GetType())
 	line := "- `" + name + "`: " + kind.GetType()
 	if claim := kind.GetClaim(); claim != "" {
 		line += ", claim `" + claim + "`"
@@ -85,7 +84,7 @@ type Options struct {
 
 	// Events is the task's event stream, looped once by the shared template loop and
 	// rendered as markdown blocks via the renderEvent func. On a wake it is the
-	// instruction + external events drained since the saved cursor; on the first run
+	// to-agent events drained since the saved cursor; on the first run
 	// it is the brief's full event stream. It is empty on a wake with nothing
 	// pending, in which case nothing is injected.
 	Events []*gritzv1.Event

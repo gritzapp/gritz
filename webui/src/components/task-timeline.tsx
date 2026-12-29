@@ -3,7 +3,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   Bot,
-  MessageSquarePlus,
+  MessageSquare,
   Play,
   RotateCcw,
   CheckCircle2,
@@ -14,6 +14,7 @@ import {
   Archive,
   Trash2,
   Zap,
+  Unlink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -21,15 +22,15 @@ import { RelativeTime } from '@/components/relative-time'
 import { externalSourceStyle } from '@/components/external-source'
 import { LinkKindMark } from '@/components/task-links'
 import { LinkTypeIcon } from '@/components/agent-overview'
+import { ResourceLink } from '@/components/resource-link'
 import { useAgent } from '@/components/agent-select'
 import { linkTypeFromUrl, sourceFromUrl } from '@/lib/timeline'
 import type { TimelineItem, LifecycleCategory } from '@/lib/timeline'
 
 // ----- top-level component ---------------------------------------------------
 
-// TaskTimeline is the task's activity in order: instructions, agent output,
-// events and links as cards, and the task's lifecycle as slim lines on the
-// rail between them.
+// TaskTimeline is the task's activity in order: messages, agent output, events and links as cards, and the task's lifecycle as slim lines on
+// the rail between them.
 export function TaskTimeline({ items, agentId }: { items: TimelineItem[]; agentId: bigint }) {
   // The agent may be deleted, for an archived task.
   const agentName = useAgent(agentId)?.name ?? 'Agent'
@@ -90,34 +91,39 @@ function Card({
 
 function TimelineRow({ item, agentName }: { item: TimelineItem; agentName: string }) {
   switch (item.kind) {
-    case 'instruction':
-      return <InstructionRow item={item} />
+    case 'message':
+      return <MessageRow item={item} agentName={agentName} />
     case 'external':
       return <ExternalRow item={item} />
     case 'lifecycle':
       return <LifecycleRow item={item} />
     case 'link':
       return <LinkRow item={item} />
-    case 'report':
-      return <ReportRow item={item} agentName={agentName} />
   }
 }
 
 // ----- per-kind rows ---------------------------------------------------------
 
-// An instruction is what the task was told: tinted, so the asks stand out from
-// what came back.
-function InstructionRow({ item }: { item: Extract<TimelineItem, { kind: 'instruction' }> }) {
+// A message is text written to the task. An inbound one is tinted, so the asks
+// stand out from what came back, and headed by its author, if it has one; the
+// task's own renders under the agent's name.
+function MessageRow({
+  item,
+  agentName,
+}: {
+  item: Extract<TimelineItem, { kind: 'message' }>
+  agentName: string
+}) {
+  if (!item.inbound) return <AgentCard agentName={agentName} at={item.at} text={item.text} />
   return (
     <Card
-      icon={<MessageSquarePlus className="size-4" />}
-      label="Instruction"
+      icon={<MessageSquare className="size-4" />}
+      label={item.author}
       meta={item.wakes && <WakeMark />}
       at={item.at}
       className="border-foreground/15 bg-secondary"
     >
       <Prose text={item.text} />
-      {item.url && <SourceLink url={item.url} />}
     </Card>
   )
 }
@@ -215,8 +221,26 @@ function LifecycleRow({ item }: { item: Extract<TimelineItem, { kind: 'lifecycle
 }
 
 // A created link is a card too, a slim one: links are often what a task is
-// for.
+// for. Disabling one is a single muted line, like a lifecycle event.
 function LinkRow({ item }: { item: Extract<TimelineItem, { kind: 'link' }> }) {
+  if (item.disabled) {
+    return (
+      <li className="relative flex items-center gap-0.5 pl-[11px] text-xs text-muted-foreground">
+        <span className={cn(MARK, 'z-10 rounded-full bg-background')}>
+          <Unlink className="size-3.5" />
+        </span>
+        <span className="min-w-0 truncate">
+          Link disabled:{' '}
+          <ResourceLink url={item.url} title={item.url} className="hover:underline">
+            {item.title}
+          </ResourceLink>
+        </span>
+        <span className="ml-auto shrink-0 pr-4">
+          <RelativeTime date={item.at} />
+        </span>
+      </li>
+    )
+  }
   return (
     <Card
       icon={<LinkTypeIcon type={linkTypeFromUrl(item.url)} />}
@@ -224,38 +248,27 @@ function LinkRow({ item }: { item: Extract<TimelineItem, { kind: 'link' }> }) {
       meta={<LinkKindMark kind={item.linkKind} claim={item.claim} />}
       at={item.at}
     >
-      <a
-        href={item.url}
-        target="_blank"
-        rel="noopener noreferrer"
+      <ResourceLink
+        url={item.url}
         className="block text-sm font-medium break-words hover:underline"
       >
         {item.title}
-      </a>
+      </ResourceLink>
       {item.relevance && <p className="mt-0.5 text-xs text-muted-foreground">{item.relevance}</p>}
     </Card>
   )
 }
 
-// ----- report row ------------------------------------------------------------
-
-// Reports ARE the agent's output (written via the `report` tool). Each report
-// renders as its own entry, under the agent's name.
-function ReportRow({
-  item,
-  agentName,
-}: {
-  item: Extract<TimelineItem, { kind: 'report' }>
-  agentName: string
-}) {
+// AgentCard is what the agent wrote, under its name.
+function AgentCard({ agentName, at, text }: { agentName: string; at: Date; text: string }) {
   return (
     <Card
       icon={<Bot className="size-4 text-violet-700 dark:text-violet-400" />}
       label={agentName}
-      at={item.at}
+      at={at}
       className="shadow-sm"
     >
-      <CollapsibleProse text={item.content} />
+      <CollapsibleProse text={text} />
     </Card>
   )
 }
@@ -273,14 +286,12 @@ function WakeMark() {
 
 function SourceLink({ url }: { url: string }) {
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
+    <ResourceLink
+      url={url}
       className="mt-2 inline-block break-all text-xs text-muted-foreground hover:text-primary"
     >
       {url}
-    </a>
+    </ResourceLink>
   )
 }
 

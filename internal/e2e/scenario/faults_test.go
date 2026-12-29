@@ -21,7 +21,7 @@ func TestUnreportedRun(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 	// The driver's client doesn't retry a CodeInternal error; the runner's
@@ -56,7 +56,7 @@ func TestSandboxFails_Create(t *testing.T) {
 	h.Backend.Mock(m)
 
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 
 	task.WaitStatus(gritzv1.TaskStatus_FAILED)
@@ -72,7 +72,7 @@ func TestSandboxFails_Create(t *testing.T) {
 
 	// The slot was released: a second task runs.
 	other := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the other thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the other thing"}},
 	})
 	h.Agent.WaitRun(other.ID).Complete()
 	other.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -87,8 +87,8 @@ func TestSandboxFails_Boot(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{Concurrency: 1}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
-		Draft:        true,
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
+		Draft:    true,
 	})
 	m := &backend.SandboxMock{
 		BootFunc: func(context.Context) error {
@@ -113,7 +113,7 @@ func TestSandboxFails_Boot(t *testing.T) {
 
 	// The slot was released: a second task runs.
 	other := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the other thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the other thing"}},
 	})
 	h.Agent.WaitRun(other.ID).Complete()
 	other.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -131,8 +131,8 @@ func TestDriverUnreachable(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
-		Draft:        true,
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
+		Draft:    true,
 	})
 	m := &backend.SandboxMock{
 		DialFunc: func(context.Context, string) (driverv1connect.DriverServiceClient, error) {
@@ -159,7 +159,7 @@ func TestDriverDies_MidRun(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
@@ -171,8 +171,8 @@ func TestDriverDies_MidRun(t *testing.T) {
 
 	// A wake boots the sandbox again, and its new driver acts on the start.
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "more"}},
 	})
 	run2 := h.Agent.WaitRun(task.ID)
 	assert.Assert(t, cmp.Contains(run2.Prompt, "more"))
@@ -186,7 +186,7 @@ func TestSandboxGone_MidRun(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 
@@ -208,7 +208,7 @@ func TestSandboxGone_Suspended(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	h.Agent.WaitRun(task.ID).Complete()
 	task.WaitStatus(gritzv1.TaskStatus_COMPLETED)
@@ -218,8 +218,8 @@ func TestSandboxGone_Suspended(t *testing.T) {
 	// A wake finds the sandbox gone when booting it, and fails the run
 	// without creating a new one.
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "more"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "more"}},
 	})
 	got := task.WaitStatus(gritzv1.TaskStatus_FAILED)
 	assert.Equal(t, got.Version, int64(2))
@@ -232,8 +232,8 @@ func TestSandboxGone_Suspended(t *testing.T) {
 
 	// The next wake gets a fresh sandbox.
 	task.Update(&gritzv1.UpdateTaskRequest{
-		Start:           true,
-		AddInstructions: []*gritzv1.Instruction{{Text: "again"}},
+		Start:       true,
+		AddMessages: []*gritzv1.MessageInput{{Text: "again"}},
 	})
 	run3 := h.Agent.WaitRun(task.ID)
 	assert.Assert(t, cmp.Contains(run3.Prompt, "again"))
@@ -247,7 +247,7 @@ func TestRunDropped(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, &harness.Options{Runner: &harness.RunnerOptions{}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{
-		Instructions: []*gritzv1.Instruction{{Text: "do the thing"}},
+		Messages: []*gritzv1.MessageInput{{Text: "do the thing"}},
 	})
 	run1 := h.Agent.WaitRun(task.ID)
 

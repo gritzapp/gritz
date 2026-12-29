@@ -41,6 +41,7 @@ func TestListTools(t *testing.T) {
 		"delete_agent",
 		"delete_custom_event_type",
 		"delete_event",
+		"fire_schedule",
 		"get_agent",
 		"get_event",
 		"get_org_settings",

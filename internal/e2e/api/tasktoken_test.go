@@ -32,7 +32,7 @@ func TestCreateTaskToken(t *testing.T) {
 	// The minted token is an ordinary app JWT: it verifies on the normal path...
 	_, err = h.Server.Client(resp.Token).GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: task.ID})
 	assert.NilError(t, err)
-	// ...and carries the task's org plus the narrow scopes derived from the row
+	// ...and carries the task's org and id plus the narrow scopes derived from the row
 	// (not the admin wildcard the caller holds). The server verified the
 	// signature above, so the claims are read without verifying it again.
 	var claims apiauth.AppClaims
@@ -41,7 +41,8 @@ func TestCreateTaskToken(t *testing.T) {
 	assert.DeepEqual(t,
 		claims,
 		apiauth.AppClaims{
-			OrgID: h.Org.ID,
+			OrgID:  h.Org.ID,
+			TaskID: task.ID,
 			Scopes: agentauth.Scopes(agentauth.ScopeOptions{
 				TaskID:       task.ID,
 				Capabilities: []string{agentauth.CapabilityGitHubToken},
