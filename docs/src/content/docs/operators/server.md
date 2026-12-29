@@ -196,6 +196,7 @@ limit doesn't remove anyone's existing memberships.
 | `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`, `/oauth/register`, `/oauth/authorize`, `/oauth/token` | OAuth for MCP clients that connect to `/mcp`, with dynamic client registration. |
 | `/events` | The notification stream that runners and `gritz notify` hold open. |
 | `/webhook/github`, `/webhook/atlassian` | GitHub and Jira webhooks, when those integrations are enabled. |
+| `/a2a/<org-id>/<agent-id>`, `/a2a/<org-id>/<agent-id>/.well-known/agent-card.json` | The A2A endpoint of an agent published over A2A, authenticated with an API key or an OAuth token, and its public agent card. See [A2A](/integrations/a2a/). |
 | `/webhook/custom` | Custom events, authenticated with an API key. See [Custom events](/integrations/custom-events/). |
 | `/webhook/pagerduty` | PagerDuty webhooks, always enabled. Each organisation adds its subscriptions' signing secrets; see [PagerDuty](/integrations/pagerduty/). |
 | `/github/login`, `/github/callback`, `/atlassian/login`, `/atlassian/callback` | Account linking. |

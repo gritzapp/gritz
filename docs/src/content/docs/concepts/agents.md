@@ -14,7 +14,8 @@ agent, and the agent decides four things about its tasks:
 - **Triggers**, which create a new task of the agent when a matching event
   arrives: a [GitHub](/integrations/github/) comment, a
   [Jira](/integrations/jira/) label, a
-  [PagerDuty](/integrations/pagerduty/) incident, a
+  [PagerDuty](/integrations/pagerduty/) incident, an
+  [A2A](/integrations/a2a/) client's message, a
   [custom event](/integrations/custom-events/), or one of the agent's own
   schedules firing.
 - **[Schedules](/concepts/schedules/)**, clocks that emit a `schedule.fired`
@@ -295,6 +296,7 @@ event belongs to the organisation:
   GitHub App;
 - a Jira event sent to the organisation's Atlassian webhook;
 - a PagerDuty event sent to the organisation's PagerDuty webhook;
+- an A2A message or cancel sent to one of the organisation's agents;
 - a custom event sent with one of the organisation's API keys.
 
 A `schedule.fired` event comes from gritz itself, so it always counts as a
@@ -315,6 +317,7 @@ or a link kind's event type that selects one and isn't, and the agent form keeps
   to the pusher, which is a bot for a bot's push.
 - PagerDuty events have no gritz member as their author. See
   [Which events reach your organisation](/integrations/pagerduty/#which-events-reach-your-organisation).
+- A2A messages and cancels have no author. See [A2A](/integrations/a2a/).
 
 ## Testing with a test event
 
