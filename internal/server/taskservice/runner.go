@@ -14,7 +14,8 @@ import (
 //
 // A report that completes a run, and is given events by the hooks, starts
 // the task again in the same fold: Running to Pending at the next version,
-// as for a start queued behind the run.
+// as for a start queued behind the run. Its lifecycle event still records
+// Running to Completed, the fold the hooks responded to.
 func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error {
 	if ev.TaskID != ref.ID {
 		panic(fmt.Sprintf("taskservice: ApplyRunnerEvent got an event of task %d for task %d", ev.TaskID, ref.ID))
@@ -41,20 +42,24 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.
 	if !applied {
 		return nil
 	}
-	if err := tx.changed(ctx, from, task); err != nil {
-		return err
-	}
+	// The sandbox lifecycle event records the fold (status is the
+	// materialized projection) and goes first, so the events the hooks write
+	// in response follow it. The hooks then run before the row is written,
+	// since their events can start the task again; the lifecycle event keeps
+	// the fold's to-status either way. The command event comes last, when the
+	// change issued a command (a clear, a server-issued stop, or a hook's
+	// start).
 	st := tx.s.store
-	if err := st.UpdateTask(ctx, tx.sql, task); err != nil {
-		return err
-	}
-	// The sandbox lifecycle event goes beside the status fold (status is the
-	// materialized projection), then the command event when the fold changed
-	// the command (a clear, or a server-issued stop).
 	if lev, ok := ev.LifecycleEvent(task, from.Status); ok {
 		if err := st.CreateEvent(ctx, tx.sql, lev); err != nil {
 			return err
 		}
+	}
+	if err := tx.changed(ctx, from, task); err != nil {
+		return err
+	}
+	if err := st.UpdateTask(ctx, tx.sql, task); err != nil {
+		return err
 	}
 	if err := tx.writeCommandEvent(ctx, from, task); err != nil {
 		return err

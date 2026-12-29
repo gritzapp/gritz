@@ -19,6 +19,7 @@ import (
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/version"
 	"github.com/gritzapp/gritz/internal/x/cmpx"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
@@ -1430,11 +1431,27 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
 	)
-	lifecycle := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeLifecycle}})
-	last := lifecycle[len(lifecycle)-1].GetLifecycle()
-	assert.Equal(t, last.Kind, gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_EXITED)
-	assert.Equal(t, last.FromStatus, "Running")
-	assert.Equal(t, last.ToStatus, "Pending")
+	// The timeline ends with the exit, which records the completed run,
+	// then the unreported event the stop check wrote in response, then the
+	// start it queued.
+	timeline := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task})
+	assert.DeepEqual(t,
+		slicex.At(timeline, -3).GetLifecycle(),
+		&gritzv1.LifecyclePayload{
+			Kind:       gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_EXITED,
+			FromStatus: "Running",
+			ToStatus:   "Completed",
+		},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.LifecyclePayload{}, "kind", "from_status", "to_status"),
+	)
+	assert.Equal(t, slicex.At(timeline, -2).Id, events[1].Id)
+	assert.DeepEqual(t,
+		slicex.At(timeline, -1).GetCommand(),
+		&gritzv1.CommandPayload{Command: gritzv1.TaskCommand_START, Version: 2},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.CommandPayload{}, "command", "version"),
+	)
 	assert.Equal(t, a.GetTask(&a2a.GetTaskRequest{ID: created.ID}).Status.State, a2a.TaskStateWorking)
 
 	// Act - run 2 stops silently too.

@@ -40,6 +40,9 @@ func (tx *Tx) Attach(ctx context.Context, ref Ref, ev *model.ExternalPayload, wa
 		if err != nil {
 			return nil, err
 		}
+		if err := tx.save(ctx, from, task); err != nil {
+			return nil, err
+		}
 		if err := tx.writeCommandEvent(ctx, from, task); err != nil {
 			return nil, err
 		}
