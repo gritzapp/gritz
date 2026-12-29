@@ -40,8 +40,8 @@ func (tx *Tx) load(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
 	return task, nil
 }
 
-// apply loads the task (see load), applies f to it and writes the row. It
-// returns the task as it was before f and as it is after.
+// apply loads the task (see load), applies f to it, tells the hooks and
+// writes the row. It returns the task as it was before f and as it is after.
 func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *model.Task) error) (from, task *model.Task, err error) {
 	task, err = tx.load(ctx, a, ref)
 	if err != nil {
@@ -49,6 +49,9 @@ func (tx *Tx) apply(ctx context.Context, a Actor, ref Ref, f func(t *model.Task)
 	}
 	from = task.Clone()
 	if err := f(task); err != nil {
+		return nil, nil, err
+	}
+	if err := tx.taskChanged(ctx, from, task); err != nil {
 		return nil, nil, err
 	}
 	if err := tx.s.store.UpdateTask(ctx, tx.sql, task); err != nil {
@@ -234,14 +237,11 @@ func (tx *Tx) Reset(ctx context.Context, a Actor, ref Ref) (*model.Task, error) 
 	return task, nil
 }
 
-// Archive archives a task, and calls the hooks' TaskAbandoned.
+// Archive archives a task.
 func (tx *Tx) Archive(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
 	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
 		if !task.Archive() {
 			return record{}, fmt.Errorf("cannot archive task with status %s: %w", task.Status, ErrInvalidTransition)
-		}
-		if err := tx.taskAbandoned(ctx, task); err != nil {
-			return record{}, err
 		}
 		return record{
 			kind:    model.LifecycleKindArchived,
@@ -283,8 +283,8 @@ func (tx *Tx) Unarchive(ctx context.Context, a Actor, ref Ref) (*model.Task, err
 // at version (the version its deadline was read at) and can be archived. It
 // reports whether it archived the task. The archive is the server's own, so
 // its lifecycle event's actor is the runner and it writes no command event:
-// archiving issues no command. Only an archive calls the hooks'
-// TaskAbandoned.
+// archiving issues no command. Only an archive tells the
+// hooks.
 func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, error) {
 	task, err := tx.load(ctx, ArchiverActor, ref)
 	if err != nil {
@@ -293,11 +293,11 @@ func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, er
 	if task.Archived || task.Version != version {
 		return false, nil
 	}
-	from := task.Status
+	from := task.Clone()
 	if !task.Archive() {
 		return false, nil
 	}
-	if err := tx.taskAbandoned(ctx, task); err != nil {
+	if err := tx.taskChanged(ctx, from, task); err != nil {
 		return false, err
 	}
 	if err := tx.s.store.UpdateTask(ctx, tx.sql, task); err != nil {
@@ -309,7 +309,7 @@ func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, er
 		Payload: &model.LifecyclePayload{
 			Kind:       model.LifecycleKindAutoArchived,
 			Actor:      ArchiverActor.Actor,
-			FromStatus: from.Label(),
+			FromStatus: from.Status.Label(),
 			ToStatus:   task.Status.Label(),
 		},
 	}); err != nil {

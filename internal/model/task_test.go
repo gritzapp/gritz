@@ -1014,3 +1014,27 @@ func TestTask_Reset(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskRunCompletedAndAbandoned(t *testing.T) {
+	tests := []struct {
+		name         string
+		prev, task   Task
+		runCompleted bool
+		abandoned    bool
+	}{
+		{"run completed", Task{Status: TaskStatusRunning}, Task{Status: TaskStatusCompleted}, true, false},
+		{"queued start", Task{Status: TaskStatusRunning}, Task{Status: TaskStatusPending}, false, false},
+		{"cancelled", Task{Status: TaskStatusCancelling}, Task{Status: TaskStatusCancelled}, false, false},
+		{"failed", Task{Status: TaskStatusRunning}, Task{Status: TaskStatusFailed}, false, true},
+		{"still failed", Task{Status: TaskStatusFailed}, Task{Status: TaskStatusFailed}, false, false},
+		{"archived", Task{Status: TaskStatusCompleted}, Task{Status: TaskStatusCompleted, Archived: true}, false, true},
+		{"still archived", Task{Status: TaskStatusCompleted, Archived: true}, Task{Status: TaskStatusCompleted, Archived: true}, false, false},
+		{"unarchived", Task{Status: TaskStatusFailed, Archived: true}, Task{Status: TaskStatusFailed}, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.task.RunCompleted(&tt.prev), tt.runCompleted)
+			assert.Equal(t, tt.task.Abandoned(&tt.prev), tt.abandoned)
+		})
+	}
+}

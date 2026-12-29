@@ -339,6 +339,19 @@ func (t *Task) CommandEvent(prev *Task) (*Event, bool) {
 	}, true
 }
 
+// RunCompleted reports whether the change from prev, the task before the
+// change, completed a run: the task went from Running to Completed.
+func (t *Task) RunCompleted(prev *Task) bool {
+	return prev.Status == TaskStatusRunning && t.Status == TaskStatusCompleted
+}
+
+// Abandoned reports whether the change from prev, the task before the change,
+// left the task with nothing that will run it: it became Failed, or became
+// archived.
+func (t *Task) Abandoned(prev *Task) bool {
+	return (t.Status == TaskStatusFailed && prev.Status != TaskStatusFailed) || (t.Archived && !prev.Archived)
+}
+
 // IsDone reports whether the task has finished its run: completed, failed,
 // or cancelled. A done task can still be restarted via Start/Restart, so
 // this isn't an absorbing state — just a snapshot that the current run
