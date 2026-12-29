@@ -228,13 +228,24 @@ func TestA2ASendMessage(t *testing.T) {
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
 	)
 
-	// Arrange - the task's run completes.
+	// Arrange - the task's run declares a wait on the a2atask, so the stop
+	// check passes, and completes.
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: tasks[0].Id, Capabilities: []string{agentauth.CapabilityA2A}})
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
-		Events: []*gritzv1.RunnerEvent{
-			{TaskId: tasks[0].Id, Event: "started", Version: 1},
-			{TaskId: tasks[0].Id, Event: "stopped", Version: 1},
-		},
+		Events: []*gritzv1.RunnerEvent{{TaskId: tasks[0].Id, Event: "started", Version: 1}},
 	})
+	_, err = token.Client.UpdateA2ATask(t.Context(), &gritzv1.UpdateA2ATaskRequest{
+		TaskId:    tasks[0].Id,
+		A2ATaskId: string(got.ID),
+		State:     gritzv1.A2ATaskState_A2A_TASK_STATE_WAITING,
+		Message:   "Waiting for CI.",
+	})
+	assert.NilError(t, err)
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
+		Events: []*gritzv1.RunnerEvent{{TaskId: tasks[0].Id, Event: "stopped", Version: 1}},
+	})
+	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: tasks[0].Id}).Status, gritzv1.TaskStatus_COMPLETED)
+	waiting := a.GetTask(&a2a.GetTaskRequest{ID: got.ID})
 
 	// Act - a new a2atask in the same context.
 	res, err = a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
@@ -261,7 +272,7 @@ func TestA2ASendMessage(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, first, got, cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"))
+	assert.DeepEqual(t, first, waiting)
 }
 
 // TestA2ASendMessage_NewContext asserts a message with no contextId gets a
@@ -1361,8 +1372,8 @@ func TestA2AUpdateTask_ArchiveRace(t *testing.T) {
 }
 
 // TestA2AStopCheck_Silent has the agent stop three times without saying
-// anything about its a2atask: the first two runs restart the task with a
-// message from the runner, and the third completes it and fails the a2atask.
+// anything about its a2atask: the first two runs restart the task with an
+// a2a unreported event, and the third completes it and fails the a2atask.
 func TestA2AStopCheck_Silent(t *testing.T) {
 	t.Parallel()
 	// Arrange
@@ -1397,18 +1408,28 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 		},
 	})
 
-	// Assert - the task goes back to pending at version 2, woken by a
-	// message from the runner, and the a2atask is still working.
+	// Assert - the task goes back to pending at version 2, woken by an
+	// a2a unreported event, and the a2atask is still working.
 	assert.DeepEqual(t,
 		h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task}),
 		&gritzv1.Task{Id: task, Status: gritzv1.TaskStatus_PENDING, Command: gritzv1.TaskCommand_START, Version: 2},
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "status", "command", "version"),
 	)
-	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
-	assert.Assert(t, cmp.Len(events, 1))
-	assert.Assert(t, events[0].Wake)
-	assert.Equal(t, events[0].GetMessage().GetActor().GetKind(), "runner")
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
+	assert.Assert(t, cmp.Len(events, 2))
+	assert.Assert(t, events[1].Wake)
+	assert.DeepEqual(t,
+		events[1].GetExternal(),
+		&gritzv1.ExternalPayload{
+			Source:  "a2a",
+			Type:    "unreported",
+			Url:     "urn:gritz:a2a:context:c-1",
+			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1"},
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
+	)
 	lifecycle := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeLifecycle}})
 	last := lifecycle[len(lifecycle)-1].GetLifecycle()
 	assert.Equal(t, last.Kind, gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_EXITED)
@@ -1424,14 +1445,24 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 		},
 	})
 
-	// Assert - restarted at version 3, woken by a second message.
+	// Assert - restarted at version 3, woken by a second unreported event.
 	got := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_PENDING)
 	assert.Equal(t, got.Version, int64(3))
-	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
-	assert.Assert(t, cmp.Len(events, 2))
-	assert.Assert(t, events[1].Wake)
-	assert.Equal(t, events[1].GetMessage().GetActor().GetKind(), "runner")
+	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
+	assert.Assert(t, cmp.Len(events, 3))
+	assert.Assert(t, events[2].Wake)
+	assert.DeepEqual(t,
+		events[2].GetExternal(),
+		&gritzv1.ExternalPayload{
+			Source:  "a2a",
+			Type:    "unreported",
+			Url:     "urn:gritz:a2a:context:c-1",
+			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1"},
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
+	)
 	assert.Equal(t, a.GetTask(&a2a.GetTaskRequest{ID: created.ID}).Status.State, a2a.TaskStateWorking)
 
 	// Act - and run 3.
@@ -1442,13 +1473,13 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 		},
 	})
 
-	// Assert - the task completes, with no third message, and the a2atask
+	// Assert - the task completes, with no third unreported event, and the a2atask
 	// fails.
 	got = h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_COMPLETED)
 	assert.Equal(t, got.Version, int64(3))
-	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
-	assert.Assert(t, cmp.Len(events, 2))
+	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
+	assert.Assert(t, cmp.Len(events, 3))
 	failed := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.Equal(t, failed.Status.State, a2a.TaskStateFailed)
 	assert.Assert(t, failed.Status.Message != nil)
@@ -1506,12 +1537,12 @@ func TestA2AStopCheck_Waiting(t *testing.T) {
 		Events: []*gritzv1.RunnerEvent{{TaskId: task, Event: "stopped", Version: 2}},
 	})
 
-	// Assert - the task completes, with only the first restart's message.
+	// Assert - the task completes, with only the first restart's unreported event.
 	got := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_COMPLETED)
 	assert.Equal(t, got.Version, int64(2))
-	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
-	assert.Assert(t, cmp.Len(events, 1))
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
+	assert.Assert(t, cmp.Len(events, 2))
 
 	// Act - a user starts the task again, and run 3 stops without
 	// declaring the wait again.
@@ -1523,14 +1554,24 @@ func TestA2AStopCheck_Waiting(t *testing.T) {
 		},
 	})
 
-	// Assert - restarted at version 4, woken by a message from the runner.
+	// Assert - restarted at version 4, woken by an unreported event.
 	got = h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_PENDING)
 	assert.Equal(t, got.Version, int64(4))
-	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
-	assert.Assert(t, cmp.Len(events, 2))
-	assert.Assert(t, events[1].Wake)
-	assert.Equal(t, events[1].GetMessage().GetActor().GetKind(), "runner")
+	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
+	assert.Assert(t, cmp.Len(events, 3))
+	assert.Assert(t, events[2].Wake)
+	assert.DeepEqual(t,
+		events[2].GetExternal(),
+		&gritzv1.ExternalPayload{
+			Source:  "a2a",
+			Type:    "unreported",
+			Url:     "urn:gritz:a2a:context:c-1",
+			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1"},
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
+	)
 }
 
 // TestA2AStopCheck_Shell closes a debug shell on a task whose agent declared
@@ -1587,15 +1628,25 @@ func TestA2AStopCheck_Shell(t *testing.T) {
 		},
 	})
 
-	// Assert - the agent is restarted as run 3, woken by a message from the
-	// runner.
+	// Assert - the agent is restarted as run 3, woken by an unreported
+	// event.
 	got := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_PENDING)
 	assert.Equal(t, got.Version, int64(3))
-	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
-	assert.Assert(t, cmp.Len(events, 1))
-	assert.Assert(t, events[0].Wake)
-	assert.Equal(t, events[0].GetMessage().GetActor().GetKind(), "runner")
+	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
+	assert.Assert(t, cmp.Len(events, 2))
+	assert.Assert(t, events[1].Wake)
+	assert.DeepEqual(t,
+		events[1].GetExternal(),
+		&gritzv1.ExternalPayload{
+			Source:  "a2a",
+			Type:    "unreported",
+			Url:     "urn:gritz:a2a:context:c-1",
+			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1"},
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
+	)
 
 	// Act - run 3 declares its wait again and stops.
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
@@ -1616,7 +1667,7 @@ func TestA2AStopCheck_Shell(t *testing.T) {
 	got = h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_COMPLETED)
 	assert.Equal(t, got.Version, int64(3))
-	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
-	assert.Assert(t, cmp.Len(events, 1))
+	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
+	assert.Assert(t, cmp.Len(events, 2))
 	assert.Equal(t, a.GetTask(&a2a.GetTaskRequest{ID: created.ID}).Status.State, a2a.TaskStateWorking)
 }
