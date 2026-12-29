@@ -29,7 +29,8 @@ This is an experiment. A2A messages arrive as external events, the way GitHub
 and Jira webhooks do, and reach tasks through the same agent triggers and link
 kinds. Outside the new `a2aserver` package the additions are one RPC, one agent
 tool, the workspace capability that gates them, and one hook in the task
-service's handling of runner reports.
+service, called when a run starts or completes and when a task fails or is
+archived.
 
 This proposal is the server half only. gritz acting as an A2A client is a
 separate, later proposal (see [Follow-up](#follow-up)).
@@ -73,7 +74,7 @@ An a2atask uses A2A's `TaskState` names, plus one of gritz's own:
 | `input-required` | no | `TASK_STATE_INPUT_REQUIRED` | the agent |
 | `completed` | yes | `TASK_STATE_COMPLETED` | the agent |
 | `rejected` | yes | `TASK_STATE_REJECTED` | the agent |
-| `failed` | yes | `TASK_STATE_FAILED` | the agent; the [stop check](#stop-check) giving up; `GetTask` finding the responsible gritz task failed; the message not reaching any task |
+| `failed` | yes | `TASK_STATE_FAILED` | the agent; the [stop check](#stop-check) giving up; the responsible gritz task failing or being archived; the message not reaching any task |
 | `canceled` | yes | `TASK_STATE_CANCELED` | the client's `CancelTask` |
 
 - **`waiting`** means the agent knows the a2atask isn't done and has stopped on
@@ -195,8 +196,10 @@ The trigger creates the gritz task for a new context with a link of kind `a2a`
 to the context's URN, and yields while an unarchived task holds the `a2a`
 claim on that URN through an enabled link, so a later message to the context
 is delivered through the link instead of creating a second task. The cancel
-entry doesn't wake: a running agent gets the cancel mid-run, and a stopped one
-sees it in its next run's prompt.
+entry doesn't wake: a client's cancel doesn't start a run. Events reach the
+agent only when a run starts, so it reads the cancel at the start of its next
+run, whatever causes that. A run in progress carries on unaware, and its
+`update_a2a_task` on the cancelled a2atask returns the tool error.
 
 Beyond `public`, nothing checks that an agent is set up this way: a
 misconfigured agent just doesn't work, which is fine for an experiment. The
@@ -213,6 +216,10 @@ integration page documents the setup and what each part is for:
   context's events and gives up the claim, so the next message creates a fresh
   task. The task stays responsible for the a2atasks it had (see
   [Responsible task](#responsible-task)) and should settle them first.
+- **The claim `a2a`** on every `a2a.context` kind in the org, so that any
+  agent's trigger yields to any task already serving the context.
+- **An auto-archive delay longer than the agent's waits.** Archiving a task
+  fails its open a2atasks (see [Failure and archiving](#failure-and-archiving)).
 - **`autolink`** works on an `a2a.context` kind as on any other: every task of
   the agent is linked to the listed context URNs when it is created. That puts
   several tasks on one context, each of which receives its messages. Nothing
@@ -295,10 +302,11 @@ whatever its agent. `a2aserver` registers no outcome hook.
   `-32603` and nothing is written. Otherwise an `input-required` or `waiting`
   a2atask moves back to `working`, its stop-check count is reset, and its
   responsible task is set from the outcome.
-- **`GetTask`:** returns the a2atask (see [Failure](#failure)).
+- **`GetTask`:** returns the a2atask. It is a plain read.
 - **`CancelTask`:** moves the a2atask to `canceled` and routes a `cancel` event
-  to its context. The gritz task and its current run carry on; whether a
-  stopped gritz task wakes for the cancel is the link-kind entry's `wake`. A
+  to its context. The gritz task and its current run carry on, and the agent
+  reads the event when its next run starts. In the documented setup the entry
+  has no `wake`, so the cancel doesn't start one. A
   cancel that reaches no task still cancels the a2atask. A terminal a2atask
   returns `-32002` (TaskNotCancelableError).
 
@@ -421,9 +429,10 @@ its responsible task.
 
 `a2a_tasks.task_id` names the one gritz task the server holds to account for an
 open a2atask. The stop check and the `waiting` reset act on a task's a2atasks
-by this column, and `GetTask` reads the status of the task it names.
+by this column, and so does the failure of a task's a2atasks when it fails
+or is archived.
 
-It is set in three places:
+It is set in two places:
 
 - **When a message is routed** (`SendMessage`, with or without a `taskId`),
   from the outcome: the task the trigger created; otherwise the a2atask's
@@ -431,7 +440,11 @@ It is set in three places:
   task with the lowest ID among those it was delivered to.
 - **When a task updates the a2atask**, to that task. A task that reports on an
   a2atask has shown it is the one handling it.
-- **When the task's row is deleted**, to `NULL` by the foreign key.
+
+An a2atask has none only when its message reached no task, and it is `failed`
+from the start. The task an open a2atask names is never archived: delivery
+skips archived tasks, their tokens are revoked, and archiving closes the
+a2atasks the task had.
 
 So when two gritz tasks hold a link to one context, both receive its events and
 either may update its a2atasks, but each a2atask is checked against one of
@@ -444,31 +457,55 @@ or whose link kind its agent has since dropped, stays responsible for the
 a2atasks it had and can still update them; `UpdateA2ATask` allows the
 responsible task as well as any task with an enabled link to the context.
 
+### Task hook
+
+Three things about a gritz task matter to its a2atasks: a run starting, a run
+ending with nothing said, and the task reaching a state nothing will run it
+from. All three happen inside `taskservice` transactions, so `taskservice`
+gains one interface, `Hook`, whose methods it calls in the transaction that
+makes the change, after the task is changed and before its row is written:
+
+| Method | Called from | When |
+| --- | --- | --- |
+| `RunStarted` | `Tx.ApplyRunnerEvent` | the runner's report moved the task to `Running` |
+| `RunCompleted` | `Tx.ApplyRunnerEvent` | the report moved the task from `Running` to `Completed`: the run exited on its own, with no command queued |
+| `TaskAbandoned` | `Tx.ApplyRunnerEvent`, `Tx.Archive`, `Tx.AutoArchive` | the report moved the task to `Failed`, or the task was archived |
+
+`a2aserver.Hook` implements it:
+
+- **`RunStarted`** moves the task's `waiting` a2atasks to `working` and clears
+  their status messages.
+- **`RunCompleted`** is the [stop check](#stop-check). It is the only method
+  that returns anything to `taskservice`: the messages to restart the task
+  with, or none.
+- **`TaskAbandoned`** fails the task's open a2atasks (see
+  [Failure and archiving](#failure-and-archiving)).
+
+`taskservice` decides what counts as each transition, and the hook is never
+told a status to interpret. Nothing in the driver, the runner or the wire
+between them changes: the hook reacts to the `started`, `stopped` and `failed`
+reports they already send, and to the archive the server already performs. A
+report the task's state rejects (a stale version, a duplicate) changes nothing
+and doesn't reach the hook, and neither does an `AutoArchive` that finds the
+task already archived or at another version.
+
+A debug shell is not an agent's run. `OpenShell` starts a run that serves a
+shell, and `RunStarted` and `RunCompleted` aren't called for a task with a
+`ShellSession`. The session is cleared when the shell's connection closes,
+which can be before the runner reports the exit; the exit is then checked like
+an agent run's. That only matters for a task that still has a `working`
+a2atask, which a completed one normally doesn't, and it costs one restart.
+`TaskAbandoned` makes no exception: a task that is `Failed` is failed, whatever
+its run was serving.
+
 ### Stop check
 
-When a run of a gritz task stops and an a2atask it is responsible for is still
-in plain `working`, the agent stopped without saying anything about it. The
-server starts the task again with a message listing those a2atasks.
+When a run of a gritz task completes and an a2atask it is responsible for is
+still in plain `working`, the agent stopped without saying anything about it.
+The server starts the task again with a message listing those a2atasks.
 
-**Where.** `taskservice.Tx.ApplyRunnerEvent` is where the server folds a
-runner's report into the task, and is the only place a run starts or stops.
-`taskservice` gains one interface, `RunHook`, with two methods it calls inside
-that transaction, after the fold and before the task's row is written:
-
-- `RunStarted`, when the report moved the task to `Running`.
-- `RunCompleted`, when the report moved the task from `Running` to
-  `Completed`: the run exited on its own, with no command queued. It returns
-  the messages to restart the task with, or none.
-
-`a2aserver.StopCheck` implements it. Nothing in the driver, the runner or the
-wire between them changes: the hook reacts to the `started` and `stopped`
-reports they already send.
-
-**`RunStarted`** moves the task's `waiting` a2atasks to `working` and clears
-their status messages.
-
-**`RunCompleted`** locks the open a2atasks the task is responsible for and
-looks at those in `working`:
+`RunCompleted` locks the open a2atasks the task is responsible for and looks at
+those in `working`:
 
 1. With none, it returns nothing, and the task completes as it does today. A
    task with no a2atasks, or whose a2atasks are all `input-required`,
@@ -513,6 +550,11 @@ to `working`. Leaving those out would have the restarted run pass over them
 and be restarted once more. The count in the last paragraph is the highest
 `stop_checks` among the listed a2atasks.
 
+This prompt is the only time the server lists a task's open a2atasks. A run
+that starts for any other reason isn't told that its `waiting` a2atasks are
+`working` again: the agent knows from its session and the tool's description,
+and the stop check is the backstop.
+
 **The count.** `a2a_tasks.stop_checks` is the number of runs in a row that
 completed with the a2atask still in `working`. It is per a2atask, not per
 task: one that arrives while another is being chased starts at zero. It is
@@ -521,7 +563,7 @@ and by nothing else. Leaving `working` is the only way to reset it without the
 client's help, and a2atasks outside `working` cause no restart, so each
 a2atask causes at most two restarts between two things actually happening to
 it, and the task can't loop. On the third completed run, the client gets its
-answer: `failed`.
+answer: `failed`. The limit of two is a constant in `a2aserver`.
 
 **What doesn't trigger it:**
 
@@ -530,21 +572,51 @@ answer: `failed`.
   it does today, for whatever queued the start, and `RunCompleted` isn't
   called. That run's own exit is checked.
 - **A user's cancel.** The run ends `Cancelled`. Someone stopped the task on
-  purpose, and restarting it would undo that. The a2atasks stay as they are
-  and their counts don't change; a poll then finds the task cancelled (see
-  [Failure](#failure)).
-- **A failed run.** The run ends `Failed`: the sandbox or the agent CLI broke,
-  and a restart from the server would likely break the same way. The poll
-  handles it, as before.
-- **A debug shell.** `OpenShell` starts a run that serves a shell instead of
-  the agent. Both methods return at once for a task with a `ShellSession`.
-  The session is cleared when the shell's connection closes, which can be
-  before the runner reports the exit; the exit is then checked like an agent
-  run's. That only matters for a task that still has a `working` a2atask,
-  which a completed one normally doesn't, and it costs one restart.
+  purpose, and restarting it would undo that. No method of the hook is called:
+  the a2atasks stay open and their counts don't change, so the task can be
+  restarted and carry on.
+- **A failed run.** The run ends `Failed`, and `TaskAbandoned` fails the
+  a2atasks instead.
 
-**Transactions and lock order.** Every transaction that touches a2atasks takes
-its locks in this order, and stops where it needs no more:
+### Failure and archiving
+
+An open a2atask needs a gritz task that can still report on it. Two changes
+take that away, and `TaskAbandoned` fails the task's open a2atasks (`working`,
+`waiting` and `input-required`) in the transaction that makes either:
+
+- **The gritz task fails.** A runner's `failed` report moves it to `FAILED`,
+  from any status that accepts one. The a2atasks get the status message
+  `the gritz task working on this failed`. The outcome no longer depends on
+  when a client polls: a task that fails and is restarted a second later has
+  still failed its a2atasks, and the client sends the work again if it wants
+  it done.
+- **The gritz task is archived**, by a user (`Tx.Archive`) or the archiver
+  (`Tx.AutoArchive`). Archiving revokes the task's token and delivery skips
+  archived tasks, so it could never report on them again. The status message
+  is `the gritz task working on this was archived`. The archiver doesn't skip
+  a task with open a2atasks, and there is no new task status: an agent that
+  declares `waiting` needs an auto-archive delay longer than its waits, which
+  the integration page says. Unarchiving the task doesn't reopen them.
+
+**Cancelling doesn't.** A `CANCELLED` gritz task keeps its a2atasks open, as
+they were. Restarting it lets the agent carry on, and its next completed run is
+checked. If nobody restarts it, archiving it closes them.
+
+**Deleting has no handling, because nothing deletes a task.** No RPC or worker
+deletes a task's row: `store.DeleteTask` has no caller outside tests, and the
+only other way a row goes is with its org, whose `ON DELETE CASCADE` removes
+the org's a2atasks in the same statement. So `a2a_tasks.task_id` is a plain
+foreign key, and deleting a task that has a2atasks fails on it. A task delete
+RPC, if one is added, has to settle the a2atasks first, and the constraint is
+what says so.
+
+`GetTask` is a plain read. A client that never polls and one that polls every
+second see the same outcome.
+
+### Transactions and lock order
+
+Every transaction that touches a2atasks takes its locks in this order, and
+stops where it needs no more:
 
 1. the context URN's advisory lock (`store.LockResource`, in `Router.Route`);
 2. `tasks` rows, in ascending ID (`Router.apply`'s deliveries);
@@ -555,31 +627,22 @@ its locks in this order, and stops where it needs no more:
 | --- | --- |
 | `SendMessage`, `CancelTask` | 1–3 inside `RouteTx`, then the a2atask's row (4) |
 | `UpdateA2ATask` | 4 only; it reads the task and its links without locking |
-| `ApplyRunnerEvent` with the hook | the task's row (2), then its a2atasks (4) |
-| `GetTask` finding a failure | 4 only; it reads the task's status without locking |
+| `ApplyRunnerEvent`, `Archive`, `AutoArchive` with the hook | the task's row (2), then its a2atasks (4) |
+| `GetTask` | none |
 
 `SendMessage` with a `taskId` and `CancelTask` first read the a2atask without
 a lock, for its context, then route, then lock the row and check it again. If
 it turned terminal in between, the request fails with its usual error and the
 routing rolls back with it.
 
-The hook runs in the transaction that folds the runner's report, so the
-restart and the counts commit with the task's status or not at all. A report
-is applied once: one the task's state rejects (a stale version, a duplicate)
-doesn't reach the hook.
+`UpdateA2ATask` reads its task without a lock, so it can race the task being
+archived or failing. The a2atask's row settles it: whichever transaction locks
+it second sees what the first wrote. `TaskAbandoned` finds the a2atask the
+agent just completed already terminal and leaves it, or the agent's call finds
+it `failed` and returns the tool error.
 
-### Failure
-
-Nothing closes an a2atask when its gritz task fails. Instead, `GetTask` checks
-an open a2atask's responsible task. If it is `FAILED` or `CANCELLED`, or the
-a2atask has none because the task was deleted, the a2atask moves to `failed`
-with the status message `the gritz task working on this failed`, and that is
-persisted. This covers `waiting` and `input-required` a2atasks too.
-
-A gritz task that fails and is restarted before any poll keeps its a2atasks
-open: the check sees its current status, not its history. An archived
-responsible task doesn't fail its a2atasks by this rule (see
-[Open Questions](#open-questions)).
+The hook runs in the transaction that changes the task, so the restart, the
+counts and the failures commit with the task's status or not at all.
 
 ### Schema
 
@@ -592,7 +655,7 @@ CREATE TABLE a2a_tasks (
     org_id            bigint NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
     agent_id          bigint NOT NULL REFERENCES agents(id), -- the {agent_id} path segment
     context_id        text NOT NULL,
-    task_id           bigint REFERENCES tasks(id) ON DELETE SET NULL, -- the responsible gritz task
+    task_id           bigint REFERENCES tasks(id), -- the responsible gritz task; NULL when the message reached none
     state             text NOT NULL,           -- working, waiting, input-required, completed, ...
     status_message    text NOT NULL DEFAULT '',
     status_message_id uuid,                    -- the A2A messageId of status_message; NULL while it is empty
@@ -644,7 +707,7 @@ type A2ATask struct { // new
 	OrgID     int64
 	AgentID   int64
 	ContextID string
-	// TaskID is the responsible gritz task; 0 when it was deleted.
+	// TaskID is the responsible gritz task; 0 when the message reached none.
 	TaskID          int64
 	State           A2ATaskState
 	StatusMessage   string
@@ -691,21 +754,25 @@ func (s *Store) TaskHasEnabledLink(ctx context.Context, tx pgx.Tx, taskID int64,
 ```go
 package taskservice // github.com/gritzapp/gritz/internal/server/taskservice
 
-// RunHook is told of a task's run boundaries, in the transaction that folds the runner's report.
-type RunHook interface { // new
+// Hook is told of the changes to a task that matter to work tracked beside it, in the transaction that makes them.
+type Hook interface { // new
 	// RunStarted is called when a runner's report moved task to Running.
 	RunStarted(ctx context.Context, tx *Tx, task *model.Task) error
 	// RunCompleted is called when a run of task exited with no command queued. With messages, the task gets them and starts again instead of completing.
 	RunCompleted(ctx context.Context, tx *Tx, task *model.Task) ([]Message, error)
+	// TaskAbandoned is called when a runner's report moved task to Failed, or task was archived.
+	TaskAbandoned(ctx context.Context, tx *Tx, task *model.Task) error
 }
 
 type Params struct {
 	// ...
-	Runs RunHook // new
+	Hook Hook // new
 }
 
-// ApplyRunnerEvent additionally calls the RunHook at a run's start and at its completion, and restarts the task with the messages RunCompleted returns. // changed
+// ApplyRunnerEvent additionally calls the Hook when the report starts a run, completes one or fails the task, and restarts the task with the messages RunCompleted returns. // changed
 func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error
+
+// Archive and AutoArchive additionally call the Hook's TaskAbandoned. // changed
 ```
 
 ```go
@@ -723,7 +790,7 @@ const Route = "POST /a2a/{org}/{agent}"
 // CardRoute is the mux pattern of the agent card.
 const CardRoute = "GET /a2a/{org}/{agent}/.well-known/agent-card.json"
 
-// Module provides the Server, and the StopCheck as the task service's RunHook.
+// Module provides the Server, and the Hook as the task service's Hook.
 var Module fx.Option
 
 // Config is the Server's settings.
@@ -763,17 +830,20 @@ func (s *Server) CardHandler() http.Handler
 // UpdateTask applies the agent's state change to an a2atask the task is responsible for or holds the context link of.
 func (s *Server) UpdateTask(ctx context.Context, orgID, taskID int64, id uuid.UUID, state model.A2ATaskState, message string) error
 
-// StopCheck is the RunHook that resets waiting a2atasks when a run starts and restarts a task that stops with working ones.
-type StopCheck struct{ ... }
+// Hook is the taskservice.Hook that keeps a task's a2atasks in step with it.
+type Hook struct{ ... }
 
-// NewStopCheck returns a StopCheck on st.
-func NewStopCheck(st *store.Store) *StopCheck
+// NewHook returns a Hook on st.
+func NewHook(st *store.Store) *Hook
 
 // RunStarted moves the task's waiting a2atasks back to working.
-func (c *StopCheck) RunStarted(ctx context.Context, tx *taskservice.Tx, task *model.Task) error
+func (h *Hook) RunStarted(ctx context.Context, tx *taskservice.Tx, task *model.Task) error
 
 // RunCompleted fails the task's working a2atasks that are out of checks and returns the restart prompt for the rest.
-func (c *StopCheck) RunCompleted(ctx context.Context, tx *taskservice.Tx, task *model.Task) ([]taskservice.Message, error)
+func (h *Hook) RunCompleted(ctx context.Context, tx *taskservice.Tx, task *model.Task) ([]taskservice.Message, error)
+
+// TaskAbandoned fails the task's open a2atasks.
+func (h *Hook) TaskAbandoned(ctx context.Context, tx *taskservice.Tx, task *model.Task) error
 ```
 
 ```go
@@ -825,8 +895,8 @@ func (s *Server) AddTools(server *mcp.Server) // changed
 ```
 
 **How it fits:** `servercli.App` lists `a2aserver.Module` and supplies its
-`Config`. The module provides the `Server` and, from `NewStopCheck`, the
-`taskservice.RunHook`. The hook is a type of its own, built from the store
+`Config`. The module provides the `Server` and, from `NewHook`, the
+`taskservice.Hook`. The hook is a type of its own, built from the store
 alone, because the `Server` needs the `taskservice.Service` that needs the
 hook. `server.New` takes the `Server` as `Params.A2A`, hands it to
 `apiserver.New` as `Options.A2A`, and `server.Handler` mounts `CardHandler`
@@ -841,8 +911,8 @@ them. In the sandbox, `update_a2a_task` calls `UpdateA2ATask` with the task
 token; `apiserver` loads the task for its scope attributes, checks
 `OpA2ATaskUpdate`, and calls `a2aserver.UpdateTask`, which checks the
 responsible task or the link and moves the a2atask in one transaction.
-`SubmitRunnerEvents` is unchanged: it calls `Tx.ApplyRunnerEvent`, which calls
-the hook.
+`SubmitRunnerEvents`, `ArchiveTask` and the archiver are unchanged: they call
+`Tx.ApplyRunnerEvent`, `Tx.Archive` and `Tx.AutoArchive`, which call the hook.
 
 ### Wire types
 
@@ -865,8 +935,8 @@ and speaks plain A2A 1.0, and `waiting` never appears on the wire.
 1. **Schema and store.** Delivers: the `a2a_tasks` migration, `model.A2ATask`
    and its states, and the store methods. Depends on: nothing. Verifiable by:
    model tests for `SetState`, `Resume` and `Wire`; store tests against
-   Postgres, including `ListOpenA2ATasksForUpdate` and the `task_id` of a
-   deleted task.
+   Postgres, including `ListOpenA2ATasksForUpdate` and the foreign key
+   refusing to delete a task that has a2atasks.
 2. **Event and link types.** Delivers: the `a2aserver` package with
    `RegisterSchemas` (the `a2a.context` link type and its canonical form, the
    two `Public` event types). Depends on: nothing. Verifiable by:
@@ -889,32 +959,32 @@ and speaks plain A2A 1.0, and `waiting` never appears on the wire.
    capability; an e2e test in which a fake agent completes an a2atask and
    `GetTask` returns `completed`, and one where `waiting` reads as
    `TASK_STATE_WORKING` with the reason.
-5. **Failure on poll.** Delivers: the `GetTask` check that fails an open
-   a2atask whose responsible task failed. Depends on: (3). Verifiable by:
-   handler tests for a `FAILED` task, a `CANCELLED` task, a task restarted
-   before the poll, and a deleted task.
-6. **Run hook.** Delivers: `taskservice.RunHook`, called from
-   `ApplyRunnerEvent`, with `StopCheck.RunStarted` resetting `waiting`
-   a2atasks and `RunCompleted` returning nothing. Depends on: (4). Verifiable
-   by: taskservice tests that the hook is called for a start and for a
-   completion, and not for a queued start, a cancel, a failure, a rejected
-   report or a shell run, and that returned messages restart the task in the
-   same fold; an e2e test where a `waiting` a2atask is `working` after the
-   next run starts.
-7. **Stop check.** Delivers: `StopCheck.RunCompleted` with the count, the
-   restart prompt and the failure after two ignored restarts. Depends on: (6).
+5. **Task hook.** Delivers: `taskservice.Hook`, called from
+   `ApplyRunnerEvent`, `Archive` and `AutoArchive`; `a2aserver.Hook` with
+   `RunStarted` resetting `waiting` a2atasks, `TaskAbandoned` failing a failed
+   or archived task's open a2atasks, and `RunCompleted` returning nothing.
+   Depends on: (4). Verifiable by: taskservice tests that each method is
+   called for its transition and none for a queued start, a cancel, a rejected
+   report, a shell run's start or exit, or an `AutoArchive` that archives
+   nothing, and that returned messages restart the task in the same fold; e2e
+   tests where a `waiting` a2atask is `working` after the next run starts, a
+   failed gritz task and an archived one each leave their a2atasks `failed`
+   with no poll in between, and a cancelled one leaves them open.
+6. **Stop check.** Delivers: `Hook.RunCompleted` with the count, the restart
+   prompt and the failure after two ignored restarts. Depends on: (5).
    Verifiable by: an e2e test with a fake agent that stops silently three
    times and ends with a `failed` a2atask and a `COMPLETED` gritz task; one
    that answers the first restart with `waiting`; and unit tests that
    `input-required` and `waiting` a2atasks, another task's a2atasks and a
    client message's reset behave as specified.
-8. **Docs.** Delivers: an `integrations/a2a` page (endpoint, card, auth, the
-   agent setup, states including `waiting`, the stop check, what's
-   unsupported); the `a2a` capability in `operators/workspaces-yaml`;
-   `update_a2a_task` in `using/agent-tools`; the two event types and the link
-   type in `reference/event-types`. Depends on: (7). Verifiable by:
-   `pnpm build`; pointing a real A2A client at the dev stack by following the
-   page.
+7. **Docs.** Delivers: an `integrations/a2a` page (endpoint, card, auth, the
+   agent setup with the `a2a` claim, states including `waiting`, the stop
+   check, what failing, cancelling and archiving a task do to its a2atasks,
+   auto-archive and waits, what's unsupported); the `a2a` capability in
+   `operators/workspaces-yaml`; `update_a2a_task` in `using/agent-tools`; the
+   two event types and the link type in `reference/event-types`. Depends on:
+   (6). Verifiable by: `pnpm build`; pointing a real A2A client at the dev
+   stack by following the page.
 
 ## Trade-offs
 
@@ -924,19 +994,29 @@ and speaks plain A2A 1.0, and `waiting` never appears on the wire.
   `SubmitRunnerEvents`, and an `a2a_tasks` list on the task. Routing A2A
   messages as events reuses agent triggers, link kinds, claims and the existing
   prompt rendering, and keeps the main API to one RPC.
-- **The stop check costs some of that isolation.** Earlier revisions of this
+- **The hook costs some of that isolation.** Earlier revisions of this
   proposal kept every line of A2A code out of the task's own transactions.
-  Catching an agent that stops silently can't be done from outside them: it
-  has to happen where the run's exit is folded, or a poller has to rediscover
-  it later. So `taskservice` now has a hook in `ApplyRunnerEvent`, and an A2A
-  failure there fails the runner's report. The hook is kept narrow: one
-  interface with two methods, called at two transitions, that knows nothing of
-  A2A; the implementation reads and writes only `a2a_tasks`; and the restart
-  itself is `taskservice`'s own start, not something the hook does to the
-  task. A task with no a2atasks pays one indexed lookup per run boundary.
-- **A hook in `taskservice` vs a call in `apiserver.SubmitRunnerEvents`.** The
-  handler could call `a2aserver` after `ApplyRunnerEvent`, in the same `InTx`,
-  and leave `taskservice` alone. It would need `ApplyRunnerEvent` to return
+  Catching an agent that stops silently, and closing a2atasks the moment
+  their task fails or is archived, can't be done from outside them: it has to
+  happen where the change is made, or a poller has to rediscover it later. So
+  `taskservice` now calls a hook from `ApplyRunnerEvent`, `Archive` and
+  `AutoArchive`, and an error from it fails the runner's report or the
+  archive. It is kept narrow: one interface with three methods that knows
+  nothing of A2A; `taskservice` names the transitions, so the implementation
+  interprets no task status; the implementation reads and writes only
+  `a2a_tasks`; and the one thing it can ask of the task, a restart, is
+  `taskservice`'s own start. A task with no a2atasks pays one indexed lookup
+  at each of those points.
+- **Three named methods vs one generic one.** A single
+  `TaskChanged(from, task)` on every change would be one method, but
+  `a2aserver` would have to work out from two statuses what happened, which
+  is the state machine `taskservice` owns. Failing and archiving share
+  `TaskAbandoned` because they mean the same thing to anything tracked beside
+  the task: nothing will run it.
+- **A hook in `taskservice` vs calls in the `apiserver` handlers and the
+  archiver.** Each caller could call `a2aserver` after its `taskservice`
+  change, in the same `InTx`, and leave `taskservice` alone. That is three
+  call sites that can each forget, `ApplyRunnerEvent` would have to return
   what the fold did, and the restart would be a second change to a task that
   was just written as `Completed`, with its notification already queued.
   Inside the fold it is one transition.
@@ -967,8 +1047,8 @@ and speaks plain A2A 1.0, and `waiting` never appears on the wire.
 - **A responsible task vs every holder of the context link.** Deriving
   responsibility from links needs no column, but with two holders it restarts
   both for the same a2atask and lets the one that isn't working on it run the
-  count out. One column gives each a2atask one owner, and replaces the earlier
-  rule that failed a context's a2atasks only when every holder had failed.
+  count out. One column gives each a2atask one owner, and says whose failure
+  or archive closes it.
 - **The `runner` actor for the restart prompt.** The message is written by the
   server while folding a runner's report, and the archiver already records
   itself as the runner for the same reason. A new actor kind (`server`, or
@@ -1006,10 +1086,38 @@ and speaks plain A2A 1.0, and `waiting` never appears on the wire.
   agent just doesn't work, and the integration page says how to set one up.
   `public` is the exception, and only because the registry's `Public` flag
   enforces it for free.
-- **Lazy failure on `GetTask` vs closing a2atasks when the gritz task
-  fails.** The run hook could do it eagerly now. Lazy failure stays because it
-  leaves a failed task that is restarted before anyone polls able to finish
-  its work, and a cancelled one too.
+- **Failing a2atasks with the gritz task vs lazily on `GetTask`.** Earlier
+  revisions had `GetTask` look at the gritz task's status, which needed no
+  hook. The outcome then depended on timing: a task that failed and was
+  restarted before a poll kept its a2atasks, and the same task polled a
+  second earlier lost them. Failing them in the task's own transaction gives
+  one answer, makes `GetTask` a plain read, and costs the restarted task a
+  chance to finish work the client has now been told failed.
+- **Cancel keeps a2atasks open, failure and archive close them.** A cancel is
+  a person stopping a run they can start again, and the a2atasks wait for
+  that. A failure is nobody's decision, and an archive means the task is
+  done with. Not blocking the archive of a task with open a2atasks, and not
+  adding a task status for it, keeps A2A out of the archiver's rules; the
+  cost is that a wait longer than the auto-archive delay fails the a2atask.
+- **No list of open a2atasks at every run start.** `RunStarted` could write
+  the task's open a2atasks as a message on each start, so the agent needn't
+  remember that its `waiting` ones are `working` again. It would add a
+  message to every run of every A2A task, and the stop check already makes
+  the outcome correct at the cost of one extra run.
+- **`waiting` isn't shown to clients.** `Task.metadata` could carry it
+  without leaving the spec. No client needs it yet, the status message
+  already says what the agent is waiting for, and adding it later breaks
+  nothing.
+- **Text parts only.** Jira's remote-agent messages carry a `data` part
+  (`invocationType`, among others), which this proposal rejects with
+  `-32005`. Passing other parts through as JSON in `details` can come later,
+  with a real client to test against.
+- **Claim names are left to the operator.** Claims are org-wide names. If
+  agent B's task joins a context with `create_link` and a client then
+  messages agent A in that context, B's task gets the message, and A's
+  trigger creates a second task unless it also yields to B's kind's claim.
+  The docs suggest every `a2a.context` kind use the claim `a2a`. A fixed
+  claim for the link type would be the first claim the server assigns.
 - **Returning at once from `SendMessage`.** A2A 1.0 makes `SendMessage` block
   until a terminal or interrupted state unless the client sets
   `returnImmediately`. A gritz a2atask can take days, longer than any HTTP
@@ -1030,41 +1138,9 @@ and speaks plain A2A 1.0, and `waiting` never appears on the wire.
 
 ## Open Questions
 
-- **An archived responsible task.** Archiving revokes the task's token, so an
-  archived task can never report on its a2atasks, and delivery skips it. A
-  task that declares `waiting` and is then auto-archived leaves the a2atask
-  open for good: the client sees `working`. A later message to the context
-  creates a fresh gritz task through the trigger, with none of the old one's
-  history, and only an a2atask the client messages again moves to it.
-  *Recommendation:* have `GetTask` treat an archived responsible task like a
-  failed one (`the gritz task working on this was archived`), and document
-  that an A2A agent's auto-archive delay must outlast its waits. The
-  alternatives are to keep such a2atasks open, or to refuse to archive a task
-  with open a2atasks, which puts A2A into `Tx.Archive`.
-- **Telling the agent what is open at every start.** A run that starts for an
-  unrelated event isn't told that its `waiting` a2atasks are `working` again;
-  the agent has to remember from its session and the tool's description. The
-  stop check is the backstop, at the cost of one extra run. `RunStarted` could
-  instead write the list as a message on every start of a task with open
-  a2atasks. *Recommendation:* not at first. It adds a message to every run,
-  and the check already makes the outcome correct. Add it if check restarts
-  turn out to be common.
-- **Showing `waiting` to clients.** A client can't tell `waiting` from
-  `working` except by reading the message. `Task.metadata` could carry it
-  (`{"gritz.dev/state": "waiting"}`) without leaving the spec.
-  *Recommendation:* leave it out until a client asks; adding it later breaks
-  nothing.
-- **The limit.** Two ignored restarts is fixed. *Recommendation:* keep it a
-  constant; a per-agent setting can follow if two proves wrong.
-- **Non-text parts.** Jira's remote-agent messages carry a `data` part
-  (`invocationType`, among others). This proposal rejects them with `-32005`.
-  Passing them through as JSON in `details` would let Jira work as a client.
-  *Recommendation:* reject for now, and decide with a real Jira client in
-  hand.
-- **Contexts shared across agents.** Claims are org-wide names. If agent B's
-  task joins a context with `create_link` and a client then messages agent A
-  in that context, B's task gets the message, and A's trigger creates a second
-  task unless it also yields to B's kind's claim. This proposal leaves claim
-  names to the operator, and the docs suggest every `a2a.context` kind use the
-  claim `a2a`. *Recommendation:* leave it to the docs. A fixed claim for
-  `a2a.context` kinds would be the first claim the server assigns.
+None. The questions earlier revisions listed were settled in review and are
+recorded above: an archived task fails its a2atasks
+([Failure and archiving](#failure-and-archiving)); the limit of two restarts is
+a constant and open a2atasks are listed only in the restart prompt
+([Stop check](#stop-check)); and `waiting` in metadata, non-text parts and
+claim names are under [Trade-offs](#trade-offs).
