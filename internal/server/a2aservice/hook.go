@@ -49,7 +49,7 @@ func (s *Service) TaskChanged(ctx context.Context, tx *taskservice.Tx, prev, tas
 		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
 			return nil, fmt.Errorf("fail a2a task %s: %w", t.ID, err)
 		}
-		if err := s.recordFailed(ctx, tx, t); err != nil {
+		if err := s.failed(ctx, tx, t); err != nil {
 			return nil, fmt.Errorf("record a2a task %s: %w", t.ID, err)
 		}
 	}
@@ -104,7 +104,7 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 			})
 		default:
 			t.SetState(model.A2ATaskStateFailed, "agent stopped without finishing")
-			if err := s.recordFailed(ctx, tx, t); err != nil {
+			if err := s.failed(ctx, tx, t); err != nil {
 				return nil, fmt.Errorf("record a2a task %s: %w", t.ID, err)
 			}
 		}

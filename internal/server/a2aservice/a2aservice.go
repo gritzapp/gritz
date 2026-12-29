@@ -93,11 +93,11 @@ func New(params Params) *Service {
 
 var _ taskservice.Hook = (*Service)(nil)
 
-// recordFailed writes the server's failing of t to its responsible task, as
+// failed writes the server's failing of t to its responsible task, as
 // an a2a failed event, in the transaction that fails it. The event is
 // written straight to the task, like the stop check's unreported events, and
 // doesn't wake it: the agent reads it if the task runs again.
-func (s *Service) recordFailed(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask) error {
+func (s *Service) failed(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask) error {
 	return s.store.CreateEvent(ctx, tx.SQL(), &model.Event{
 		TaskID: t.TaskID,
 		OrgID:  t.OrgID,
