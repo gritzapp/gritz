@@ -1,16 +1,20 @@
 package a2aserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/a2aproject/a2a-go/v2/a2a"
+	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
@@ -23,22 +27,19 @@ import (
 // maxRequestBytes caps the size of a JSON-RPC request.
 const maxRequestBytes = 1 << 20
 
-// ProtocolVersion is the A2A version the endpoint speaks, the only value of
-// the A2A-Version header it accepts.
-const ProtocolVersion = "1.0"
-
-// VersionHeader is the header, or query parameter, a client names its A2A
-// version in.
-const VersionHeader = "A2A-Version"
-
 // Status messages and event texts the server writes.
 const (
 	noTaskMessage = "no gritz task accepted the message"
 	cancelText    = "The A2A client canceled this A2A task. Stop working on it: it can no longer be updated."
 )
 
-// errForbidden reports that the caller's scopes don't allow the method.
-var errForbidden = errors.New("permission denied")
+// methodScopes are the scopes the methods that do something need. The other
+// methods return an error to anyone.
+var methodScopes = map[string][]string{
+	"SendMessage": authscope.OpEventCreate,
+	"CancelTask":  authscope.OpEventCreate,
+	"GetTask":     authscope.OpEventRead,
+}
 
 // Handler serves the JSON-RPC endpoint. It must be mounted on Route behind
 // apiauth's RequireResourceAuth.
@@ -91,9 +92,13 @@ func (s *Server) serveCard(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	writeJSON(w, s.card(orgID, agent))
+	a2asrv.NewStaticAgentCardHandler(s.card(orgID, agent)).ServeHTTP(w, r)
 }
 
+// serveRPC answers 404 for an agent that isn't published to the caller and
+// 403 for a method the caller's scopes don't allow, as HTTP statuses, before
+// the SDK's JSON-RPC handler sees the request: from inside it, either would
+// become a JSON-RPC error.
 func (s *Server) serveRPC(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	caller := apiauth.MustCaller(ctx)
@@ -117,142 +122,96 @@ func (s *Server) serveRPC(w http.ResponseWriter, r *http.Request) {
 
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
 	if err != nil {
-		writeResponse(w, nil, nil, jsonrpcError(CodeParseError, "Invalid JSON payload"))
-		return
-	}
-	var req Request
-	if err := json.Unmarshal(body, &req); err != nil {
-		var syntax *json.SyntaxError
-		if errors.As(err, &syntax) {
-			writeResponse(w, nil, nil, jsonrpcError(CodeParseError, "Invalid JSON payload"))
+		if errors.As(err, new(*http.MaxBytesError)) {
+			http.Error(w, "request too large", http.StatusRequestEntityTooLarge)
 		} else {
-			writeResponse(w, nil, nil, jsonrpcError(CodeInvalidRequest, "Request payload validation error"))
+			http.Error(w, "failed to read request", http.StatusBadRequest)
 		}
 		return
 	}
-	if req.JSONRPC != "2.0" || req.Method == "" || len(req.ID) == 0 {
-		writeResponse(w, req.ID, nil, jsonrpcError(CodeInvalidRequest, "Request payload validation error"))
-		return
+	// A body this can't read as a request is left to the SDK, which answers
+	// it with the JSON-RPC error.
+	var req struct {
+		Method string `json:"method"`
 	}
-	// A2A treats a request without a version as 0.3.
-	version := r.Header.Get(VersionHeader)
-	if version == "" {
-		version = r.URL.Query().Get(VersionHeader)
+	if json.Unmarshal(body, &req) == nil {
+		if op, ok := methodScopes[req.Method]; ok && !caller.Scopes.Allow(op) {
+			http.Error(w, "permission denied", http.StatusForbidden)
+			return
+		}
 	}
-	if version != ProtocolVersion {
-		writeResponse(w, req.ID, nil, a2aError(CodeVersionNotSupported, "VERSION_NOT_SUPPORTED",
-			fmt.Sprintf("A2A version %q is not supported; send %s: %s", version, VersionHeader, ProtocolVersion)))
-		return
-	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
 
-	result, err := s.call(ctx, caller, agent, req)
-	var rpcErr *Error
-	switch {
-	case errors.Is(err, errForbidden):
-		http.Error(w, "permission denied", http.StatusForbidden)
-	case errors.As(err, &rpcErr):
-		writeResponse(w, req.ID, nil, rpcErr)
-	case err != nil:
-		s.log.ErrorContext(ctx, "a2a request failed", "org_id", orgID, "agent_id", agent.ID, "method", req.Method, "err", err)
-		writeResponse(w, req.ID, nil, jsonrpcError(CodeInternalError, "Internal error"))
-	default:
-		writeResponse(w, req.ID, result, nil)
-	}
+	// The intercepted handler checks the request's A2A-Version against the
+	// one the JSON-RPC handler serves, and the sanitizer logs any error that
+	// isn't an A2A error and answers it as an internal one.
+	a2asrv.NewJSONRPCHandler(&a2asrv.InterceptedHandler{
+		Handler:      &requestHandler{s: s, agent: agent},
+		Interceptors: []a2asrv.CallInterceptor{a2asrv.NewErrorSanitizer()},
+		Logger:       s.log.With("org_id", orgID, "agent_id", agent.ID),
+	}).ServeHTTP(w, r)
 }
 
-// call runs the request's method for the caller on agent. It returns an
-// *Error for an A2A or JSON-RPC error, errForbidden when the caller's scopes
-// don't allow the method, and any other error for an internal one.
-func (s *Server) call(ctx context.Context, caller *apiauth.UserInfo, agent *model.Agent, req Request) (any, error) {
-	switch req.Method {
-	case "SendMessage":
-		var p SendMessageRequest
-		if err := authorize(caller, authscope.OpEventCreate, req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.sendMessage(ctx, agent, p)
-	case "GetTask":
-		var p GetTaskRequest
-		if err := authorize(caller, authscope.OpEventRead, req.Params, &p); err != nil {
-			return nil, err
-		}
-		t, err := s.load(ctx, agent, p.ID)
-		if err != nil {
-			return nil, err
-		}
-		return toTask(t), nil
-	case "CancelTask":
-		var p CancelTaskRequest
-		if err := authorize(caller, authscope.OpEventCreate, req.Params, &p); err != nil {
-			return nil, err
-		}
-		return s.cancelTask(ctx, agent, p)
-	case "SendStreamingMessage", "SubscribeToTask", "ListTasks":
-		return nil, errUnsupportedOperation(req.Method + " is not supported")
-	case "CreateTaskPushNotificationConfig", "GetTaskPushNotificationConfig",
-		"ListTaskPushNotificationConfigs", "DeleteTaskPushNotificationConfig":
-		return nil, a2aError(CodePushNotificationNotSupported, "PUSH_NOTIFICATION_NOT_SUPPORTED", "Push notifications are not supported")
-	case "GetExtendedAgentCard":
-		return nil, a2aError(CodeExtendedAgentCardNotConfig, "EXTENDED_AGENT_CARD_NOT_CONFIGURED", "The agent has no extended agent card")
-	default:
-		return nil, jsonrpcError(CodeMethodNotFound, "Method not found")
-	}
+// requestHandler serves the A2A methods for one published agent. Methods
+// return an *a2a.Error for anything the client gets wrong; any other error
+// is an internal one.
+type requestHandler struct {
+	s     *Server
+	agent *model.Agent
 }
 
-// authorize checks the caller holds op and decodes params into p.
-func authorize(caller *apiauth.UserInfo, op []string, params json.RawMessage, p any) error {
-	if !caller.Scopes.Allow(op) {
-		return errForbidden
+var _ a2asrv.RequestHandler = (*requestHandler)(nil)
+
+// GetTask returns the a2atask, read without a lock.
+func (h *requestHandler) GetTask(ctx context.Context, req *a2a.GetTaskRequest) (*a2a.Task, error) {
+	t, err := h.load(ctx, req.ID)
+	if err != nil {
+		return nil, err
 	}
-	if err := json.Unmarshal(params, p); err != nil {
-		return jsonrpcError(CodeInvalidParams, "Invalid parameters: "+err.Error())
-	}
-	return nil
+	return toTask(t), nil
 }
 
-// sendMessage routes a client's message: to a new a2atask in its context, or
+// SendMessage routes a client's message: to a new a2atask in its context, or
 // to the a2atask it names.
-func (s *Server) sendMessage(ctx context.Context, agent *model.Agent, p SendMessageRequest) (SendMessageResponse, error) {
-	m := p.Message
+func (h *requestHandler) SendMessage(ctx context.Context, req *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
+	m := req.Message
 	switch {
 	case m == nil:
-		return SendMessageResponse{}, jsonrpcError(CodeInvalidParams, "Invalid parameters: message is required")
-	case m.MessageID == "":
-		return SendMessageResponse{}, jsonrpcError(CodeInvalidParams, "Invalid parameters: message.messageId is required")
-	case m.Role != RoleUser:
-		return SendMessageResponse{}, jsonrpcError(CodeInvalidParams, "Invalid parameters: message.role must be "+RoleUser)
+		return nil, a2a.NewError(a2a.ErrInvalidParams, "message is required")
+	case m.ID == "":
+		return nil, a2a.NewError(a2a.ErrInvalidParams, "message.messageId is required")
+	case m.Role != a2a.MessageRoleUser:
+		return nil, a2a.NewError(a2a.ErrInvalidParams, "message.role must be "+a2a.MessageRoleUser.String())
 	}
 	text, err := messageText(m.Parts)
 	if err != nil {
-		return SendMessageResponse{}, err
+		return nil, err
 	}
 	var t *model.A2ATask
 	if m.TaskID == "" {
-		t, err = s.newTask(ctx, agent, m.ContextID, text)
+		t, err = h.newTask(ctx, m.ContextID, text)
 	} else {
-		t, err = s.continueTask(ctx, agent, m, text)
+		t, err = h.continueTask(ctx, m, text)
 	}
 	if err != nil {
-		return SendMessageResponse{}, err
+		return nil, err
 	}
-	return SendMessageResponse{Task: toTask(t)}, nil
+	return toTask(t), nil
 }
 
 // messageText returns the text of a message's parts, joined with blank lines.
 // Only text parts are supported.
-func messageText(parts []Part) (string, error) {
+func messageText(parts a2a.ContentParts) (string, error) {
 	if len(parts) == 0 {
-		return "", jsonrpcError(CodeInvalidParams, "Invalid parameters: message.parts is required")
+		return "", a2a.NewError(a2a.ErrInvalidParams, "message.parts is required")
 	}
 	var texts []string
 	for _, part := range parts {
-		if part.Raw != nil || part.URL != nil || part.Data != nil {
-			return "", a2aError(CodeContentTypeNotSupported, "CONTENT_TYPE_NOT_SUPPORTED", "Only text parts are supported")
+		text, ok := part.Content.(a2a.Text)
+		if !ok {
+			return "", a2a.NewError(a2a.ErrUnsupportedContentType, "only text parts are supported")
 		}
-		if part.Text == nil {
-			return "", jsonrpcError(CodeInvalidParams, "Invalid parameters: a part has no content")
-		}
-		texts = append(texts, *part.Text)
+		texts = append(texts, string(text))
 	}
 	return strings.Join(texts, "\n\n"), nil
 }
@@ -260,25 +219,25 @@ func messageText(parts []Part) (string, error) {
 // newTask creates an a2atask in the context, or a new one when contextID is
 // empty, and routes the message to it. The a2atask is failed from the start
 // when no task accepted the message.
-func (s *Server) newTask(ctx context.Context, agent *model.Agent, contextID, text string) (*model.A2ATask, error) {
+func (h *requestHandler) newTask(ctx context.Context, contextID, text string) (*model.A2ATask, error) {
 	if contextID == "" {
-		contextID = uuid.NewString()
+		contextID = a2a.NewContextID()
 	} else if !contextIDPattern.MatchString(contextID) {
-		return nil, jsonrpcError(CodeInvalidParams, "Invalid parameters: message.contextId must match "+contextIDPattern.String())
+		return nil, a2a.NewError(a2a.ErrInvalidParams, "message.contextId must match "+contextIDPattern.String())
 	}
 	t := &model.A2ATask{
 		ID:        uuid.New(),
-		OrgID:     agent.OrgID,
-		AgentID:   agent.ID,
+		OrgID:     h.agent.OrgID,
+		AgentID:   h.agent.ID,
 		ContextID: contextID,
 		State:     model.A2ATaskStateWorking,
 	}
-	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		o, err := s.routing.RouteTx(ctx, tx, agent.OrgID, event(t, EventTypeMessage, "A2A message", text))
+	err := h.s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		o, err := h.s.routing.RouteTx(ctx, tx, h.agent.OrgID, event(t, EventTypeMessage, "A2A message", text))
 		if err != nil {
 			return err
 		}
-		taskID, err := s.responsible(ctx, tx, o, 0)
+		taskID, err := h.s.responsible(ctx, tx, o, 0)
 		if err != nil {
 			return err
 		}
@@ -287,7 +246,7 @@ func (s *Server) newTask(ctx context.Context, agent *model.Agent, contextID, tex
 		} else {
 			t.SetTask(taskID)
 		}
-		return s.store.CreateA2ATask(ctx, tx.SQL(), t)
+		return h.s.store.CreateA2ATask(ctx, tx.SQL(), t)
 	})
 	if err != nil {
 		return nil, err
@@ -297,8 +256,8 @@ func (s *Server) newTask(ctx context.Context, agent *model.Agent, contextID, tex
 
 // continueTask routes the message to the a2atask m names, and resumes it. If
 // no task accepts the message, nothing is written.
-func (s *Server) continueTask(ctx context.Context, agent *model.Agent, m *Message, text string) (*model.A2ATask, error) {
-	t, err := s.load(ctx, agent, m.TaskID)
+func (h *requestHandler) continueTask(ctx context.Context, m *a2a.Message, text string) (*model.A2ATask, error) {
+	t, err := h.load(ctx, m.TaskID)
 	if err != nil {
 		return nil, err
 	}
@@ -306,32 +265,32 @@ func (s *Server) continueTask(ctx context.Context, agent *model.Agent, m *Messag
 		return nil, errTerminalMessage()
 	}
 	if m.ContextID != "" && m.ContextID != t.ContextID {
-		return nil, jsonrpcError(CodeInvalidParams, "Invalid parameters: message.contextId is not the task's context")
+		return nil, a2a.NewError(a2a.ErrInvalidParams, "message.contextId is not the task's context")
 	}
-	err = s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		o, err := s.routing.RouteTx(ctx, tx, agent.OrgID, event(t, EventTypeMessage, "A2A message", text))
+	err = h.s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		o, err := h.s.routing.RouteTx(ctx, tx, h.agent.OrgID, event(t, EventTypeMessage, "A2A message", text))
 		if err != nil {
 			return err
 		}
 		// The a2atask may have turned terminal since it was read: check it
 		// again under its lock, and roll the routing back if it did.
-		t, err = s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
+		t, err = h.s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
 		if err != nil {
 			return err
 		}
 		if t.State.IsTerminal() {
 			return errTerminalMessage()
 		}
-		taskID, err := s.responsible(ctx, tx, o, t.TaskID)
+		taskID, err := h.s.responsible(ctx, tx, o, t.TaskID)
 		if err != nil {
 			return err
 		}
 		if taskID == 0 {
-			return jsonrpcError(CodeInternalError, "Internal error: "+noTaskMessage)
+			return a2a.NewError(a2a.ErrInternalError, noTaskMessage)
 		}
 		t.Resume()
 		t.SetTask(taskID)
-		return s.store.UpdateA2ATask(ctx, tx.SQL(), t)
+		return h.s.store.UpdateA2ATask(ctx, tx.SQL(), t)
 	})
 	if err != nil {
 		return nil, err
@@ -339,59 +298,139 @@ func (s *Server) continueTask(ctx context.Context, agent *model.Agent, m *Messag
 	return t, nil
 }
 
-func errTerminalMessage() *Error {
-	return errUnsupportedOperation("Task is in a terminal state and cannot accept messages")
+func errTerminalMessage() error {
+	return a2a.NewError(a2a.ErrUnsupportedOperation, "task is in a terminal state and cannot accept messages")
 }
 
-// cancelTask cancels the a2atask and routes a cancel event to its context.
+// CancelTask cancels the a2atask and routes a cancel event to its context.
 // A cancel that reaches no task still cancels the a2atask.
-func (s *Server) cancelTask(ctx context.Context, agent *model.Agent, p CancelTaskRequest) (Task, error) {
-	t, err := s.load(ctx, agent, p.ID)
+func (h *requestHandler) CancelTask(ctx context.Context, req *a2a.CancelTaskRequest) (*a2a.Task, error) {
+	t, err := h.load(ctx, req.ID)
 	if err != nil {
-		return Task{}, err
+		return nil, err
 	}
 	if t.State.IsTerminal() {
-		return Task{}, errTaskNotCancelable()
+		return nil, a2a.ErrTaskNotCancelable
 	}
-	err = s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		if _, err := s.routing.RouteTx(ctx, tx, agent.OrgID, event(t, EventTypeCancel, "A2A cancel", cancelText)); err != nil {
+	err = h.s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+		if _, err := h.s.routing.RouteTx(ctx, tx, h.agent.OrgID, event(t, EventTypeCancel, "A2A cancel", cancelText)); err != nil {
 			return err
 		}
 		// As in continueTask: check again under the lock.
-		t, err = s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
+		t, err = h.s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
 		if err != nil {
 			return err
 		}
 		if t.State.IsTerminal() {
-			return errTaskNotCancelable()
+			return a2a.ErrTaskNotCancelable
 		}
 		t.SetState(model.A2ATaskStateCanceled, "")
-		return s.store.UpdateA2ATask(ctx, tx.SQL(), t)
+		return h.s.store.UpdateA2ATask(ctx, tx.SQL(), t)
 	})
 	if err != nil {
-		return Task{}, err
+		return nil, err
 	}
 	return toTask(t), nil
 }
 
+// ListTasks is not supported.
+func (h *requestHandler) ListTasks(context.Context, *a2a.ListTasksRequest) (*a2a.ListTasksResponse, error) {
+	return nil, a2a.ErrUnsupportedOperation
+}
+
+// SendStreamingMessage is not supported.
+func (h *requestHandler) SendStreamingMessage(context.Context, *a2a.SendMessageRequest) iter.Seq2[a2a.Event, error] {
+	return unsupportedStream
+}
+
+// SubscribeToTask is not supported.
+func (h *requestHandler) SubscribeToTask(context.Context, *a2a.SubscribeToTaskRequest) iter.Seq2[a2a.Event, error] {
+	return unsupportedStream
+}
+
+func unsupportedStream(yield func(a2a.Event, error) bool) {
+	yield(nil, a2a.ErrUnsupportedOperation)
+}
+
+// GetTaskPushConfig is not supported.
+func (h *requestHandler) GetTaskPushConfig(context.Context, *a2a.GetTaskPushConfigRequest) (*a2a.PushConfig, error) {
+	return nil, a2a.ErrPushNotificationNotSupported
+}
+
+// ListTaskPushConfigs is not supported.
+func (h *requestHandler) ListTaskPushConfigs(context.Context, *a2a.ListTaskPushConfigRequest) (*a2a.ListTaskPushConfigResponse, error) {
+	return nil, a2a.ErrPushNotificationNotSupported
+}
+
+// CreateTaskPushConfig is not supported.
+func (h *requestHandler) CreateTaskPushConfig(context.Context, *a2a.PushConfig) (*a2a.PushConfig, error) {
+	return nil, a2a.ErrPushNotificationNotSupported
+}
+
+// DeleteTaskPushConfig is not supported.
+func (h *requestHandler) DeleteTaskPushConfig(context.Context, *a2a.DeleteTaskPushConfigRequest) error {
+	return a2a.ErrPushNotificationNotSupported
+}
+
+// GetExtendedAgentCard is not supported: the agent has no extended card.
+func (h *requestHandler) GetExtendedAgentCard(context.Context, *a2a.GetExtendedAgentCardRequest) (*a2a.AgentCard, error) {
+	return nil, a2a.ErrExtendedCardNotConfigured
+}
+
 // load reads the agent's a2atask by ID, without a lock. An ID that isn't a
-// UUID, or names no a2atask of the agent, is TaskNotFoundError.
-func (s *Server) load(ctx context.Context, agent *model.Agent, rawID string) (*model.A2ATask, error) {
-	id, err := uuid.Parse(rawID)
+// UUID, or names no a2atask of the agent, is not found.
+func (h *requestHandler) load(ctx context.Context, rawID a2a.TaskID) (*model.A2ATask, error) {
+	id, err := uuid.Parse(string(rawID))
 	if err != nil {
-		return nil, errTaskNotFound()
+		return nil, a2a.ErrTaskNotFound
 	}
-	t, err := s.store.GetA2ATask(ctx, nil, id, agent.OrgID)
+	t, err := h.s.store.GetA2ATask(ctx, nil, id, h.agent.OrgID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errTaskNotFound()
+		return nil, a2a.ErrTaskNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	if t.AgentID != agent.ID {
-		return nil, errTaskNotFound()
+	if t.AgentID != h.agent.ID {
+		return nil, a2a.ErrTaskNotFound
 	}
 	return t, nil
+}
+
+// wireStates maps an a2atask's state to its A2A TaskState.
+var wireStates = map[model.A2ATaskState]a2a.TaskState{
+	model.A2ATaskStateWorking:       a2a.TaskStateWorking,
+	model.A2ATaskStateInputRequired: a2a.TaskStateInputRequired,
+	model.A2ATaskStateCompleted:     a2a.TaskStateCompleted,
+	model.A2ATaskStateFailed:        a2a.TaskStateFailed,
+	model.A2ATaskStateCanceled:      a2a.TaskStateCanceled,
+	model.A2ATaskStateRejected:      a2a.TaskStateRejected,
+}
+
+// toTask returns t as a client sees it: its status message, while it has
+// one, as an agent message of its context and task. Its history and
+// artifacts are always empty.
+func toTask(t *model.A2ATask) *a2a.Task {
+	state, ok := wireStates[t.State]
+	if !ok {
+		panic("a2aserver: a2atask " + t.ID.String() + " in unknown state " + string(t.State))
+	}
+	updated := t.UpdatedAt
+	task := &a2a.Task{
+		ID:        a2a.TaskID(t.ID.String()),
+		ContextID: t.ContextID,
+		Status:    a2a.TaskStatus{State: state, Timestamp: &updated},
+	}
+	if t.StatusMessage != "" {
+		task.Status.Message = &a2a.Message{
+			ID:        t.StatusMessageID.String(),
+			ContextID: t.ContextID,
+			TaskID:    task.ID,
+			Role:      a2a.MessageRoleAgent,
+			Parts:     a2a.ContentParts{a2a.NewTextPart(t.StatusMessage)},
+		}
+	}
+	return task
 }
 
 // event returns the event of type typ about the a2atask t, for its context.
@@ -446,26 +485,4 @@ func (s *Server) responsible(ctx context.Context, tx *taskservice.Tx, o eventrou
 		}
 	}
 	return lowest, nil
-}
-
-// writeResponse writes a JSON-RPC response with result or rpcErr. A request
-// whose ID couldn't be read is answered with a null ID.
-func writeResponse(w http.ResponseWriter, id json.RawMessage, result any, rpcErr *Error) {
-	if len(id) == 0 {
-		id = json.RawMessage("null")
-	}
-	resp := Response{JSONRPC: "2.0", ID: id, Error: rpcErr}
-	if rpcErr == nil {
-		data, err := json.Marshal(result)
-		if err != nil {
-			panic(fmt.Sprintf("a2aserver: marshal result: %v", err))
-		}
-		resp.Result = data
-	}
-	writeJSON(w, resp)
-}
-
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
 }

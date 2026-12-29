@@ -965,11 +965,13 @@ a2atask, in one transaction.
 
 ### Wire types
 
-`a2aserver` hand-writes JSON structs for the subset it uses (`Message`, `Part`,
-`Task`, `TaskStatus`, the three requests, `SendMessageResponse`, `AgentCard`
-and its parts, `ErrorInfo`) and the JSON-RPC envelope. A2A 1.0's wire format is
-the ProtoJSON form of its `a2a.proto`, so the structs follow its camelCase
-field names and enum strings.
+`a2aserver` uses the official Go SDK, `github.com/a2aproject/a2a-go/v2`, for the
+protocol layer: the `a2a` package's types for the messages, tasks, agent card and
+errors, and `a2asrv.NewJSONRPCHandler` for the JSON-RPC binding. It implements
+`a2asrv.RequestHandler` itself, wrapped in `a2asrv.InterceptedHandler` for the
+SDK's `A2A-Version` check and error sanitizer. It doesn't use `a2asrv.NewHandler`
+or its `AgentExecutor`, task store and queues: `a2a_tasks` is the only record of
+an a2atask, and each method routes and writes as described above.
 
 ### Follow-up
 
@@ -1202,11 +1204,14 @@ status message on the wire.
 - **Empty `history`.** Returning the a2atask's messages would mean querying
   events by a detail value. The status message carries what a polling client
   needs.
-- **Hand-written wire types vs a2a-go or generated types.** The server uses
-  three methods. a2a-go's request handler assumes an in-process task store and
-  event queue, which don't fit routing through events. Generating from
-  `a2a.proto` with `buf` would add googleapis dependencies to the proto module
-  for about ten messages.
+- **a2a-go's types and JSON-RPC handler, with our own `RequestHandler`, vs its
+  default handler or hand-written types.** a2a-go's default request handler
+  (`a2asrv.NewHandler`) assumes an in-process task store and event queue, driven
+  by an `AgentExecutor`, which don't fit routing through events. Its types and
+  JSON-RPC handler don't need them: `a2aserver` implements `RequestHandler` on
+  `a2a_tasks` and the router, and leaves the wire format to the SDK. Generating
+  from `a2a.proto` with `buf` would add googleapis dependencies to the proto
+  module for about ten messages.
 - **One tool with a `state` enum vs one tool per state.** The five tools would
   take the same parameters.
 - **Mapping an A2A task to a run**, **to a message event**, or **renaming

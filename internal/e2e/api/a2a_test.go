@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"github.com/gritzapp/gritz/internal/server/a2aserver"
 	"github.com/gritzapp/gritz/internal/version"
 	"google.golang.org/protobuf/testing/protocmp"
 	"gotest.tools/v3/assert"
@@ -40,26 +40,26 @@ func a2aAgent(name string) *gritzv1.Agent {
 	}
 }
 
-// decode decodes a JSON-RPC result into a value of type T.
-func decode[T any](t *testing.T, resp *a2aserver.Response) T {
+// sendText sends a one-part text message through the agent's A2A client and
+// returns the task it answers with.
+func sendText(t *testing.T, a *harness.A2AAgent, contextID string, taskID a2a.TaskID, text string) (*a2a.Task, error) {
 	t.Helper()
-	assert.Assert(t, resp.Error == nil, "error: %+v", resp.Error)
-	var v T
-	assert.NilError(t, json.Unmarshal(resp.Result, &v))
-	return v
-}
-
-func textMessage(contextID, taskID, text string) a2aserver.SendMessageRequest {
-	return a2aserver.SendMessageRequest{Message: &a2aserver.Message{
-		MessageID: "m-" + text,
+	res, err := a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        a2a.NewMessageID(),
 		ContextID: contextID,
 		TaskID:    taskID,
-		Role:      a2aserver.RoleUser,
-		Parts:     []a2aserver.Part{{Text: &text}},
-	}}
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart(text)},
+	}})
+	if err != nil {
+		return nil, err
+	}
+	task, ok := res.(*a2a.Task)
+	assert.Assert(t, ok, "result: %#v", res)
+	return task, nil
 }
 
-var ignoreTimestamp = cmpopts.IgnoreFields(a2aserver.TaskStatus{}, "Timestamp")
+var ignoreTimestamp = cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp")
 
 func TestA2ACard(t *testing.T) {
 	t.Parallel()
@@ -73,29 +73,29 @@ func TestA2ACard(t *testing.T) {
 
 	// Assert - the harness serves no OAuth routes, so only the key scheme.
 	assert.Equal(t, resp.StatusCode, http.StatusOK)
-	var card a2aserver.AgentCard
+	var card a2a.AgentCard
 	assert.NilError(t, json.Unmarshal([]byte(resp.Body), &card))
-	assert.DeepEqual(t, card, a2aserver.AgentCard{
+	assert.DeepEqual(t, card, a2a.AgentCard{
 		Name:        "fixer",
 		Description: "A gritz agent. Each message is delivered to a coding agent running in a sandbox; poll GetTask for the outcome.",
 		Version:     version.String(),
-		SupportedInterfaces: []a2aserver.AgentInterface{{
+		SupportedInterfaces: []*a2a.AgentInterface{{
 			URL:             a.URL,
 			ProtocolBinding: "JSONRPC",
 			ProtocolVersion: "1.0",
 		}},
 		DefaultInputModes:  []string{"text/plain"},
 		DefaultOutputModes: []string{"text/plain"},
-		Skills: []a2aserver.AgentSkill{{
+		Skills: []a2a.AgentSkill{{
 			ID:          "task",
 			Name:        "fixer",
 			Description: "Hand a unit of work to a gritz agent.",
 			Tags:        []string{"gritz"},
 		}},
-		SecuritySchemes: map[string]a2aserver.SecurityScheme{
-			"apiKey": {HTTPAuth: &a2aserver.HTTPAuthSecurityScheme{Scheme: "Bearer", Description: "A gritz org API key."}},
+		SecuritySchemes: a2a.NamedSecuritySchemes{
+			"apiKey": a2a.HTTPAuthSecurityScheme{Scheme: "Bearer", Description: "A gritz org API key."},
 		},
-		SecurityRequirements: []a2aserver.SecurityRequirement{{Schemes: map[string]a2aserver.StringList{"apiKey": {}}}},
+		SecurityRequirements: a2a.SecurityRequirementsOptions{{"apiKey": {}}},
 	})
 }
 
@@ -129,8 +129,7 @@ func TestA2ANotFound(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := &harness.A2AAgent{}
-			*a = *h.Org.A2AAgent(0, token)
+			a := h.Org.A2AAgent(0, token)
 			a.URL, a.CardURL = tt.url, tt.url+"/.well-known/agent-card.json"
 
 			// Act
@@ -175,24 +174,26 @@ func TestA2ASendMessage(t *testing.T) {
 	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
 	h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("bystander")})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
-	first, second := "Fix the bug.", "It is in main.go."
 
 	// Act - two text parts.
-	resp := a.Call("SendMessage", a2aserver.SendMessageRequest{Message: &a2aserver.Message{
-		MessageID: "m-1",
+	res, err := a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        "m-1",
 		ContextID: "c-1",
-		Role:      a2aserver.RoleUser,
-		Parts:     []a2aserver.Part{{Text: &first}, {Text: &second}},
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart("Fix the bug."), a2a.NewTextPart("It is in main.go.")},
 	}})
 
 	// Assert - a working a2atask, and one gritz task, of the path's agent,
 	// holding the context's link and the message.
-	got := decode[a2aserver.SendMessageResponse](t, resp)
+	assert.NilError(t, err)
+	got, ok := res.(*a2a.Task)
+	assert.Assert(t, ok, "result: %#v", res)
 	assert.DeepEqual(t,
-		got.Task,
-		a2aserver.Task{ID: got.Task.ID, ContextID: "c-1", Status: a2aserver.TaskStatus{State: "TASK_STATE_WORKING"}},
+		got,
+		&a2a.Task{ID: got.ID, ContextID: "c-1", Status: a2a.TaskStatus{State: a2a.TaskStateWorking}},
 		ignoreTimestamp,
 	)
+	assert.Assert(t, got.Status.Timestamp != nil)
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	assert.Equal(t, tasks[0].AgentId, agent.Id)
@@ -210,7 +211,7 @@ func TestA2ASendMessage(t *testing.T) {
 				Description: "A2A message",
 				Url:         "urn:gritz:a2a:context:c-1",
 				Data:        "Fix the bug.\n\nIt is in main.go.",
-				Details:     map[string]string{"a2a_task_id": got.Task.ID, "context_id": "c-1"},
+				Details:     map[string]string{"a2a_task_id": string(got.ID), "context_id": "c-1"},
 				Source:      "a2a",
 				Type:        "message",
 			}},
@@ -228,12 +229,12 @@ func TestA2ASendMessage(t *testing.T) {
 	})
 
 	// Act - a new a2atask in the same context.
-	resp = a.Call("SendMessage", textMessage("c-1", "", "Also fix the tests."))
+	next, err := sendText(t, a, "c-1", "", "Also fix the tests.")
 
 	// Assert - delivered to the same task, which wakes for a second run.
-	next := decode[a2aserver.SendMessageResponse](t, resp)
-	assert.Assert(t, next.Task.ID != got.Task.ID)
-	assert.Equal(t, next.Task.Status.State, "TASK_STATE_WORKING")
+	assert.NilError(t, err)
+	assert.Assert(t, next.ID != got.ID)
+	assert.Equal(t, next.Status.State, a2a.TaskStateWorking)
 	tasks = h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	assert.Equal(t, tasks[0].Status, gritzv1.TaskStatus_PENDING)
@@ -241,10 +242,11 @@ func TestA2ASendMessage(t *testing.T) {
 	assert.Assert(t, cmp.Len(h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}), 2))
 
 	// Act - the first a2atask is unchanged.
-	resp = a.Call("GetTask", a2aserver.GetTaskRequest{ID: got.Task.ID})
+	first, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: got.ID})
 
 	// Assert
-	assert.DeepEqual(t, decode[a2aserver.Task](t, resp), got.Task, ignoreTimestamp)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, first, got, ignoreTimestamp)
 }
 
 // TestA2ASendMessage_NewContext asserts a message with no contextId gets a
@@ -257,16 +259,16 @@ func TestA2ASendMessage_NewContext(t *testing.T) {
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 
 	// Act
-	resp := a.Call("SendMessage", textMessage("", "", "Fix the bug."))
+	got, err := sendText(t, a, "", "", "Fix the bug.")
 
 	// Assert
-	got := decode[a2aserver.SendMessageResponse](t, resp)
-	assert.Assert(t, got.Task.ContextID != "")
+	assert.NilError(t, err)
+	assert.Assert(t, got.ContextID != "")
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	links := h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: tasks[0].Id})
 	assert.Assert(t, cmp.Len(links, 1))
-	assert.Equal(t, links[0].Url, "urn:gritz:a2a:context:"+got.Task.ContextID)
+	assert.Equal(t, links[0].Url, "urn:gritz:a2a:context:"+got.ContextID)
 }
 
 // TestA2ASendMessage_NoTaskAccepts asserts a message no task accepts returns
@@ -281,22 +283,21 @@ func TestA2ASendMessage_NoTaskAccepts(t *testing.T) {
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 
 	// Act
-	resp := a.Call("SendMessage", textMessage("c-1", "", "Fix the bug."))
+	got, err := sendText(t, a, "c-1", "", "Fix the bug.")
 
 	// Assert
-	got := decode[a2aserver.SendMessageResponse](t, resp)
-	assert.Assert(t, got.Task.Status.Message != nil)
-	text := "no gritz task accepted the message"
+	assert.NilError(t, err)
+	assert.Assert(t, got.Status.Message != nil)
 	assert.DeepEqual(t,
-		got.Task,
-		a2aserver.Task{ID: got.Task.ID, ContextID: "c-1", Status: a2aserver.TaskStatus{
-			State: "TASK_STATE_FAILED",
-			Message: &a2aserver.Message{
-				MessageID: got.Task.Status.Message.MessageID,
+		got,
+		&a2a.Task{ID: got.ID, ContextID: "c-1", Status: a2a.TaskStatus{
+			State: a2a.TaskStateFailed,
+			Message: &a2a.Message{
+				ID:        got.Status.Message.ID,
 				ContextID: "c-1",
-				TaskID:    got.Task.ID,
-				Role:      "ROLE_AGENT",
-				Parts:     []a2aserver.Part{{Text: &text}},
+				TaskID:    got.ID,
+				Role:      a2a.MessageRoleAgent,
+				Parts:     a2a.ContentParts{a2a.NewTextPart("no gritz task accepted the message")},
 			},
 		}},
 		ignoreTimestamp,
@@ -304,10 +305,11 @@ func TestA2ASendMessage_NoTaskAccepts(t *testing.T) {
 	assert.Assert(t, cmp.Len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}), 0))
 
 	// Act - it reads the same.
-	resp = a.Call("GetTask", a2aserver.GetTaskRequest{ID: got.Task.ID})
+	read, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: got.ID})
 
 	// Assert
-	assert.DeepEqual(t, decode[a2aserver.Task](t, resp), got.Task, ignoreTimestamp)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, read, got, ignoreTimestamp)
 }
 
 // TestA2ASendMessage_TaskID sends a follow-up message to an a2atask: it is
@@ -318,38 +320,36 @@ func TestA2ASendMessage_TaskID(t *testing.T) {
 	h := harness.New(t, nil)
 	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
-	created := decode[a2aserver.SendMessageResponse](t, a.Call("SendMessage", textMessage("c-1", "", "Fix the bug.")))
+	created, err := sendText(t, a, "c-1", "", "Fix the bug.")
+	assert.NilError(t, err)
 
 	// Act - with the taskId alone, the context is the a2atask's.
-	resp := a.Call("SendMessage", textMessage("", created.Task.ID, "It is in main.go."))
+	got, err := sendText(t, a, "", created.ID, "It is in main.go.")
 
 	// Assert
-	got := decode[a2aserver.SendMessageResponse](t, resp)
-	assert.DeepEqual(t, got.Task, created.Task, ignoreTimestamp)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, created, ignoreTimestamp)
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	events := h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{})
 	assert.Assert(t, cmp.Len(events, 2))
 	for _, ev := range events {
 		assert.Equal(t, ev.TaskId, tasks[0].Id)
-		assert.Equal(t, ev.GetExternal().Details["a2a_task_id"], created.Task.ID)
+		assert.Equal(t, ev.GetExternal().Details["a2a_task_id"], string(created.ID))
 	}
 
 	// Act - another context.
-	resp = a.Call("SendMessage", textMessage("c-2", created.Task.ID, "Wrong context."))
+	_, err = sendText(t, a, "c-2", created.ID, "Wrong context.")
 
 	// Assert
-	assert.Equal(t, resp.Error.Code, a2aserver.CodeInvalidParams)
+	assert.ErrorIs(t, err, a2a.ErrInvalidParams)
+	assert.ErrorContains(t, err, "message.contextId is not the task's context")
 
 	// Act - an unknown a2atask.
-	resp = a.Call("SendMessage", textMessage("", "8d0b6f6e-0000-4000-8000-000000000000", "Hello?"))
+	_, err = sendText(t, a, "", "8d0b6f6e-0000-4000-8000-000000000000", "Hello?")
 
 	// Assert
-	assert.DeepEqual(t, resp.Error, &a2aserver.Error{
-		Code:    -32001,
-		Message: "Task not found",
-		Data:    []a2aserver.ErrorInfo{{Type: "type.googleapis.com/google.rpc.ErrorInfo", Reason: "TASK_NOT_FOUND", Domain: "a2a-protocol.org"}},
-	})
+	assert.ErrorIs(t, err, a2a.ErrTaskNotFound)
 	assert.Assert(t, cmp.Len(h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}), 2))
 }
 
@@ -364,22 +364,23 @@ func TestA2ASendMessage_TaskIDNoTaskAccepts(t *testing.T) {
 	def.Triggers[0].Conditions = []*gritzv1.RuleCondition{{Attr: "body", Op: "contains", Value: "please"}}
 	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: def})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
-	created := decode[a2aserver.SendMessageResponse](t, a.Call("SendMessage", textMessage("c-1", "", "Fix the bug, please.")))
+	created, err := sendText(t, a, "c-1", "", "Fix the bug, please.")
+	assert.NilError(t, err)
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	h.Org.CancelTask(&gritzv1.CancelTaskRequest{Id: tasks[0].Id})
 	h.Org.ArchiveTask(&gritzv1.ArchiveTaskRequest{Id: tasks[0].Id})
 
 	// Act
-	resp := a.Call("SendMessage", textMessage("", created.Task.ID, "Any news?"))
+	_, err = sendText(t, a, "", created.ID, "Any news?")
 
 	// Assert
-	assert.Equal(t, resp.Error.Code, a2aserver.CodeInternalError)
+	assert.ErrorIs(t, err, a2a.ErrInternalError)
+	assert.ErrorContains(t, err, "no gritz task accepted the message")
 	assert.Assert(t, cmp.Len(h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}), 1))
-	assert.DeepEqual(t,
-		decode[a2aserver.Task](t, a.Call("GetTask", a2aserver.GetTaskRequest{ID: created.Task.ID})),
-		created.Task,
-	)
+	read, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
+	assert.NilError(t, err)
+	assert.DeepEqual(t, read, created)
 }
 
 // TestA2ACancelTask cancels an a2atask: the cancel reaches the context's task
@@ -390,17 +391,19 @@ func TestA2ACancelTask(t *testing.T) {
 	h := harness.New(t, nil)
 	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
-	created := decode[a2aserver.SendMessageResponse](t, a.Call("SendMessage", textMessage("c-1", "", "Fix the bug.")))
+	created, err := sendText(t, a, "c-1", "", "Fix the bug.")
+	assert.NilError(t, err)
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 
 	// Act
-	resp := a.Call("CancelTask", a2aserver.CancelTaskRequest{ID: created.Task.ID})
+	got, err := a.Client.CancelTask(t.Context(), &a2a.CancelTaskRequest{ID: created.ID})
 
 	// Assert
+	assert.NilError(t, err)
 	assert.DeepEqual(t,
-		decode[a2aserver.Task](t, resp),
-		a2aserver.Task{ID: created.Task.ID, ContextID: "c-1", Status: a2aserver.TaskStatus{State: "TASK_STATE_CANCELED"}},
+		got,
+		&a2a.Task{ID: created.ID, ContextID: "c-1", Status: a2a.TaskStatus{State: a2a.TaskStateCanceled}},
 		ignoreTimestamp,
 	)
 	events := h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{})
@@ -413,7 +416,7 @@ func TestA2ACancelTask(t *testing.T) {
 				Description: "A2A cancel",
 				Url:         "urn:gritz:a2a:context:c-1",
 				Data:        "The A2A client canceled this A2A task. Stop working on it: it can no longer be updated.",
-				Details:     map[string]string{"a2a_task_id": created.Task.ID, "context_id": "c-1"},
+				Details:     map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1"},
 				Source:      "a2a",
 				Type:        "cancel",
 			}},
@@ -423,21 +426,17 @@ func TestA2ACancelTask(t *testing.T) {
 	)
 
 	// Act - again.
-	resp = a.Call("CancelTask", a2aserver.CancelTaskRequest{ID: created.Task.ID})
+	_, err = a.Client.CancelTask(t.Context(), &a2a.CancelTaskRequest{ID: created.ID})
 
 	// Assert
-	assert.DeepEqual(t, resp.Error, &a2aserver.Error{
-		Code:    -32002,
-		Message: "Task is in a terminal state and cannot be canceled",
-		Data:    []a2aserver.ErrorInfo{{Type: "type.googleapis.com/google.rpc.ErrorInfo", Reason: "TASK_NOT_CANCELABLE", Domain: "a2a-protocol.org"}},
-	})
+	assert.ErrorIs(t, err, a2a.ErrTaskNotCancelable)
 
 	// Act - a message to the canceled a2atask.
-	resp = a.Call("SendMessage", textMessage("", created.Task.ID, "Never mind."))
+	_, err = sendText(t, a, "", created.ID, "Never mind.")
 
 	// Assert
-	assert.Equal(t, resp.Error.Code, a2aserver.CodeUnsupportedOperation)
-	assert.Equal(t, resp.Error.Data[0].Reason, "UNSUPPORTED_OPERATION")
+	assert.ErrorIs(t, err, a2a.ErrUnsupportedOperation)
+	assert.ErrorContains(t, err, "task is in a terminal state and cannot accept messages")
 	assert.Assert(t, cmp.Len(h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}), 2))
 }
 
@@ -450,136 +449,146 @@ func TestA2AGetTask_OtherAgent(t *testing.T) {
 	token := h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token
 	fixer := h.Org.A2AAgent(h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")}).Id, token)
 	reviewer := h.Org.A2AAgent(h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("reviewer")}).Id, token)
-	created := decode[a2aserver.SendMessageResponse](t, fixer.Call("SendMessage", textMessage("c-1", "", "Fix the bug.")))
+	created, err := sendText(t, fixer, "c-1", "", "Fix the bug.")
+	assert.NilError(t, err)
 
 	// Act
-	resp := reviewer.Call("GetTask", a2aserver.GetTaskRequest{ID: created.Task.ID})
+	_, err = reviewer.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
 
 	// Assert
-	assert.Equal(t, resp.Error.Code, a2aserver.CodeTaskNotFound)
+	assert.ErrorIs(t, err, a2a.ErrTaskNotFound)
 }
 
 // TestA2AScopes asserts SendMessage and CancelTask need event.create, and
-// GetTask event.read.
+// GetTask event.read, and that a missing scope is an HTTP 403.
 func TestA2AScopes(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	h := harness.New(t, nil)
 	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
 	writer := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
-	created := decode[a2aserver.SendMessageResponse](t, writer.Call("SendMessage", textMessage("c-1", "", "Fix the bug.")))
+	created, err := sendText(t, writer, "c-1", "", "Fix the bug.")
+	assert.NilError(t, err)
 	reader := h.Org.A2AAgent(agent.Id, h.Org.CreateScopedKey(authscope.Scopes{authscope.New(authscope.OpEventRead)}).Token)
 	header := http.Header{"A2A-Version": {"1.0"}}
 
 	// Act
-	get := reader.Call("GetTask", a2aserver.GetTaskRequest{ID: created.Task.ID})
+	got, err := reader.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
 	send := reader.Post(header, `{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"messageId":"m","role":"ROLE_USER","parts":[{"text":"hi"}]}}}`)
-	cancel := reader.Post(header, fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"CancelTask","params":{"id":%q}}`, created.Task.ID))
+	cancel := reader.Post(header, fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"CancelTask","params":{"id":%q}}`, created.ID))
+	_, clientErr := reader.Client.CancelTask(t.Context(), &a2a.CancelTaskRequest{ID: created.ID})
 
-	// Assert
-	assert.Equal(t, decode[a2aserver.Task](t, get).ID, created.Task.ID)
+	// Assert - the A2A client reads a 403 as an authorization error.
+	assert.NilError(t, err)
+	assert.Equal(t, got.ID, created.ID)
 	assert.Equal(t, send.StatusCode, http.StatusForbidden)
 	assert.Equal(t, cancel.StatusCode, http.StatusForbidden)
+	assert.ErrorIs(t, clientErr, a2a.ErrUnauthorized)
 }
 
 // TestA2AErrors asserts the JSON-RPC and A2A errors of requests the endpoint
-// refuses before routing anything.
+// refuses before routing anything. Each carries a google.rpc.ErrorInfo with
+// the error's reason.
 func TestA2AErrors(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, nil)
 	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 	v1 := http.Header{"A2A-Version": {"1.0"}}
-	errorInfo := func(reason string) []a2aserver.ErrorInfo {
-		return []a2aserver.ErrorInfo{{Type: "type.googleapis.com/google.rpc.ErrorInfo", Reason: reason, Domain: "a2a-protocol.org"}}
-	}
 	tests := []struct {
 		name   string
 		header http.Header
 		body   string
-		want   string
+		id     string
 		code   int
-		data   []a2aserver.ErrorInfo
+		reason string
 	}{
 		{
 			name: "no version is 0.3",
 			body: `{"jsonrpc":"2.0","id":"a","method":"GetTask","params":{"id":"x"}}`,
-			want: `"a"`, code: -32009, data: errorInfo("VERSION_NOT_SUPPORTED"),
+			id:   `"a"`, code: -32009, reason: "VERSION_NOT_SUPPORTED",
 		},
 		{
 			name: "version 0.3", header: http.Header{"A2A-Version": {"0.3"}},
 			body: `{"jsonrpc":"2.0","id":"a","method":"GetTask","params":{"id":"x"}}`,
-			want: `"a"`, code: -32009, data: errorInfo("VERSION_NOT_SUPPORTED"),
+			id:   `"a"`, code: -32009, reason: "VERSION_NOT_SUPPORTED",
 		},
 		{
 			name: "parse error", header: v1,
 			body: `{"jsonrpc":`,
-			want: `null`, code: -32700,
+			id:   `null`, code: -32700, reason: "PARSE_ERROR",
 		},
 		{
 			name: "not JSON-RPC 2.0", header: v1,
 			body: `{"jsonrpc":"1.0","id":2,"method":"GetTask"}`,
-			want: `2`, code: -32600,
+			id:   `2`, code: -32600, reason: "INVALID_REQUEST",
 		},
 		{
 			name: "unknown method", header: v1,
 			body: `{"jsonrpc":"2.0","id":3,"method":"message/send","params":{}}`,
-			want: `3`, code: -32601,
+			id:   `3`, code: -32601, reason: "METHOD_NOT_FOUND",
 		},
 		{
-			name: "streaming", header: v1,
+			name: "streaming", header: http.Header{"A2A-Version": {"1.0"}, "Accept": {"application/json"}},
 			body: `{"jsonrpc":"2.0","id":4,"method":"SendStreamingMessage","params":{}}`,
-			want: `4`, code: -32004, data: errorInfo("UNSUPPORTED_OPERATION"),
+			id:   `4`, code: -32004, reason: "UNSUPPORTED_OPERATION",
 		},
 		{
 			name: "list tasks", header: v1,
 			body: `{"jsonrpc":"2.0","id":4,"method":"ListTasks","params":{}}`,
-			want: `4`, code: -32004, data: errorInfo("UNSUPPORTED_OPERATION"),
+			id:   `4`, code: -32004, reason: "UNSUPPORTED_OPERATION",
 		},
 		{
 			name: "push notification config", header: v1,
 			body: `{"jsonrpc":"2.0","id":5,"method":"CreateTaskPushNotificationConfig","params":{}}`,
-			want: `5`, code: -32003, data: errorInfo("PUSH_NOTIFICATION_NOT_SUPPORTED"),
+			id:   `5`, code: -32003, reason: "PUSH_NOTIFICATION_NOT_SUPPORTED",
 		},
 		{
 			name: "extended card", header: v1,
-			body: `{"jsonrpc":"2.0","id":6,"method":"GetExtendedAgentCard"}`,
-			want: `6`, code: -32007, data: errorInfo("EXTENDED_AGENT_CARD_NOT_CONFIGURED"),
+			body: `{"jsonrpc":"2.0","id":6,"method":"GetExtendedAgentCard","params":{}}`,
+			id:   `6`, code: -32007, reason: "EXTENDED_AGENT_CARD_NOT_CONFIGURED",
 		},
 		{
 			name: "file part", header: v1,
 			body: `{"jsonrpc":"2.0","id":7,"method":"SendMessage","params":{"message":{"messageId":"m","role":"ROLE_USER","parts":[{"text":"see"},{"url":"https://example.com/a.png"}]}}}`,
-			want: `7`, code: -32005, data: errorInfo("CONTENT_TYPE_NOT_SUPPORTED"),
+			id:   `7`, code: -32005, reason: "CONTENT_TYPE_NOT_SUPPORTED",
 		},
 		{
 			name: "data part", header: v1,
 			body: `{"jsonrpc":"2.0","id":7,"method":"SendMessage","params":{"message":{"messageId":"m","role":"ROLE_USER","parts":[{"data":{"invocationType":"x"}}]}}}`,
-			want: `7`, code: -32005, data: errorInfo("CONTENT_TYPE_NOT_SUPPORTED"),
+			id:   `7`, code: -32005, reason: "CONTENT_TYPE_NOT_SUPPORTED",
 		},
 		{
 			name: "malformed context ID", header: v1,
 			body: `{"jsonrpc":"2.0","id":8,"method":"SendMessage","params":{"message":{"messageId":"m","contextId":"a/b","role":"ROLE_USER","parts":[{"text":"hi"}]}}}`,
-			want: `8`, code: -32602,
+			id:   `8`, code: -32602, reason: "INVALID_PARAMS",
 		},
 		{
 			name: "no parts", header: v1,
 			body: `{"jsonrpc":"2.0","id":8,"method":"SendMessage","params":{"message":{"messageId":"m","role":"ROLE_USER","parts":[]}}}`,
-			want: `8`, code: -32602,
+			id:   `8`, code: -32602, reason: "INVALID_PARAMS",
 		},
 		{
 			name: "agent role", header: v1,
 			body: `{"jsonrpc":"2.0","id":8,"method":"SendMessage","params":{"message":{"messageId":"m","role":"ROLE_AGENT","parts":[{"text":"hi"}]}}}`,
-			want: `8`, code: -32602,
+			id:   `8`, code: -32602, reason: "INVALID_PARAMS",
 		},
 		{
+			// The SDK decodes the absent params as JSON, and reads the failure
+			// as a parse error.
 			name: "no params", header: v1,
 			body: `{"jsonrpc":"2.0","id":8,"method":"GetTask"}`,
-			want: `8`, code: -32602,
+			id:   `8`, code: -32700, reason: "PARSE_ERROR",
+		},
+		{
+			name: "params of the wrong type", header: v1,
+			body: `{"jsonrpc":"2.0","id":8,"method":"GetTask","params":{"id":1}}`,
+			id:   `8`, code: -32602, reason: "INVALID_PARAMS",
 		},
 		{
 			name: "task ID not a UUID", header: v1,
 			body: `{"jsonrpc":"2.0","id":9,"method":"GetTask","params":{"id":"x"}}`,
-			want: `9`, code: -32001, data: errorInfo("TASK_NOT_FOUND"),
+			id:   `9`, code: -32001, reason: "TASK_NOT_FOUND",
 		},
 	}
 	for _, tt := range tests {
@@ -589,12 +598,26 @@ func TestA2AErrors(t *testing.T) {
 
 			// Assert
 			assert.Equal(t, resp.StatusCode, http.StatusOK)
-			var got a2aserver.Response
-			assert.NilError(t, json.Unmarshal([]byte(resp.Body), &got))
-			assert.Equal(t, string(got.ID), tt.want)
+			var got struct {
+				ID     json.RawMessage `json:"id"`
+				Result json.RawMessage `json:"result"`
+				Error  *struct {
+					Code int `json:"code"`
+					Data []struct {
+						Type   string `json:"@type"`
+						Reason string `json:"reason"`
+						Domain string `json:"domain"`
+					} `json:"data"`
+				} `json:"error"`
+			}
+			assert.NilError(t, json.Unmarshal([]byte(resp.Body), &got), resp.Body)
+			assert.Equal(t, string(got.ID), tt.id)
 			assert.Assert(t, got.Error != nil, "result: %s", got.Result)
 			assert.Equal(t, got.Error.Code, tt.code)
-			assert.DeepEqual(t, got.Error.Data, tt.data)
+			assert.Assert(t, cmp.Len(got.Error.Data, 1))
+			assert.Equal(t, got.Error.Data[0].Type, "type.googleapis.com/google.rpc.ErrorInfo")
+			assert.Equal(t, got.Error.Data[0].Reason, tt.reason)
+			assert.Equal(t, got.Error.Data[0].Domain, "a2a-protocol.org")
 		})
 	}
 	assert.Assert(t, cmp.Len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}), 0))
