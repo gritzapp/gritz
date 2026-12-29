@@ -490,8 +490,7 @@ func TestA2ASendMessage_TaskIDNoTaskAccepts(t *testing.T) {
 	assert.ErrorIs(t, err, a2a.ErrInternalError)
 	assert.ErrorContains(t, err, "no gritz task accepted the message")
 	assert.Assert(t, cmp.Len(h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{}), 1))
-	read, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
-	assert.NilError(t, err)
+	read := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.DeepEqual(t, read, created)
 }
 
@@ -822,8 +821,7 @@ func TestA2AUpdateTask(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	got, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
-	assert.NilError(t, err)
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.Assert(t, got.Status.Message != nil)
 	assert.DeepEqual(t,
 		got,
@@ -908,8 +906,7 @@ func TestA2AUpdateTask_Waiting(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	got, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
-	assert.NilError(t, err)
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.Equal(t, got.Status.State, a2a.TaskStateWorking)
 	assert.Assert(t, got.Status.Message != nil)
 	assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("PR #42 is open, waiting for it to merge.")})
@@ -1111,22 +1108,8 @@ func TestA2AUpdateTask_Denied(t *testing.T) {
 
 	// Assert - and the a2atask is unchanged.
 	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition, "err: %v", err)
-	got, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
-	assert.NilError(t, err)
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.DeepEqual(t, got, created, cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"))
-}
-
-// a2aStatus returns the a2atask's state and the text of its status message.
-func a2aStatus(t *testing.T, a *harness.A2AAgent, id a2a.TaskID) (a2a.TaskState, string) {
-	t.Helper()
-	got, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: id})
-	assert.NilError(t, err)
-	if got.Status.Message == nil {
-		return got.Status.State, ""
-	}
-	parts := got.Status.Message.Parts
-	assert.Assert(t, cmp.Len(parts, 1))
-	return got.Status.State, parts[0].Text()
 }
 
 // TestA2ATaskFailed fails the gritz task: its open a2atasks, working,
@@ -1185,13 +1168,15 @@ func TestA2ATaskFailed(t *testing.T) {
 
 	// Assert - the first poll after the restart sees the open ones failed.
 	for _, id := range []a2a.TaskID{waiting.ID, question.ID} {
-		state, message := a2aStatus(t, a, id)
-		assert.Equal(t, state, a2a.TaskStateFailed)
-		assert.Equal(t, message, "the gritz task working on this failed")
+		got := a.GetTask(&a2a.GetTaskRequest{ID: id})
+		assert.Equal(t, got.Status.State, a2a.TaskStateFailed)
+		assert.Assert(t, got.Status.Message != nil)
+		assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("the gritz task working on this failed")})
 	}
-	state, message := a2aStatus(t, a, done.ID)
-	assert.Equal(t, state, a2a.TaskStateCompleted)
-	assert.Equal(t, message, "Docs fixed.")
+	got := a.GetTask(&a2a.GetTaskRequest{ID: done.ID})
+	assert.Equal(t, got.Status.State, a2a.TaskStateCompleted)
+	assert.Assert(t, got.Status.Message != nil)
+	assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("Docs fixed.")})
 }
 
 // TestA2ATaskArchived archives the gritz task after its run completes: its
@@ -1227,25 +1212,25 @@ func TestA2ATaskArchived(t *testing.T) {
 			{TaskId: task, Event: "stopped", Version: 1},
 		},
 	})
-	state, _ := a2aStatus(t, a, created.ID)
-	assert.Equal(t, state, a2a.TaskStateWorking)
+	assert.Equal(t, a.GetTask(&a2a.GetTaskRequest{ID: created.ID}).Status.State, a2a.TaskStateWorking)
 
 	// Act
 	_, err := h.Org.Client.ArchiveTask(t.Context(), &gritzv1.ArchiveTaskRequest{Id: task})
 
 	// Assert
 	assert.NilError(t, err)
-	state, message := a2aStatus(t, a, created.ID)
-	assert.Equal(t, state, a2a.TaskStateFailed)
-	assert.Equal(t, message, "the gritz task working on this was archived")
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
+	assert.Equal(t, got.Status.State, a2a.TaskStateFailed)
+	assert.Assert(t, got.Status.Message != nil)
+	assert.DeepEqual(t, got.Status.Message.Parts, a2a.ContentParts{a2a.NewTextPart("the gritz task working on this was archived")})
 
 	// Act - unarchive it.
 	_, err = h.Org.Client.UnarchiveTask(t.Context(), &gritzv1.UnarchiveTaskRequest{Id: task})
 
 	// Assert - still failed.
 	assert.NilError(t, err)
-	state, _ = a2aStatus(t, a, created.ID)
-	assert.Equal(t, state, a2a.TaskStateFailed)
+	got = a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
+	assert.Equal(t, got.Status.State, a2a.TaskStateFailed)
 }
 
 // TestA2ATaskCancelled cancels the gritz task's run: its a2atask stays open,
@@ -1288,8 +1273,7 @@ func TestA2ATaskCancelled(t *testing.T) {
 
 	// Assert
 	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task}).Status, gritzv1.TaskStatus_CANCELLED)
-	got, err := a.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
-	assert.NilError(t, err)
+	got := a.GetTask(&a2a.GetTaskRequest{ID: created.ID})
 	assert.DeepEqual(t, got, created, cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"))
 }
 

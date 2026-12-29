@@ -69,6 +69,18 @@ func (a *A2AAgent) SendMessage(req *a2a.SendMessageRequest) *a2a.Task {
 	return task
 }
 
+// GetTask gets the task req names through the client. It fails the test on
+// an error.
+func (a *A2AAgent) GetTask(req *a2a.GetTaskRequest) *a2a.Task {
+	t := a.org.server.t
+	t.Helper()
+	task, err := a.Client.GetTask(t.Context(), req)
+	if err != nil {
+		t.Fatalf("GetTask: %v", err)
+	}
+	return task
+}
+
 // Card fetches the agent card, as a client does before it has a token.
 func (a *A2AAgent) Card() *HTTPResponse {
 	t := a.org.server.t
