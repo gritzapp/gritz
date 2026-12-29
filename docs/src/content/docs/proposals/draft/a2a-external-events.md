@@ -409,9 +409,9 @@ service GritzService {
   // ...
 
   // UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
-  // as waiting. The calling task must be unarchived and not failed, and be
-  // the A2A task's responsible task or hold an enabled link to its context.
-  // It becomes the A2A task's responsible task.
+  // as waiting. The calling task must have run at least once, be unarchived
+  // and not failed, and be the A2A task's responsible task or hold an enabled
+  // link to its context. It becomes the A2A task's responsible task.
   rpc UpdateA2ATask(UpdateA2ATaskRequest) returns (UpdateA2ATaskResponse);
 }
 
@@ -816,7 +816,7 @@ type Hook interface { // new
 
 type Params struct {
 	// ...
-	Hook Hook // new
+	Hook Hook `optional:"true"` // new; a Service given none tracks nothing beside its tasks
 }
 
 // ApplyRunnerEvent additionally calls the Hook when the report completes a run or fails the task, and restarts the task with the messages RunCompleted returns. // changed

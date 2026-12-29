@@ -218,10 +218,10 @@ type GritzServiceClient interface {
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
 	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	// UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
-	// as waiting. The calling task must be unarchived and not failed, and be
-	// the A2A task's responsible task or hold an enabled link to its context.
-	// It becomes the A2A task's responsible task. Called by the
-	// `update_a2a_task` tool, with a token of the `a2a` capability.
+	// as waiting. The calling task must have run at least once, be unarchived
+	// and not failed, and be the A2A task's responsible task or hold an enabled
+	// link to its context. It becomes the A2A task's responsible task. Called
+	// by the `update_a2a_task` tool, with a token of the `a2a` capability.
 	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
@@ -1266,10 +1266,10 @@ type GritzServiceHandler interface {
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
 	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	// UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
-	// as waiting. The calling task must be unarchived and not failed, and be
-	// the A2A task's responsible task or hold an enabled link to its context.
-	// It becomes the A2A task's responsible task. Called by the
-	// `update_a2a_task` tool, with a token of the `a2a` capability.
+	// as waiting. The calling task must have run at least once, be unarchived
+	// and not failed, and be the A2A task's responsible task or hold an enabled
+	// link to its context. It becomes the A2A task's responsible task. Called
+	// by the `update_a2a_task` tool, with a token of the `a2a` capability.
 	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
