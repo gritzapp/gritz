@@ -44,6 +44,7 @@ resources to it and report progress.
 | --- | --- | --- |
 | Browsers, the `gritz` CLI, MCP clients | Server | HTTPS: an SSO session, an API key or an OAuth token |
 | GitHub, Jira, PagerDuty, other systems | Server | Webhooks |
+| A2A clients | Server | HTTPS: an API key or an OAuth token |
 | Server | PostgreSQL | `--db` connection string |
 | Runner | Server | HTTPS with an API key: it holds a notification stream open for new work, and polls as a fallback |
 | Runner | Driver | Through the backend: a `docker exec` tunnel to `/gritz/driver.sock` for Docker, AWS's managed proxy for Lambda MicroVMs |

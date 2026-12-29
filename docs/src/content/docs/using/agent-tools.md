@@ -1,6 +1,6 @@
 ---
 title: Agent tools
-description: The gritz tools every agent gets (update_my_task, create_link, disable_link, reply and get_github_token), what gritz tells agents to do with them, and how to write messages that use them.
+description: The gritz tools every agent gets (update_my_task, create_link, disable_link, reply, get_github_token and update_a2a_task), what gritz tells agents to do with them, and how to write messages that use them.
 sidebar:
   order: 3
 ---
@@ -84,6 +84,30 @@ server doesn't issue these tokens yet, so the tool always fails.
 Agents get GitHub access today from their workspace instead: a token under
 `secrets:`, such as `GH_TOKEN`, which `gh`, git and the GitHub MCP server can
 use. See [`secrets`](/operators/secrets/).
+
+### `update_a2a_task`
+
+Reports on an A2A task the task is serving for an [A2A](/integrations/a2a/)
+client. Only tasks whose workspace has the `a2a`
+[capability](/operators/workspaces-yaml/#capabilities) get this tool.
+
+| Parameter | |
+| --- | --- |
+| `a2a_task_id` | The A2A task's ID, from the details of an `a2a` event. |
+| `state` | `completed`, `failed`, `rejected`, `input-required` or `waiting`. |
+| `message` | Required. Shown to the client as the A2A task's status message: the result, what was tried and what stopped it, why the work is declined, a question, or what the task is waiting for. |
+
+`completed`, `failed` and `rejected` finish the A2A task, and `input-required`
+asks the client a question, whose answer arrives as a new `a2a` event.
+`waiting` leaves it working, with the message as the reason, for the current run
+only: every run has to report each of its A2A tasks again before it stops. A
+run that stops without reporting on one is restarted with a reminder, and the
+A2A task fails after two. See
+[When the agent stops without reporting](/integrations/a2a/#when-the-agent-stops-without-reporting).
+
+The tool's description tells the agent what each state is for. It fails for an
+A2A task that is already finished, canceled by the client included, and for
+one the task neither serves nor holds an enabled link to the context of.
 
 ## Writing messages that use them
 
