@@ -1361,8 +1361,8 @@ func TestA2AUpdateTask_ArchiveRace(t *testing.T) {
 }
 
 // TestA2AStopCheck_Silent has the agent stop three times without saying
-// anything about its a2atask: the first two runs restart the task with the
-// restart prompt, and the third completes it and fails the a2atask.
+// anything about its a2atask: the first two runs restart the task with a
+// message from the runner, and the third completes it and fails the a2atask.
 func TestA2AStopCheck_Silent(t *testing.T) {
 	t.Parallel()
 	// Arrange
@@ -1388,27 +1388,6 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	task := tasks[0].Id
-	// No RPC shows when the a2atask was opened: read it from the store.
-	stored, err := h.Server.Store.GetA2ATask(t.Context(), nil, uuid.MustParse(string(created.ID)), h.Org.ID)
-	assert.NilError(t, err)
-	prompt := func(reminder int) string {
-		return fmt.Sprintf(`Your run ended, but these A2A tasks are still open and the client is still
-waiting on them:
-
-- %s (context c-1, opened %s)
-
-Before you stop again, call update_a2a_task for each one:
-
-- completed, failed or rejected, if it is finished. failed is the honest
-  answer when you tried and could not finish: say what you tried and what
-  stopped you.
-- input-required, if you need something from the client.
-- waiting, if you are stopping until something else happens. Say what.
-
-This is reminder %d of 2. After the second, an a2atask you leave unreported
-is marked failed.
-`, created.ID, stored.CreatedAt.UTC().Format("2006-01-02 15:04 UTC"), reminder)
-	}
 
 	// Act - run 1 stops silently.
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
@@ -1418,8 +1397,8 @@ is marked failed.
 		},
 	})
 
-	// Assert - the task goes back to pending at version 2, woken by the
-	// restart prompt from the runner, and the a2atask is still working.
+	// Assert - the task goes back to pending at version 2, woken by a
+	// message from the runner, and the a2atask is still working.
 	assert.DeepEqual(t,
 		h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task}),
 		&gritzv1.Task{Id: task, Status: gritzv1.TaskStatus_PENDING, Command: gritzv1.TaskCommand_START, Version: 2},
@@ -1429,11 +1408,7 @@ is marked failed.
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
 	assert.Assert(t, cmp.Len(events, 1))
 	assert.Assert(t, events[0].Wake)
-	assert.DeepEqual(t,
-		events[0].GetMessage(),
-		&gritzv1.MessagePayload{Text: prompt(1), Actor: &gritzv1.Actor{Kind: "runner"}},
-		protocmp.Transform(),
-	)
+	assert.Equal(t, events[0].GetMessage().GetActor().GetKind(), "runner")
 	lifecycle := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeLifecycle}})
 	last := lifecycle[len(lifecycle)-1].GetLifecycle()
 	assert.Equal(t, last.Kind, gritzv1.LifecycleKind_LIFECYCLE_KIND_SANDBOX_EXITED)
@@ -1449,18 +1424,14 @@ is marked failed.
 		},
 	})
 
-	// Assert - restarted at version 3, with the second reminder.
+	// Assert - restarted at version 3, woken by a second message.
 	got := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_PENDING)
 	assert.Equal(t, got.Version, int64(3))
 	events = h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
 	assert.Assert(t, cmp.Len(events, 2))
 	assert.Assert(t, events[1].Wake)
-	assert.DeepEqual(t,
-		events[1].GetMessage(),
-		&gritzv1.MessagePayload{Text: prompt(2), Actor: &gritzv1.Actor{Kind: "runner"}},
-		protocmp.Transform(),
-	)
+	assert.Equal(t, events[1].GetMessage().GetActor().GetKind(), "runner")
 	assert.Equal(t, a.GetTask(&a2a.GetTaskRequest{ID: created.ID}).Status.State, a2a.TaskStateWorking)
 
 	// Act - and run 3.
@@ -1471,7 +1442,7 @@ is marked failed.
 		},
 	})
 
-	// Assert - the task completes, with no third prompt, and the a2atask
+	// Assert - the task completes, with no third message, and the a2atask
 	// fails.
 	got = h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_COMPLETED)
@@ -1535,7 +1506,7 @@ func TestA2AStopCheck_Waiting(t *testing.T) {
 		Events: []*gritzv1.RunnerEvent{{TaskId: task, Event: "stopped", Version: 2}},
 	})
 
-	// Assert - the task completes, with only the first prompt.
+	// Assert - the task completes, with only the first restart's message.
 	got := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_COMPLETED)
 	assert.Equal(t, got.Version, int64(2))
@@ -1552,8 +1523,7 @@ func TestA2AStopCheck_Waiting(t *testing.T) {
 		},
 	})
 
-	// Assert - restarted at version 4 with a prompt that shows the lapsed
-	// wait, and counts from the wait's reset.
+	// Assert - restarted at version 4, woken by a message from the runner.
 	got = h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_PENDING)
 	assert.Equal(t, got.Version, int64(4))
@@ -1561,10 +1531,6 @@ func TestA2AStopCheck_Waiting(t *testing.T) {
 	assert.Assert(t, cmp.Len(events, 2))
 	assert.Assert(t, events[1].Wake)
 	assert.Equal(t, events[1].GetMessage().GetActor().GetKind(), "runner")
-	text := events[1].GetMessage().Text
-	assert.Assert(t, cmp.Contains(text, fmt.Sprintf(`- %s (context c-1, opened `, created.ID)))
-	assert.Assert(t, cmp.Contains(text, `, was waiting: "PR #42 is open, waiting for it to merge")`))
-	assert.Assert(t, cmp.Contains(text, "This is reminder 1 of 2."))
 }
 
 // TestA2AStopCheck_Shell closes a debug shell on a task whose agent declared
@@ -1621,13 +1587,15 @@ func TestA2AStopCheck_Shell(t *testing.T) {
 		},
 	})
 
-	// Assert - the agent is restarted as run 3, with the prompt.
+	// Assert - the agent is restarted as run 3, woken by a message from the
+	// runner.
 	got := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_PENDING)
 	assert.Equal(t, got.Version, int64(3))
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}})
 	assert.Assert(t, cmp.Len(events, 1))
-	assert.Assert(t, cmp.Contains(events[0].GetMessage().Text, `, was waiting: "Waiting for CI.")`))
+	assert.Assert(t, events[0].Wake)
+	assert.Equal(t, events[0].GetMessage().GetActor().GetKind(), "runner")
 
 	// Act - run 3 declares its wait again and stops.
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{

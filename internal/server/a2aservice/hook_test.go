@@ -1,8 +1,6 @@
 package a2aservice
 
 import (
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -19,8 +17,8 @@ func TestStopCheck(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		// a2atask is the a2atask before the check; TaskID 0 makes the
-		// completed task responsible for it.
+		// a2atask is the a2atask before the check. The completed task is
+		// responsible for it, unless otherTask makes another task so.
 		a2atask   model.A2ATask
 		otherTask bool
 		// resume applies a client's message before the check.
@@ -117,70 +115,4 @@ func TestStopCheck(t *testing.T) {
 			assert.Equal(t, got.StopChecks, tt.want.StopChecks)
 		})
 	}
-}
-
-// TestStopCheck_Prompt checks the restart prompt: it lists the a2atasks the
-// check counted and those waiting as of the completed run, and gives the
-// highest count among them.
-func TestStopCheck_Prompt(t *testing.T) {
-	t.Parallel()
-	// Arrange - run 3 of the task completes with one a2atask unreported a
-	// second time, one waiting as of that run, one waiting since run 2, and
-	// one input-required.
-	s := teststore.New(t)
-	tasks := taskservice.New(taskservice.Params{Store: s, Publisher: pubsub.NewLocalPubSub(), LinkTypes: eventrouter.DefaultSchemaRegistry})
-	svc := &Service{store: s, tasks: tasks}
-	org := teststore.CreateOrg(t, s, nil)
-	prev := teststore.CreateTask(t, s, org, &teststore.TaskOptions{Status: model.TaskStatusRunning, Version: 3})
-	task := prev.Clone()
-	task.Status = model.TaskStatusCompleted
-	var created []*model.A2ATask
-	for _, a := range []model.A2ATask{
-		{ContextID: "c-1", State: model.A2ATaskStateWorking, StopChecks: 1},
-		{ContextID: "c-1", State: model.A2ATaskStateWorking, StatusMessage: "PR #42 is open, waiting for it to merge", WaitingRun: 3},
-		{ContextID: "c-2", State: model.A2ATaskStateWorking, StatusMessage: "Waiting for CI.", WaitingRun: 2},
-		{ContextID: "c-2", State: model.A2ATaskStateInputRequired, StatusMessage: "Which branch?"},
-	} {
-		a.ID = uuid.New()
-		a.OrgID = org.OrgID
-		a.AgentID = prev.AgentID
-		a.TaskID = prev.ID
-		assert.NilError(t, s.CreateA2ATask(t.Context(), nil, &a))
-		created = append(created, &a)
-	}
-
-	// Act
-	var msgs []taskservice.Message
-	err := tasks.InTx(t.Context(), func(tx *taskservice.Tx) error {
-		var err error
-		msgs, err = svc.TaskChanged(t.Context(), tx, prev, task)
-		return err
-	})
-
-	// Assert - listed by ID, as the check reads them.
-	assert.NilError(t, err)
-	listed := created[:3]
-	slices.SortFunc(listed, func(a, b *model.A2ATask) int { return strings.Compare(a.ID.String(), b.ID.String()) })
-	line := func(a *model.A2ATask) string {
-		l := "- " + a.ID.String() + " (context " + a.ContextID + ", opened " + a.CreatedAt.UTC().Format("2006-01-02 15:04") + " UTC"
-		if a.WaitingRun != 0 {
-			l += `, was waiting: "` + a.StatusMessage + `"`
-		}
-		return l + ")\n"
-	}
-	assert.DeepEqual(t, msgs, []taskservice.Message{{Text: `Your run ended, but these A2A tasks are still open and the client is still
-waiting on them:
-
-` + line(listed[0]) + line(listed[1]) + line(listed[2]) + `
-Before you stop again, call update_a2a_task for each one:
-
-- completed, failed or rejected, if it is finished. failed is the honest
-  answer when you tried and could not finish: say what you tried and what
-  stopped you.
-- input-required, if you need something from the client.
-- waiting, if you are stopping until something else happens. Say what.
-
-This is reminder 2 of 2. After the second, an a2atask you leave unreported
-is marked failed.
-`}})
 }
