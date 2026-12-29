@@ -16,12 +16,8 @@ const (
 )
 
 // maxStopChecks is the number of restarts an unreported a2atask causes: the
-// next completed run that leaves it unreported fails it with
-// stoppedMessage.
+// next completed run that leaves it unreported fails it.
 const maxStopChecks = 2
-
-// stoppedMessage is the status message of an a2atask the stop check fails.
-const stoppedMessage = "agent stopped without finishing"
 
 // TaskChanged is the Service's taskservice.Hook. It reads and writes only
 // a2a_tasks, after the task's row lock.
@@ -102,7 +98,7 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 				},
 			})
 		default:
-			t.SetState(model.A2ATaskStateFailed, stoppedMessage)
+			t.SetState(model.A2ATaskStateFailed, "agent stopped without finishing")
 		}
 		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
 			return nil, fmt.Errorf("stop check a2a task %s: %w", t.ID, err)
