@@ -247,3 +247,97 @@ func TestGetGitHubToken_NotRegisteredWithoutCapability(t *testing.T) {
 		assert.Assert(t, tool.Name != "get_github_token", "get_github_token should not be registered without the capability")
 	}
 }
+
+func TestUpdateA2ATask(t *testing.T) {
+	tests := []struct {
+		state string
+		want  gritzv1.A2ATaskState
+	}{
+		{"completed", gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED},
+		{"failed", gritzv1.A2ATaskState_A2A_TASK_STATE_FAILED},
+		{"rejected", gritzv1.A2ATaskState_A2A_TASK_STATE_REJECTED},
+		{"input-required", gritzv1.A2ATaskState_A2A_TASK_STATE_INPUT_REQUIRED},
+		{"waiting", gritzv1.A2ATaskState_A2A_TASK_STATE_WAITING},
+	}
+	for _, tt := range tests {
+		t.Run(tt.state, func(t *testing.T) {
+			// Arrange
+			client := &gritzclient.ClientMock{
+				UpdateA2ATaskFunc: func(ctx context.Context, req *gritzv1.UpdateA2ATaskRequest) (*gritzv1.UpdateA2ATaskResponse, error) {
+					return &gritzv1.UpdateA2ATaskResponse{}, nil
+				},
+			}
+			srv := NewServer(client, &model.Task{ID: 123}, []string{agentauth.CapabilityA2A})
+			session := setupTestSession(t, srv)
+
+			// Act
+			result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+				Name:      "update_a2a_task",
+				Arguments: map[string]any{"a2a_task_id": "6f1c0a52-0000-4000-8000-000000000000", "state": tt.state, "message": "Done."},
+			})
+
+			// Assert
+			assert.NilError(t, err)
+			assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+			assert.Equal(t, mcptest.CallToolResultText(t, result), "A2A task 6f1c0a52-0000-4000-8000-000000000000: "+tt.state)
+			assert.Assert(t, cmp.Len(client.UpdateA2ATaskCalls(), 1))
+			assert.DeepEqual(t,
+				client.UpdateA2ATaskCalls()[0].UpdateA2ATaskRequest,
+				&gritzv1.UpdateA2ATaskRequest{TaskId: 123, A2ATaskId: "6f1c0a52-0000-4000-8000-000000000000", State: tt.want, Message: "Done."},
+				protocmp.Transform(),
+			)
+		})
+	}
+}
+
+func TestUpdateA2ATask_Error(t *testing.T) {
+	// Arrange
+	client := &gritzclient.ClientMock{
+		UpdateA2ATaskFunc: func(ctx context.Context, req *gritzv1.UpdateA2ATaskRequest) (*gritzv1.UpdateA2ATaskResponse, error) {
+			return nil, errors.New("a2a task is canceled")
+		},
+	}
+	srv := NewServer(client, &model.Task{ID: 123}, []string{agentauth.CapabilityA2A})
+	session := setupTestSession(t, srv)
+
+	// Act
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "update_a2a_task",
+		Arguments: map[string]any{"a2a_task_id": "6f1c0a52-0000-4000-8000-000000000000", "state": "completed", "message": "Done."},
+	})
+
+	// Assert
+	assert.NilError(t, err)
+	assert.Assert(t, result.IsError, "expected error result")
+	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), "a2a task is canceled"))
+}
+
+func TestUpdateA2ATask_Registration(t *testing.T) {
+	tests := []struct {
+		name         string
+		capabilities []string
+		want         bool
+	}{
+		{"with the capability", []string{agentauth.CapabilityA2A}, true},
+		{"without it", []string{agentauth.CapabilityGitHubToken}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			session := setupTestSession(t, NewServer(&gritzclient.ClientMock{}, &model.Task{ID: 123}, tt.capabilities))
+
+			// Act
+			tools, err := session.ListTools(t.Context(), nil)
+
+			// Assert
+			assert.NilError(t, err)
+			var got *mcp.Tool
+			for _, tool := range tools.Tools {
+				if tool.Name == "update_a2a_task" {
+					got = tool
+				}
+			}
+			assert.Equal(t, got != nil, tt.want)
+		})
+	}
+}

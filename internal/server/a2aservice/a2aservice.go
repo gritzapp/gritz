@@ -46,6 +46,9 @@ var (
 	// ErrNoTask reports a message to an a2atask that no task accepted.
 	// Nothing is written.
 	ErrNoTask = errors.New(noTaskMessage)
+	// ErrCallerClosed reports an update from a task that is archived or
+	// failed, and so can no longer be responsible for an a2atask.
+	ErrCallerClosed = errors.New("task is archived or failed")
 )
 
 // Params are the dependencies of a Service.

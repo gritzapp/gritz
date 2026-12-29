@@ -39,6 +39,12 @@ service GritzService {
   rpc CreateLink(CreateLinkRequest) returns (CreateLinkResponse);
   rpc ListLinks(ListLinksRequest) returns (ListLinksResponse);
   rpc DisableLink(DisableLinkRequest) returns (DisableLinkResponse);
+  // UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
+  // as waiting. The calling task must be unarchived and not failed, and be
+  // the A2A task's responsible task or hold an enabled link to its context.
+  // It becomes the A2A task's responsible task. Called by the
+  // `update_a2a_task` tool, with a token of the `a2a` capability.
+  rpc UpdateA2ATask(UpdateA2ATaskRequest) returns (UpdateA2ATaskResponse);
   rpc ListExternalEvents(ListExternalEventsRequest) returns (ListExternalEventsResponse);
   rpc GetEvent(GetEventRequest) returns (GetEventResponse);
   rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse);
@@ -452,6 +458,30 @@ message DisableLinkResponse {
   // The link it disabled.
   TaskLink link = 1;
 }
+
+// A2ATaskState is what an agent can report about an A2A task.
+enum A2ATaskState {
+  A2A_TASK_STATE_UNSPECIFIED = 0;
+  A2A_TASK_STATE_COMPLETED = 1;
+  A2A_TASK_STATE_FAILED = 2;
+  A2A_TASK_STATE_INPUT_REQUIRED = 3;
+  A2A_TASK_STATE_REJECTED = 4;
+  // Not a state of the A2A task: it stays working, marked as waiting for the
+  // calling task's current run, with the message as the reason.
+  A2A_TASK_STATE_WAITING = 5;
+}
+
+message UpdateA2ATaskRequest {
+  // The calling task.
+  int64 task_id = 1;
+  // The A2A task's ID, from an a2a event's details.
+  string a2a_task_id = 2;
+  A2ATaskState state = 3;
+  // Shown to the A2A client as the status message. Required.
+  string message = 4;
+}
+
+message UpdateA2ATaskResponse {}
 
 message ListLinksRequest {
   int64 task_id = 1;

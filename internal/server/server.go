@@ -13,6 +13,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/oauthflow"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"github.com/gritzapp/gritz/internal/server/a2aserver"
+	"github.com/gritzapp/gritz/internal/server/a2aservice"
 	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/apibadge"
 	"github.com/gritzapp/gritz/internal/server/apiserver"
@@ -69,6 +70,7 @@ type Params struct {
 	Custom    *customserver.Server
 	PagerDuty *pagerdutyserver.Server
 	A2A       *a2aserver.Server
+	A2ATasks  *a2aservice.Service
 	OAuth     *oauthflow.Auth `optional:"true"`
 	Publisher pubsub.Publisher
 	Tasks     *taskservice.Service
@@ -138,6 +140,7 @@ func New(params Params) *Server {
 		MaxOrgsPerUser: params.Config.MaxOrgsPerUser,
 		Router:         params.Router,
 		Routing:        params.Routing,
+		A2A:            params.A2ATasks,
 	}
 	// Only populate GitHub when configured: assigning a typed-nil
 	// *githubserver.Server into the interface field would make
