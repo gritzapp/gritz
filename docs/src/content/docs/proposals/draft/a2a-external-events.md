@@ -1084,13 +1084,11 @@ status message on the wire.
    `ApplyRunnerEvent`, `Archive` and `AutoArchive`; `a2aservice.Hook` with
    `TaskAbandoned` failing a failed or archived task's open a2atasks, and
    `RunCompleted` returning nothing. Depends on: (4). Verifiable by:
-   taskservice tests that each method is called for its transition and
-   neither for a queued start, a cancel, a rejected report or an
-   `AutoArchive` that archives nothing, and that returned messages restart
-   the task in the same fold; e2e tests where a failed gritz task and an
-   archived one each leave their a2atasks `failed` with no poll in between, a
-   cancelled one leaves them open, and an `UpdateA2ATask` racing an archive
-   never leaves an open a2atask on the archived task.
+   e2e tests where a failed gritz task and an archived one each leave their
+   a2atasks `failed` with no poll in between, a cancelled one leaves them
+   open, and an `UpdateA2ATask` racing an archive never leaves an open
+   a2atask on the archived task. Messages returned from `RunCompleted`
+   restarting the task are first exercised by (6)'s tests.
 6. **Stop check.** Delivers: `a2aservice.Hook.RunCompleted` with the count, the restart
    prompt and the failure after two ignored restarts. Depends on: (5).
    Verifiable by: an e2e test with a fake agent that stops silently three
