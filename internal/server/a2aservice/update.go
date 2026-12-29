@@ -17,8 +17,8 @@ import (
 //
 // The task must be responsible for the a2atask or hold an enabled link to its
 // context. Update returns ErrNotFound when it is neither, or when the org has
-// no such a2atask; ErrCallerClosed when the task is archived or
-// failed; and ErrTerminal for an a2atask in a terminal state.
+// no such a2atask; ErrCallerInactive when the task has never run or is
+// archived or failed; and ErrTerminal for an a2atask in a terminal state.
 func (s *Service) Update(ctx context.Context, orgID, taskID int64, id uuid.UUID, state model.A2ATaskState, message string) error {
 	switch state {
 	case model.A2ATaskStateCompleted, model.A2ATaskStateFailed, model.A2ATaskStateRejected, model.A2ATaskStateInputRequired:
@@ -53,8 +53,8 @@ func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 		if err != nil {
 			return fmt.Errorf("lock task %d: %w", taskID, err)
 		}
-		if task.Archived || task.Status == model.TaskStatusFailed {
-			return ErrCallerClosed
+		if task.Version == 0 || task.Archived || task.Status == model.TaskStatusFailed {
+			return ErrCallerInactive
 		}
 		t, err := s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), id, orgID)
 		if errors.Is(err, pgx.ErrNoRows) {

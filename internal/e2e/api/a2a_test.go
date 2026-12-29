@@ -948,7 +948,7 @@ func TestA2AUpdateTask_Takeover(t *testing.T) {
 		Message:   "Waiting for CI.",
 	})
 	assert.NilError(t, err)
-	second := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
+	second := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id})
 	h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: second.ID, Url: "urn:gritz:a2a:context:c-1", Kind: "a2a"})
 	secondToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: second.ID, Capabilities: []string{agentauth.CapabilityA2A}})
 
@@ -972,7 +972,7 @@ func TestA2AUpdateTask_Takeover(t *testing.T) {
 
 // TestA2AUpdateTask_Denied asserts who may not update an a2atask: a task
 // without the a2a capability, a task neither responsible for it nor linked
-// to its context, and an archived or failed task.
+// to its context, and a task that has never run, or is archived or failed.
 func TestA2AUpdateTask_Denied(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, nil)
@@ -1006,10 +1006,14 @@ func TestA2AUpdateTask_Denied(t *testing.T) {
 	if unrelated == responsible {
 		unrelated = tasks[1].Id
 	}
-	// A task linked to the context, archived.
-	archived := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
+	// A task linked to the context, started, then cancelled and archived.
+	archived := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id})
 	h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: archived.ID, Url: "urn:gritz:a2a:context:c-1", Kind: "a2a"})
+	h.Org.CancelTask(&gritzv1.CancelTaskRequest{Id: archived.ID})
 	h.Org.ArchiveTask(&gritzv1.ArchiveTaskRequest{Id: archived.ID})
+	// A draft linked to the context: it has never run.
+	draft := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
+	h.Org.CreateLink(&gritzv1.CreateLinkRequest{TaskId: draft.ID, Url: "urn:gritz:a2a:context:c-1", Kind: "a2a"})
 	tests := []struct {
 		name   string
 		client gritzclient.Client
@@ -1051,6 +1055,14 @@ func TestA2AUpdateTask_Denied(t *testing.T) {
 			name:   "archived, as the org's owner",
 			client: h.Org.Client,
 			req:    &gritzv1.UpdateA2ATaskRequest{TaskId: archived.ID, A2ATaskId: string(created.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Done."},
+			code:   connect.CodeFailedPrecondition,
+		},
+		{
+			// Only a caller whose scopes aren't tied to the task can get
+			// here: an agent runs in a task that has.
+			name:   "never run, as the org's owner",
+			client: h.Org.Client,
+			req:    &gritzv1.UpdateA2ATaskRequest{TaskId: draft.ID, A2ATaskId: string(created.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_WAITING, Message: "Waiting."},
 			code:   connect.CodeFailedPrecondition,
 		},
 		{
