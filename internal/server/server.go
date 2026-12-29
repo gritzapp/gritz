@@ -12,9 +12,7 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/oauthflow"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
-
-	// Registers the a2a source's link and event types.
-	_ "github.com/gritzapp/gritz/internal/server/a2aserver"
+	"github.com/gritzapp/gritz/internal/server/a2aserver"
 	"github.com/gritzapp/gritz/internal/server/agentservice"
 	"github.com/gritzapp/gritz/internal/server/apibadge"
 	"github.com/gritzapp/gritz/internal/server/apiserver"
@@ -54,6 +52,7 @@ type Server struct {
 	notify    *notifyserver.Server
 	shell     *shellserver.Registry
 	store     *store.Store
+	a2a       *a2aserver.Server
 }
 
 // Params are the Server's dependencies. GitHub, Atlassian and OAuth are
@@ -69,6 +68,7 @@ type Params struct {
 	Atlassian *atlassianserver.Server `optional:"true"`
 	Custom    *customserver.Server
 	PagerDuty *pagerdutyserver.Server
+	A2A       *a2aserver.Server
 	OAuth     *oauthflow.Auth `optional:"true"`
 	Publisher pubsub.Publisher
 	Tasks     *taskservice.Service
@@ -163,6 +163,7 @@ func New(params Params) *Server {
 		notify:    params.Notify,
 		shell:     shell,
 		store:     params.Store,
+		a2a:       params.A2A,
 	}
 }
 
@@ -234,7 +235,12 @@ func (s *Server) Handler() http.Handler {
 	// MCP endpoint: an OAuth protected resource, so a request without a valid
 	// Bearer token gets a 401 whose WWW-Authenticate challenge points the MCP
 	// client at the protected resource metadata, not a login redirect.
-	mux.Handle("/mcp", alice.New(s.auth.RequireResourceAuth(s.baseURL+"/.well-known/oauth-protected-resource")).Then(mcpserver.Handler(s.api)))
+	resourceAuth := s.auth.RequireResourceAuth(s.baseURL + "/.well-known/oauth-protected-resource")
+	mux.Handle("/mcp", alice.New(resourceAuth).Then(mcpserver.Handler(s.api)))
+	// A2A endpoint: the agent card is public, since a client reads it before
+	// it has a token; the JSON-RPC route is a protected resource like /mcp.
+	mux.Handle(a2aserver.CardRoute, s.a2a.CardHandler())
+	mux.Handle(a2aserver.Route, alice.New(resourceAuth).Then(s.a2a.Handler()))
 	// React UI (SPA with client-side routing, protected by cookie auth)
 	mux.Handle("/ui/", http.StripPrefix("/ui", s.auth.RequireAuth()(WebUI())))
 	mux.Handle("/", http.RedirectHandler("/ui/", http.StatusFound))

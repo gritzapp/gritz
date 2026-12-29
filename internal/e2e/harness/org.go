@@ -175,6 +175,8 @@ func (o *Org) WaitRunnerEvents(runner string, count int) string {
 // Key is an xat_ key in an org.
 type Key struct {
 	ID string
+	// Token is the raw key, for callers that aren't a gritzclient.Client.
+	Token string
 	// Client calls the server with the key.
 	Client gritzclient.Client
 	// Resp is the CreateKey response the key was made from; nil for a key
@@ -191,7 +193,7 @@ func (o *Org) CreateKey(req *gritzv1.CreateKeyRequest) *Key {
 	if err != nil {
 		t.Fatalf("CreateKey: %v", err)
 	}
-	return &Key{ID: resp.Key.Id, Client: o.server.Client(resp.RawToken), Resp: resp}
+	return &Key{ID: resp.Key.Id, Token: resp.RawToken, Client: o.server.Client(resp.RawToken), Resp: resp}
 }
 
 // CreateScopedKey creates a key in the org holding scopes. No RPC can narrow a
@@ -199,7 +201,7 @@ func (o *Org) CreateKey(req *gritzv1.CreateKeyRequest) *Key {
 func (o *Org) CreateScopedKey(scopes authscope.Scopes) *Key {
 	o.server.t.Helper()
 	id, token := o.server.createKey(o.ID, "e2e", scopes)
-	return &Key{ID: id, Client: o.server.Client(token)}
+	return &Key{ID: id, Token: token, Client: o.server.Client(token)}
 }
 
 // TaskToken is a task JWT, as the runner mints it.
