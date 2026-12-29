@@ -53,6 +53,22 @@ func (b bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(req)
 }
 
+// SendMessage sends req through the client and returns the task it answers
+// with. It fails the test on an error, or on a result that isn't a task.
+func (a *A2AAgent) SendMessage(req *a2a.SendMessageRequest) *a2a.Task {
+	t := a.org.server.t
+	t.Helper()
+	res, err := a.Client.SendMessage(t.Context(), req)
+	if err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	task, ok := res.(*a2a.Task)
+	if !ok {
+		t.Fatalf("SendMessage: result %T, not a task", res)
+	}
+	return task
+}
+
 // Card fetches the agent card, as a client does before it has a token.
 func (a *A2AAgent) Card() *HTTPResponse {
 	t := a.org.server.t

@@ -17,55 +17,16 @@ import (
 	"gotest.tools/v3/assert/cmp"
 )
 
-// a2aAgent is the agent setup the A2A proposal documents: a trigger that
-// creates a task for a new context and yields to the task holding it, and a
-// link kind that delivers the context's messages and cancels.
-func a2aAgent(name string) *gritzv1.Agent {
-	return &gritzv1.Agent{
-		Name:      name,
-		Workspace: harness.DefaultWorkspace,
-		Runner:    harness.DefaultRunner,
-		Triggers: []*gritzv1.AgentTrigger{{
-			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
-		}},
-		Links: []*gritzv1.AgentLink{{
-			Type:  "a2a.context",
-			Kind:  "a2a",
-			Claim: "a2a",
-			Events: []*gritzv1.AgentLinkEvent{
-				{Type: "message", Public: true, Wake: true},
-				{Type: "cancel", Public: true},
-			},
-		}},
-	}
-}
-
-// sendText sends a one-part text message through the agent's A2A client and
-// returns the task it answers with.
-func sendText(t *testing.T, a *harness.A2AAgent, contextID string, taskID a2a.TaskID, text string) (*a2a.Task, error) {
-	t.Helper()
-	res, err := a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
-		ID:        a2a.NewMessageID(),
-		ContextID: contextID,
-		TaskID:    taskID,
-		Role:      a2a.MessageRoleUser,
-		Parts:     a2a.ContentParts{a2a.NewTextPart(text)},
-	}})
-	if err != nil {
-		return nil, err
-	}
-	task, ok := res.(*a2a.Task)
-	assert.Assert(t, ok, "result: %#v", res)
-	return task, nil
-}
-
-var ignoreTimestamp = cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp")
-
 func TestA2ACard(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	h := harness.New(t, nil)
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, "")
 
 	// Act - without a token.
@@ -104,8 +65,18 @@ func TestA2ACard(t *testing.T) {
 func TestA2ANotFound(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, nil)
-	published := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
-	deleted := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("gone")})
+	published := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}})
+	deleted := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "gone",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}})
 	_, err := h.Org.Client.DeleteAgent(t.Context(), &gritzv1.DeleteAgentRequest{Id: deleted.Id})
 	assert.NilError(t, err)
 	unpublished := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
@@ -115,7 +86,12 @@ func TestA2ANotFound(t *testing.T) {
 		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "cancel", Public: true}},
 	}})
 	other := h.Server.CreateOrg()
-	otherAgent := other.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("theirs")})
+	otherAgent := other.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "theirs",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}})
 	token := h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token
 	tests := []struct {
 		name string
@@ -155,7 +131,12 @@ func TestA2AUnauthenticated(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	h := harness.New(t, nil)
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}})
 
 	// Act
 	resp := h.Org.A2AAgent(agent.Id, "").Post(http.Header{"A2A-Version": {"1.0"}}, `{"jsonrpc":"2.0","id":1,"method":"GetTask","params":{"id":"x"}}`)
@@ -169,10 +150,30 @@ func TestA2AUnauthenticated(t *testing.T) {
 // message wakes the same task through its link.
 func TestA2ASendMessage(t *testing.T) {
 	t.Parallel()
-	// Arrange
+	// Arrange - the agent's trigger links the task it creates to the
+	// context, and yields to the task holding it, whose link kind delivers
+	// and wakes on messages.
 	h := harness.New(t, nil)
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
-	h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("bystander")})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
+	h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "bystander",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 
 	// Act - two text parts.
@@ -191,7 +192,7 @@ func TestA2ASendMessage(t *testing.T) {
 	assert.DeepEqual(t,
 		got,
 		&a2a.Task{ID: got.ID, ContextID: "c-1", Status: a2a.TaskStatus{State: a2a.TaskStateWorking}},
-		ignoreTimestamp,
+		cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"),
 	)
 	assert.Assert(t, got.Status.Timestamp != nil)
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
@@ -229,10 +230,17 @@ func TestA2ASendMessage(t *testing.T) {
 	})
 
 	// Act - a new a2atask in the same context.
-	next, err := sendText(t, a, "c-1", "", "Also fix the tests.")
+	res, err = a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        "m-2",
+		ContextID: "c-1",
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart("Also fix the tests.")},
+	}})
 
 	// Assert - delivered to the same task, which wakes for a second run.
 	assert.NilError(t, err)
+	next, ok := res.(*a2a.Task)
+	assert.Assert(t, ok, "result: %#v", res)
 	assert.Assert(t, next.ID != got.ID)
 	assert.Equal(t, next.Status.State, a2a.TaskStateWorking)
 	tasks = h.Org.ListTasks(&gritzv1.ListTasksRequest{})
@@ -246,23 +254,35 @@ func TestA2ASendMessage(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, first, got, ignoreTimestamp)
+	assert.DeepEqual(t, first, got, cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"))
 }
 
 // TestA2ASendMessage_NewContext asserts a message with no contextId gets a
 // generated one.
 func TestA2ASendMessage_NewContext(t *testing.T) {
 	t.Parallel()
-	// Arrange
+	// Arrange - the trigger links the task it creates to the context.
 	h := harness.New(t, nil)
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true, Link: "a2a"}},
+		Links:     []*gritzv1.AgentLink{{Type: "a2a.context", Kind: "a2a"}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 
 	// Act
-	got, err := sendText(t, a, "", "", "Fix the bug.")
+	res, err := a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:    "m-1",
+		Role:  a2a.MessageRoleUser,
+		Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+	}})
 
 	// Assert
 	assert.NilError(t, err)
+	got, ok := res.(*a2a.Task)
+	assert.Assert(t, ok, "result: %#v", res)
 	assert.Assert(t, got.ContextID != "")
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
@@ -277,16 +297,31 @@ func TestA2ASendMessage_NoTaskAccepts(t *testing.T) {
 	t.Parallel()
 	// Arrange - the trigger only takes messages that say please.
 	h := harness.New(t, nil)
-	def := a2aAgent("fixer")
-	def.Triggers[0].Conditions = []*gritzv1.RuleCondition{{Attr: "body", Op: "contains", Value: "please"}}
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: def})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source:     "a2a",
+			Type:       "message",
+			Public:     true,
+			Conditions: []*gritzv1.RuleCondition{{Attr: "body", Op: "contains", Value: "please"}},
+		}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 
 	// Act
-	got, err := sendText(t, a, "c-1", "", "Fix the bug.")
+	res, err := a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        "m-1",
+		ContextID: "c-1",
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+	}})
 
 	// Assert
 	assert.NilError(t, err)
+	got, ok := res.(*a2a.Task)
+	assert.Assert(t, ok, "result: %#v", res)
 	assert.Assert(t, got.Status.Message != nil)
 	assert.DeepEqual(t,
 		got,
@@ -300,7 +335,7 @@ func TestA2ASendMessage_NoTaskAccepts(t *testing.T) {
 				Parts:     a2a.ContentParts{a2a.NewTextPart("no gritz task accepted the message")},
 			},
 		}},
-		ignoreTimestamp,
+		cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"),
 	)
 	assert.Assert(t, cmp.Len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}), 0))
 
@@ -309,26 +344,48 @@ func TestA2ASendMessage_NoTaskAccepts(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, read, got, ignoreTimestamp)
+	assert.DeepEqual(t, read, got, cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"))
 }
 
 // TestA2ASendMessage_TaskID sends a follow-up message to an a2atask: it is
 // delivered to the context's task and keeps the a2atask working.
 func TestA2ASendMessage_TaskID(t *testing.T) {
 	t.Parallel()
-	// Arrange
+	// Arrange - the context's task receives its messages through its link.
 	h := harness.New(t, nil)
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source: "a2a", Type: "message", Public: true, Link: "a2a", YieldTo: []string{"a2a"},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
-	created, err := sendText(t, a, "c-1", "", "Fix the bug.")
-	assert.NilError(t, err)
+	created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        "m-1",
+		ContextID: "c-1",
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+	}})
 
 	// Act - with the taskId alone, the context is the a2atask's.
-	got, err := sendText(t, a, "", created.ID, "It is in main.go.")
+	res, err := a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:     "m-2",
+		TaskID: created.ID,
+		Role:   a2a.MessageRoleUser,
+		Parts:  a2a.ContentParts{a2a.NewTextPart("It is in main.go.")},
+	}})
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, got, created, ignoreTimestamp)
+	assert.DeepEqual(t, res, created, cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"))
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	events := h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{})
@@ -339,14 +396,25 @@ func TestA2ASendMessage_TaskID(t *testing.T) {
 	}
 
 	// Act - another context.
-	_, err = sendText(t, a, "c-2", created.ID, "Wrong context.")
+	_, err = a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        "m-3",
+		ContextID: "c-2",
+		TaskID:    created.ID,
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart("Wrong context.")},
+	}})
 
 	// Assert
 	assert.ErrorIs(t, err, a2a.ErrInvalidParams)
 	assert.ErrorContains(t, err, "message.contextId is not the task's context")
 
 	// Act - an unknown a2atask.
-	_, err = sendText(t, a, "", "8d0b6f6e-0000-4000-8000-000000000000", "Hello?")
+	_, err = a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:     "m-4",
+		TaskID: "8d0b6f6e-0000-4000-8000-000000000000",
+		Role:   a2a.MessageRoleUser,
+		Parts:  a2a.ContentParts{a2a.NewTextPart("Hello?")},
+	}})
 
 	// Assert
 	assert.ErrorIs(t, err, a2a.ErrTaskNotFound)
@@ -357,22 +425,47 @@ func TestA2ASendMessage_TaskID(t *testing.T) {
 // accepts fails the request and writes nothing.
 func TestA2ASendMessage_TaskIDNoTaskAccepts(t *testing.T) {
 	t.Parallel()
-	// Arrange - the context's task is archived, and the trigger doesn't take
-	// the follow-up.
+	// Arrange - the context's task, which held its link, is archived, and
+	// the trigger doesn't take the follow-up.
 	h := harness.New(t, nil)
-	def := a2aAgent("fixer")
-	def.Triggers[0].Conditions = []*gritzv1.RuleCondition{{Attr: "body", Op: "contains", Value: "please"}}
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: def})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers: []*gritzv1.AgentTrigger{{
+			Source:     "a2a",
+			Type:       "message",
+			Public:     true,
+			Link:       "a2a",
+			YieldTo:    []string{"a2a"},
+			Conditions: []*gritzv1.RuleCondition{{Attr: "body", Op: "contains", Value: "please"}},
+		}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Claim:  "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "message", Public: true, Wake: true}},
+		}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
-	created, err := sendText(t, a, "c-1", "", "Fix the bug, please.")
-	assert.NilError(t, err)
+	created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        "m-1",
+		ContextID: "c-1",
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart("Fix the bug, please.")},
+	}})
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	h.Org.CancelTask(&gritzv1.CancelTaskRequest{Id: tasks[0].Id})
 	h.Org.ArchiveTask(&gritzv1.ArchiveTaskRequest{Id: tasks[0].Id})
 
 	// Act
-	_, err = sendText(t, a, "", created.ID, "Any news?")
+	_, err := a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:     "m-2",
+		TaskID: created.ID,
+		Role:   a2a.MessageRoleUser,
+		Parts:  a2a.ContentParts{a2a.NewTextPart("Any news?")},
+	}})
 
 	// Assert
 	assert.ErrorIs(t, err, a2a.ErrInternalError)
@@ -387,12 +480,26 @@ func TestA2ASendMessage_TaskIDNoTaskAccepts(t *testing.T) {
 // without waking it, and a second cancel is refused.
 func TestA2ACancelTask(t *testing.T) {
 	t.Parallel()
-	// Arrange
+	// Arrange - the context's task receives its cancels through its link.
 	h := harness.New(t, nil)
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true, Link: "a2a"}},
+		Links: []*gritzv1.AgentLink{{
+			Type:   "a2a.context",
+			Kind:   "a2a",
+			Events: []*gritzv1.AgentLinkEvent{{Type: "cancel", Public: true}},
+		}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
-	created, err := sendText(t, a, "c-1", "", "Fix the bug.")
-	assert.NilError(t, err)
+	created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        "m-1",
+		ContextID: "c-1",
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+	}})
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 
@@ -404,7 +511,7 @@ func TestA2ACancelTask(t *testing.T) {
 	assert.DeepEqual(t,
 		got,
 		&a2a.Task{ID: created.ID, ContextID: "c-1", Status: a2a.TaskStatus{State: a2a.TaskStateCanceled}},
-		ignoreTimestamp,
+		cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"),
 	)
 	events := h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{})
 	assert.Assert(t, cmp.Len(events, 2))
@@ -432,7 +539,12 @@ func TestA2ACancelTask(t *testing.T) {
 	assert.ErrorIs(t, err, a2a.ErrTaskNotCancelable)
 
 	// Act - a message to the canceled a2atask.
-	_, err = sendText(t, a, "", created.ID, "Never mind.")
+	_, err = a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:     "m-2",
+		TaskID: created.ID,
+		Role:   a2a.MessageRoleUser,
+		Parts:  a2a.ContentParts{a2a.NewTextPart("Never mind.")},
+	}})
 
 	// Assert
 	assert.ErrorIs(t, err, a2a.ErrUnsupportedOperation)
@@ -447,13 +559,27 @@ func TestA2AGetTask_OtherAgent(t *testing.T) {
 	// Arrange
 	h := harness.New(t, nil)
 	token := h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token
-	fixer := h.Org.A2AAgent(h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")}).Id, token)
-	reviewer := h.Org.A2AAgent(h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("reviewer")}).Id, token)
-	created, err := sendText(t, fixer, "c-1", "", "Fix the bug.")
-	assert.NilError(t, err)
+	fixer := h.Org.A2AAgent(h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}}).Id, token)
+	reviewer := h.Org.A2AAgent(h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "reviewer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}}).Id, token)
+	created := fixer.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        "m-1",
+		ContextID: "c-1",
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+	}})
 
 	// Act
-	_, err = reviewer.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
+	_, err := reviewer.Client.GetTask(t.Context(), &a2a.GetTaskRequest{ID: created.ID})
 
 	// Assert
 	assert.ErrorIs(t, err, a2a.ErrTaskNotFound)
@@ -465,10 +591,19 @@ func TestA2AScopes(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	h := harness.New(t, nil)
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}})
 	writer := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
-	created, err := sendText(t, writer, "c-1", "", "Fix the bug.")
-	assert.NilError(t, err)
+	created := writer.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
+		ID:        "m-1",
+		ContextID: "c-1",
+		Role:      a2a.MessageRoleUser,
+		Parts:     a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+	}})
 	reader := h.Org.A2AAgent(agent.Id, h.Org.CreateScopedKey(authscope.Scopes{authscope.New(authscope.OpEventRead)}).Token)
 	header := http.Header{"A2A-Version": {"1.0"}}
 
@@ -492,7 +627,12 @@ func TestA2AScopes(t *testing.T) {
 func TestA2AErrors(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, nil)
-	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: a2aAgent("fixer")})
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "fixer",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		Triggers:  []*gritzv1.AgentTrigger{{Source: "a2a", Type: "message", Public: true}},
+	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 	v1 := http.Header{"A2A-Version": {"1.0"}}
 	tests := []struct {

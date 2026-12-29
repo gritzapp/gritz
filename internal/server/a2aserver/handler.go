@@ -7,11 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"iter"
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
@@ -21,6 +19,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/eventrouter"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
+	"github.com/gritzapp/gritz/internal/x/a2ax"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -152,10 +151,13 @@ func (s *Server) serveRPC(w http.ResponseWriter, r *http.Request) {
 	}).ServeHTTP(w, r)
 }
 
-// requestHandler serves the A2A methods for one published agent. Methods
-// return an *a2a.Error for anything the client gets wrong; any other error
-// is an internal one.
+// requestHandler serves SendMessage, GetTask and CancelTask for one
+// published agent. They return an *a2a.Error for anything the client gets
+// wrong; any other error is an internal one.
 type requestHandler struct {
+	// UnimplementedHandler answers the methods the endpoint doesn't support.
+	a2ax.UnimplementedHandler
+
 	s     *Server
 	agent *model.Agent
 }
@@ -183,7 +185,7 @@ func (h *requestHandler) SendMessage(ctx context.Context, req *a2a.SendMessageRe
 	case m.Role != a2a.MessageRoleUser:
 		return nil, a2a.NewError(a2a.ErrInvalidParams, "message.role must be "+a2a.MessageRoleUser.String())
 	}
-	text, err := messageText(m.Parts)
+	text, err := a2ax.Text(m.Parts)
 	if err != nil {
 		return nil, err
 	}
@@ -197,27 +199,6 @@ func (h *requestHandler) SendMessage(ctx context.Context, req *a2a.SendMessageRe
 		return nil, err
 	}
 	return toTask(t), nil
-}
-
-// messageText returns the text of a message's parts, joined with blank lines.
-// Only text parts are supported.
-func messageText(parts a2a.ContentParts) (string, error) {
-	if len(parts) == 0 {
-		return "", a2a.NewError(a2a.ErrInvalidParams, "message.parts is required")
-	}
-	var texts []string
-	for _, part := range parts {
-		// A null part decodes to nil.
-		if part == nil {
-			return "", a2a.NewError(a2a.ErrInvalidParams, "message.parts has a null part")
-		}
-		text, ok := part.Content.(a2a.Text)
-		if !ok {
-			return "", a2a.NewError(a2a.ErrUnsupportedContentType, "only text parts are supported")
-		}
-		texts = append(texts, string(text))
-	}
-	return strings.Join(texts, "\n\n"), nil
 }
 
 // newTask creates an a2atask in the context, or a new one when contextID is
@@ -335,50 +316,6 @@ func (h *requestHandler) CancelTask(ctx context.Context, req *a2a.CancelTaskRequ
 		return nil, err
 	}
 	return toTask(t), nil
-}
-
-// ListTasks is not supported.
-func (h *requestHandler) ListTasks(context.Context, *a2a.ListTasksRequest) (*a2a.ListTasksResponse, error) {
-	return nil, a2a.ErrUnsupportedOperation
-}
-
-// SendStreamingMessage is not supported.
-func (h *requestHandler) SendStreamingMessage(context.Context, *a2a.SendMessageRequest) iter.Seq2[a2a.Event, error] {
-	return unsupportedStream
-}
-
-// SubscribeToTask is not supported.
-func (h *requestHandler) SubscribeToTask(context.Context, *a2a.SubscribeToTaskRequest) iter.Seq2[a2a.Event, error] {
-	return unsupportedStream
-}
-
-func unsupportedStream(yield func(a2a.Event, error) bool) {
-	yield(nil, a2a.ErrUnsupportedOperation)
-}
-
-// GetTaskPushConfig is not supported.
-func (h *requestHandler) GetTaskPushConfig(context.Context, *a2a.GetTaskPushConfigRequest) (*a2a.PushConfig, error) {
-	return nil, a2a.ErrPushNotificationNotSupported
-}
-
-// ListTaskPushConfigs is not supported.
-func (h *requestHandler) ListTaskPushConfigs(context.Context, *a2a.ListTaskPushConfigRequest) (*a2a.ListTaskPushConfigResponse, error) {
-	return nil, a2a.ErrPushNotificationNotSupported
-}
-
-// CreateTaskPushConfig is not supported.
-func (h *requestHandler) CreateTaskPushConfig(context.Context, *a2a.PushConfig) (*a2a.PushConfig, error) {
-	return nil, a2a.ErrPushNotificationNotSupported
-}
-
-// DeleteTaskPushConfig is not supported.
-func (h *requestHandler) DeleteTaskPushConfig(context.Context, *a2a.DeleteTaskPushConfigRequest) error {
-	return a2a.ErrPushNotificationNotSupported
-}
-
-// GetExtendedAgentCard is not supported: the agent has no extended card.
-func (h *requestHandler) GetExtendedAgentCard(context.Context, *a2a.GetExtendedAgentCardRequest) (*a2a.AgentCard, error) {
-	return nil, a2a.ErrExtendedCardNotConfigured
 }
 
 // load reads the agent's a2atask by ID, without a lock. An ID that isn't a
