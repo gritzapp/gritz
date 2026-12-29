@@ -492,19 +492,23 @@ responsible task as well as any task with an enabled link to the context.
 Two things about a gritz task matter to its a2atasks: a run ending with nothing
 said, and the task reaching a state nothing will run it from. Both happen
 inside `taskservice` transactions, so `taskservice` gains one interface,
-`Hook`, whose methods it calls in the transaction that makes the change, after
-the task is changed and before its row is written:
+`Hook`, and `Service.AddHook` to register implementations of it. It calls
+every registered hook's methods, in the order they were added, in the
+transaction that makes the change, after the task is changed and before its
+row is written. The first error stops the rest and fails the change:
 
 | Method | Called from | When |
 | --- | --- | --- |
 | `RunCompleted` | `Tx.ApplyRunnerEvent` | the runner's report moved the task from `Running` to `Completed`: the run exited on its own, with no command queued |
 | `TaskAbandoned` | `Tx.ApplyRunnerEvent`, `Tx.Archive`, `Tx.AutoArchive` | the report moved the task to `Failed`, or the task was archived |
 
-`a2aservice.Hook` implements it:
+`a2aservice.Service` implements it, and `a2aservice.New` registers the
+service with `AddHook`:
 
 - **`RunCompleted`** is the [stop check](#stop-check). It is the only method
   that returns anything to `taskservice`: the messages to restart the task
-  with, or none.
+  with, or none. `taskservice` calls it on every hook and combines what they
+  return, in hook order; with any, the task restarts once with all of them.
 - **`TaskAbandoned`** fails the task's open a2atasks (see
   [Failure and archiving](#failure-and-archiving)).
 
@@ -552,7 +556,7 @@ completed.
 3. Every other one has its `stop_checks` incremented. If there are any, the
    hook returns one message, the restart prompt below.
 
-When the hook returns messages, `ApplyRunnerEvent` writes each as a `message`
+When the hooks return messages, `ApplyRunnerEvent` writes each as a `message`
 event with `wake` set and the `runner` actor, and calls `Task.Start`. The task
 goes `Running` → `Completed` → `Pending` at the next version inside one fold,
 which is what the stream already shows when a start was queued behind the run:
@@ -806,23 +810,21 @@ func (s *Store) TaskHasEnabledLink(ctx context.Context, tx pgx.Tx, taskID int64,
 ```go
 package taskservice // github.com/gritzapp/gritz/internal/server/taskservice
 
-// Hook is told of the changes to a task that matter to work tracked beside it, in the transaction that makes them.
+// Hook is told of the changes to a task that matter to work tracked beside it, in the transaction that makes them. Hooks are called in the order they were added; the first error stops the rest and fails the change.
 type Hook interface { // new
-	// RunCompleted is called when a run of task exited with no command queued. With messages, the task gets them and starts again instead of completing.
+	// RunCompleted is called when a run of task exited with no command queued. Every hook is called; with messages from any, the task gets all of them, in hook order, and starts again once instead of completing.
 	RunCompleted(ctx context.Context, tx *Tx, task *model.Task) ([]Message, error)
 	// TaskAbandoned is called when a runner's report moved task to Failed, or task was archived.
 	TaskAbandoned(ctx context.Context, tx *Tx, task *model.Task) error
 }
 
-type Params struct {
-	// ...
-	Hook Hook `optional:"true"` // new; a Service given none tracks nothing beside its tasks
-}
+// AddHook adds h to the hooks told of task changes. It is for construction only and takes no lock: it must be called before the Service is used. A Service with no hooks calls nothing.
+func (s *Service) AddHook(h Hook) // new
 
-// ApplyRunnerEvent additionally calls the Hook when the report completes a run or fails the task, and restarts the task with the messages RunCompleted returns. // changed
+// ApplyRunnerEvent additionally calls the hooks when the report completes a run or fails the task, and restarts the task with the messages RunCompleted returns. // changed
 func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error
 
-// Archive and AutoArchive additionally call the Hook's TaskAbandoned. // changed
+// Archive and AutoArchive additionally call the hooks' TaskAbandoned. // changed
 ```
 
 ```go
@@ -849,7 +851,7 @@ var (
 	ErrCallerInactive   error // an update from a task that has never run, or is archived or failed
 )
 
-// Module provides the Service, and the Hook as the task service's Hook.
+// Module provides the Service.
 var Module fx.Option
 
 // Params are the dependencies of a Service.
@@ -864,7 +866,7 @@ type Params struct {
 // Service makes every change to an a2atask, and owns the a2a_tasks table.
 type Service struct{ ... }
 
-// New returns a new Service.
+// New returns a new Service, registered with params.Tasks.AddHook.
 func New(params Params) *Service
 
 // RegisterSchemas records the a2a.context link type and the a2a:message and a2a:cancel event types on reg.
@@ -892,17 +894,11 @@ func (s *Service) Update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 // Wait marks such an a2atask as waiting for the task's current run.
 func (s *Service) Wait(ctx context.Context, orgID, taskID int64, id uuid.UUID, reason string) error
 
-// Hook is the taskservice.Hook that keeps a task's a2atasks in step with it.
-type Hook struct{ ... }
+// RunCompleted, of the taskservice.Hook, fails the task's unreported a2atasks that are out of checks and returns the restart prompt for the rest.
+func (s *Service) RunCompleted(ctx context.Context, tx *taskservice.Tx, task *model.Task) ([]taskservice.Message, error)
 
-// NewHook returns a Hook on st.
-func NewHook(st *store.Store) *Hook
-
-// RunCompleted fails the task's unreported a2atasks that are out of checks and returns the restart prompt for the rest.
-func (h *Hook) RunCompleted(ctx context.Context, tx *taskservice.Tx, task *model.Task) ([]taskservice.Message, error)
-
-// TaskAbandoned fails the task's open a2atasks.
-func (h *Hook) TaskAbandoned(ctx context.Context, tx *taskservice.Tx, task *model.Task) error
+// TaskAbandoned, of the taskservice.Hook, fails the task's open a2atasks.
+func (s *Service) TaskAbandoned(ctx context.Context, tx *taskservice.Tx, task *model.Task) error
 ```
 
 ```go
@@ -1002,7 +998,10 @@ them.
   one `Tasks.InTx`, check the a2atask again under its row lock, and pick the
   responsible task. `Update` and `Wait` lock the task and then the a2atask,
   check the task has run and is neither archived nor failed and is responsible or linked,
-  and write the a2atask, in one transaction. Its `init` calls
+  and write the a2atask, in one transaction. It is also `taskservice`'s
+  hook: `New` registers it with `Tasks.AddHook`, and its `RunCompleted` and
+  `TaskAbandoned` read and write only `a2a_tasks`, in the task's
+  transaction. Its `init` calls
   `RegisterSchemas` on the default registry, so the agent editor lists the new
   types and `ValidateAgent`, `CreateLink` and the autolink check resolve them.
 - **`a2aserver` is the protocol only.** Both its handlers load the path agent
@@ -1013,10 +1012,9 @@ them.
   results and errors to A2A's. It opens no transaction and routes nothing.
 
 `servercli.App` lists `a2aservice.Module` and `a2aserver.Module`, and supplies
-the server's `Config`. `a2aservice.Module` provides the `Service` and, from
-`NewHook`, the `taskservice.Hook`. The hook is a type of its own, built from the
-store alone, because the `Service` needs the `taskservice.Service` that needs
-the hook: neither service needs the other to be constructed. `server.New` takes
+the server's `Config`. `a2aservice.Module` provides the `Service`, which
+registers itself as a hook on the `taskservice.Service` it is built from, so
+`taskservice` doesn't depend on `a2aservice` to be constructed. `server.New` takes
 the `Server` as `Params.A2A` and the `Service` as `Params.A2ATasks`, hands the
 `Service` to `apiserver.New` as `Options.A2A`, and `server.Handler` mounts
 `CardHandler` publicly and `Handler` behind `RequireResourceAuth`. In the
@@ -1024,7 +1022,7 @@ sandbox, `update_a2a_task` calls `UpdateA2ATask` with the task token;
 `apiserver` loads the task for its scope attributes, checks `OpA2ATaskUpdate`,
 and calls `a2aservice.Update`, or `Wait` for `waiting`.
 `SubmitRunnerEvents`, `ArchiveTask` and the archiver are unchanged: they call
-`Tx.ApplyRunnerEvent`, `Tx.Archive` and `Tx.AutoArchive`, which call the hook.
+`Tx.ApplyRunnerEvent`, `Tx.Archive` and `Tx.AutoArchive`, which call the hooks.
 
 ### Wire types
 
@@ -1080,8 +1078,9 @@ status message on the wire.
    `GetTask` returns `completed`, and one where a wait reads as
    `TASK_STATE_WORKING` with the reason and `waiting_run` is the task's
    version.
-5. **Task hook.** Delivers: `taskservice.Hook`, called from
-   `ApplyRunnerEvent`, `Archive` and `AutoArchive`; `a2aservice.Hook` with
+5. **Task hook.** Delivers: `taskservice.Hook` and `Service.AddHook`, the
+   hooks called from `ApplyRunnerEvent`, `Archive` and `AutoArchive`;
+   `a2aservice.Service` registered as a hook by `New`, with
    `TaskAbandoned` failing a failed or archived task's open a2atasks, and
    `RunCompleted` returning nothing. Depends on: (4). Verifiable by:
    e2e tests where a failed gritz task and an archived one each leave their
@@ -1089,7 +1088,7 @@ status message on the wire.
    open, and an `UpdateA2ATask` racing an archive never leaves an open
    a2atask on the archived task. Messages returned from `RunCompleted`
    restarting the task are first exercised by (6)'s tests.
-6. **Stop check.** Delivers: `a2aservice.Hook.RunCompleted` with the count, the restart
+6. **Stop check.** Delivers: `a2aservice.Service.RunCompleted` with the count, the restart
    prompt and the failure after two ignored restarts. Depends on: (5).
    Verifiable by: an e2e test with a fake agent that stops silently three
    times and ends with a `failed` a2atask and a `COMPLETED` gritz task; one
@@ -1122,8 +1121,8 @@ status message on the wire.
   Catching an agent that stops silently, and closing a2atasks the moment
   their task fails or is archived, can't be done from outside them: it has to
   happen where the change is made, or a poller has to rediscover it later. So
-  `taskservice` now calls a hook from `ApplyRunnerEvent`, `Archive` and
-  `AutoArchive`, and an error from it fails the runner's report or the
+  `taskservice` now calls its hooks from `ApplyRunnerEvent`, `Archive` and
+  `AutoArchive`, and an error from one fails the runner's report or the
   archive. It is kept narrow: one interface with two methods that knows
   nothing of A2A; `taskservice` names the transitions, so the implementation
   interprets no task status; the implementation reads and writes only

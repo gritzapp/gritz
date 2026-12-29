@@ -12,8 +12,8 @@ import (
 // be about that task. A report the task's state rejects (a stale run, a
 // reconcile) leaves the task as it is and notifies nobody.
 //
-// A report that completes a run calls the Hook's RunCompleted, and when it
-// returns messages, the task gets them and starts again in the same fold:
+// A report that completes a run calls the hooks' RunCompleted, and when they
+// return messages, the task gets them and starts again in the same fold:
 // Running to Pending at the next version, as for a start queued behind the
 // run. A report that fails the task calls TaskAbandoned.
 func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error {
@@ -97,16 +97,20 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.
 	return nil
 }
 
-// runHook tells the Hook of the fold from from to task, before task is
+// runHook tells the hooks of the fold from from to task, before task is
 // written. A run that completed and is given messages starts again: the
 // messages are written as wakes from the runner, as a start queued behind the
 // run would have been.
 func (tx *Tx) runHook(ctx context.Context, from, task *model.Task) error {
 	switch {
 	case from.Status == model.TaskStatusRunning && task.Status == model.TaskStatusCompleted:
-		msgs, err := tx.s.hook.RunCompleted(ctx, tx, task)
-		if err != nil {
-			return fmt.Errorf("task hook: run completed: %w", err)
+		var msgs []Message
+		for _, h := range tx.s.hooks {
+			m, err := h.RunCompleted(ctx, tx, task)
+			if err != nil {
+				return fmt.Errorf("task hook: run completed: %w", err)
+			}
+			msgs = append(msgs, m...)
 		}
 		if len(msgs) == 0 {
 			return nil
@@ -130,11 +134,13 @@ func (tx *Tx) runHook(ctx context.Context, from, task *model.Task) error {
 	return nil
 }
 
-// taskAbandoned tells the Hook that nothing will run task: it failed or was
+// taskAbandoned tells the hooks that nothing will run task: it failed or was
 // archived.
 func (tx *Tx) taskAbandoned(ctx context.Context, task *model.Task) error {
-	if err := tx.s.hook.TaskAbandoned(ctx, tx, task); err != nil {
-		return fmt.Errorf("task hook: task abandoned: %w", err)
+	for _, h := range tx.s.hooks {
+		if err := h.TaskAbandoned(ctx, tx, task); err != nil {
+			return fmt.Errorf("task hook: task abandoned: %w", err)
+		}
 	}
 	return nil
 }

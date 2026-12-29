@@ -234,7 +234,7 @@ func (tx *Tx) Reset(ctx context.Context, a Actor, ref Ref) (*model.Task, error) 
 	return task, nil
 }
 
-// Archive archives a task, and calls the Hook's TaskAbandoned.
+// Archive archives a task, and calls the hooks' TaskAbandoned.
 func (tx *Tx) Archive(ctx context.Context, a Actor, ref Ref) (*model.Task, error) {
 	task, err := tx.change(ctx, a, ref, func(task *model.Task) (record, error) {
 		if !task.Archive() {
@@ -283,7 +283,7 @@ func (tx *Tx) Unarchive(ctx context.Context, a Actor, ref Ref) (*model.Task, err
 // at version (the version its deadline was read at) and can be archived. It
 // reports whether it archived the task. The archive is the server's own, so
 // its lifecycle event's actor is the runner and it writes no command event:
-// archiving issues no command. Only an archive calls the Hook's
+// archiving issues no command. Only an archive calls the hooks'
 // TaskAbandoned.
 func (tx *Tx) AutoArchive(ctx context.Context, ref Ref, version int64) (bool, error) {
 	task, err := tx.load(ctx, ArchiverActor, ref)

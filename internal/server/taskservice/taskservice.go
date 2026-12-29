@@ -51,9 +51,6 @@ type Params struct {
 	Store     *store.Store
 	Publisher pubsub.Publisher
 	LinkTypes LinkTypes
-	// Hook, when set, is told of the changes that matter to work tracked
-	// beside tasks.
-	Hook Hook `optional:"true"`
 }
 
 // Service makes every change to a task and the events that record it.
@@ -62,7 +59,7 @@ type Service struct {
 	store     *store.Store
 	publisher pubsub.Publisher
 	linkTypes LinkTypes
-	hook      Hook
+	hooks     []Hook
 }
 
 // New returns a Service. Store, Publisher and LinkTypes are required.
@@ -70,17 +67,19 @@ func New(params Params) *Service {
 	if params.Store == nil || params.Publisher == nil || params.LinkTypes == nil {
 		panic("taskservice: New requires a Store, a Publisher and LinkTypes")
 	}
-	hook := params.Hook
-	if hook == nil {
-		hook = nopHook{}
-	}
 	return &Service{
 		log:       cmp.Or(params.Log, slog.Default()),
 		store:     params.Store,
 		publisher: params.Publisher,
 		linkTypes: params.LinkTypes,
-		hook:      hook,
 	}
+}
+
+// AddHook adds h to the hooks told of task changes, after those added
+// before it. It is for construction only and takes no lock: it must be
+// called before the Service is used.
+func (s *Service) AddHook(h Hook) {
+	s.hooks = append(s.hooks, h)
 }
 
 // InTx runs f in one transaction, commits it if f returns nil, then publishes
