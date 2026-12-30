@@ -128,6 +128,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		a2aservice.Module,
 		a2aserver.Module,
 		fx.Populate(&srv, &s.tasks, &s.routes),
+		fx.Invoke(func(a2a *a2aservice.Service) { s.notices = a2a.Worker() }),
 	)
 	app.RequireStart()
 	t.Cleanup(app.RequireStop)

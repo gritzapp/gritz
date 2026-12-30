@@ -59,6 +59,7 @@ func App(ctx context.Context, cfg *Config) fx.Option {
 		customserver.Module,
 		pagerdutyserver.Module,
 		a2aservice.Module,
+		a2aservice.WorkerModule,
 		a2aserver.Module,
 	}
 	if cfg.NoAuth {

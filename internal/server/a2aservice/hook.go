@@ -20,33 +20,51 @@ const (
 const maxStopChecks = 2
 
 // TaskChanged is the Service's taskservice.Hook. It reads and writes only
-// a2a_tasks, after the task's row lock.
+// a2a_tasks and the task's own events, after the task's row lock, and
+// enqueues the notices to other tasks: it never locks another task's row.
 //
 // When a run of the task just completed, it runs the stop check (see
 // stopCheck). When the task just failed or was just archived, it fails the
 // a2atasks the task is responsible for that are still open, working (waiting
 // or not) or input-required: no run of the task will report on them again,
 // and it returns no events. Every a2atask it fails is recorded on the task's
-// timeline. Any other change returns without a query.
+// timeline. When the task was just archived, it also cancels the open
+// a2atasks the task started: nobody is left to answer them or to be told how
+// they ended. Any other change returns without a query.
 func (s *Service) TaskChanged(ctx context.Context, tx *taskservice.Tx, prev, task *model.Task) ([]*model.ExternalPayload, error) {
+	var open []*model.A2ATask
 	var message string
+	var err error
 	switch {
 	case task.JustCompleted(prev):
 		return s.stopCheck(ctx, tx, task)
 	case task.JustFailed(prev):
 		message = taskFailedMessage
+		open, err = s.store.ListOpenA2ATasksForUpdate(ctx, tx.SQL(), task.ID)
 	case task.JustArchived(prev):
 		message = taskArchivedMessage
+		open, err = s.store.ListOpenA2ATasksAndCallsForUpdate(ctx, tx.SQL(), task.ID)
 	default:
 		return nil, nil
 	}
-	open, err := s.store.ListOpenA2ATasksForUpdate(ctx, tx.SQL(), task.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list open a2a tasks of task %d: %w", task.ID, err)
 	}
 	for _, t := range open {
+		if t.CallerTaskID == task.ID {
+			// The cancel event is the responsible task's, which this
+			// transaction mustn't lock.
+			t.CancelByCaller()
+			if err := s.save(ctx, tx, t); err != nil {
+				return nil, fmt.Errorf("cancel a2a task %s: %w", t.ID, err)
+			}
+			if err := s.notify(ctx, tx, t, NoticeTask); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		t.SetState(model.A2ATaskStateFailed, message)
-		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
+		if err := s.save(ctx, tx, t); err != nil {
 			return nil, fmt.Errorf("fail a2a task %s: %w", t.ID, err)
 		}
 		if err := s.failed(ctx, tx, t); err != nil {
@@ -106,7 +124,7 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 				return nil, fmt.Errorf("record a2a task %s: %w", t.ID, err)
 			}
 		}
-		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
+		if err := s.save(ctx, tx, t); err != nil {
 			return nil, fmt.Errorf("stop check a2a task %s: %w", t.ID, err)
 		}
 	}

@@ -25,6 +25,8 @@ type A2aTask struct {
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
 	FirstMessage    string      `json:"first_message"`
+	CallerTaskID    pgtype.Int8 `json:"caller_task_id"`
+	NotifyCaller    bool        `json:"notify_caller"`
 }
 
 type Agent struct {
@@ -45,6 +47,7 @@ type Agent struct {
 	MonogramHue  pgtype.Int4        `json:"monogram_hue"`
 	MonogramText string             `json:"monogram_text"`
 	A2a          bool               `json:"a2a"`
+	A2aAgents    []int64            `json:"a2a_agents"`
 }
 
 type AuthSession struct {

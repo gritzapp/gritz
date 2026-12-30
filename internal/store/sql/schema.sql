@@ -36,7 +36,9 @@ CREATE TABLE public.a2a_tasks (
     stop_checks smallint DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    first_message text DEFAULT ''::text NOT NULL
+    first_message text DEFAULT ''::text NOT NULL,
+    caller_task_id bigint,
+    notify_caller boolean DEFAULT false NOT NULL
 );
 
 
@@ -61,7 +63,8 @@ CREATE TABLE public.agents (
     features jsonb DEFAULT '[]'::jsonb NOT NULL,
     monogram_hue integer,
     monogram_text text DEFAULT ''::text NOT NULL,
-    a2a boolean DEFAULT false NOT NULL
+    a2a boolean DEFAULT false NOT NULL,
+    a2a_agents bigint[] DEFAULT '{}'::bigint[] NOT NULL
 );
 
 
@@ -628,6 +631,13 @@ CREATE INDEX idx_a2a_tasks_agent_context ON public.a2a_tasks USING btree (agent_
 
 
 --
+-- Name: idx_a2a_tasks_caller; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_a2a_tasks_caller ON public.a2a_tasks USING btree (caller_task_id, created_at DESC, id DESC) WHERE (caller_task_id IS NOT NULL);
+
+
+--
 -- Name: idx_a2a_tasks_open; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -860,6 +870,14 @@ ALTER TABLE ONLY public.a2a_tasks
 
 
 --
+-- Name: a2a_tasks a2a_tasks_caller_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.a2a_tasks
+    ADD CONSTRAINT a2a_tasks_caller_task_id_fkey FOREIGN KEY (caller_task_id) REFERENCES public.tasks(id);
+
+
+--
 -- Name: a2a_tasks a2a_tasks_org_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1079,4 +1097,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261229000001'),
     ('20261230000001'),
     ('20261231000001'),
-    ('20261231000002');
+    ('20261231000002'),
+    ('20270101000001');

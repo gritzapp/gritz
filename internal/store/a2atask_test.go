@@ -351,7 +351,7 @@ func TestGetA2AContextTaskForUpdate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
 				// Act
-				got, err := s.GetA2AContextTaskForUpdate(t.Context(), tx, tt.agentID, tt.contextID)
+				got, err := s.GetA2AContextTaskForUpdate(t.Context(), tx, tt.agentID, 0, tt.contextID)
 
 				// Assert - the task, locked; none for a context with no
 				// unarchived task.

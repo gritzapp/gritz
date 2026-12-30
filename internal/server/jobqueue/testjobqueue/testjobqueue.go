@@ -15,6 +15,7 @@ import (
 	"github.com/riverqueue/river"
 	"gotest.tools/v3/poll"
 
+	"github.com/gritzapp/gritz/internal/server/a2aservice"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/fxx"
@@ -68,6 +69,7 @@ func New(t *testing.T) *jobqueue.Client {
 			return
 		}
 		client.AddWorker(dispatcher{})
+		client.AddWorker(noticeDispatcher{})
 		startErr = client.Start()
 	})
 	if startErr != nil {
@@ -96,6 +98,31 @@ func (dispatcher) Work(ctx context.Context, job *river.Job[jobqueue.RouteArgs]) 
 	w, ok := routeWorkers.Load(job.Args.OrgID)
 	if !ok {
 		return fmt.Errorf("testjobqueue: route job for org %d, which has no route worker", job.Args.OrgID)
+	}
+	return w.Work(ctx, job)
+}
+
+// noticeWorkers holds, by org ID, the worker HandleA2ANotices registered.
+var noticeWorkers syncx.Map[int64, *a2aservice.Worker]
+
+// HandleA2ANotices makes w work the A2A notice jobs of orgID until t ends.
+func HandleA2ANotices(t *testing.T, orgID int64, w *a2aservice.Worker) {
+	if _, loaded := noticeWorkers.LoadOrStore(orgID, w); loaded {
+		panic(fmt.Sprintf("testjobqueue: org %d already has an A2A notice worker", orgID))
+	}
+	t.Cleanup(func() { noticeWorkers.Delete(orgID) })
+}
+
+// noticeDispatcher works an A2A notice job with the worker registered for
+// its org.
+type noticeDispatcher struct {
+	river.WorkerDefaults[a2aservice.NoticeArgs]
+}
+
+func (noticeDispatcher) Work(ctx context.Context, job *river.Job[a2aservice.NoticeArgs]) error {
+	w, ok := noticeWorkers.Load(job.Args.OrgID)
+	if !ok {
+		return fmt.Errorf("testjobqueue: A2A notice job for org %d, which has no notice worker", job.Args.OrgID)
 	}
 	return w.Work(ctx, job)
 }

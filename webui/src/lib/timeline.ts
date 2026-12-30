@@ -88,10 +88,25 @@ export type TimelineItem =
       disabled: boolean
     }
 
+// The titles of an A2A "status" event, by the state its details carry.
+const A2A_STATUS_TITLES: Record<string, string> = {
+  'input-required': 'Agent needs input',
+  completed: 'A2A task completed',
+  failed: 'A2A task failed',
+  rejected: 'A2A task rejected',
+  canceled: 'A2A task canceled',
+}
+
 // a2aEventTitle is the short title, for people, of an external event of source
 // "a2a" with the given type: the server writes their descriptions for the
-// agent. Unknown types keep their description.
-export function a2aEventTitle(type: string, description: string): string {
+// agent. A "status" event tells the task that started an A2A task that it needs
+// input or ended, and is titled by the state in its details. Unknown types and
+// states keep their description.
+export function a2aEventTitle(
+  type: string,
+  description: string,
+  details?: Record<string, string>,
+): string {
   switch (type) {
     case 'cancel':
       return 'A2A task canceled'
@@ -99,6 +114,8 @@ export function a2aEventTitle(type: string, description: string): string {
       return 'Agent reminded to report'
     case 'failed':
       return 'A2A task failed'
+    case 'status':
+      return A2A_STATUS_TITLES[details?.state ?? ''] ?? description
     default:
       return description
   }

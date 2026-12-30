@@ -100,6 +100,7 @@ function A2ATasksPage() {
             <>
               <ListHead>A2A task</ListHead>
               <ListHead>State</ListHead>
+              <ListHead className="hidden md:table-cell">From</ListHead>
               <ListHead className="hidden md:table-cell">Agent</ListHead>
               <ListHead className="hidden md:table-cell">Task</ListHead>
               <ListHead className="hidden md:table-cell">Updated</ListHead>
@@ -134,7 +135,7 @@ function A2ATasksPage() {
 // A2ATaskRow is an A2A task as a ListTable row: its title, then its latest
 // status message, or its ID while it has none. As with TaskRow, the whole row
 // opens the A2A task: the title's link is stretched over the row, and the
-// agent and task links sit above it.
+// caller, agent and task links sit above it.
 function A2ATaskRow({ a2aTask }: { a2aTask: A2ATask }) {
   const orgId = useOrgId()
   const title = a2aTaskTitle(a2aTask)
@@ -168,6 +169,20 @@ function A2ATaskRow({ a2aTask }: { a2aTask: A2ATask }) {
       </TableCell>
       <TableCell className="py-2.5">
         <A2AStateBadge task={a2aTask} />
+      </TableCell>
+      <TableCell className="hidden py-2.5 md:table-cell">
+        {a2aTask.callerTaskId !== 0n ? (
+          <Link
+            to="/tasks/$id"
+            params={{ id: String(a2aTask.callerTaskId) }}
+            search={{ org: orgId }}
+            className="text-muted-foreground relative z-10 font-mono text-xs hover:underline"
+          >
+            #{String(a2aTask.callerTaskId)}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground text-xs whitespace-nowrap">A2A client</span>
+        )}
       </TableCell>
       <TableCell className="hidden max-w-48 py-2.5 md:table-cell">
         <AgentBadge agentId={a2aTask.agentId} className="relative z-10" />

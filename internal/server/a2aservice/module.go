@@ -1,6 +1,7 @@
 package a2aservice
 
 import (
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"go.uber.org/fx"
 )
@@ -10,4 +11,11 @@ import (
 var Module = fx.Module("a2aservice",
 	fx.Provide(New),
 	fx.Invoke(func(tasks *taskservice.Service, s *Service) { tasks.AddHook(s) }),
+)
+
+// WorkerModule registers the service's notice worker with the job queue's
+// client. The e2e harness, whose client is shared by the test process,
+// registers the worker itself.
+var WorkerModule = fx.Module("a2aservice_worker",
+	fx.Invoke(func(c *jobqueue.Client, s *Service) { c.AddWorker(s.Worker()) }),
 )

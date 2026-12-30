@@ -23,6 +23,7 @@ func AgentToProto(a *model.Agent) *gritzv1.Agent {
 		MonogramHue:  a.MonogramHue,
 		MonogramText: a.MonogramText,
 		A2A:          a.A2A,
+		A2AAgents:    a.A2AAgents,
 	}
 	for _, t := range a.Triggers {
 		pb.Triggers = append(pb.Triggers, &gritzv1.AgentTrigger{
@@ -74,6 +75,7 @@ func AgentFromProto(orgID int64, pb *gritzv1.Agent) *model.Agent {
 		MonogramHue:  pb.MonogramHue,
 		MonogramText: pb.GetMonogramText(),
 		A2A:          pb.GetA2A(),
+		A2AAgents:    pb.GetA2AAgents(),
 	}
 	for _, t := range pb.GetTriggers() {
 		a.Triggers = append(a.Triggers, model.AgentTrigger{

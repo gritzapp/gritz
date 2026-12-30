@@ -185,5 +185,17 @@ describe('eventsToTimeline', () => {
       expect(a2aEventTitle('failed', 'A2A task failed')).toBe('A2A task failed')
       expect(a2aEventTitle('', 'Something new')).toBe('Something new')
     })
+
+    it('titles a status event by the state of the A2A task the task started', () => {
+      const title = (state?: string) =>
+        a2aEventTitle('status', 'As described', state === undefined ? undefined : { state })
+      expect(title('input-required')).toBe('Agent needs input')
+      expect(title('completed')).toBe('A2A task completed')
+      expect(title('failed')).toBe('A2A task failed')
+      expect(title('rejected')).toBe('A2A task rejected')
+      expect(title('canceled')).toBe('A2A task canceled')
+      expect(title('no-such-state')).toBe('As described')
+      expect(title()).toBe('As described')
+    })
   })
 })

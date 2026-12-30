@@ -139,3 +139,47 @@ func TestA2ATaskUnreported(t *testing.T) {
 		})
 	}
 }
+
+// TestA2ATaskNotifyCaller asserts which changes leave a caller task owed a
+// notice: every state anyone but the caller sets, until a message from the
+// caller or a wait makes it moot, and none without a caller.
+func TestA2ATaskNotifyCaller(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		caller int64
+		change func(t *model.A2ATask)
+		want   bool
+	}{
+		{"input required", 7, func(t *model.A2ATask) { t.SetState(model.A2ATaskStateInputRequired, "Which?") }, true},
+		{"completed", 7, func(t *model.A2ATask) { t.SetState(model.A2ATaskStateCompleted, "Done.") }, true},
+		{"canceled by someone else", 7, func(t *model.A2ATask) { t.SetState(model.A2ATaskStateCanceled, "") }, true},
+		{"canceled by the caller", 7, func(t *model.A2ATask) { t.CancelByCaller() }, false},
+		{"answered before the notice", 7, func(t *model.A2ATask) {
+			t.SetState(model.A2ATaskStateInputRequired, "Which?")
+			t.Resume()
+		}, false},
+		{"waiting after a question", 7, func(t *model.A2ATask) {
+			t.SetState(model.A2ATaskStateInputRequired, "Which?")
+			t.Wait(3, "Never mind, waiting for CI.")
+		}, false},
+		{"notified", 7, func(t *model.A2ATask) {
+			t.SetState(model.A2ATaskStateCompleted, "Done.")
+			t.CallerNotified()
+		}, false},
+		{"no caller", 0, func(t *model.A2ATask) { t.SetState(model.A2ATaskStateCompleted, "Done.") }, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			a2atask := &model.A2ATask{State: model.A2ATaskStateWorking, CallerTaskID: tt.caller}
+
+			// Act
+			tt.change(a2atask)
+
+			// Assert
+			assert.Equal(t, a2atask.NotifyCaller, tt.want)
+		})
+	}
+}

@@ -12,9 +12,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearA2ATaskNotifyCaller = `-- name: ClearA2ATaskNotifyCaller :exec
+UPDATE a2a_tasks SET notify_caller = false WHERE id = $1
+`
+
+// The caller's notice was delivered. It isn't a change to the a2atask, so
+// updated_at stays.
+func (q *Queries) ClearA2ATaskNotifyCaller(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, clearA2ATaskNotifyCaller, id)
+	return err
+}
+
 const createA2ATask = `-- name: CreateA2ATask :one
-INSERT INTO a2a_tasks (id, org_id, agent_id, context_id, task_id, first_message, state, status_message, status_message_id, waiting_run, stop_checks)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO a2a_tasks (id, org_id, agent_id, context_id, task_id, first_message, state, status_message, status_message_id, waiting_run, stop_checks, caller_task_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING created_at, updated_at
 `
 
@@ -30,6 +41,7 @@ type CreateA2ATaskParams struct {
 	StatusMessageID pgtype.UUID `json:"status_message_id"`
 	WaitingRun      pgtype.Int8 `json:"waiting_run"`
 	StopChecks      int16       `json:"stop_checks"`
+	CallerTaskID    pgtype.Int8 `json:"caller_task_id"`
 }
 
 type CreateA2ATaskRow struct {
@@ -50,6 +62,7 @@ func (q *Queries) CreateA2ATask(ctx context.Context, arg CreateA2ATaskParams) (C
 		arg.StatusMessageID,
 		arg.WaitingRun,
 		arg.StopChecks,
+		arg.CallerTaskID,
 	)
 	var i CreateA2ATaskRow
 	err := row.Scan(&i.CreatedAt, &i.UpdatedAt)
@@ -59,29 +72,34 @@ func (q *Queries) CreateA2ATask(ctx context.Context, arg CreateA2ATaskParams) (C
 const getA2AContextTaskForUpdate = `-- name: GetA2AContextTaskForUpdate :one
 SELECT tasks.id FROM a2a_tasks
 JOIN tasks ON tasks.id = a2a_tasks.task_id
-WHERE a2a_tasks.agent_id = $1 AND a2a_tasks.context_id = $2 AND NOT tasks.archived
+WHERE a2a_tasks.agent_id = $1 AND a2a_tasks.context_id = $2
+  AND a2a_tasks.caller_task_id IS NOT DISTINCT FROM $3::bigint
+  AND NOT tasks.archived
 ORDER BY a2a_tasks.created_at DESC
 LIMIT 1
 FOR UPDATE OF tasks
 `
 
 type GetA2AContextTaskForUpdateParams struct {
-	AgentID   int64  `json:"agent_id"`
-	ContextID string `json:"context_id"`
+	AgentID      int64       `json:"agent_id"`
+	ContextID    string      `json:"context_id"`
+	CallerTaskID pgtype.Int8 `json:"caller_task_id"`
 }
 
 // Locks the unarchived gritz task that handles the agent's context: the
 // task of its newest a2atask. A task archived while this waits for its lock
-// no longer matches, and none is returned.
+// no longer matches, and none is returned. A context belongs to who opened
+// it: a caller task's contexts are its own, apart from outside clients' (a
+// NULL caller) and other tasks' of the same ID.
 func (q *Queries) GetA2AContextTaskForUpdate(ctx context.Context, arg GetA2AContextTaskForUpdateParams) (int64, error) {
-	row := q.db.QueryRow(ctx, getA2AContextTaskForUpdate, arg.AgentID, arg.ContextID)
+	row := q.db.QueryRow(ctx, getA2AContextTaskForUpdate, arg.AgentID, arg.ContextID, arg.CallerTaskID)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
 }
 
 const getA2ATask = `-- name: GetA2ATask :one
-SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message FROM a2a_tasks WHERE id = $1 AND org_id = $2
+SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id, notify_caller FROM a2a_tasks WHERE id = $1 AND org_id = $2
 `
 
 type GetA2ATaskParams struct {
@@ -106,12 +124,14 @@ func (q *Queries) GetA2ATask(ctx context.Context, arg GetA2ATaskParams) (A2aTask
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FirstMessage,
+		&i.CallerTaskID,
+		&i.NotifyCaller,
 	)
 	return i, err
 }
 
 const getA2ATaskForUpdate = `-- name: GetA2ATaskForUpdate :one
-SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message FROM a2a_tasks WHERE id = $1 AND org_id = $2
+SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id, notify_caller FROM a2a_tasks WHERE id = $1 AND org_id = $2
 FOR UPDATE
 `
 
@@ -137,12 +157,14 @@ func (q *Queries) GetA2ATaskForUpdate(ctx context.Context, arg GetA2ATaskForUpda
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FirstMessage,
+		&i.CallerTaskID,
+		&i.NotifyCaller,
 	)
 	return i, err
 }
 
 const getA2ATaskWithTaskVersion = `-- name: GetA2ATaskWithTaskVersion :one
-SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, a2a_tasks.first_message, tasks.version AS task_version
+SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, a2a_tasks.first_message, a2a_tasks.caller_task_id, a2a_tasks.notify_caller, tasks.version AS task_version
 FROM a2a_tasks
 JOIN tasks ON tasks.id = a2a_tasks.task_id
 WHERE a2a_tasks.id = $1 AND a2a_tasks.org_id = $2
@@ -175,31 +197,54 @@ func (q *Queries) GetA2ATaskWithTaskVersion(ctx context.Context, arg GetA2ATaskW
 		&i.A2aTask.CreatedAt,
 		&i.A2aTask.UpdatedAt,
 		&i.A2aTask.FirstMessage,
+		&i.A2aTask.CallerTaskID,
+		&i.A2aTask.NotifyCaller,
 		&i.TaskVersion,
 	)
 	return i, err
 }
 
+const getTaskA2ARoles = `-- name: GetTaskA2ARoles :one
+SELECT
+    EXISTS (SELECT 1 FROM a2a_tasks s WHERE s.task_id = $1::bigint)::boolean AS serves,
+    EXISTS (SELECT 1 FROM a2a_tasks c WHERE c.caller_task_id = $1::bigint)::boolean AS calls
+`
+
+type GetTaskA2ARolesRow struct {
+	Serves bool `json:"serves"`
+	Calls  bool `json:"calls"`
+}
+
+// Whether a task is responsible for any a2atask, and whether it started any.
+func (q *Queries) GetTaskA2ARoles(ctx context.Context, taskID int64) (GetTaskA2ARolesRow, error) {
+	row := q.db.QueryRow(ctx, getTaskA2ARoles, taskID)
+	var i GetTaskA2ARolesRow
+	err := row.Scan(&i.Serves, &i.Calls)
+	return i, err
+}
+
 const listA2ATasksPage = `-- name: ListA2ATasksPage :many
-SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, a2a_tasks.first_message, tasks.version AS task_version
+SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, a2a_tasks.first_message, a2a_tasks.caller_task_id, a2a_tasks.notify_caller, tasks.version AS task_version
 FROM a2a_tasks
 JOIN tasks ON tasks.id = a2a_tasks.task_id
 WHERE a2a_tasks.org_id = $1
   AND ($2::bigint = 0 OR a2a_tasks.task_id = $2::bigint)
   AND ($3::bigint = 0 OR a2a_tasks.agent_id = $3::bigint)
-  AND ($4::text = '' OR a2a_tasks.context_id = $4::text)
+  AND ($4::bigint = 0 OR a2a_tasks.caller_task_id = $4::bigint)
+  AND ($5::text = '' OR a2a_tasks.context_id = $5::text)
   AND (
-    NOT $5::bool
-    OR (a2a_tasks.created_at, a2a_tasks.id) < ($6::timestamptz, $7::uuid)
+    NOT $6::bool
+    OR (a2a_tasks.created_at, a2a_tasks.id) < ($7::timestamptz, $8::uuid)
   )
 ORDER BY a2a_tasks.created_at DESC, a2a_tasks.id DESC
-LIMIT $8
+LIMIT $9
 `
 
 type ListA2ATasksPageParams struct {
 	OrgID           int64              `json:"org_id"`
 	TaskID          int64              `json:"task_id"`
 	AgentID         int64              `json:"agent_id"`
+	CallerTaskID    int64              `json:"caller_task_id"`
 	ContextID       string             `json:"context_id"`
 	UseCursor       bool               `json:"use_cursor"`
 	CursorCreatedAt pgtype.Timestamptz `json:"cursor_created_at"`
@@ -217,6 +262,7 @@ func (q *Queries) ListA2ATasksPage(ctx context.Context, arg ListA2ATasksPagePara
 		arg.OrgID,
 		arg.TaskID,
 		arg.AgentID,
+		arg.CallerTaskID,
 		arg.ContextID,
 		arg.UseCursor,
 		arg.CursorCreatedAt,
@@ -244,6 +290,8 @@ func (q *Queries) ListA2ATasksPage(ctx context.Context, arg ListA2ATasksPagePara
 			&i.A2aTask.CreatedAt,
 			&i.A2aTask.UpdatedAt,
 			&i.A2aTask.FirstMessage,
+			&i.A2aTask.CallerTaskID,
+			&i.A2aTask.NotifyCaller,
 			&i.TaskVersion,
 		); err != nil {
 			return nil, err
@@ -256,8 +304,53 @@ func (q *Queries) ListA2ATasksPage(ctx context.Context, arg ListA2ATasksPagePara
 	return items, nil
 }
 
+const listOpenA2ATasksAndCallsForUpdate = `-- name: ListOpenA2ATasksAndCallsForUpdate :many
+SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id, notify_caller FROM a2a_tasks
+WHERE (task_id = $1::bigint OR caller_task_id = $1::bigint)
+  AND state IN ('working', 'input-required')
+ORDER BY id
+FOR UPDATE
+`
+
+// The non-terminal a2atasks a task is responsible for, and those it started.
+func (q *Queries) ListOpenA2ATasksAndCallsForUpdate(ctx context.Context, taskID int64) ([]A2aTask, error) {
+	rows, err := q.db.Query(ctx, listOpenA2ATasksAndCallsForUpdate, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []A2aTask{}
+	for rows.Next() {
+		var i A2aTask
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.AgentID,
+			&i.ContextID,
+			&i.TaskID,
+			&i.State,
+			&i.StatusMessage,
+			&i.StatusMessageID,
+			&i.WaitingRun,
+			&i.StopChecks,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.FirstMessage,
+			&i.CallerTaskID,
+			&i.NotifyCaller,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenA2ATasksForUpdate = `-- name: ListOpenA2ATasksForUpdate :many
-SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message FROM a2a_tasks
+SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id, notify_caller FROM a2a_tasks
 WHERE task_id = $1 AND state IN ('working', 'input-required')
 ORDER BY id
 FOR UPDATE
@@ -287,6 +380,8 @@ func (q *Queries) ListOpenA2ATasksForUpdate(ctx context.Context, taskID int64) (
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.FirstMessage,
+			&i.CallerTaskID,
+			&i.NotifyCaller,
 		); err != nil {
 			return nil, err
 		}
@@ -307,8 +402,9 @@ type LockA2AContextParams struct {
 	ContextID string `json:"context_id"`
 }
 
-// Takes the transaction-scoped advisory lock of an agent's context, which
-// orders the first messages of its new a2atasks.
+// Takes the transaction-scoped advisory lock of an agent's context among
+// outside clients, which orders the first messages of its new a2atasks. A
+// caller task's contexts need none: its row lock orders its messages.
 func (q *Queries) LockA2AContext(ctx context.Context, arg LockA2AContextParams) error {
 	_, err := q.db.Exec(ctx, lockA2AContext, arg.AgentID, arg.ContextID)
 	return err
@@ -317,7 +413,7 @@ func (q *Queries) LockA2AContext(ctx context.Context, arg LockA2AContextParams) 
 const updateA2ATask = `-- name: UpdateA2ATask :one
 UPDATE a2a_tasks
 SET state = $2, status_message = $3, status_message_id = $4,
-    waiting_run = $5, stop_checks = $6, updated_at = now()
+    waiting_run = $5, stop_checks = $6, notify_caller = $7, updated_at = now()
 WHERE id = $1
 RETURNING updated_at
 `
@@ -329,6 +425,7 @@ type UpdateA2ATaskParams struct {
 	StatusMessageID pgtype.UUID `json:"status_message_id"`
 	WaitingRun      pgtype.Int8 `json:"waiting_run"`
 	StopChecks      int16       `json:"stop_checks"`
+	NotifyCaller    bool        `json:"notify_caller"`
 }
 
 func (q *Queries) UpdateA2ATask(ctx context.Context, arg UpdateA2ATaskParams) (time.Time, error) {
@@ -339,6 +436,7 @@ func (q *Queries) UpdateA2ATask(ctx context.Context, arg UpdateA2ATaskParams) (t
 		arg.StatusMessageID,
 		arg.WaitingRun,
 		arg.StopChecks,
+		arg.NotifyCaller,
 	)
 	var updated_at time.Time
 	err := row.Scan(&updated_at)

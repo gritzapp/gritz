@@ -33,7 +33,7 @@ import { ArchivedBadge } from '@/components/archived-badge'
 import { CommandBadge } from '@/components/command-badge'
 import { RelativeTime } from '@/components/relative-time'
 import { TaskLinks } from '@/components/task-links'
-import { TaskA2ATasks } from '@/components/task-a2a-tasks'
+import { TaskA2ATasks, TaskSentA2ATasks } from '@/components/task-a2a-tasks'
 import { AgentMonogramLink, AgentRef } from '@/components/agent-select'
 import { SectionLabel } from '@/components/agent-overview'
 import { useAutoArchiveCountdown } from '@/components/archive-button'
@@ -195,6 +195,7 @@ export function TaskSidebar({
             <TaskLinks links={links} />
 
             <TaskA2ATasks taskId={task.id} />
+            <TaskSentA2ATasks taskId={task.id} />
           </div>
         )}
       </div>

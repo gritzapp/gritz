@@ -63,7 +63,7 @@ func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 			return fmt.Errorf("a2a task is %s: %w", t.State, ErrTerminal)
 		}
 		f(task, t)
-		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
+		if err := s.save(ctx, tx, t); err != nil {
 			return err
 		}
 		// The report is a message from the task, like a reply: it doesn't

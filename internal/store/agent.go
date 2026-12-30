@@ -32,6 +32,7 @@ func (s *Store) CreateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) erro
 		MonogramHue:  nullInt32(a.MonogramHue),
 		MonogramText: a.MonogramText,
 		A2a:          a.A2A,
+		A2aAgents:    a2aAgentsColumn(a),
 	})
 	if err != nil {
 		return err
@@ -139,6 +140,7 @@ func (s *Store) UpdateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) erro
 		MonogramHue:  nullInt32(a.MonogramHue),
 		MonogramText: a.MonogramText,
 		A2a:          a.A2A,
+		A2aAgents:    a2aAgentsColumn(a),
 		ID:           a.ID,
 		OrgID:        a.OrgID,
 	})
@@ -278,6 +280,14 @@ type agentColumns struct {
 	variables, triggers, links, features []byte
 }
 
+// a2aAgentsColumn is the agent's a2a_agents column, which is never NULL.
+func a2aAgentsColumn(a *model.Agent) []int64 {
+	if a.A2AAgents == nil {
+		return []int64{}
+	}
+	return a.A2AAgents
+}
+
 // marshalAgent encodes the agent's JSONB columns. json/v2 encodes a nil map as
 // {} and a nil slice as [], so the columns always hold an object or array.
 func marshalAgent(a *model.Agent) (agentColumns, error) {
@@ -310,6 +320,9 @@ func toModelAgent(row sqlc.Agent) (*model.Agent, error) {
 		MonogramHue:  int32Ptr(row.MonogramHue),
 		MonogramText: row.MonogramText,
 		A2A:          row.A2a,
+	}
+	if len(row.A2aAgents) > 0 {
+		a.A2AAgents = row.A2aAgents
 	}
 	if err := json.Unmarshal(row.Variables, &a.Variables); err != nil {
 		return nil, fmt.Errorf("decode agent %d variables: %w", row.ID, err)

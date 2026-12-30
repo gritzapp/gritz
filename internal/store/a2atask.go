@@ -31,6 +31,7 @@ func (s *Store) CreateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) 
 		StatusMessageID: pgtype.UUID{Bytes: t.StatusMessageID, Valid: t.StatusMessageID != uuid.Nil},
 		WaitingRun:      pgtype.Int8{Int64: t.WaitingRun, Valid: t.WaitingRun != 0},
 		StopChecks:      int16(t.StopChecks),
+		CallerTaskID:    pgtype.Int8{Int64: t.CallerTaskID, Valid: t.CallerTaskID != 0},
 	})
 	if err != nil {
 		return err
@@ -63,8 +64,8 @@ func (s *Store) GetA2ATaskForUpdate(ctx context.Context, tx pgx.Tx, id uuid.UUID
 	return toModelA2ATask(row)
 }
 
-// UpdateA2ATask writes t's state, status message, wait and stop-check count,
-// and sets its UpdatedAt to the stored row's. It returns pgx.ErrNoRows when no
+// UpdateA2ATask writes t's state, status message, wait, stop-check count and
+// whether its caller is owed a notice, and sets its UpdatedAt to the stored row's. It returns pgx.ErrNoRows when no
 // a2atask has t's ID.
 func (s *Store) UpdateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) error {
 	updatedAt, err := s.q(tx).UpdateA2ATask(ctx, sqlc.UpdateA2ATaskParams{
@@ -74,12 +75,52 @@ func (s *Store) UpdateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) 
 		StatusMessageID: pgtype.UUID{Bytes: t.StatusMessageID, Valid: t.StatusMessageID != uuid.Nil},
 		WaitingRun:      pgtype.Int8{Int64: t.WaitingRun, Valid: t.WaitingRun != 0},
 		StopChecks:      int16(t.StopChecks),
+		NotifyCaller:    t.NotifyCaller,
 	})
 	if err != nil {
 		return err
 	}
 	t.UpdatedAt = updatedAt
 	return nil
+}
+
+// ClearA2ATaskNotifyCaller writes that the caller of the a2atask id is owed
+// no notice. Unlike UpdateA2ATask it leaves updated_at: delivering a notice
+// doesn't change the a2atask.
+func (s *Store) ClearA2ATaskNotifyCaller(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	return s.q(tx).ClearA2ATaskNotifyCaller(ctx, id.String())
+}
+
+// ListOpenA2ATasksAndCallsForUpdate returns the non-terminal a2atasks taskID
+// is responsible for, and those it started, by ID, locking their rows in that
+// order.
+func (s *Store) ListOpenA2ATasksAndCallsForUpdate(ctx context.Context, tx pgx.Tx, taskID int64) ([]*model.A2ATask, error) {
+	if tx == nil {
+		panic("store: ListOpenA2ATasksAndCallsForUpdate outside a transaction")
+	}
+	rows, err := s.q(tx).ListOpenA2ATasksAndCallsForUpdate(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	var tasks []*model.A2ATask
+	for _, row := range rows {
+		t, err := toModelA2ATask(row)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, t)
+	}
+	return tasks, nil
+}
+
+// GetTaskA2ARoles reports whether taskID is responsible for any a2atask, open
+// or not, and whether it started any.
+func (s *Store) GetTaskA2ARoles(ctx context.Context, tx pgx.Tx, taskID int64) (serves, calls bool, err error) {
+	row, err := s.q(tx).GetTaskA2ARoles(ctx, taskID)
+	if err != nil {
+		return false, false, err
+	}
+	return row.Serves, row.Calls, nil
 }
 
 // ListOpenA2ATasksForUpdate returns the non-terminal a2atasks taskID is
@@ -104,8 +145,9 @@ func (s *Store) ListOpenA2ATasksForUpdate(ctx context.Context, tx pgx.Tx, taskID
 }
 
 // LockA2AContext takes the lock of the agent's context agentID and
-// contextID, held until tx ends. Whoever holds it decides which gritz task
-// handles the context.
+// contextID among outside clients, held until tx ends. Whoever holds it
+// decides which gritz task handles the context. A caller task's contexts
+// have no lock of their own: its row lock orders its messages.
 func (s *Store) LockA2AContext(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) error {
 	if tx == nil {
 		panic("store: LockA2AContext outside a transaction")
@@ -115,12 +157,18 @@ func (s *Store) LockA2AContext(ctx context.Context, tx pgx.Tx, agentID int64, co
 
 // GetA2AContextTaskForUpdate returns the unarchived gritz task that handles the
 // agent's context, the task of its newest a2atask, and locks its row. It
-// returns pgx.ErrNoRows when there is none.
-func (s *Store) GetA2AContextTaskForUpdate(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) (int64, error) {
+// returns pgx.ErrNoRows when there is none. A context belongs to who opened
+// it: callerTaskID's own, or outside clients' for 0, and the same context ID
+// from another names another context.
+func (s *Store) GetA2AContextTaskForUpdate(ctx context.Context, tx pgx.Tx, agentID, callerTaskID int64, contextID string) (int64, error) {
 	if tx == nil {
 		panic("store: GetA2AContextTaskForUpdate outside a transaction")
 	}
-	return s.q(tx).GetA2AContextTaskForUpdate(ctx, sqlc.GetA2AContextTaskForUpdateParams{AgentID: agentID, ContextID: contextID})
+	return s.q(tx).GetA2AContextTaskForUpdate(ctx, sqlc.GetA2AContextTaskForUpdateParams{
+		AgentID:      agentID,
+		ContextID:    contextID,
+		CallerTaskID: pgtype.Int8{Int64: callerTaskID, Valid: callerTaskID != 0},
+	})
 }
 
 // A2ATaskEntry is an a2atask read with the version of its responsible task,
@@ -152,6 +200,7 @@ type a2aTaskCursor struct {
 	CreatedAt time.Time `json:"c"`
 	ID        uuid.UUID `json:"i"`
 	TaskID    int64     `json:"t,omitempty"`
+	CallerID  int64     `json:"r,omitempty"`
 	AgentID   int64     `json:"g,omitempty"`
 	ContextID string    `json:"x,omitempty"`
 }
@@ -162,6 +211,7 @@ type ListA2ATasksPageParams struct {
 	PageSize  int32  // 0 means the default (50); max 100
 	PageToken string // opaque token from a previous page; empty for the first page
 	TaskID    int64  // only the a2atasks this task is responsible for; 0 for any
+	CallerID  int64  // only the a2atasks this task started; 0 for any
 	AgentID   int64  // only the a2atasks of this agent; 0 for any
 	ContextID string // only the a2atasks of this context; empty for any
 }
@@ -175,15 +225,16 @@ type a2aTaskSource struct {
 }
 
 func (src a2aTaskSource) Query(ctx context.Context, after *a2aTaskCursor, limit int) ([]*A2ATaskEntry, error) {
-	if after != nil && (after.TaskID != src.params.TaskID || after.AgentID != src.params.AgentID || after.ContextID != src.params.ContextID) {
+	if after != nil && (after.TaskID != src.params.TaskID || after.CallerID != src.params.CallerID || after.AgentID != src.params.AgentID || after.ContextID != src.params.ContextID) {
 		return nil, fmt.Errorf("%w: page token does not match the filters", pagination.ErrInvalidRequest)
 	}
 	args := sqlc.ListA2ATasksPageParams{
-		OrgID:     src.params.OrgID,
-		TaskID:    src.params.TaskID,
-		AgentID:   src.params.AgentID,
-		ContextID: src.params.ContextID,
-		UseCursor: after != nil,
+		OrgID:        src.params.OrgID,
+		TaskID:       src.params.TaskID,
+		CallerTaskID: src.params.CallerID,
+		AgentID:      src.params.AgentID,
+		ContextID:    src.params.ContextID,
+		UseCursor:    after != nil,
 		// The query casts the cursor's ID whether or not it uses it.
 		CursorID:  uuid.Nil.String(),
 		PageLimit: int32(limit),
@@ -212,6 +263,7 @@ func (src a2aTaskSource) Cursor(e *A2ATaskEntry) a2aTaskCursor {
 		CreatedAt: e.A2ATask.CreatedAt,
 		ID:        e.A2ATask.ID,
 		TaskID:    src.params.TaskID,
+		CallerID:  src.params.CallerID,
 		AgentID:   src.params.AgentID,
 		ContextID: src.params.ContextID,
 	}
@@ -245,6 +297,8 @@ func toModelA2ATask(row sqlc.A2aTask) (*model.A2ATask, error) {
 		FirstMessage:  row.FirstMessage,
 		State:         model.A2ATaskState(row.State),
 		StatusMessage: row.StatusMessage,
+		CallerTaskID:  row.CallerTaskID.Int64,
+		NotifyCaller:  row.NotifyCaller,
 		WaitingRun:    row.WaitingRun.Int64,
 		StopChecks:    int(row.StopChecks),
 		CreatedAt:     row.CreatedAt,

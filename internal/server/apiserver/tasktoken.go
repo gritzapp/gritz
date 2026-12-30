@@ -45,15 +45,26 @@ func (s *Server) CreateTaskToken(ctx context.Context, req *gritzv1.CreateTaskTok
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	// The agent's A2A setting is the only grant of CapabilityA2A, which
-	// ValidCapability refused in the request.
-	capabilities := req.Capabilities
+	// The A2A capabilities, which ValidCapability refused in the request,
+	// follow the work and not the agents' settings alone: a task that is
+	// responsible for an a2atask can report on it, and one that started an
+	// a2atask can answer and cancel it, whatever became of the settings
+	// that let the a2atask be. The agent's list lets a task that hasn't
+	// called yet start.
+	capabilities := slices.Clone(req.Capabilities)
 	agent, err := s.store.GetAgent(ctx, nil, task.OrgID, task.AgentID)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("agent %d: %w", task.AgentID, err))
 	}
-	if agent.A2A {
-		capabilities = append(slices.Clone(capabilities), agentauth.CapabilityA2A)
+	serves, calls, err := s.store.GetTaskA2ARoles(ctx, nil, task.ID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if serves {
+		capabilities = append(capabilities, agentauth.CapabilityA2A)
+	}
+	if calls || len(agent.A2AAgents) > 0 {
+		capabilities = append(capabilities, agentauth.CapabilityA2ACall)
 	}
 	// The runner cannot widen the sandbox: the task identity comes from the row,
 	// only the capability flags come from the request.

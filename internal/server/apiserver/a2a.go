@@ -109,6 +109,7 @@ func (s *Server) ListA2ATasks(ctx context.Context, req *gritzv1.ListA2ATasksRequ
 		PageSize:  req.PageSize,
 		PageToken: req.PageToken,
 		TaskID:    req.TaskId,
+		CallerID:  req.CallerTaskId,
 		AgentID:   req.AgentId,
 		ContextID: req.ContextId,
 	})
@@ -155,4 +156,106 @@ func (s *Server) CancelA2ATask(ctx context.Context, req *gritzv1.CancelA2ATaskRe
 	s.log.InfoContext(ctx, "a2a task canceled", "a2a_task_id", id)
 	// A canceled a2atask isn't waiting, whatever its task's version.
 	return &gritzv1.CancelA2ATaskResponse{A2ATask: protoconv.A2ATaskToProto(t, 0)}, nil
+}
+
+// callingTask checks a2a_task.call on the task taskID, and returns its ID.
+// The task is read for its scope attributes.
+func (s *Server) callingTask(ctx context.Context, taskID int64) (*apiauth.UserInfo, error) {
+	caller := apiauth.MustCaller(ctx)
+	if !caller.Scopes.AllowOp(authscope.OpA2ATaskCall) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot call a2a agents"))
+	}
+	task, err := s.store.GetTask(ctx, nil, taskID, caller.OrgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", taskID))
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if !caller.Scopes.Allow(authscope.OpA2ATaskCall, task.ScopeAttr()...) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot call a2a agents"))
+	}
+	return caller, nil
+}
+
+// callError maps the a2a service's errors for a calling task.
+func callError(err error) error {
+	switch {
+	case errors.Is(err, a2aservice.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, a2aservice.ErrNotCallable):
+		return connect.NewError(connect.CodePermissionDenied, err)
+	case errors.Is(err, a2aservice.ErrTerminal):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, a2aservice.ErrInvalidContextID), errors.Is(err, a2aservice.ErrContextMismatch):
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	return connect.NewError(connect.CodeInternal, err)
+}
+
+// ListA2AAgents lists the agents the calling task may send A2A messages to.
+func (s *Server) ListA2AAgents(ctx context.Context, req *gritzv1.ListA2AAgentsRequest) (*gritzv1.ListA2AAgentsResponse, error) {
+	caller, err := s.callingTask(ctx, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	agents, err := s.a2a.Callable(ctx, caller.OrgID, req.TaskId)
+	if err != nil {
+		return nil, callError(err)
+	}
+	resp := &gritzv1.ListA2AAgentsResponse{}
+	for _, a := range agents {
+		resp.Agents = append(resp.Agents, &gritzv1.A2AAgent{Id: a.ID, Name: a.Name})
+	}
+	return resp, nil
+}
+
+// SendA2AMessage checks a2a_task.call on the calling task and hands its
+// message to the a2a service, which checks what the task may send to.
+func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
+	caller, err := s.callingTask(ctx, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	if req.Text == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("text is required"))
+	}
+	m := a2aservice.Message{ContextID: req.ContextId, Text: req.Text}
+	if req.A2ATaskId != "" {
+		// An ID that isn't a UUID names no a2atask.
+		if m.TaskID, err = uuid.Parse(req.A2ATaskId); err != nil || m.TaskID == uuid.Nil {
+			return nil, connect.NewError(connect.CodeNotFound, a2aservice.ErrNotFound)
+		}
+	}
+	t, err := s.a2a.Call(ctx, a2aservice.Call{
+		OrgID:   caller.OrgID,
+		TaskID:  req.TaskId,
+		AgentID: req.AgentId,
+		Message: m,
+	})
+	if err != nil {
+		return nil, callError(err)
+	}
+	s.log.InfoContext(ctx, "a2a message sent by task", "a2a_task_id", t.ID, "agent_id", t.AgentID)
+	// Just started or resumed: working, with no wait.
+	return &gritzv1.SendA2AMessageResponse{A2ATask: protoconv.A2ATaskToProto(t, 0)}, nil
+}
+
+// CancelA2ACall cancels an a2atask the calling task started.
+func (s *Server) CancelA2ACall(ctx context.Context, req *gritzv1.CancelA2ACallRequest) (*gritzv1.CancelA2ACallResponse, error) {
+	caller, err := s.callingTask(ctx, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	// An ID that isn't a UUID names no a2atask.
+	id, err := uuid.Parse(req.A2ATaskId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, a2aservice.ErrNotFound)
+	}
+	t, err := s.a2a.CancelCall(ctx, caller.OrgID, req.TaskId, id)
+	if err != nil {
+		return nil, callError(err)
+	}
+	s.log.InfoContext(ctx, "a2a task canceled by its caller", "a2a_task_id", id)
+	return &gritzv1.CancelA2ACallResponse{A2ATask: protoconv.A2ATaskToProto(t, 0)}, nil
 }

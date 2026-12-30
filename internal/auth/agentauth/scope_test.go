@@ -52,3 +52,18 @@ func TestScopes_A2A(t *testing.T) {
 	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
 	assert.Assert(t, !Scopes(ScopeOptions{TaskID: 42}).AllowOp(authscope.OpA2ATaskUpdate))
 }
+
+func TestScopes_A2ACall(t *testing.T) {
+	scopes := Scopes(ScopeOptions{
+		TaskID:       42,
+		Capabilities: []string{CapabilityA2ACall},
+	})
+
+	// a2a_task.call as the task itself, while it is unarchived, and no
+	// a2a_task.update with it.
+	assert.Assert(t, scopes.Allow(authscope.OpA2ATaskCall, authscope.WithTaskID(42), authscope.WithTaskArchived(false)))
+	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskCall, authscope.WithTaskID(42), authscope.WithTaskArchived(true)))
+	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskCall, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
+	assert.Assert(t, !scopes.AllowOp(authscope.OpA2ATaskUpdate))
+	assert.Assert(t, !Scopes(ScopeOptions{TaskID: 42}).AllowOp(authscope.OpA2ATaskCall))
+}

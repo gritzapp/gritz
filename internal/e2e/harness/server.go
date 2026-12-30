@@ -14,6 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
+	"github.com/gritzapp/gritz/internal/server/a2aservice"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/jobqueue/testjobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
@@ -41,6 +42,8 @@ type Server struct {
 	mock    atomic.Pointer[gritzclient.ClientMock]
 	// routes works the route jobs of the server's orgs.
 	routes *jobqueue.Worker
+	// notices works the A2A notice jobs of the server's orgs.
+	notices *a2aservice.Worker
 	// jobs enqueues the scheduler's events and lists the route jobs
 	// drainEvents waits on.
 	jobs *jobqueue.Client
@@ -87,6 +90,7 @@ func (s *Server) newOrg(id int64, ownerID, ownerEmail string, register bool) *Or
 		server: s,
 	}
 	testjobqueue.HandleRoutes(s.t, id, s.routes)
+	testjobqueue.HandleA2ANotices(s.t, id, s.notices)
 	_, o.runnerKey = s.createKey(o.ID, "e2e-runner", authscope.Admin())
 	o.runner = s.Client(o.runnerKey)
 	if register {

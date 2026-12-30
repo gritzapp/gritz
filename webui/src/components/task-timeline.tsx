@@ -185,7 +185,9 @@ function ExternalRow({ item }: { item: Extract<TimelineItem, { kind: 'external' 
   )
   const a2aTaskId = item.details?.a2a_task_id
   const title =
-    item.source === 'a2a' ? a2aEventTitle(item.type, item.description) : item.description
+    item.source === 'a2a'
+      ? a2aEventTitle(item.type, item.description, item.details)
+      : item.description
   return (
     <Card
       icon={src.icon}

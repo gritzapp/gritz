@@ -4,6 +4,30 @@
 // gritz task, a new a2atask goes to the gritz task already handling its
 // context, and anything else creates a gritz task of the agent. Transports
 // call the service instead of writing a2atasks to the store themselves.
+//
+// The client is an outside A2A client (Send, Get, Cancel) or a gritz task,
+// the a2atask's caller (Call, CancelCall). The agent's side is the same for
+// both. A caller is told when its a2atask needs input or ends by a job (see
+// Worker), never in the transaction that changes the a2atask.
+//
+// # Locks
+//
+// Every transaction takes its locks in this order, and stops where it needs
+// no more:
+//
+//  1. the agent and context's advisory lock, for an outside client's new
+//     a2atask;
+//  2. tasks rows, and of two, the caller's before the responsible task's;
+//  3. agents rows;
+//  4. a2a_tasks rows, in ascending ID.
+//
+// Only Call's new a2atask locks two tasks rows. Its order is the order of
+// their IDs: a responsible task was created for its a2atask's context, by
+// the first message of a caller that existed already. Everything that
+// crosses from a task to another the other way, or from inside a task's own
+// change (the hook), is a job: a notice to the caller, and the cancel event
+// of an a2atask whose caller was archived. So no cycle of calls between
+// agents, or between tasks, can deadlock.
 package a2aservice
 
 import (
@@ -13,6 +37,7 @@ import (
 	"regexp"
 
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"go.uber.org/fx"
@@ -33,6 +58,9 @@ const (
 	EventTypeUnreported = "unreported"
 	// EventTypeFailed records the server failing the a2atask.
 	EventTypeFailed = "failed"
+	// EventTypeStatus tells a caller task that an a2atask it started needs
+	// input or ended, and wakes it.
+	EventTypeStatus = "status"
 )
 
 // contextIDPattern is the form of a context ID, generated or client-supplied.
@@ -53,6 +81,9 @@ var (
 	ErrInvalidContextID = fmt.Errorf("context ID must match %s", contextIDPattern)
 	// ErrContextMismatch reports a message whose context isn't its a2atask's.
 	ErrContextMismatch = errors.New("context is not the a2a task's context")
+	// ErrNotCallable reports an agent the calling task's agent doesn't list
+	// in its A2AAgents, or that doesn't exist.
+	ErrNotCallable = errors.New("agent is not one this task may call")
 )
 
 // Params are the dependencies of a Service.
@@ -61,12 +92,16 @@ type Params struct {
 
 	Store *store.Store
 	Tasks *taskservice.Service
+	// Jobs enqueues the notices (see Worker). A Service without it can't
+	// change an a2atask that has a caller.
+	Jobs *jobqueue.Client `optional:"true"`
 }
 
 // Service makes every change to an a2atask.
 type Service struct {
 	store *store.Store
 	tasks *taskservice.Service
+	jobs  *jobqueue.Client
 }
 
 // New returns a new Service. Module registers it as a hook on the task
@@ -75,6 +110,7 @@ func New(params Params) *Service {
 	return &Service{
 		store: params.Store,
 		tasks: params.Tasks,
+		jobs:  params.Jobs,
 	}
 }
 

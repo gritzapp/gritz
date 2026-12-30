@@ -9,7 +9,7 @@ import {
   getTask,
   listA2ATasks,
 } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
-import type { A2ATask } from '@/gen/gritz/v1/gritz_pb'
+import type { A2ATask, Task } from '@/gen/gritz/v1/gritz_pb'
 import { ChevronLeft, CircleStop, Loader2 } from 'lucide-react'
 import { A2AStateBadge } from '@/components/a2a-state-badge'
 import { SectionLabel } from '@/components/agent-overview'
@@ -55,6 +55,14 @@ function A2ATaskDetail() {
     { enabled: taskId !== 0n, refetchInterval: A2A_REFETCH_INTERVAL },
   )
 
+  // caller_task_id is 0 when an outside A2A client started the A2A task.
+  const callerTaskId = data?.a2aTask?.callerTaskId ?? 0n
+  const { data: callerData } = useQuery(
+    getTask,
+    { id: callerTaskId },
+    { enabled: callerTaskId !== 0n, refetchInterval: A2A_REFETCH_INTERVAL },
+  )
+
   if (isLoading) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -81,6 +89,7 @@ function A2ATaskDetail() {
   }
 
   const task = taskData?.task
+  const callerTask = callerData?.task
   const open = isA2ATaskOpen(a2aTask)
   const title = a2aTaskTitle(a2aTask)
   // The title is the message's first line, maybe cut: show the whole message
@@ -162,22 +171,18 @@ function A2ATaskDetail() {
       </dl>
 
       <section className="space-y-2">
+        <SectionLabel>Sent by</SectionLabel>
+        {a2aTask.callerTaskId !== 0n ? (
+          <TaskRef task={callerTask} taskId={a2aTask.callerTaskId} />
+        ) : (
+          <p className="text-muted-foreground text-sm">An outside A2A client</p>
+        )}
+      </section>
+
+      <section className="space-y-2">
         <SectionLabel>Gritz task</SectionLabel>
-        {task ? (
-          <ListTable header={<TaskHeads />}>
-            <TableBody>
-              <TaskRow task={task} />
-            </TableBody>
-          </ListTable>
-        ) : a2aTask.taskId ? (
-          <Link
-            to="/tasks/$id"
-            params={{ id: String(a2aTask.taskId) }}
-            search={{ org: orgId }}
-            className="text-sm hover:underline"
-          >
-            Task #{String(a2aTask.taskId)}
-          </Link>
+        {a2aTask.taskId !== 0n ? (
+          <TaskRef task={task} taskId={a2aTask.taskId} />
         ) : (
           <p className="text-muted-foreground text-sm">No gritz task is working on it</p>
         )}
@@ -185,6 +190,31 @@ function A2ATaskDetail() {
 
       <CancelA2ATaskDialog a2aTask={a2aTask} open={cancelOpen} onOpenChange={setCancelOpen} />
     </div>
+  )
+}
+
+// TaskRef is a gritz task as its row of the tasks list, or as a link by ID
+// while the task hasn't loaded or can't be.
+function TaskRef({ task, taskId }: { task: Task | undefined; taskId: bigint }) {
+  const orgId = useOrgId()
+  if (!task) {
+    return (
+      <Link
+        to="/tasks/$id"
+        params={{ id: String(taskId) }}
+        search={{ org: orgId }}
+        className="text-sm hover:underline"
+      >
+        Task #{String(taskId)}
+      </Link>
+    )
+  }
+  return (
+    <ListTable header={<TaskHeads />}>
+      <TableBody>
+        <TaskRow task={task} />
+      </TableBody>
+    </ListTable>
   )
 }
 
@@ -226,8 +256,11 @@ function CancelA2ATaskDialog({
         <DialogHeader>
           <DialogTitle>Cancel A2A task?</DialogTitle>
           <DialogDescription>
-            The A2A task is canceled for its A2A client. The gritz task itself keeps running, and
-            learns of the cancel when its next run starts.
+            {a2aTask.callerTaskId !== 0n
+              ? 'The A2A task is canceled, and the task that sent it is woken and told so.'
+              : 'The A2A task is canceled for its A2A client.'}{' '}
+            The gritz task working on it keeps running, and learns of the cancel when its next run
+            starts.
           </DialogDescription>
         </DialogHeader>
         {mutation.error && <div className="text-destructive text-sm">{mutation.error.message}</div>}

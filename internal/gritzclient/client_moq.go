@@ -31,6 +31,9 @@ var _ Client = &ClientMock{}
 //			ArchiveTaskFunc: func(contextMoqParam context.Context, archiveTaskRequest *gritzv1.ArchiveTaskRequest) (*gritzv1.ArchiveTaskResponse, error) {
 //				panic("mock out the ArchiveTask method")
 //			},
+//			CancelA2ACallFunc: func(contextMoqParam context.Context, cancelA2ACallRequest *gritzv1.CancelA2ACallRequest) (*gritzv1.CancelA2ACallResponse, error) {
+//				panic("mock out the CancelA2ACall method")
+//			},
 //			CancelA2ATaskFunc: func(contextMoqParam context.Context, cancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest) (*gritzv1.CancelA2ATaskResponse, error) {
 //				panic("mock out the CancelA2ATask method")
 //			},
@@ -118,6 +121,9 @@ var _ Client = &ClientMock{}
 //			LinkGitHubInstallationFunc: func(contextMoqParam context.Context, linkGitHubInstallationRequest *gritzv1.LinkGitHubInstallationRequest) (*gritzv1.LinkGitHubInstallationResponse, error) {
 //				panic("mock out the LinkGitHubInstallation method")
 //			},
+//			ListA2AAgentsFunc: func(contextMoqParam context.Context, listA2AAgentsRequest *gritzv1.ListA2AAgentsRequest) (*gritzv1.ListA2AAgentsResponse, error) {
+//				panic("mock out the ListA2AAgents method")
+//			},
 //			ListA2ATasksFunc: func(contextMoqParam context.Context, listA2ATasksRequest *gritzv1.ListA2ATasksRequest) (*gritzv1.ListA2ATasksResponse, error) {
 //				panic("mock out the ListA2ATasks method")
 //			},
@@ -175,6 +181,9 @@ var _ Client = &ClientMock{}
 //			RestartTaskFunc: func(contextMoqParam context.Context, restartTaskRequest *gritzv1.RestartTaskRequest) (*gritzv1.RestartTaskResponse, error) {
 //				panic("mock out the RestartTask method")
 //			},
+//			SendA2AMessageFunc: func(contextMoqParam context.Context, sendA2AMessageRequest *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
+//				panic("mock out the SendA2AMessage method")
+//			},
 //			SetCustomEventTypesFunc: func(contextMoqParam context.Context, setCustomEventTypesRequest *gritzv1.SetCustomEventTypesRequest) (*gritzv1.SetCustomEventTypesResponse, error) {
 //				panic("mock out the SetCustomEventTypes method")
 //			},
@@ -220,6 +229,9 @@ type ClientMock struct {
 
 	// ArchiveTaskFunc mocks the ArchiveTask method.
 	ArchiveTaskFunc func(contextMoqParam context.Context, archiveTaskRequest *gritzv1.ArchiveTaskRequest) (*gritzv1.ArchiveTaskResponse, error)
+
+	// CancelA2ACallFunc mocks the CancelA2ACall method.
+	CancelA2ACallFunc func(contextMoqParam context.Context, cancelA2ACallRequest *gritzv1.CancelA2ACallRequest) (*gritzv1.CancelA2ACallResponse, error)
 
 	// CancelA2ATaskFunc mocks the CancelA2ATask method.
 	CancelA2ATaskFunc func(contextMoqParam context.Context, cancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest) (*gritzv1.CancelA2ATaskResponse, error)
@@ -308,6 +320,9 @@ type ClientMock struct {
 	// LinkGitHubInstallationFunc mocks the LinkGitHubInstallation method.
 	LinkGitHubInstallationFunc func(contextMoqParam context.Context, linkGitHubInstallationRequest *gritzv1.LinkGitHubInstallationRequest) (*gritzv1.LinkGitHubInstallationResponse, error)
 
+	// ListA2AAgentsFunc mocks the ListA2AAgents method.
+	ListA2AAgentsFunc func(contextMoqParam context.Context, listA2AAgentsRequest *gritzv1.ListA2AAgentsRequest) (*gritzv1.ListA2AAgentsResponse, error)
+
 	// ListA2ATasksFunc mocks the ListA2ATasks method.
 	ListA2ATasksFunc func(contextMoqParam context.Context, listA2ATasksRequest *gritzv1.ListA2ATasksRequest) (*gritzv1.ListA2ATasksResponse, error)
 
@@ -365,6 +380,9 @@ type ClientMock struct {
 	// RestartTaskFunc mocks the RestartTask method.
 	RestartTaskFunc func(contextMoqParam context.Context, restartTaskRequest *gritzv1.RestartTaskRequest) (*gritzv1.RestartTaskResponse, error)
 
+	// SendA2AMessageFunc mocks the SendA2AMessage method.
+	SendA2AMessageFunc func(contextMoqParam context.Context, sendA2AMessageRequest *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error)
+
 	// SetCustomEventTypesFunc mocks the SetCustomEventTypes method.
 	SetCustomEventTypesFunc func(contextMoqParam context.Context, setCustomEventTypesRequest *gritzv1.SetCustomEventTypesRequest) (*gritzv1.SetCustomEventTypesResponse, error)
 
@@ -421,6 +439,13 @@ type ClientMock struct {
 			ContextMoqParam context.Context
 			// ArchiveTaskRequest is the archiveTaskRequest argument value.
 			ArchiveTaskRequest *gritzv1.ArchiveTaskRequest
+		}
+		// CancelA2ACall holds details about calls to the CancelA2ACall method.
+		CancelA2ACall []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// CancelA2ACallRequest is the cancelA2ACallRequest argument value.
+			CancelA2ACallRequest *gritzv1.CancelA2ACallRequest
 		}
 		// CancelA2ATask holds details about calls to the CancelA2ATask method.
 		CancelA2ATask []struct {
@@ -625,6 +650,13 @@ type ClientMock struct {
 			// LinkGitHubInstallationRequest is the linkGitHubInstallationRequest argument value.
 			LinkGitHubInstallationRequest *gritzv1.LinkGitHubInstallationRequest
 		}
+		// ListA2AAgents holds details about calls to the ListA2AAgents method.
+		ListA2AAgents []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// ListA2AAgentsRequest is the listA2AAgentsRequest argument value.
+			ListA2AAgentsRequest *gritzv1.ListA2AAgentsRequest
+		}
 		// ListA2ATasks holds details about calls to the ListA2ATasks method.
 		ListA2ATasks []struct {
 			// ContextMoqParam is the contextMoqParam argument value.
@@ -758,6 +790,13 @@ type ClientMock struct {
 			// RestartTaskRequest is the restartTaskRequest argument value.
 			RestartTaskRequest *gritzv1.RestartTaskRequest
 		}
+		// SendA2AMessage holds details about calls to the SendA2AMessage method.
+		SendA2AMessage []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// SendA2AMessageRequest is the sendA2AMessageRequest argument value.
+			SendA2AMessageRequest *gritzv1.SendA2AMessageRequest
+		}
 		// SetCustomEventTypes holds details about calls to the SetCustomEventTypes method.
 		SetCustomEventTypes []struct {
 			// ContextMoqParam is the contextMoqParam argument value.
@@ -826,6 +865,7 @@ type ClientMock struct {
 	lockAddPagerDutyWebhook            sync.RWMutex
 	lockAppendLogChunk                 sync.RWMutex
 	lockArchiveTask                    sync.RWMutex
+	lockCancelA2ACall                  sync.RWMutex
 	lockCancelA2ATask                  sync.RWMutex
 	lockCancelTask                     sync.RWMutex
 	lockClearWorkspaces                sync.RWMutex
@@ -855,6 +895,7 @@ type ClientMock struct {
 	lockGetRunSpecInputs               sync.RWMutex
 	lockGetTask                        sync.RWMutex
 	lockLinkGitHubInstallation         sync.RWMutex
+	lockListA2AAgents                  sync.RWMutex
 	lockListA2ATasks                   sync.RWMutex
 	lockListAgents                     sync.RWMutex
 	lockListEventsByTask               sync.RWMutex
@@ -874,6 +915,7 @@ type ClientMock struct {
 	lockReply                          sync.RWMutex
 	lockResetSandbox                   sync.RWMutex
 	lockRestartTask                    sync.RWMutex
+	lockSendA2AMessage                 sync.RWMutex
 	lockSetCustomEventTypes            sync.RWMutex
 	lockSubmitRunnerEvents             sync.RWMutex
 	lockTestEvent                      sync.RWMutex
@@ -1026,6 +1068,42 @@ func (mock *ClientMock) ArchiveTaskCalls() []struct {
 	mock.lockArchiveTask.RLock()
 	calls = mock.calls.ArchiveTask
 	mock.lockArchiveTask.RUnlock()
+	return calls
+}
+
+// CancelA2ACall calls CancelA2ACallFunc.
+func (mock *ClientMock) CancelA2ACall(contextMoqParam context.Context, cancelA2ACallRequest *gritzv1.CancelA2ACallRequest) (*gritzv1.CancelA2ACallResponse, error) {
+	if mock.CancelA2ACallFunc == nil {
+		panic("ClientMock.CancelA2ACallFunc: method is nil but Client.CancelA2ACall was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam      context.Context
+		CancelA2ACallRequest *gritzv1.CancelA2ACallRequest
+	}{
+		ContextMoqParam:      contextMoqParam,
+		CancelA2ACallRequest: cancelA2ACallRequest,
+	}
+	mock.lockCancelA2ACall.Lock()
+	mock.calls.CancelA2ACall = append(mock.calls.CancelA2ACall, callInfo)
+	mock.lockCancelA2ACall.Unlock()
+	return mock.CancelA2ACallFunc(contextMoqParam, cancelA2ACallRequest)
+}
+
+// CancelA2ACallCalls gets all the calls that were made to CancelA2ACall.
+// Check the length with:
+//
+//	len(mockedClient.CancelA2ACallCalls())
+func (mock *ClientMock) CancelA2ACallCalls() []struct {
+	ContextMoqParam      context.Context
+	CancelA2ACallRequest *gritzv1.CancelA2ACallRequest
+} {
+	var calls []struct {
+		ContextMoqParam      context.Context
+		CancelA2ACallRequest *gritzv1.CancelA2ACallRequest
+	}
+	mock.lockCancelA2ACall.RLock()
+	calls = mock.calls.CancelA2ACall
+	mock.lockCancelA2ACall.RUnlock()
 	return calls
 }
 
@@ -2073,6 +2151,42 @@ func (mock *ClientMock) LinkGitHubInstallationCalls() []struct {
 	return calls
 }
 
+// ListA2AAgents calls ListA2AAgentsFunc.
+func (mock *ClientMock) ListA2AAgents(contextMoqParam context.Context, listA2AAgentsRequest *gritzv1.ListA2AAgentsRequest) (*gritzv1.ListA2AAgentsResponse, error) {
+	if mock.ListA2AAgentsFunc == nil {
+		panic("ClientMock.ListA2AAgentsFunc: method is nil but Client.ListA2AAgents was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam      context.Context
+		ListA2AAgentsRequest *gritzv1.ListA2AAgentsRequest
+	}{
+		ContextMoqParam:      contextMoqParam,
+		ListA2AAgentsRequest: listA2AAgentsRequest,
+	}
+	mock.lockListA2AAgents.Lock()
+	mock.calls.ListA2AAgents = append(mock.calls.ListA2AAgents, callInfo)
+	mock.lockListA2AAgents.Unlock()
+	return mock.ListA2AAgentsFunc(contextMoqParam, listA2AAgentsRequest)
+}
+
+// ListA2AAgentsCalls gets all the calls that were made to ListA2AAgents.
+// Check the length with:
+//
+//	len(mockedClient.ListA2AAgentsCalls())
+func (mock *ClientMock) ListA2AAgentsCalls() []struct {
+	ContextMoqParam      context.Context
+	ListA2AAgentsRequest *gritzv1.ListA2AAgentsRequest
+} {
+	var calls []struct {
+		ContextMoqParam      context.Context
+		ListA2AAgentsRequest *gritzv1.ListA2AAgentsRequest
+	}
+	mock.lockListA2AAgents.RLock()
+	calls = mock.calls.ListA2AAgents
+	mock.lockListA2AAgents.RUnlock()
+	return calls
+}
+
 // ListA2ATasks calls ListA2ATasksFunc.
 func (mock *ClientMock) ListA2ATasks(contextMoqParam context.Context, listA2ATasksRequest *gritzv1.ListA2ATasksRequest) (*gritzv1.ListA2ATasksResponse, error) {
 	if mock.ListA2ATasksFunc == nil {
@@ -2754,6 +2868,42 @@ func (mock *ClientMock) RestartTaskCalls() []struct {
 	mock.lockRestartTask.RLock()
 	calls = mock.calls.RestartTask
 	mock.lockRestartTask.RUnlock()
+	return calls
+}
+
+// SendA2AMessage calls SendA2AMessageFunc.
+func (mock *ClientMock) SendA2AMessage(contextMoqParam context.Context, sendA2AMessageRequest *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
+	if mock.SendA2AMessageFunc == nil {
+		panic("ClientMock.SendA2AMessageFunc: method is nil but Client.SendA2AMessage was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam       context.Context
+		SendA2AMessageRequest *gritzv1.SendA2AMessageRequest
+	}{
+		ContextMoqParam:       contextMoqParam,
+		SendA2AMessageRequest: sendA2AMessageRequest,
+	}
+	mock.lockSendA2AMessage.Lock()
+	mock.calls.SendA2AMessage = append(mock.calls.SendA2AMessage, callInfo)
+	mock.lockSendA2AMessage.Unlock()
+	return mock.SendA2AMessageFunc(contextMoqParam, sendA2AMessageRequest)
+}
+
+// SendA2AMessageCalls gets all the calls that were made to SendA2AMessage.
+// Check the length with:
+//
+//	len(mockedClient.SendA2AMessageCalls())
+func (mock *ClientMock) SendA2AMessageCalls() []struct {
+	ContextMoqParam       context.Context
+	SendA2AMessageRequest *gritzv1.SendA2AMessageRequest
+} {
+	var calls []struct {
+		ContextMoqParam       context.Context
+		SendA2AMessageRequest *gritzv1.SendA2AMessageRequest
+	}
+	mock.lockSendA2AMessage.RLock()
+	calls = mock.calls.SendA2AMessage
+	mock.lockSendA2AMessage.RUnlock()
 	return calls
 }
 

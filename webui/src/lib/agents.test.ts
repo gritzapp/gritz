@@ -6,6 +6,7 @@ import {
   agentFormError,
   agentFormValues,
   buildAgent,
+  emptyAgentValues,
   emptyLinkKind,
   emptySchedule,
   scheduleUrl,
@@ -24,6 +25,7 @@ const agent = create(AgentSchema, {
   monogramHue: 205,
   monogramText: '🦊',
   a2a: true,
+  a2aAgents: [42n, 7n],
   triggers: [
     {
       source: 'github',
@@ -66,10 +68,26 @@ describe('agentFormValues', () => {
     const built = buildAgent(agentFormValues(agent), agent.id)
     expect(built.links).toEqual(agent.links)
     expect(built.a2a).toBe(true)
+    expect(built.a2aAgents).toEqual([42n, 7n])
     expect(built.schedules.map((s) => [s.id, s.ref])).toEqual([
       [7n, ''],
       [8n, ''],
     ])
+  })
+})
+
+describe('a2aAgents', () => {
+  it('is empty for a new agent', () => {
+    expect(emptyAgentValues().a2aAgents).toEqual([])
+    expect(buildAgent(emptyAgentValues(), 0n).a2aAgents).toEqual([])
+  })
+
+  it('is held as decimal IDs, so the draft compares as JSON', () => {
+    const values = agentFormValues(agent)
+    expect(values.a2aAgents).toEqual(['42', '7'])
+    const edited = { ...values, a2aAgents: ['42'] }
+    expect(JSON.stringify(edited)).not.toBe(JSON.stringify(values))
+    expect(buildAgent(edited, agent.id).a2aAgents).toEqual([42n])
   })
 })
 

@@ -37,10 +37,12 @@ type Agent struct {
 	// MonogramText is what the monogram shows in place of the agent's
 	// initials; empty shows the initials.
 	MonogramText string
-	// A2A publishes the agent over A2A: its card and endpoint are served, a
-	// client's messages create and wake its tasks, and its tasks can report
-	// on their A2A tasks.
+	// A2A publishes the agent to outside A2A clients: its card and endpoint
+	// are served, and a client's messages create and wake its tasks.
 	A2A bool
+	// A2AAgents are the agents of the org the agent's tasks may send A2A
+	// messages to, by ID. An agent listed here needn't have A2A on.
+	A2AAgents []int64
 }
 
 // Link returns the entry whose kind is kind, and false if the agent has none.

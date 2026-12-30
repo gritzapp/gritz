@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
@@ -288,6 +289,19 @@ func (s *Service) validate(ctx context.Context, tx pgx.Tx, agent *model.Agent) e
 	}
 	if err := ws.CheckFeatures(agent.Features); err != nil {
 		return invalidf("workspace %q: %w", agent.Workspace, err)
+	}
+	// An agent may list itself: a task then hands work to another task of
+	// its own agent. One deleted later stays listed, and can't be called.
+	for i, id := range agent.A2AAgents {
+		if slices.Contains(agent.A2AAgents[:i], id) {
+			return invalidf("a2a_agents lists agent %d twice", id)
+		}
+		if _, err := s.store.GetAgent(ctx, tx, agent.OrgID, id); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return invalidf("a2a_agents: agent %d not found", id)
+			}
+			return err
+		}
 	}
 	return nil
 }

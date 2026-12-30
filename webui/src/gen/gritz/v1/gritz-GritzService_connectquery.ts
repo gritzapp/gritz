@@ -119,12 +119,40 @@ export const disableLink = GritzService.method.disableLink;
 /**
  * UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
  * as waiting. The calling task must be the A2A task's responsible task.
- * Called by the `update_a2a_task` tool, with the token of a task whose
- * agent has A2A on.
+ * Called by the `update_a2a_task` tool, with the token of a task that is
+ * responsible for an A2A task.
  *
  * @generated from rpc gritz.v1.GritzService.UpdateA2ATask
  */
 export const updateA2ATask = GritzService.method.updateA2ATask;
+
+/**
+ * ListA2AAgents lists the agents the calling task may send A2A messages
+ * to: the live agents its own agent's a2a_agents lists. Called by the
+ * `list_a2a_agents` tool.
+ *
+ * @generated from rpc gritz.v1.GritzService.ListA2AAgents
+ */
+export const listA2AAgents = GritzService.method.listA2AAgents;
+
+/**
+ * SendA2AMessage sends a message from the calling task to another agent
+ * of its org, as an A2A client would: it starts an A2A task, or continues
+ * one the calling task started. The calling task is woken with an a2a
+ * status event when the A2A task needs input or ends. Called by the
+ * `send_a2a_message` tool.
+ *
+ * @generated from rpc gritz.v1.GritzService.SendA2AMessage
+ */
+export const sendA2AMessage = GritzService.method.sendA2AMessage;
+
+/**
+ * CancelA2ACall cancels an A2A task the calling task started. Called by
+ * the `cancel_a2a_task` tool.
+ *
+ * @generated from rpc gritz.v1.GritzService.CancelA2ACall
+ */
+export const cancelA2ACall = GritzService.method.cancelA2ACall;
 
 /**
  * GetA2ATask returns an A2A task of the caller's org.
