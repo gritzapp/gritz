@@ -20,6 +20,8 @@ type Server struct {
 	capabilities []string
 }
 
+// NewServer returns the task's gritz MCP server. capabilities are its task
+// token's.
 func NewServer(client gritzclient.Client, task *model.Task, capabilities []string) *Server {
 	return &Server{
 		client:       client,
@@ -151,12 +153,12 @@ func (s *Server) getGitHubToken(ctx context.Context, req *mcp.CallToolRequest, i
 	return mcpx.ProtoJSONResult(resp), nil, nil
 }
 
-const updateA2ATaskDescription = `Report the state of an A2A task (a2atask) you are serving. The ID is the a2a_task_id in the details of an a2a event. message is shown to the client and is required. Before you stop, report one of these for every a2atask you are serving:
+const updateA2ATaskDescription = `Report the state of an A2A task (a2atask) you are serving. The ID is the a2a_task_id in the details of the A2A client's message. message is shown to the client and is required. Before you stop, report one of these for every a2atask you are serving:
 
 - completed: the work is done. The message is the result.
 - failed: you tried and could not finish. This is a normal, honest outcome, and far better than claiming success or stopping silently. Say what you tried and what stopped you.
 - rejected: you won't do this work. Say why.
-- input-required: you need something from the client. The message is your question; the client's answer arrives as a new a2a event.
+- input-required: you need something from the client. The message is your question; the client's answer arrives as a new message from the A2A client.
 - waiting: you are not done, and you are stopping until something else happens, such as a PR merging. Say what you are waiting for. This counts for the current run only: every time you run, declare it again before you stop.`
 
 // a2aTaskStates maps update_a2a_task's states to the RPC's.
@@ -169,7 +171,7 @@ var a2aTaskStates = map[string]gritzv1.A2ATaskState{
 }
 
 type updateA2ATaskInput struct {
-	A2ATaskID string `json:"a2a_task_id" jsonschema:"The a2a_task_id from an a2a event's details"`
+	A2ATaskID string `json:"a2a_task_id" jsonschema:"The a2a_task_id from the details of the A2A client's message"`
 	State     string `json:"state" jsonschema:"completed, failed, rejected, input-required or waiting"`
 	Message   string `json:"message" jsonschema:"Shown to the client: the result, what you tried and what stopped you, why you won't do it, your question, or what you are waiting for"`
 }

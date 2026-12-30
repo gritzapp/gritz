@@ -83,20 +83,11 @@ func TestGetEventTypes(t *testing.T) {
 	_, ok = byKey["atlassian:comment_created"]
 	assert.Assert(t, ok, "expected atlassian/comment_created to be registered")
 
-	// The a2a types come through as public, which the editor needs to require
-	// public on a trigger or link kind entry that selects one.
-	for _, key := range []string{"a2a:message", "a2a:cancel"} {
-		def, ok := byKey[key]
-		assert.Assert(t, ok, "expected %s to be registered", key)
-		assert.Assert(t, def.Public, "%s: public = false", key)
-	}
-
 	// Every registered link type comes through, with its source and label.
 	// Sorted, because registration order is package init order, which moves
 	// with the import graph.
 	slices.SortFunc(resp.LinkTypes, func(a, b *gritzv1.LinkTypeDef) int { return strings.Compare(a.Name, b.Name) })
 	assert.DeepEqual(t, resp.LinkTypes, []*gritzv1.LinkTypeDef{
-		{Name: "a2a.context", Source: "a2a", Label: "A2A: Context"},
 		{Name: "custom.url", Source: "custom", Label: "Custom: URL"},
 		{Name: "github.issue", Source: "github", Label: "GitHub: Issue"},
 		{Name: "github.pr", Source: "github", Label: "GitHub: Pull Request"},

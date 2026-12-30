@@ -64,7 +64,7 @@ func (s *Server) UpdateA2ATask(ctx context.Context, req *gritzv1.UpdateA2ATaskRe
 	switch {
 	case errors.Is(err, a2aservice.ErrNotFound):
 		return nil, connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, a2aservice.ErrTerminal), errors.Is(err, a2aservice.ErrCallerInactive):
+	case errors.Is(err, a2aservice.ErrTerminal):
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	case err != nil:
 		return nil, connect.NewError(connect.CodeInternal, err)

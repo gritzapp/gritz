@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/agentauth"
@@ -44,16 +45,26 @@ func (s *Server) CreateTaskToken(ctx context.Context, req *gritzv1.CreateTaskTok
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	// The agent's A2A setting is the only grant of CapabilityA2A, which
+	// ValidCapability refused in the request.
+	capabilities := req.Capabilities
+	agent, err := s.store.GetAgent(ctx, nil, task.OrgID, task.AgentID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("agent %d: %w", task.AgentID, err))
+	}
+	if agent.A2A {
+		capabilities = append(slices.Clone(capabilities), agentauth.CapabilityA2A)
+	}
 	// The runner cannot widen the sandbox: the task identity comes from the row,
 	// only the capability flags come from the request.
 	scopes := agentauth.Scopes(agentauth.ScopeOptions{
 		TaskID:       task.ID,
-		Capabilities: req.Capabilities,
+		Capabilities: capabilities,
 	})
 	token, err := apiauth.SignAppToken(s.appKey, apiauth.NewTaskTokenClaims(task.OrgID, task.ID, scopes))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "task token minted")
-	return &gritzv1.CreateTaskTokenResponse{Token: token}, nil
+	return &gritzv1.CreateTaskTokenResponse{Token: token, Capabilities: capabilities}, nil
 }

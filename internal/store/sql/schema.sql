@@ -1,7 +1,7 @@
 \restrict dbmate
 
--- Dumped from database version 18.6
--- Dumped by pg_dump version 18.6 (Debian 18.6-1.pgdg13+2)
+-- Dumped from database version 18.7
+-- Dumped by pg_dump version 18.7 (Debian 18.7-1.pgdg13+5)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -28,7 +28,7 @@ CREATE TABLE public.a2a_tasks (
     org_id bigint NOT NULL,
     agent_id bigint NOT NULL,
     context_id text NOT NULL,
-    task_id bigint,
+    task_id bigint NOT NULL,
     state text NOT NULL,
     status_message text DEFAULT ''::text NOT NULL,
     status_message_id uuid,
@@ -59,7 +59,8 @@ CREATE TABLE public.agents (
     deleted_at timestamp with time zone,
     features jsonb DEFAULT '[]'::jsonb NOT NULL,
     monogram_hue integer,
-    monogram_text text DEFAULT ''::text NOT NULL
+    monogram_text text DEFAULT ''::text NOT NULL,
+    a2a boolean DEFAULT false NOT NULL
 );
 
 
@@ -619,10 +620,10 @@ ALTER TABLE ONLY public.workspaces
 
 
 --
--- Name: idx_a2a_tasks_context; Type: INDEX; Schema: public; Owner: -
+-- Name: idx_a2a_tasks_agent_context; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_a2a_tasks_context ON public.a2a_tasks USING btree (org_id, context_id);
+CREATE INDEX idx_a2a_tasks_agent_context ON public.a2a_tasks USING btree (agent_id, context_id, created_at DESC);
 
 
 --
@@ -1075,4 +1076,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261212000001'),
     ('20261213000001'),
     ('20261229000001'),
-    ('20261230000001');
+    ('20261230000001'),
+    ('20261231000001');

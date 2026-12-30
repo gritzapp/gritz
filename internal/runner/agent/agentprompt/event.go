@@ -26,6 +26,9 @@ func renderEvent(event *gritzv1.Event) string {
 	case *gritzv1.Event_Message:
 		b.WriteString("### " + messageHeading(event) + " — " + ts + "\n")
 		b.WriteString(arm.Message.GetText())
+		if len(arm.Message.GetDetails()) > 0 {
+			b.WriteString("\n\n```json\n" + renderDetails(arm.Message.GetDetails()) + "\n```")
+		}
 	case *gritzv1.Event_External:
 		p := arm.External
 		b.WriteString("### External Event — " + ts + "\n")
@@ -88,10 +91,11 @@ func formatEventTime(ts *timestamppb.Timestamp) string {
 	return ts.AsTime().UTC().Format("2006-01-02 15:04") + " UTC"
 }
 
-// renderDetails marshals an external event's opaque details map as one
-// indented-JSON block. The map is source-defined and opaque, so it is rendered
-// untouched — json.MarshalIndent sorts the keys and the renderer promotes none
-// of them. map[string]string never fails to marshal.
+// renderDetails marshals the opaque details map of an external event or a
+// message, such as an A2A client's, as one indented-JSON block. The map is
+// source-defined and opaque, so it is rendered untouched — json.MarshalIndent
+// sorts the keys and the renderer promotes none of them. map[string]string
+// never fails to marshal.
 func renderDetails(details map[string]string) string {
 	out, err := json.MarshalIndent(details, "", "  ")
 	if err != nil {
@@ -101,8 +105,9 @@ func renderDetails(details map[string]string) string {
 }
 
 // messageHeading names a message event by its actor: "Message from alice"
-// (user), "Message from trigger" (router), "Message" for the unspecified
-// actor, and "Reply" for a message from the task itself.
+// (user), "Message from trigger" (router), "Message from A2A client",
+// "Message" for the unspecified actor, and "Reply" for a message from the
+// task itself.
 func messageHeading(event *gritzv1.Event) string {
 	p := protoconv.EventPayloadFromProto(event).(*model.MessagePayload)
 	if !p.Inbound() {

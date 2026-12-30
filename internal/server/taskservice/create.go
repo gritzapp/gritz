@@ -1,6 +1,7 @@
 package taskservice
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,7 +27,7 @@ type CreateParams struct {
 	// autolinks. Create sets their task and IDs.
 	Links []*model.Link
 	// Messages seed the task's stream, each written with the creating Actor's
-	// actor.
+	// actor or its own.
 	Messages []Message
 	// ChannelMessage, when set, builds the created task's channel message in
 	// place of the default "Task N created on runner/workspace." line.
@@ -103,7 +104,7 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
 			Wake:    true,
-			Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor},
+			Payload: &model.MessagePayload{Text: m.Text, Actor: cmp.Or(m.Actor, a.Actor), Details: m.Details},
 		}); err != nil {
 			return nil, err
 		}

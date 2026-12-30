@@ -80,7 +80,6 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 				Source:      Source,
 				EventType:   EventTypeUnreported,
 				Description: "Your wait on this A2A task lapsed because the task was restarted",
-				URL:         t.ContextURL(),
 				Data:        fmt.Sprintf("Report on this A2A task with update_a2a_task again before you stop. You were waiting: %q", t.StatusMessage),
 				Details: map[string]string{
 					"a2a_task_id": t.ID.String(),
@@ -95,7 +94,6 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 				Source:      Source,
 				EventType:   EventTypeUnreported,
 				Description: fmt.Sprintf("Your run ended without reporting on this A2A task (reminder %d of %d)", t.StopChecks, maxStopChecks),
-				URL:         t.ContextURL(),
 				Data:        "Call update_a2a_task for this A2A task before you stop again. If you leave it unreported after the last reminder, it is marked failed.",
 				Details: map[string]string{
 					"a2a_task_id": t.ID.String(),

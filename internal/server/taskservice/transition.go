@@ -153,12 +153,15 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 			rec.fields = append(rec.fields, "name")
 		}
 		for _, m := range p.AddMessages {
+			if m.Actor != (model.Actor{}) {
+				panic("taskservice: Update writes messages as the Actor; a Message's Actor is for Create")
+			}
 			if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
 				TaskID: task.ID,
 				OrgID:  task.OrgID,
 				// Only a wake if this update actually starts the task.
 				Wake:    p.Start && task.CanStart(),
-				Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor},
+				Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor, Details: m.Details},
 			}); err != nil {
 				return record{}, err
 			}

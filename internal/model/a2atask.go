@@ -27,9 +27,6 @@ func (s A2ATaskState) IsTerminal() bool {
 	return false
 }
 
-// A2AContextURNPrefix prefixes an A2A context's ID in its URN.
-const A2AContextURNPrefix = "urn:gritz:a2a:context:"
-
 // A2ATask is a unit of work an A2A client handed to an agent in a context.
 // Once its state is terminal, nothing moves it again: every method that
 // changes it panics on a terminal a2atask.
@@ -38,7 +35,8 @@ type A2ATask struct {
 	OrgID     int64
 	AgentID   int64
 	ContextID string
-	// TaskID is the responsible gritz task; 0 when the message reached none.
+	// TaskID is the responsible gritz task, the one its first message
+	// reached. It never changes.
 	TaskID        int64
 	State         A2ATaskState
 	StatusMessage string
@@ -53,11 +51,6 @@ type A2ATask struct {
 	StopChecks int
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
-}
-
-// ContextURL returns the context's URN, the URL of its events and links.
-func (t *A2ATask) ContextURL() string {
-	return A2AContextURNPrefix + t.ContextID
 }
 
 // SetState moves the a2atask to state with a status message, as the agent or
@@ -98,21 +91,6 @@ func (t *A2ATask) Resume() {
 	t.setStatusMessage("")
 	t.WaitingRun = 0
 	t.StopChecks = 0
-}
-
-// SetTask makes taskID the responsible task, clearing the wait when it
-// changes: a wait counts only for the task that declared it. It panics on a
-// terminal a2atask, and for taskID 0: only an a2atask created failed has no
-// responsible task.
-func (t *A2ATask) SetTask(taskID int64) {
-	t.mustBeOpen("SetTask")
-	if taskID == 0 {
-		panic("model: A2ATask.SetTask to no task")
-	}
-	if t.TaskID != taskID {
-		t.WaitingRun = 0
-	}
-	t.TaskID = taskID
 }
 
 // Unreported reports whether a run at version run completed without the

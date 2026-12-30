@@ -14,7 +14,7 @@ type ScopeOptions struct {
 }
 
 // Scopes builds the scopes granted to a task token from the task's identity and
-// the workspace's enabled capabilities (CapabilityGitHubToken, CapabilityA2A).
+// its capabilities (CapabilityGitHubToken, CapabilityA2A).
 // Every task always gets read and write on its own id; the github-token
 // capability adds github_token.create, and the a2a capability a2a_task.update
 // on its own id.

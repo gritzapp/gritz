@@ -43,6 +43,7 @@ func (h *handlers) addAgentTools(server *mcp.Server) {
 			"schedules [{id, name, cron_expr, timezone, enabled, ref}] each emit a gritz schedule.fired event, with attr name set to the schedule's name, on the schedule's URL gritz://schedule/<id> whenever the 5-field cron expression matches in the IANA timezone (default UTC); this agent's triggers on it create tasks (a condition on name picks one schedule), and links of kind gritz.schedule receive it. " +
 			"Keep a schedule's id to keep its last run, leave it out to add one, and leave a schedule out to delete it; ref, which you make up, names the schedule for autolink references, unique within the call, and is never stored or returned; next_run_at, last_run_at and last_task_id are set by the server. " +
 			"monogram_hue, a hue angle in degrees, colours the agent's monogram in the web UI, which leaving it out derives from the name; monogram_text replaces the monogram's initials, which an empty one keeps (the web UI sets an emoji). " +
+			"a2a publishes the agent to A2A clients, with its card at /a2a/<org_id>/<id>/.well-known/agent-card.json: a client's message creates a task of the agent with its prompt, or wakes the task already handling the message's A2A task or context, and its tasks get the update_a2a_task tool; leaving it out turns it off. " +
 			"Its tasks copy its variables and features when they are created, so replacing an agent doesn't change the tasks it already created. Returns the stored agent.",
 	}, h.putAgent)
 

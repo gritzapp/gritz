@@ -12,9 +12,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// GetRunSpecInputs returns the task token and the task's variables for a run's
-// spec. The token is minted by CreateTaskToken, which also checks that the task
-// belongs to the caller's org.
+// GetRunSpecInputs returns the task token, the capabilities it was minted
+// with, and the task's variables for a run's spec. The token is minted by
+// CreateTaskToken, which also checks that the task belongs to the caller's
+// org.
 func (s *Server) GetRunSpecInputs(ctx context.Context, req *gritzv1.GetRunSpecInputsRequest) (*gritzv1.GetRunSpecInputsResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	if !caller.Scopes.Allow(authscope.OpTaskTokenCreate) {
@@ -35,8 +36,9 @@ func (s *Server) GetRunSpecInputs(ctx context.Context, req *gritzv1.GetRunSpecIn
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	return &gritzv1.GetRunSpecInputsResponse{
-		Token:     tokenResp.Token,
-		Variables: task.Variables,
-		Features:  task.Features,
+		Token:        tokenResp.Token,
+		Capabilities: tokenResp.Capabilities,
+		Variables:    task.Variables,
+		Features:     task.Features,
 	}, nil
 }

@@ -40,6 +40,7 @@ func TestAgentCRUD(t *testing.T) {
 			{Type: "jira.issue", Events: []model.AgentLinkEvent{{Type: "comment_created"}}},
 			{Type: "github.pr", Kind: "owned-pr", Claim: "pr-owner", Description: "PRs the task opens", Events: []model.AgentLinkEvent{{Type: "pull_request_review", Wake: true}, {Type: "pull_request_closed", Public: true}}},
 		},
+		A2A: true,
 	}
 	assert.NilError(t, s.CreateAgent(ctx, nil, agent))
 	assert.Assert(t, agent.ID != 0)
@@ -56,6 +57,7 @@ func TestAgentCRUD(t *testing.T) {
 	agent.Variables = nil
 	agent.Triggers = nil
 	agent.Links = []model.AgentLink{{Type: "github.pr"}}
+	agent.A2A = false
 	assert.NilError(t, s.UpdateAgent(ctx, nil, agent))
 
 	got, err = s.GetAgent(ctx, nil, org.OrgID, agent.ID)

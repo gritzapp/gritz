@@ -123,12 +123,13 @@ type Actor struct {
 }
 
 // Actor kinds. user actions carry a Name; the server-internal
-// runner/router actors and the task actor do not.
+// runner/router actors, the task actor and the A2A client do not.
 const (
 	ActorKindUser   = "user"
 	ActorKindRunner = "runner"
 	ActorKindRouter = "router"
 	ActorKindTask   = "task"
+	ActorKindA2A    = "a2a"
 )
 
 // UserActor returns a user Actor with the given display name.
@@ -144,6 +145,9 @@ var (
 // TaskActor is the actor of the task's own coding agent.
 var TaskActor = Actor{Kind: ActorKindTask}
 
+// A2AActor is the actor of an A2A client's messages.
+var A2AActor = Actor{Kind: ActorKindA2A}
+
 // Label names the actor for a timeline or prompt line, such as a user's name
 // or "trigger"; empty for the unspecified actor and for the runner, which
 // isn't named.
@@ -155,6 +159,8 @@ func (a Actor) Label() string {
 		return "trigger"
 	case ActorKindTask:
 		return "task"
+	case ActorKindA2A:
+		return "A2A client"
 	default:
 		return ""
 	}

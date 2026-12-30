@@ -7,10 +7,16 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 )
 
-// Message is the text of a message to add; its actor is the Actor making the
-// change.
+// Message is a message to add; its actor is the Actor making the change,
+// unless Actor is set.
 type Message struct {
 	Text string
+	// Details are the message's details (see model.MessagePayload).
+	Details map[string]string
+	// Actor, when set, writes the message as this actor instead of the
+	// creating one. Only Create takes it: a task created for someone's
+	// message records its creation as its own actor's.
+	Actor model.Actor
 }
 
 // Reply appends a message from the task to its own stream. a must be the
@@ -20,13 +26,16 @@ func (tx *Tx) Reply(ctx context.Context, a Actor, ref Ref, m Message) error {
 	if a.Actor.Kind != model.ActorKindTask {
 		panic("taskservice: Reply requires the task's own actor")
 	}
+	if m.Actor != (model.Actor{}) {
+		panic("taskservice: Reply writes as the task's own actor; a Message's Actor is for Create")
+	}
 	if _, err := tx.load(ctx, a, ref); err != nil {
 		return err
 	}
 	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
 		TaskID:  ref.ID,
 		OrgID:   ref.OrgID,
-		Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor},
+		Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor, Details: m.Details},
 	}); err != nil {
 		return err
 	}

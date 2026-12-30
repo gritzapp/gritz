@@ -31,6 +31,7 @@ func (s *Store) CreateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) erro
 		Features:     cols.features,
 		MonogramHue:  nullInt32(a.MonogramHue),
 		MonogramText: a.MonogramText,
+		A2a:          a.A2A,
 	})
 	if err != nil {
 		return err
@@ -137,6 +138,7 @@ func (s *Store) UpdateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) erro
 		Features:     cols.features,
 		MonogramHue:  nullInt32(a.MonogramHue),
 		MonogramText: a.MonogramText,
+		A2a:          a.A2A,
 		ID:           a.ID,
 		OrgID:        a.OrgID,
 	})
@@ -307,6 +309,7 @@ func toModelAgent(row sqlc.Agent) (*model.Agent, error) {
 		AutoArchive:  time.Duration(row.AutoArchive) * time.Microsecond,
 		MonogramHue:  int32Ptr(row.MonogramHue),
 		MonogramText: row.MonogramText,
+		A2A:          row.A2a,
 	}
 	if err := json.Unmarshal(row.Variables, &a.Variables); err != nil {
 		return nil, fmt.Errorf("decode agent %d variables: %w", row.ID, err)

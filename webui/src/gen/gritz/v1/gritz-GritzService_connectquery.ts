@@ -118,10 +118,9 @@ export const disableLink = GritzService.method.disableLink;
 
 /**
  * UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
- * as waiting. The calling task must have run at least once, be unarchived
- * and not failed, and be the A2A task's responsible task or hold an enabled
- * link to its context. It becomes the A2A task's responsible task. Called
- * by the `update_a2a_task` tool, with a token of the `a2a` capability.
+ * as waiting. The calling task must be the A2A task's responsible task.
+ * Called by the `update_a2a_task` tool, with the token of a task whose
+ * agent has A2A on.
  *
  * @generated from rpc gritz.v1.GritzService.UpdateA2ATask
  */
@@ -143,9 +142,9 @@ export const listA2ATasks = GritzService.method.listA2ATasks;
 
 /**
  * CancelA2ATask cancels an A2A task the way its A2A client's CancelTask
- * does: the A2A task becomes CANCELED, and a cancel event is routed to its
- * context, which the agent reads when its next run starts. The gritz tasks
- * working on it carry on.
+ * does: the A2A task becomes CANCELED, and a cancel event is added to its
+ * gritz task, which the agent reads when its next run starts. The gritz
+ * task carries on.
  *
  * @generated from rpc gritz.v1.GritzService.CancelA2ATask
  */

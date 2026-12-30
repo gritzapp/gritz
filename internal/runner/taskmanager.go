@@ -400,13 +400,14 @@ func (m *TaskManager) specs(ctx context.Context, c runnerstore.TaskChange) (*bac
 		runEnv = be.RunEnv(ws)
 	}
 	return buildSpecs(specInput{
-		Change:     c,
-		Workspace:  ws,
-		ServerURL:  m.serverURL,
-		RunnerID:   m.runnerID,
-		Token:      inputs.Token,
-		Variables:  variables,
-		BinaryPath: m.backend.BinaryPath(),
-		RunEnv:     runEnv,
+		Change:       c,
+		Workspace:    ws,
+		ServerURL:    m.serverURL,
+		RunnerID:     m.runnerID,
+		Token:        inputs.Token,
+		Capabilities: inputs.Capabilities,
+		Variables:    variables,
+		BinaryPath:   m.backend.BinaryPath(),
+		RunEnv:       runEnv,
 	})
 }
