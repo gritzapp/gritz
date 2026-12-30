@@ -16,7 +16,7 @@ type Message struct {
 	// Actor, when set, writes the message as this actor instead of the
 	// creating one. Only Create takes it: a task created for someone's
 	// message records its creation as its own actor's.
-	Actor *model.Actor
+	Actor model.Actor
 }
 
 // Reply appends a message from the task to its own stream. a must be the
@@ -26,7 +26,7 @@ func (tx *Tx) Reply(ctx context.Context, a Actor, ref Ref, m Message) error {
 	if a.Actor.Kind != model.ActorKindTask {
 		panic("taskservice: Reply requires the task's own actor")
 	}
-	if m.Actor != nil {
+	if m.Actor != (model.Actor{}) {
 		panic("taskservice: Reply writes as the task's own actor; a Message's Actor is for Create")
 	}
 	if _, err := tx.load(ctx, a, ref); err != nil {

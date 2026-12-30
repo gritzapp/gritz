@@ -1,6 +1,7 @@
 package taskservice
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -99,15 +100,11 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	// Unless this is a draft, the task already starts via its start command;
 	// message events always wake.
 	for _, m := range p.Messages {
-		actor := a.Actor
-		if m.Actor != nil {
-			actor = *m.Actor
-		}
 		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
 			Wake:    true,
-			Payload: &model.MessagePayload{Text: m.Text, Actor: actor, Details: m.Details},
+			Payload: &model.MessagePayload{Text: m.Text, Actor: cmp.Or(m.Actor, a.Actor), Details: m.Details},
 		}); err != nil {
 			return nil, err
 		}

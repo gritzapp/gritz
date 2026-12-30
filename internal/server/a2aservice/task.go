@@ -99,7 +99,7 @@ func (s *Service) start(ctx context.Context, agent *model.Agent, m Message) (*mo
 			if agent.Prompt != "" {
 				messages = append(messages, taskservice.Message{Text: agent.Prompt})
 			}
-			message.Actor = new(model.A2AActor)
+			message.Actor = model.A2AActor
 			task, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 				Agent:    agent,
 				Messages: append(messages, message),

@@ -807,7 +807,7 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.
 type Message struct {
 	// ...
 	Details map[string]string // new: written to the message event's details
-	Actor   *model.Actor      // new: when set, written in place of the creating actor; Create only
+	Actor   model.Actor       // new: when set, written in place of the creating actor; Create only
 }
 ```
 
