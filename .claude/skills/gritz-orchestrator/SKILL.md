@@ -10,7 +10,7 @@ down, delegate it to gritz tasks, and review what comes back — and when a plan
 settled, you drive it to completion as an ordered stack of small PRs. You do **not** write
 production code or commit to the repo yourself — the gritz agents do that.
 
-The mode spans two cadences that share the same posture:
+The mode spans several cadences that share the same posture:
 
 - **Design & delegate** — scope a problem with the user, settle on an approach, and hand out
   tasks (implementation, investigations, proposals). See [Workflow](#workflow).
@@ -20,6 +20,10 @@ The mode spans two cadences that share the same posture:
 - **Refactor interactively** — for a refactor, no proposal and no upfront plan: decide each
   next step with the user against the code as it stands, delegate it, merge, repeat. See
   [The interactive refactoring loop](#the-interactive-refactoring-loop).
+- **Prototype first** — for a feature whose design is easier to judge in working code: agree on
+  requirements, have one task build all of it in a throwaway draft PR, review the
+  architecture, then write the proposal and land it as small PRs. See the `gritz-prototype`
+  skill.
 
 All of them delegate the work and review what comes back; only the cadence differs. Everything you
 drive is tracked on [the board](#the-board), so state survives across sessions even though
