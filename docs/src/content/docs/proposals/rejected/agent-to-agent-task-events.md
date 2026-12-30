@@ -5,6 +5,20 @@ description: A task can't create a task of another agent or talk to one, and gri
 
 Issue: https://github.com/gritzapp/gritz/issues/2509
 
+> **Status: rejected.** Superseded by
+> [Agents calling agents over A2A](/proposals/draft/a2a-agents-calling-agents/).
+> This proposal made gritz an event source and carried a conversation between
+> tasks through the event router: `gritz://task/<id>` URLs, `gritz.task` link
+> kinds, a `create_task` tool and `task.message` events. Since it was written
+> the A2A server took A2A out of the router and gave a unit of work its own
+> record, the a2atask, with a state the working agent reports, a stop check
+> that catches an agent that stops without reporting, and failure when its
+> task fails or is archived. A call between two gritz tasks needs exactly
+> that, so the replacement reuses it: a call is an a2atask with a caller. It
+> needs no task URLs, link kinds, claims or new event types, and an agent sets
+> up one list of the agents it may call instead of triggers and link kinds on
+> both sides.
+
 ## Problem
 
 A task can't start work in another agent, hand it context, answer its
