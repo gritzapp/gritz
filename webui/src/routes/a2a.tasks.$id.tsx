@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/dialog'
 import { TableBody } from '@/components/ui/table'
 import { useOrgId } from '@/hooks/use-org-id'
-import { A2A_REFETCH_INTERVAL, isA2ATaskOpen } from '@/lib/a2a'
+import { A2A_REFETCH_INTERVAL, a2aTaskTitle, isA2ATaskOpen } from '@/lib/a2a'
 
 export const Route = createFileRoute('/a2a/tasks/$id')({
   staticData: { orgSwitchRedirect: '/a2a/tasks' },
@@ -82,6 +82,11 @@ function A2ATaskDetail() {
 
   const task = taskData?.task
   const open = isA2ATaskOpen(a2aTask)
+  const title = a2aTaskTitle(a2aTask)
+  // The title is the message's first line, maybe cut: show the whole message
+  // when it says more.
+  const message = a2aTask.firstMessage.trim()
+  const showMessage = message !== title
 
   return (
     <div className="mx-auto max-w-3xl space-y-8 px-6 py-8">
@@ -96,7 +101,15 @@ function A2ATaskDetail() {
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold tracking-tight">A2A task</h1>
+            <h1
+              className={
+                title
+                  ? 'text-2xl font-semibold tracking-tight break-words'
+                  : 'text-muted-foreground text-2xl font-semibold tracking-tight italic'
+              }
+            >
+              {title || 'Untitled A2A task'}
+            </h1>
             <div className="text-muted-foreground truncate font-mono text-xs">{a2aTask.id}</div>
           </div>
           <A2AStateBadge task={a2aTask} />
@@ -108,6 +121,15 @@ function A2ATaskDetail() {
           )}
         </div>
       </header>
+
+      {showMessage && (
+        <section className="space-y-2">
+          <SectionLabel>Message</SectionLabel>
+          <p className="bg-muted/40 max-h-96 overflow-y-auto rounded-md border px-4 py-3 text-sm break-words whitespace-pre-wrap">
+            {message}
+          </p>
+        </section>
+      )}
 
       <section className="space-y-2">
         <SectionLabel>{a2aTask.waiting ? 'Waiting for' : 'Status message'}</SectionLabel>
@@ -124,7 +146,6 @@ function A2ATaskDetail() {
         <Field label="Agent">
           <AgentBadge agentId={a2aTask.agentId} />
         </Field>
-        <Field label="Waiting">{a2aTask.waiting ? 'Yes' : 'No'}</Field>
         <Field label="Reminders">{a2aTask.stopChecks}</Field>
         <Field label="Context ID">
           <span className="flex min-w-0 items-center gap-2">

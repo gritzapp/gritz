@@ -46,6 +46,7 @@ func A2ATaskToProto(t *model.A2ATask, taskVersion int64) *gritzv1.A2ATask {
 		AgentId:       t.AgentID,
 		ContextId:     t.ContextID,
 		TaskId:        t.TaskID,
+		FirstMessage:  t.FirstMessage,
 		State:         A2ATaskStateToProto(t.State),
 		StatusMessage: t.StatusMessage,
 		Waiting:       t.Waiting(taskVersion),

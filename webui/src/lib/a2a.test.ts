@@ -1,0 +1,25 @@
+import { create } from '@bufbuild/protobuf'
+import { describe, it, expect } from 'vitest'
+import { A2ATaskSchema } from '@/gen/gritz/v1/gritz_pb'
+import { a2aTaskTitle } from './a2a'
+
+describe('a2aTaskTitle', () => {
+  const title = (firstMessage: string) => a2aTaskTitle(create(A2ATaskSchema, { firstMessage }))
+
+  it('is the message when it is one short line', () => {
+    expect(title('Fix the bug.')).toBe('Fix the bug.')
+  })
+
+  it('is the first non-blank line, trimmed', () => {
+    expect(title('\n  \n  Fix the bug.  \nIt is in main.go.')).toBe('Fix the bug.')
+  })
+
+  it('cuts a long line with an ellipsis', () => {
+    expect(title('x'.repeat(150))).toBe('x'.repeat(99) + '…')
+  })
+
+  it('is empty for an empty or blank message', () => {
+    expect(title('')).toBe('')
+    expect(title(' \n\t')).toBe('')
+  })
+})

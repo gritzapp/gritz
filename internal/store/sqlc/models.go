@@ -24,6 +24,7 @@ type A2aTask struct {
 	StopChecks      int16       `json:"stop_checks"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
+	FirstMessage    string      `json:"first_message"`
 }
 
 type Agent struct {

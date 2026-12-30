@@ -37,7 +37,10 @@ type A2ATask struct {
 	ContextID string
 	// TaskID is the responsible gritz task, the one its first message
 	// reached. It never changes.
-	TaskID        int64
+	TaskID int64
+	// FirstMessage is the text of the client's first message, as sent. It
+	// never changes.
+	FirstMessage  string
 	State         A2ATaskState
 	StatusMessage string
 	// StatusMessageID is the A2A messageId of StatusMessage, new with each

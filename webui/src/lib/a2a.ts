@@ -12,3 +12,25 @@ export function isA2ATaskOpen(task: A2ATask): boolean {
     task.state === A2ATaskState.A2A_TASK_STATE_INPUT_REQUIRED
   )
 }
+
+// A2A_TITLE_MAX_LENGTH is the most characters a2aTaskTitle keeps.
+const A2A_TITLE_MAX_LENGTH = 100
+
+// a2aTaskTitle is an A2A task's title: the first non-blank line of its
+// client's first message, cut to A2A_TITLE_MAX_LENGTH characters with an
+// ellipsis. It is empty when the message is, as for some older A2A tasks.
+export function a2aTaskTitle(task: A2ATask): string {
+  const line =
+    task.firstMessage
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l !== '') ?? ''
+  const chars = Array.from(line)
+  if (chars.length <= A2A_TITLE_MAX_LENGTH) return line
+  return (
+    chars
+      .slice(0, A2A_TITLE_MAX_LENGTH - 1)
+      .join('')
+      .trimEnd() + '…'
+  )
+}
