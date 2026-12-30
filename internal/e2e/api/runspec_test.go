@@ -32,7 +32,6 @@ func TestGetRunSpecInputs(t *testing.T) {
 		Runner:    "runner-1",
 		Variables: map[string]string{"JIRA_ISSUE": "APP-142"},
 		Features:  []string{"jira", "github"},
-		A2A:       true,
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
 
@@ -42,14 +41,13 @@ func TestGetRunSpecInputs(t *testing.T) {
 		Capabilities: []string{agentauth.CapabilityGitHubToken},
 	})
 
-	// Assert - the task's stored variables and features, the requested
-	// capabilities with "a2a" for its agent's A2A setting, and a token the
-	// task can call the API with, A2A tasks included: an unknown one is not
+	// Assert - the task's stored variables and features, and a token the
+	// task can call the API with. Its agent has A2A off, and the token can
+	// still report on A2A tasks: one the task isn't responsible for is not
 	// found rather than denied.
 	assert.NilError(t, err)
 	assert.DeepEqual(t, resp.Variables, map[string]string{"JIRA_ISSUE": "APP-142", "BRANCH": "main"})
 	assert.DeepEqual(t, resp.Features, []string{"jira", "github"})
-	assert.DeepEqual(t, resp.Capabilities, []string{agentauth.CapabilityGitHubToken, agentauth.CapabilityA2A})
 	client := h.Server.Client(resp.Token)
 	_, err = client.GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: task.ID})
 	assert.NilError(t, err)
@@ -62,12 +60,13 @@ func TestGetRunSpecInputs(t *testing.T) {
 	assert.Equal(t, connect.CodeOf(err), connect.CodeNotFound, "err: %v", err)
 }
 
-// TestGetRunSpecInputs_InvalidCapability asserts an unknown capability is refused, and so is
-// "a2a", which only the task's agent's A2A setting grants.
+// TestGetRunSpecInputs_InvalidCapability asserts an unknown capability is
+// refused, "a2a" included: every task can report on A2A tasks, and no
+// capability grants it.
 func TestGetRunSpecInputs_InvalidCapability(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, nil)
-	for _, capability := range []string{"bogus", agentauth.CapabilityA2A} {
+	for _, capability := range []string{"bogus", "a2a"} {
 		t.Run(capability, func(t *testing.T) {
 			t.Parallel()
 			// Arrange

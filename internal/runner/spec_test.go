@@ -170,7 +170,7 @@ func TestBuildSpecs_Variables(t *testing.T) {
 // TestTaskManagerSpecs_Inputs asserts the task's run spec inputs shape its
 // specs: its features are applied to the workspace, so the run gets their
 // secrets and the agent config their agent: and MCP servers, and the
-// injected gritz server gets the token's capabilities.
+// injected gritz server gets the workspace's capabilities.
 func TestTaskManagerSpecs_Inputs(t *testing.T) {
 	t.Parallel()
 	// Arrange
@@ -181,14 +181,15 @@ func TestTaskManagerSpecs_Inputs(t *testing.T) {
 		},
 		client: &gritzclient.ClientMock{
 			GetRunSpecInputsFunc: func(context.Context, *gritzv1.GetRunSpecInputsRequest) (*gritzv1.GetRunSpecInputsResponse, error) {
-				return &gritzv1.GetRunSpecInputsResponse{Token: "t", Features: []string{"jira"}, Capabilities: []string{"a2a"}}, nil
+				return &gritzv1.GetRunSpecInputsResponse{Token: "t", Features: []string{"jira"}}, nil
 			},
 		},
 		workspaces: &workspace.Config{Workspaces: map[string]workspace.Workspace{
 			"gritz": {
-				Container: workspace.Container{Image: "alpine:latest"},
-				Agent:     workspace.Agent{Type: "claude"},
-				Secrets:   map[string]string{"GH_TOKEN": "gho"},
+				Container:    workspace.Container{Image: "alpine:latest"},
+				Agent:        workspace.Agent{Type: "claude"},
+				Capabilities: []string{"github_token"},
+				Secrets:      map[string]string{"GH_TOKEN": "gho"},
 				Features: workspace.Features{"jira": {
 					Secrets:    map[string]string{"JIRA_API_TOKEN": "jira"},
 					McpServers: map[string]agent.McpServer{"jira": {Type: "stdio", Command: "jira-mcp"}},
@@ -213,7 +214,7 @@ func TestTaskManagerSpecs_Inputs(t *testing.T) {
 	assert.Equal(t, cfg.Type, "dummy")
 	assert.Equal(t, cfg.McpServers["jira"].Command, "jira-mcp")
 	assert.Equal(t, cfg.McpServers["gritz"].Command, "/gritz/bin/gritz")
-	assert.DeepEqual(t, cfg.McpServers["gritz"].Args[len(cfg.McpServers["gritz"].Args)-2:], []string{"--capability", "a2a"})
+	assert.DeepEqual(t, cfg.McpServers["gritz"].Args[len(cfg.McpServers["gritz"].Args)-2:], []string{"--capability", "github_token"})
 }
 
 // TestTaskManagerSpecs_UnknownFeature asserts a run whose task names a

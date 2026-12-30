@@ -119,8 +119,8 @@ export const disableLink = GritzService.method.disableLink;
 /**
  * UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
  * as waiting. The calling task must be the A2A task's responsible task.
- * Called by the `update_a2a_task` tool, with the token of a task whose
- * agent has A2A on.
+ * Called by the `update_a2a_task` tool, which every task has, with the
+ * task's token.
  *
  * @generated from rpc gritz.v1.GritzService.UpdateA2ATask
  */

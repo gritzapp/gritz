@@ -4735,11 +4735,8 @@ func (x *CreateTaskTokenRequest) GetCapabilities() []string {
 }
 
 type CreateTaskTokenResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Token string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
-	// The capabilities the token was minted with: the requested ones, and
-	// "a2a" when the task's agent has A2A on.
-	Capabilities  []string `protobuf:"bytes,2,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4779,13 +4776,6 @@ func (x *CreateTaskTokenResponse) GetToken() string {
 		return x.Token
 	}
 	return ""
-}
-
-func (x *CreateTaskTokenResponse) GetCapabilities() []string {
-	if x != nil {
-		return x.Capabilities
-	}
-	return nil
 }
 
 type GetRunSpecInputsRequest struct {
@@ -4848,11 +4838,7 @@ type GetRunSpecInputsResponse struct {
 	Variables map[string]string `protobuf:"bytes,2,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// The task's features, by name. The runner merges them onto the workspace
 	// in this order.
-	Features []string `protobuf:"bytes,3,rep,name=features,proto3" json:"features,omitempty"`
-	// The capabilities the token was minted with: the requested ones, and
-	// "a2a" when the task's agent has A2A on. The runner gives them to the
-	// injected gritz MCP server.
-	Capabilities  []string `protobuf:"bytes,4,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	Features      []string `protobuf:"bytes,3,rep,name=features,proto3" json:"features,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4904,13 +4890,6 @@ func (x *GetRunSpecInputsResponse) GetVariables() map[string]string {
 func (x *GetRunSpecInputsResponse) GetFeatures() []string {
 	if x != nil {
 		return x.Features
-	}
-	return nil
-}
-
-func (x *GetRunSpecInputsResponse) GetCapabilities() []string {
-	if x != nil {
-		return x.Capabilities
 	}
 	return nil
 }
@@ -8224,8 +8203,7 @@ type Agent struct {
 	// initials. The server stores it as is; the web UI sets an emoji.
 	MonogramText string `protobuf:"bytes,13,opt,name=monogram_text,json=monogramText,proto3" json:"monogram_text,omitempty"`
 	// Publishes the agent over A2A at /a2a/{org_id}/{agent_id}: an A2A
-	// client's message creates or wakes a task of the agent, and its tasks get
-	// the update_a2a_task tool.
+	// client's message creates or wakes a task of the agent.
 	A2A           bool `protobuf:"varint,14,opt,name=a2a,proto3" json:"a2a,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -9576,18 +9554,16 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x1aSubmitRunnerEventsResponse\"U\n" +
 	"\x16CreateTaskTokenRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\"\n" +
-	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"S\n" +
+	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"/\n" +
 	"\x17CreateTaskTokenResponse\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\x12\"\n" +
-	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"V\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"V\n" +
 	"\x17GetRunSpecInputsRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\"\n" +
-	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"\xff\x01\n" +
+	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"\xdb\x01\n" +
 	"\x18GetRunSpecInputsResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12O\n" +
 	"\tvariables\x18\x02 \x03(\v21.gritz.v1.GetRunSpecInputsResponse.VariablesEntryR\tvariables\x12\x1a\n" +
-	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x12\"\n" +
-	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\x1a<\n" +
+	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"z\n" +

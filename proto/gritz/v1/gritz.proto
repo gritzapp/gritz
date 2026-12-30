@@ -41,8 +41,8 @@ service GritzService {
   rpc DisableLink(DisableLinkRequest) returns (DisableLinkResponse);
   // UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
   // as waiting. The calling task must be the A2A task's responsible task.
-  // Called by the `update_a2a_task` tool, with the token of a task whose
-  // agent has A2A on.
+  // Called by the `update_a2a_task` tool, which every task has, with the
+  // task's token.
   rpc UpdateA2ATask(UpdateA2ATaskRequest) returns (UpdateA2ATaskResponse);
   // GetA2ATask returns an A2A task of the caller's org.
   rpc GetA2ATask(GetA2ATaskRequest) returns (GetA2ATaskResponse);
@@ -782,9 +782,6 @@ message CreateTaskTokenRequest {
 
 message CreateTaskTokenResponse {
   string token = 1;
-  // The capabilities the token was minted with: the requested ones, and
-  // "a2a" when the task's agent has A2A on.
-  repeated string capabilities = 2;
 }
 
 message GetRunSpecInputsRequest {
@@ -800,10 +797,6 @@ message GetRunSpecInputsResponse {
   // The task's features, by name. The runner merges them onto the workspace
   // in this order.
   repeated string features = 3;
-  // The capabilities the token was minted with: the requested ones, and
-  // "a2a" when the task's agent has A2A on. The runner gives them to the
-  // injected gritz MCP server.
-  repeated string capabilities = 4;
 }
 
 // VariableDecl is a variable a workspace declares; see workspaces.yaml variables:.
@@ -1184,8 +1177,7 @@ message Agent {
   // initials. The server stores it as is; the web UI sets an emoji.
   string monogram_text = 13;
   // Publishes the agent over A2A at /a2a/{org_id}/{agent_id}: an A2A
-  // client's message creates or wakes a task of the agent, and its tasks get
-  // the update_a2a_task tool.
+  // client's message creates or wakes a task of the agent.
   bool a2a = 14;
 }
 
