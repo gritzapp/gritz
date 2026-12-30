@@ -471,6 +471,8 @@ func TestA2ACancelTask(t *testing.T) {
 		cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"),
 	)
 	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: tasks[0].Id}).Status, gritzv1.TaskStatus_COMPLETED)
+	// A job writes the cancel event.
+	h.Org.WaitEvent(tasks[0].Id, func(e *gritzv1.Event) bool { return e.GetExternal().GetType() == "cancel" })
 	events := h.Org.ListExternalEvents(&gritzv1.ListExternalEventsRequest{})
 	assert.Assert(t, cmp.Len(events, 1))
 	assert.DeepEqual(t,

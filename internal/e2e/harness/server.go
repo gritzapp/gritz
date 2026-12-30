@@ -41,8 +41,10 @@ type Server struct {
 	mock    atomic.Pointer[gritzclient.ClientMock]
 	// routes works the route jobs of the server's orgs.
 	routes *jobqueue.Worker
-	// jobs enqueues the scheduler's events and lists the route jobs
-	// drainEvents waits on.
+	// deliveries works the delivery jobs of the server's orgs.
+	deliveries *jobqueue.DeliverWorker
+	// jobs enqueues the scheduler's events and lists the route and delivery
+	// jobs drainEvents waits on.
 	jobs *jobqueue.Client
 }
 
@@ -87,6 +89,7 @@ func (s *Server) newOrg(id int64, ownerID, ownerEmail string, register bool) *Or
 		server: s,
 	}
 	testjobqueue.HandleRoutes(s.t, id, s.routes)
+	testjobqueue.HandleDeliveries(s.t, id, s.deliveries)
 	_, o.runnerKey = s.createKey(o.ID, "e2e-runner", authscope.Admin())
 	o.runner = s.Client(o.runnerKey)
 	if register {

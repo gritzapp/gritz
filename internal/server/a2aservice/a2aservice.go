@@ -13,6 +13,7 @@ import (
 	"regexp"
 
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
 	"go.uber.org/fx"
@@ -23,8 +24,8 @@ import (
 const Source = "a2a"
 
 // The types of those events. Each is written to the a2atask's gritz task
-// directly, so no trigger or link kind can match them, and none is
-// registered.
+// without the event router, so no trigger or link kind can match them, and
+// none is registered.
 const (
 	// EventTypeCancel records the a2atask's cancel.
 	EventTypeCancel = "cancel"
@@ -61,12 +62,15 @@ type Params struct {
 
 	Store *store.Store
 	Tasks *taskservice.Service
+	// Jobs enqueues what the service owes other tasks.
+	Jobs *jobqueue.Client
 }
 
 // Service makes every change to an a2atask.
 type Service struct {
 	store *store.Store
 	tasks *taskservice.Service
+	jobs  *jobqueue.Client
 }
 
 // New returns a new Service. Module registers it as a hook on the task
@@ -75,6 +79,7 @@ func New(params Params) *Service {
 	return &Service{
 		store: params.Store,
 		tasks: params.Tasks,
+		jobs:  params.Jobs,
 	}
 }
 

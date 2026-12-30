@@ -313,6 +313,8 @@ func TestCancelA2ATask(t *testing.T) {
 	got := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task})
 	assert.Equal(t, got.Status, gritzv1.TaskStatus_RUNNING)
 	assert.Equal(t, got.Version, int64(1))
+	// A job writes the cancel event.
+	h.Org.WaitEvent(task, func(e *gritzv1.Event) bool { return e.GetExternal().GetType() == "cancel" })
 	events := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}})
 	assert.Assert(t, cmp.Len(events, 1))
 	assert.DeepEqual(t,

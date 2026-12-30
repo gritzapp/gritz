@@ -1,7 +1,8 @@
 // Package jobqueue runs the server's River client, shared by every job kind,
 // and routes events through it: producers insert one route job per event for
 // an org, and a worker routes each job in one transaction that also completes
-// it.
+// it. It also delivers single entries to tasks (see DeliverArgs), for a
+// change that owes another task a message or an event.
 package jobqueue
 
 import (
@@ -23,7 +24,8 @@ const (
 	// first; an event routed later than that is worth less than a visible
 	// failure.
 	maxAttempts = 5
-	// timeout caps each attempt. A route job is a handful of queries.
+	// timeout caps each attempt of a route job and of a delivery. Either is
+	// a handful of queries.
 	timeout = 30 * time.Second
 )
 

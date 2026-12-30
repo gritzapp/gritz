@@ -23,6 +23,9 @@ import (
 var (
 	// QueueEvents routes events.
 	QueueEvents = "events"
+	// QueueDeliveries delivers entries to tasks, apart from routing so that a
+	// backlog of route jobs never delays a wake-up.
+	QueueDeliveries = "deliveries"
 	// QueueReactions adds GitHub reactions, apart from routing so that a slow
 	// GitHub API never delays it.
 	QueueReactions = "reactions"
@@ -49,7 +52,7 @@ type Params struct {
 	// Lifecycle starts the client with the app and stops it softly.
 	Lifecycle fx.Lifecycle
 	Config    Config
-	// Store runs Enqueue's transactions.
+	// Store runs Enqueue's transactions and locks a delivery's task.
 	Store *store.Store
 	// Telemetry is taken so that OpenTelemetry is set up before, and shut
 	// down after, the client: the last jobs' spans are still exported.
@@ -60,7 +63,7 @@ type Params struct {
 // Config is the River client's settings.
 type Config struct {
 	DSN     string
-	Workers int // max jobs worked at once per queue, but for the schedules queue, which works one; above 0
+	Workers int // max jobs worked at once on each of the events, deliveries and reactions queues (the others work one); above 0
 }
 
 // Client is the server's River client. It owns its pool, its worker bundle
@@ -100,11 +103,12 @@ func New(params Params) (*Client, error) {
 	rc, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Schema: store.RiverSchema,
 		Queues: map[string]river.QueueConfig{
-			QueueEvents:    {MaxWorkers: cfg.Workers},
-			QueueReactions: {MaxWorkers: cfg.Workers},
-			QueueSchedules: {MaxWorkers: 1},
-			QueueArchive:   {MaxWorkers: 1},
-			QueueSweep:     {MaxWorkers: 1},
+			QueueEvents:     {MaxWorkers: cfg.Workers},
+			QueueDeliveries: {MaxWorkers: cfg.Workers},
+			QueueReactions:  {MaxWorkers: cfg.Workers},
+			QueueSchedules:  {MaxWorkers: 1},
+			QueueArchive:    {MaxWorkers: 1},
+			QueueSweep:      {MaxWorkers: 1},
 		},
 		Workers: workers,
 		Plugins: []rivertype.Plugin{otelriver.NewMiddleware(&otelriver.MiddlewareConfig{
@@ -203,7 +207,7 @@ func (c *Client) UnfinishedJobs(ctx context.Context, kind string) iter.Seq2[*riv
 		const page = 1000
 		params := river.NewJobListParams().
 			Kinds(kind).
-			Queues(QueueEvents, QueueReactions, QueueSchedules, QueueArchive, QueueSweep).
+			Queues(QueueEvents, QueueDeliveries, QueueReactions, QueueSchedules, QueueArchive, QueueSweep).
 			States(
 				rivertype.JobStateAvailable,
 				rivertype.JobStatePending,
