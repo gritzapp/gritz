@@ -141,6 +141,61 @@ func TestListAgents(t *testing.T) {
 	assert.DeepEqual(t, got, []*model.Agent{a, aTwin, b})
 }
 
+func TestListCallableAgents(t *testing.T) {
+	t.Parallel()
+	// Arrange - a task whose agent lists two live agents, itself among
+	// them, and one deleted since; another org has an agent too.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	other := teststore.CreateOrg(t, s, nil)
+	ctx := t.Context()
+	reviewer := teststore.CreateAgent(t, s, org, &model.Agent{Name: "reviewer"})
+	deleted := teststore.CreateAgent(t, s, org, &model.Agent{Name: "deleted"})
+	teststore.CreateAgent(t, s, org, &model.Agent{Name: "unlisted"})
+	teststore.CreateAgent(t, s, other, &model.Agent{Name: "elsewhere"})
+	caller := teststore.CreateAgent(t, s, org, &model.Agent{Name: "caller"})
+	caller.A2AAgents = []int64{reviewer.ID, deleted.ID, caller.ID}
+	assert.NilError(t, s.UpdateAgent(ctx, nil, caller))
+	assert.NilError(t, s.WithTx(ctx, nil, func(tx pgx.Tx) error {
+		if err := s.DeleteAgent(ctx, tx, org.OrgID, deleted.ID); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}))
+	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: caller.ID})
+
+	// Act
+	got, err := s.ListCallableAgents(ctx, nil, org.OrgID, task.ID)
+
+	// Assert - the live listed agents, by name
+	assert.NilError(t, err)
+	var names []string
+	for _, a := range got {
+		names = append(names, a.Name)
+	}
+	assert.DeepEqual(t, names, []string{"caller", "reviewer"})
+}
+
+func TestListCallableAgents_OtherOrg(t *testing.T) {
+	t.Parallel()
+	// Arrange - a task whose agent lists itself.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	other := teststore.CreateOrg(t, s, nil)
+	ctx := t.Context()
+	caller := teststore.CreateAgent(t, s, org, nil)
+	caller.A2AAgents = []int64{caller.ID}
+	assert.NilError(t, s.UpdateAgent(ctx, nil, caller))
+	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: caller.ID})
+
+	// Act - read as another org
+	got, err := s.ListCallableAgents(ctx, nil, other.OrgID, task.ID)
+
+	// Assert
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(got, 0))
+}
+
 func TestGetAgent_OtherOrg(t *testing.T) {
 	t.Parallel()
 	// Arrange

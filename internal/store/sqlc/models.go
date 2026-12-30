@@ -25,6 +25,7 @@ type A2aTask struct {
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
 	FirstMessage    string      `json:"first_message"`
+	CallerTaskID    pgtype.Int8 `json:"caller_task_id"`
 }
 
 type Agent struct {

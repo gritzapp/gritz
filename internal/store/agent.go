@@ -81,6 +81,25 @@ func (s *Store) ListAgentsDeleted(ctx context.Context, tx pgx.Tx, orgID int64, i
 	return deleted, nil
 }
 
+// ListCallableAgents returns the live agents the agent of the org's task
+// taskID lists in its A2AAgents, ordered by name and ID. Their schedules are
+// not loaded.
+func (s *Store) ListCallableAgents(ctx context.Context, tx pgx.Tx, orgID, taskID int64) ([]*model.Agent, error) {
+	rows, err := s.q(tx).ListCallableAgents(ctx, sqlc.ListCallableAgentsParams{OrgID: orgID, TaskID: taskID})
+	if err != nil {
+		return nil, err
+	}
+	agents := make([]*model.Agent, len(rows))
+	for i, row := range rows {
+		a, err := toModelAgent(row.Agent)
+		if err != nil {
+			return nil, err
+		}
+		agents[i] = a
+	}
+	return agents, nil
+}
+
 // ListAgents returns the org's live agents with their schedules, ordered by
 // name and ID.
 func (s *Store) ListAgents(ctx context.Context, tx pgx.Tx, orgID int64) ([]*model.Agent, error) {

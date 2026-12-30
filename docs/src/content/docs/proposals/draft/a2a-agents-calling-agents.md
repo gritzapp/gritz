@@ -247,7 +247,8 @@ for a new a2atask, and a message with an optional a2atask ID and context ID.
 
 **A message to an open a2atask** reads the a2atask without a lock and checks
 that the caller started it. Then, in one transaction, it locks the caller's
-row, adds the message to the responsible task with a start, locks the a2atask
+row, refuses an archived caller as a new a2atask does, adds the message to
+the responsible task with a start, locks the a2atask
 and checks its state again, resumes it (back to `working`, with the status
 message, wait and stop-check count cleared, as for an outside client), and
 writes the message on the caller's timeline. A terminal a2atask is refused,
@@ -280,8 +281,10 @@ uses for `GetTask`, `SendMessage` with a `taskId` and `CancelTask`, returns
 
 **Errors**, as the RPC returns them: `NotFound` for an a2atask the task didn't
 start, with the same message whether it exists or not; `PermissionDenied` for
-an agent the task may not call; `FailedPrecondition` for a terminal a2atask;
-`InvalidArgument` for a malformed context ID or one that isn't the a2atask's.
+an agent the task may not call, and for an archived caller; `FailedPrecondition`
+for a terminal a2atask; `InvalidArgument` for a malformed context ID or one
+that isn't the a2atask's, for an empty text, and for a message that names
+neither an agent nor an a2atask.
 
 ### Telling the caller
 
@@ -591,6 +594,8 @@ Queries that change:
   a task is on either side of.
 - `ListAgentsDeleted` says, for a set of IDs, which are agents of the org and
   which of those are deleted, in one query. The save validation uses it.
+- `ListCallableAgents` returns the live agents a task's agent lists, in one
+  query, for `Callable`.
 
 Delivery jobs live in River's own tables.
 
@@ -890,8 +895,9 @@ volume, and no agent descriptions.
 - **`testjobqueue` imports `a2aservice`** to dispatch notice jobs per org. The
   delivery job is `jobqueue`'s own, so the test dispatcher and a
   `WaitDeliveries` beside `WaitRoutes` need no such import.
-- **`Callable` lists every agent of the org** and filters in Go. It becomes a
-  query by IDs, as the save validation already is (`ListAgentsDeleted`).
+- **`Callable` lists every agent of the org** and filters in Go. It becomes
+  one query, `ListCallableAgents`, that joins the task to its agent and the
+  live agents on that agent's list.
 - **The sidebar fetches the other task of every card** with its own `GetTask`,
   and polls. That is fine at the section's page size, but the list response
   can carry the other task's name and agent.

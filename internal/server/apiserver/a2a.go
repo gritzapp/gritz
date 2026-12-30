@@ -109,6 +109,8 @@ func (s *Server) ListA2ATasks(ctx context.Context, req *gritzv1.ListA2ATasksRequ
 		PageSize:  req.PageSize,
 		PageToken: req.PageToken,
 		TaskID:    req.TaskId,
+		CallerID:  req.CallerTaskId,
+		RelatedID: req.RelatedTaskId,
 		AgentID:   req.AgentId,
 		ContextID: req.ContextId,
 	})
@@ -155,4 +157,85 @@ func (s *Server) CancelA2ATask(ctx context.Context, req *gritzv1.CancelA2ATaskRe
 	s.log.InfoContext(ctx, "a2a task canceled", "a2a_task_id", id)
 	// A canceled a2atask isn't waiting, whatever its task's version.
 	return &gritzv1.CancelA2ATaskResponse{A2ATask: protoconv.A2ATaskToProto(t, 0)}, nil
+}
+
+// callingTask checks a2a_task.call on the task taskID, which a task's token
+// has for its own task only, and returns the caller. The task is read for
+// its scope attributes; the service locks it and checks it again.
+func (s *Server) callingTask(ctx context.Context, taskID int64) (*apiauth.UserInfo, error) {
+	caller := apiauth.MustCaller(ctx)
+	if !caller.Scopes.AllowOp(authscope.OpA2ATaskCall) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot call a2a agents"))
+	}
+	task, err := s.store.GetTask(ctx, nil, taskID, caller.OrgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", taskID))
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if !caller.Scopes.Allow(authscope.OpA2ATaskCall, task.ScopeAttr()...) {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("cannot call a2a agents as task %d", task.ID))
+	}
+	return caller, nil
+}
+
+// ListA2AAgents lists the agents the calling task may send A2A messages to.
+func (s *Server) ListA2AAgents(ctx context.Context, req *gritzv1.ListA2AAgentsRequest) (*gritzv1.ListA2AAgentsResponse, error) {
+	caller, err := s.callingTask(ctx, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	agents, err := s.a2a.Callable(ctx, caller.OrgID, req.TaskId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	resp := &gritzv1.ListA2AAgentsResponse{}
+	for _, a := range agents {
+		resp.Agents = append(resp.Agents, &gritzv1.A2AAgent{Id: a.ID, Name: a.Name})
+	}
+	return resp, nil
+}
+
+// SendA2AMessage checks a2a_task.call on the calling task and hands its
+// message to the a2a service, which checks what the task may send to.
+func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
+	caller, err := s.callingTask(ctx, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	if req.Text == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("text is required"))
+	}
+	m := a2aservice.Message{ContextID: req.ContextId, Text: req.Text}
+	switch {
+	case req.A2ATaskId != "":
+		// An ID that isn't a UUID names no a2atask.
+		if m.TaskID, err = uuid.Parse(req.A2ATaskId); err != nil || m.TaskID == uuid.Nil {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%q is not an A2A task ID: %w", req.A2ATaskId, a2aservice.ErrNotFound))
+		}
+	case req.AgentId == 0:
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_id or a2a_task_id is required"))
+	}
+	t, err := s.a2a.Call(ctx, a2aservice.Call{
+		OrgID:   caller.OrgID,
+		TaskID:  req.TaskId,
+		AgentID: req.AgentId,
+		Message: m,
+	})
+	switch {
+	case errors.Is(err, a2aservice.ErrNotFound):
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, a2aservice.ErrNotCallable):
+		return nil, connect.NewError(connect.CodePermissionDenied, err)
+	case errors.Is(err, a2aservice.ErrTerminal):
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, a2aservice.ErrInvalidContextID), errors.Is(err, a2aservice.ErrContextMismatch):
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	case err != nil:
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	s.log.InfoContext(ctx, "a2a message sent by task", "a2a_task_id", t.ID, "agent_id", t.AgentID)
+	// Just started or resumed: working, with no wait.
+	return &gritzv1.SendA2AMessageResponse{A2ATask: protoconv.A2ATaskToProto(t, 0)}, nil
 }

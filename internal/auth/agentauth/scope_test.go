@@ -40,12 +40,14 @@ func TestScopes_GitHubToken(t *testing.T) {
 	assert.Assert(t, !scopes.Allow(authscope.OpTaskRead, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
 }
 
-// TestScopes_A2A asserts every task token can update A2A tasks as its own
-// task, while it is unarchived, and as no other task.
+// TestScopes_A2A asserts every task token can update and call A2A tasks as
+// its own task, while it is unarchived, and as no other task.
 func TestScopes_A2A(t *testing.T) {
 	scopes := Scopes(ScopeOptions{TaskID: 42})
 
-	assert.Assert(t, scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(42), authscope.WithTaskArchived(false)))
-	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(42), authscope.WithTaskArchived(true)))
-	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
+	for _, op := range [][]string{authscope.OpA2ATaskUpdate, authscope.OpA2ATaskCall} {
+		assert.Assert(t, scopes.Allow(op, authscope.WithTaskID(42), authscope.WithTaskArchived(false)))
+		assert.Assert(t, !scopes.Allow(op, authscope.WithTaskID(42), authscope.WithTaskArchived(true)))
+		assert.Assert(t, !scopes.Allow(op, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
+	}
 }

@@ -44,6 +44,13 @@ service GritzService {
   // Called by the `update_a2a_task` tool, which every task has, with the
   // task's token.
   rpc UpdateA2ATask(UpdateA2ATaskRequest) returns (UpdateA2ATaskResponse);
+  // ListA2AAgents lists the agents the calling task may send A2A messages
+  // to: the live agents its own agent's a2a_agents lists.
+  rpc ListA2AAgents(ListA2AAgentsRequest) returns (ListA2AAgentsResponse);
+  // SendA2AMessage sends a message from the calling task to another agent of
+  // its org: it starts an A2A task, or continues one the calling task
+  // started. The message is recorded on the calling task's timeline.
+  rpc SendA2AMessage(SendA2AMessageRequest) returns (SendA2AMessageResponse);
   // GetA2ATask returns an A2A task of the caller's org.
   rpc GetA2ATask(GetA2ATaskRequest) returns (GetA2ATaskResponse);
   // ListA2ATasks lists the A2A tasks of the caller's org, newest first.
@@ -485,13 +492,15 @@ enum A2ATaskState {
   A2A_TASK_STATE_CANCELED = 7;
 }
 
-// A2ATask is a unit of work an A2A client handed to an agent.
+// A2ATask is a unit of work an A2A client, or another gritz task, handed to
+// an agent.
 message A2ATask {
   string id = 1;
   // The agent the A2A client addressed.
   int64 agent_id = 2;
-  // The A2A context the task belongs to. Context IDs are chosen by A2A
-  // clients, so they are unique only within one agent.
+  // The A2A context the task belongs to. Context IDs are chosen by whoever
+  // sends the work, so they are unique only within one agent and, for the
+  // A2A tasks a gritz task started, that task.
   string context_id = 3;
   // The gritz task responsible for the A2A task: the one its first message
   // reached.
@@ -513,6 +522,9 @@ message A2ATask {
   // The text of the A2A client's first message, as sent. It never changes.
   // Empty for some A2A tasks created before it was recorded.
   string first_message = 11;
+  // The gritz task that started the A2A task with SendA2AMessage; 0 for an
+  // outside A2A client's.
+  int64 caller_task_id = 12;
 }
 
 message GetA2ATaskRequest {
@@ -532,6 +544,11 @@ message ListA2ATasksRequest {
   int64 agent_id = 4;
   // Only the A2A tasks of this context; empty for any. Requires agent_id.
   string context_id = 5;
+  // Only the A2A tasks this gritz task started; 0 for any.
+  int64 caller_task_id = 6;
+  // Only the A2A tasks this gritz task is on either side of: those it is
+  // responsible for and those it started; 0 for any.
+  int64 related_task_id = 7;
 }
 
 message ListA2ATasksResponse {
@@ -558,6 +575,43 @@ message UpdateA2ATaskRequest {
 }
 
 message UpdateA2ATaskResponse {}
+
+// A2AAgent is an agent a task may send A2A messages to.
+message A2AAgent {
+  int64 id = 1;
+  string name = 2;
+}
+
+message ListA2AAgentsRequest {
+  // The calling task.
+  int64 task_id = 1;
+}
+
+message ListA2AAgentsResponse {
+  repeated A2AAgent agents = 1;
+}
+
+message SendA2AMessageRequest {
+  // The calling task.
+  int64 task_id = 1;
+  // The agent to send to, which the calling task's agent must list in its
+  // a2a_agents. Not needed with a2a_task_id.
+  int64 agent_id = 2;
+  // An open A2A task the calling task started, to continue it: an answer to
+  // its question, or more to do. Empty starts a new A2A task.
+  string a2a_task_id = 3;
+  // The context of a new A2A task: that of one of the calling task's earlier
+  // A2A tasks with the agent, to reach the gritz task that handled it. Empty
+  // starts a new context. Contexts are the calling task's own: no other task
+  // or A2A client shares them. With a2a_task_id, empty or the A2A task's
+  // own.
+  string context_id = 4;
+  string text = 5;
+}
+
+message SendA2AMessageResponse {
+  A2ATask a2a_task = 1;
+}
 
 message ListLinksRequest {
   int64 task_id = 1;
@@ -621,9 +675,9 @@ message MessagePayload {
   string text = 1;
   Actor actor = 2;
   // Extra context defined by whoever wrote the message, shown on the task's
-  // timeline and in the agent's prompt. An A2A client's message (actor kind
-  // "a2a") sets `a2a_task_id` and `context_id`, and a report on an A2A task
-  // those and `state`; other messages set none.
+  // timeline and in the agent's prompt. A message of an A2A task, to or from
+  // its other side, sets `a2a_task_id` and `context_id`, and a report on the
+  // A2A task those and `state`; other messages set none.
   map<string, string> details = 3;
   // Who a message from the task is addressed to: the other side of the A2A
   // task it is about (actor kind "a2a"). Unset for a plain reply, and for

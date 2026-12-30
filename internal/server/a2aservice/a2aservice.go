@@ -4,6 +4,35 @@
 // gritz task, a new a2atask goes to the gritz task already handling its
 // context, and anything else creates a gritz task of the agent. Transports
 // call the service instead of writing a2atasks to the store themselves.
+//
+// The client is an outside A2A client (Send, Get, Cancel) or a gritz task,
+// the a2atask's caller (Call). The agent's side is the same for both.
+//
+// # Timelines
+//
+// A caller's message is a message event on both tasks: on its own, from the
+// task (model.TaskActor) and addressed to the responsible task
+// (MessagePayload.To); on the responsible task, from an a2a actor that names
+// the caller's agent and task (model.A2ATaskActor). An outside client is the
+// a2a actor with no task (model.A2AActor), and has no timeline.
+//
+// # Locks
+//
+// Every transaction takes its locks in this order, and stops where it needs
+// no more:
+//
+//  1. the agent and context's advisory lock, for an outside client's new
+//     a2atask;
+//  2. tasks rows, and of two, the caller's before the responsible task's;
+//  3. agents rows;
+//  4. a2a_tasks rows, in ascending ID.
+//
+// Only Call locks two tasks rows, to hand the caller's message to the
+// responsible task and record it on the caller's own timeline. Their order
+// is the order of their IDs: a context belongs to the caller that opened it,
+// so its responsible task was created by a message of that caller, after the
+// caller existed. Every other transaction locks at most one tasks row, so no
+// cycle of calls between agents, or between tasks, can deadlock.
 package a2aservice
 
 import (
@@ -39,9 +68,6 @@ const (
 // contextIDPattern is the form of a context ID, generated or client-supplied.
 var contextIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
-// actor is who creates, messages and wakes gritz tasks for A2A clients.
-var actor = taskservice.Actor{Actor: model.A2AActor}
-
 var (
 	// ErrNotFound reports that the agent, or the gritz task, has no such
 	// a2atask.
@@ -54,6 +80,10 @@ var (
 	ErrInvalidContextID = fmt.Errorf("context ID must match %s", contextIDPattern)
 	// ErrContextMismatch reports a message whose context isn't its a2atask's.
 	ErrContextMismatch = errors.New("context is not the a2a task's context")
+	// ErrNotCallable reports an agent the calling task's agent doesn't list
+	// in its A2AAgents, or that doesn't exist, and a calling task that is
+	// archived.
+	ErrNotCallable = errors.New("the task may not call the agent")
 )
 
 // Params are the dependencies of a Service.
@@ -104,4 +134,13 @@ func (s *Service) failed(ctx context.Context, tx *taskservice.Tx, t *model.A2ATa
 			},
 		},
 	})
+}
+
+// details are the details of a message about t: what the tools that act on
+// it take.
+func details(t *model.A2ATask) map[string]string {
+	return map[string]string{
+		"a2a_task_id": t.ID.String(),
+		"context_id":  t.ContextID,
+	}
 }

@@ -23,6 +23,10 @@ var (
 	// OpA2ATaskUpdate is the right to move an A2A task as a task. Its
 	// instance attributes are the calling task's.
 	OpA2ATaskUpdate = []string{"a2a_task", "update"}
+	// OpA2ATaskCall is the right to send A2A messages to other agents, and
+	// to cancel the A2A tasks they start, as a task. Its instance attributes
+	// are the calling task's.
+	OpA2ATaskCall = []string{"a2a_task", "call"}
 
 	// OpTaskTokenCreate is a no-instance, capability-only op: the right to mint a
 	// narrow task token via the CreateTaskToken RPC. It has no instance attribute,

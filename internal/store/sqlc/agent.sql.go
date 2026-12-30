@@ -213,6 +213,64 @@ func (q *Queries) ListAgentsDeleted(ctx context.Context, arg ListAgentsDeletedPa
 	return items, nil
 }
 
+const listCallableAgents = `-- name: ListCallableAgents :many
+SELECT callee.id, callee.org_id, callee.name, callee.workspace, callee.runner, callee.prompt, callee.auto_archive, callee.variables, callee.triggers, callee.links, callee.created_at, callee.updated_at, callee.deleted_at, callee.features, callee.monogram_hue, callee.monogram_text, callee.a2a, callee.a2a_agents FROM tasks
+JOIN agents caller ON caller.id = tasks.agent_id
+JOIN agents callee ON callee.id = ANY(caller.a2a_agents)
+WHERE tasks.id = $1 AND tasks.org_id = $2
+  AND callee.org_id = tasks.org_id AND callee.deleted_at IS NULL
+ORDER BY callee.name, callee.id
+`
+
+type ListCallableAgentsParams struct {
+	TaskID int64 `json:"task_id"`
+	OrgID  int64 `json:"org_id"`
+}
+
+type ListCallableAgentsRow struct {
+	Agent Agent `json:"agent"`
+}
+
+// The live agents the task's agent lists in its a2a_agents.
+func (q *Queries) ListCallableAgents(ctx context.Context, arg ListCallableAgentsParams) ([]ListCallableAgentsRow, error) {
+	rows, err := q.db.Query(ctx, listCallableAgents, arg.TaskID, arg.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCallableAgentsRow{}
+	for rows.Next() {
+		var i ListCallableAgentsRow
+		if err := rows.Scan(
+			&i.Agent.ID,
+			&i.Agent.OrgID,
+			&i.Agent.Name,
+			&i.Agent.Workspace,
+			&i.Agent.Runner,
+			&i.Agent.Prompt,
+			&i.Agent.AutoArchive,
+			&i.Agent.Variables,
+			&i.Agent.Triggers,
+			&i.Agent.Links,
+			&i.Agent.CreatedAt,
+			&i.Agent.UpdatedAt,
+			&i.Agent.DeletedAt,
+			&i.Agent.Features,
+			&i.Agent.MonogramHue,
+			&i.Agent.MonogramText,
+			&i.Agent.A2a,
+			&i.Agent.A2aAgents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAgentForDelete = `-- name: LockAgentForDelete :one
 SELECT id FROM agents
 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL
