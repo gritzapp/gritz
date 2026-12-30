@@ -27,6 +27,8 @@ import { Route as TasksIndexRouteImport } from './routes/tasks.index'
 import { Route as TasksIdRouteImport } from './routes/tasks.$id'
 import { Route as TasksNewRouteImport } from './routes/tasks.new'
 import { Route as WorkspacesIndexRouteImport } from './routes/workspaces.index'
+import { Route as A2aTasksIndexRouteImport } from './routes/a2a.tasks.index'
+import { Route as A2aTasksIdRouteImport } from './routes/a2a.tasks.$id'
 import { Route as WorkspacesRunnerNameRouteImport } from './routes/workspaces.$runner.$name'
 
 const IndexRoute = IndexRouteImport.update({
@@ -119,6 +121,16 @@ const WorkspacesIndexRoute = WorkspacesIndexRouteImport.update({
   path: '/workspaces/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const A2aTasksIndexRoute = A2aTasksIndexRouteImport.update({
+  id: '/a2a/tasks/',
+  path: '/a2a/tasks/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const A2aTasksIdRoute = A2aTasksIdRouteImport.update({
+  id: '/a2a/tasks/$id',
+  path: '/a2a/tasks/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkspacesRunnerNameRoute = WorkspacesRunnerNameRouteImport.update({
   id: '/workspaces/$runner/$name',
   path: '/workspaces/$runner/$name',
@@ -144,7 +156,9 @@ export interface FileRoutesByFullPath {
   '/members/': typeof MembersIndexRoute
   '/tasks/': typeof TasksIndexRoute
   '/workspaces/': typeof WorkspacesIndexRoute
+  '/a2a/tasks/$id': typeof A2aTasksIdRoute
   '/workspaces/$runner/$name': typeof WorkspacesRunnerNameRoute
+  '/a2a/tasks/': typeof A2aTasksIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -165,7 +179,9 @@ export interface FileRoutesByTo {
   '/members': typeof MembersIndexRoute
   '/tasks': typeof TasksIndexRoute
   '/workspaces': typeof WorkspacesIndexRoute
+  '/a2a/tasks/$id': typeof A2aTasksIdRoute
   '/workspaces/$runner/$name': typeof WorkspacesRunnerNameRoute
+  '/a2a/tasks': typeof A2aTasksIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -187,7 +203,9 @@ export interface FileRoutesById {
   '/members/': typeof MembersIndexRoute
   '/tasks/': typeof TasksIndexRoute
   '/workspaces/': typeof WorkspacesIndexRoute
+  '/a2a/tasks/$id': typeof A2aTasksIdRoute
   '/workspaces/$runner/$name': typeof WorkspacesRunnerNameRoute
+  '/a2a/tasks/': typeof A2aTasksIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -210,7 +228,9 @@ export interface FileRouteTypes {
     | '/members/'
     | '/tasks/'
     | '/workspaces/'
+    | '/a2a/tasks/$id'
     | '/workspaces/$runner/$name'
+    | '/a2a/tasks/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -231,7 +251,9 @@ export interface FileRouteTypes {
     | '/members'
     | '/tasks'
     | '/workspaces'
+    | '/a2a/tasks/$id'
     | '/workspaces/$runner/$name'
+    | '/a2a/tasks'
   id:
     | '__root__'
     | '/'
@@ -252,7 +274,9 @@ export interface FileRouteTypes {
     | '/members/'
     | '/tasks/'
     | '/workspaces/'
+    | '/a2a/tasks/$id'
     | '/workspaces/$runner/$name'
+    | '/a2a/tasks/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -274,7 +298,9 @@ export interface RootRouteChildren {
   MembersIndexRoute: typeof MembersIndexRoute
   TasksIndexRoute: typeof TasksIndexRoute
   WorkspacesIndexRoute: typeof WorkspacesIndexRoute
+  A2aTasksIdRoute: typeof A2aTasksIdRoute
   WorkspacesRunnerNameRoute: typeof WorkspacesRunnerNameRoute
+  A2aTasksIndexRoute: typeof A2aTasksIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -405,6 +431,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspacesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/a2a/tasks/': {
+      id: '/a2a/tasks/'
+      path: '/a2a/tasks'
+      fullPath: '/a2a/tasks/'
+      preLoaderRoute: typeof A2aTasksIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/a2a/tasks/$id': {
+      id: '/a2a/tasks/$id'
+      path: '/a2a/tasks/$id'
+      fullPath: '/a2a/tasks/$id'
+      preLoaderRoute: typeof A2aTasksIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/workspaces/$runner/$name': {
       id: '/workspaces/$runner/$name'
       path: '/workspaces/$runner/$name'
@@ -434,7 +474,9 @@ const rootRouteChildren: RootRouteChildren = {
   MembersIndexRoute: MembersIndexRoute,
   TasksIndexRoute: TasksIndexRoute,
   WorkspacesIndexRoute: WorkspacesIndexRoute,
+  A2aTasksIdRoute: A2aTasksIdRoute,
   WorkspacesRunnerNameRoute: WorkspacesRunnerNameRoute,
+  A2aTasksIndexRoute: A2aTasksIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

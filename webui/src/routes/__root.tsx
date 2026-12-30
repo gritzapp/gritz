@@ -6,7 +6,17 @@ import {
   useNavigate,
   useMatches,
 } from '@tanstack/react-router'
-import { Bot, Boxes, KeyRound, ListTodo, LogOut, Settings, Users, Zap } from 'lucide-react'
+import {
+  Bot,
+  Boxes,
+  Handshake,
+  KeyRound,
+  ListTodo,
+  LogOut,
+  Settings,
+  Users,
+  Zap,
+} from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { QueryClient } from '@tanstack/react-query'
 import { useQuery } from '@connectrpc/connect-query'
@@ -53,6 +63,7 @@ const NAV_ITEMS = [
   { to: '/tasks', label: 'Tasks', icon: ListTodo },
   { to: '/agents', label: 'Agents', icon: Bot },
   { to: '/events', label: 'Events', icon: Zap },
+  { to: '/a2a/tasks', label: 'A2A', icon: Handshake },
   { to: '/workspaces', label: 'Workspaces', icon: Boxes },
   { to: '/members', label: 'Members', icon: Users },
   { to: '/keys', label: 'Keys', icon: KeyRound },

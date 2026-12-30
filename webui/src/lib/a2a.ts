@@ -1,0 +1,14 @@
+import { A2ATaskState, type A2ATask } from '@/gen/gritz/v1/gritz_pb'
+
+// How often the A2A pages poll: A2A tasks have no change notifications, so
+// polling is what keeps them live.
+export const A2A_REFETCH_INTERVAL = 6000
+
+// isA2ATaskOpen reports whether an A2A task's state can still change, and so
+// whether it can be canceled: WORKING (waiting or not) and INPUT_REQUIRED.
+export function isA2ATaskOpen(task: A2ATask): boolean {
+  return (
+    task.state === A2ATaskState.A2A_TASK_STATE_WORKING ||
+    task.state === A2ATaskState.A2A_TASK_STATE_INPUT_REQUIRED
+  )
+}
