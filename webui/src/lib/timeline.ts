@@ -40,6 +40,9 @@ export type TimelineItem =
       // Who wrote an inbound message: the user's name or "Trigger", or empty
       // for the unspecified actor.
       author: string
+      // Writer-defined key/value context copied from MessagePayload.details,
+      // e.g. the a2a_task_id of an A2A client's message.
+      details?: Record<string, string>
       wakes?: boolean
     }
   | {
@@ -57,6 +60,8 @@ export type TimelineItem =
       // The map is opaque to the UI: it is rendered as raw key/value pairs, with
       // no knowledge of any particular key.
       details?: Record<string, string>
+      // The event's type within its source, e.g. "issue_comment" or "cancel".
+      type: string
       wakes?: boolean
     }
   | {
@@ -82,6 +87,22 @@ export type TimelineItem =
       // Set on the event that disabled the link rather than created it.
       disabled: boolean
     }
+
+// a2aEventTitle is the short title, for people, of an external event of source
+// "a2a" with the given type: the server writes their descriptions for the
+// agent. Unknown types keep their description.
+export function a2aEventTitle(type: string, description: string): string {
+  switch (type) {
+    case 'cancel':
+      return 'A2A task canceled'
+    case 'unreported':
+      return 'Agent reminded to report'
+    case 'failed':
+      return 'A2A task failed'
+    default:
+      return description
+  }
+}
 
 // Hostname suffixes of Dynatrace SaaS and Managed environments. Self-hosted
 // Managed instances on custom domains can't be recognized and stay 'other'.
@@ -216,13 +237,15 @@ export function lifecycleSummary(p: LifecyclePayload): string {
 }
 
 // messageAuthor names the writer of an inbound message for its timeline
-// header: the user's name, "Trigger", or empty for the unspecified actor.
+// header: the user's name, "Trigger", "A2A client", or empty for the unspecified actor.
 function messageAuthor(actor: Actor | undefined): string {
   switch (actor?.kind) {
     case 'user':
       return actor.name
     case 'router':
       return 'Trigger'
+    case 'a2a':
+      return 'A2A client'
     default:
       return ''
   }
@@ -273,6 +296,7 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           text: v.text,
           inbound: v.actor?.kind !== 'task',
           author: messageAuthor(v.actor),
+          details: Object.keys(v.details).length > 0 ? v.details : undefined,
           wakes: e.wake,
         })
         break
@@ -291,6 +315,7 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           data: v.data || undefined,
           url: v.url || undefined,
           details: Object.keys(v.details).length > 0 ? v.details : undefined,
+          type: v.type,
           wakes: e.wake,
         })
         break

@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
+  ArrowRight,
   Bot,
   MessageSquare,
   Play,
@@ -16,6 +17,7 @@ import {
   Zap,
   Unlink,
 } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { RelativeTime } from '@/components/relative-time'
@@ -24,7 +26,10 @@ import { LinkKindMark } from '@/components/task-links'
 import { LinkTypeIcon } from '@/components/agent-overview'
 import { ResourceLink } from '@/components/resource-link'
 import { useAgent } from '@/components/agent-select'
-import { linkTypeFromUrl, sourceFromUrl } from '@/lib/timeline'
+import { A2AStateBadge } from '@/components/a2a-state-badge'
+import { A2AIcon } from '@/components/a2a-icon'
+import { useOrgId } from '@/hooks/use-org-id'
+import { a2aEventTitle, linkTypeFromUrl, sourceFromUrl } from '@/lib/timeline'
 import type { TimelineItem, LifecycleCategory } from '@/lib/timeline'
 
 // ----- top-level component ---------------------------------------------------
@@ -65,6 +70,7 @@ function Card({
   meta,
   at,
   className,
+  link,
   children,
 }: {
   icon: React.ReactNode
@@ -72,6 +78,8 @@ function Card({
   meta?: React.ReactNode
   at: Date
   className?: string
+  // Shown under the text: where the entry leads.
+  link?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
@@ -84,7 +92,10 @@ function Card({
           <RelativeTime date={at} />
         </span>
       </div>
-      <div className="px-4 pt-1.5 pb-3">{children}</div>
+      <div className="px-4 pt-1.5 pb-3">
+        {children}
+        {link}
+      </div>
     </li>
   )
 }
@@ -106,7 +117,10 @@ function TimelineRow({ item, agentName }: { item: TimelineItem; agentName: strin
 
 // A message is text written to the task. An inbound one is tinted, so the asks
 // stand out from what came back, and headed by its author, if it has one; the
-// task's own renders under the agent's name.
+// task's own renders under the agent's name. A message about an A2A task (its
+// details have an a2a_task_id) links to it: a client's message has the A2A
+// icon, and the agent's report to the client is addressed to it, with a badge
+// of the state it reported.
 function MessageRow({
   item,
   agentName,
@@ -114,46 +128,82 @@ function MessageRow({
   item: Extract<TimelineItem, { kind: 'message' }>
   agentName: string
 }) {
-  if (!item.inbound) return <AgentCard agentName={agentName} at={item.at} text={item.text} />
+  const a2aTaskId = item.details?.a2a_task_id
+  const link = a2aTaskId ? <A2ATaskLink id={a2aTaskId} /> : undefined
+  if (!item.inbound) {
+    // Details are free-form: a report without a state gets no badge, and one
+    // with a state the badge doesn't know shows as unknown.
+    const state = item.details?.state
+    return (
+      <AgentCard
+        agentName={agentName}
+        at={item.at}
+        text={item.text}
+        recipient={
+          a2aTaskId ? (
+            <>
+              <A2AIcon className="relative -top-px mr-1.5 inline size-4" />
+              A2A client
+            </>
+          ) : undefined
+        }
+        badge={a2aTaskId && state ? <A2AStateBadge state={state} /> : undefined}
+        link={link}
+      />
+    )
+  }
   return (
     <Card
-      icon={<MessageSquare className="size-4" />}
+      icon={a2aTaskId ? <A2AIcon className="size-4" /> : <MessageSquare className="size-4" />}
       label={item.author}
       meta={item.wakes && <WakeMark />}
       at={item.at}
       className="border-foreground/15 bg-secondary"
+      link={link}
     >
       <Prose text={item.text} />
     </Card>
   )
 }
 
+// The tint is a flat gradient over the card's own opaque background, so the
+// rail behind the card doesn't show through it. The second pixel of the amber
+// edge is an inset shadow, not border width, so the icon stays on the rail.
+const EXTERNAL_TINT =
+  'border-l-amber-500 bg-linear-to-r from-amber-50/50 to-amber-50/50 shadow-[inset_1px_0_0_var(--color-amber-500)] dark:border-l-amber-400 dark:from-amber-950/15 dark:to-amber-950/15 dark:shadow-[inset_1px_0_0_var(--color-amber-400)]'
+
 // An external event is a notice from outside: an amber edge and a faint amber
-// tint.
+// tint. One about an A2A task (its details have an a2a_task_id) links to it in
+// place of its raw details and URL, an A2A context URN no browser opens. The
+// server writes its own A2A events' descriptions for the agent, so a short
+// title heads them, and the description follows as other events' data does.
 function ExternalRow({ item }: { item: Extract<TimelineItem, { kind: 'external' }> }) {
   // Custom events all persist source "custom", so their style comes from the
   // URL they point at; unrecognized URLs keep the generic "External" style.
   const src = externalSourceStyle(
     item.source === 'custom' && item.url ? sourceFromUrl(item.url) : item.source,
   )
+  const a2aTaskId = item.details?.a2a_task_id
+  const title =
+    item.source === 'a2a' ? a2aEventTitle(item.type, item.description) : item.description
   return (
     <Card
       icon={src.icon}
       label={`${src.label} event`}
       meta={item.wakes && <WakeMark />}
       at={item.at}
-      // The tint is a flat gradient over the card's own opaque background, so
-      // the rail behind the card doesn't show through it.
-      // The second pixel of the amber edge is an inset shadow, not border width,
-      // so the icon stays on the rail.
-      className="border-l-amber-500 bg-linear-to-r from-amber-50/50 to-amber-50/50 shadow-[inset_1px_0_0_var(--color-amber-500)] dark:border-l-amber-400 dark:from-amber-950/15 dark:to-amber-950/15 dark:shadow-[inset_1px_0_0_var(--color-amber-400)]"
+      className={EXTERNAL_TINT}
+      link={a2aTaskId ? <A2ATaskLink id={a2aTaskId} /> : undefined}
     >
-      <p className="text-sm font-medium text-foreground">{item.description}</p>
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      {title !== item.description && (
+        <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap">{item.description}</p>
+      )}
       {item.data && (
         <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap">{item.data}</p>
       )}
-      {item.url && <SourceLink url={item.url} />}
-      {item.details && <EventDetails details={item.details} />}
+      {!a2aTaskId && item.url && <SourceLink url={item.url} />}
+      {!a2aTaskId && item.details && <EventDetails details={item.details} />}
     </Card>
   )
 }
@@ -259,14 +309,46 @@ function LinkRow({ item }: { item: Extract<TimelineItem, { kind: 'link' }> }) {
   )
 }
 
-// AgentCard is what the agent wrote, under its name.
-function AgentCard({ agentName, at, text }: { agentName: string; at: Date; text: string }) {
+// AgentCard is what the agent wrote, under its name, or "<agent> → <recipient>"
+// for one addressed to someone, with an optional badge beside the heading and
+// link under the text.
+function AgentCard({
+  agentName,
+  at,
+  text,
+  recipient,
+  badge,
+  link,
+}: {
+  agentName: string
+  at: Date
+  text: string
+  recipient?: React.ReactNode
+  badge?: React.ReactNode
+  link?: React.ReactNode
+}) {
   return (
     <Card
       icon={<Bot className="size-4 text-violet-700 dark:text-violet-400" />}
-      label={agentName}
+      label={
+        recipient ? (
+          <>
+            {agentName}
+            <ArrowRight
+              className="relative -top-px mx-1.5 inline size-3 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="sr-only"> to </span>
+            {recipient}
+          </>
+        ) : (
+          agentName
+        )
+      }
+      meta={badge}
       at={at}
       className="shadow-sm"
+      link={link}
     >
       <CollapsibleProse text={text} />
     </Card>
@@ -281,6 +363,21 @@ function WakeMark() {
       <Zap className="size-3" />
       woke task
     </span>
+  )
+}
+
+// A2ATaskLink opens the A2A task an entry is about.
+function A2ATaskLink({ id }: { id: string }) {
+  const orgId = useOrgId()
+  return (
+    <Link
+      to="/a2a/tasks/$id"
+      params={{ id }}
+      search={{ org: orgId }}
+      className="mt-2 inline-block break-all text-xs text-muted-foreground hover:text-primary"
+    >
+      A2A task <span className="font-mono">{id}</span>
+    </Link>
   )
 }
 
