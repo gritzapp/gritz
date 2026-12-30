@@ -54,8 +54,8 @@ func (s *Service) get(ctx context.Context, orgID int64, id uuid.UUID) (*model.A2
 	return t, nil
 }
 
-// Send hands m to a gritz task of the agent, as a message from the A2A
-// client that wakes it: a message to an a2atask goes to its gritz task,
+// Send hands m to a gritz task of the agent, as a message from the outside
+// A2A client that wakes it: a message to an a2atask goes to its gritz task,
 // which it resumes; a new a2atask goes to the unarchived gritz task already
 // handling its context, if there is one, and otherwise to a new gritz task
 // of the agent, started with the agent's prompt.
@@ -110,18 +110,21 @@ func newA2ATask(agent *model.Agent, callerTaskID int64, m Message) (*model.A2ATa
 }
 
 // start hands t's first message to the gritz task handling its context, or
-// to a new one, and writes t with that task as its responsible task. The
-// caller holds what orders the context's first messages: the context's lock
-// for an outside client, the caller task's row for a caller.
+// to a new one, as a message from t's client, and writes t with that task as
+// its responsible task. A caller task's message is also recorded on its own
+// timeline. The caller of start holds what orders the context's first
+// messages: the context's lock for an outside client, the caller task's row
+// for a caller.
 func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Agent, t *model.A2ATask) error {
-	message := taskservice.Message{Text: t.FirstMessage, Details: map[string]string{
-		"a2a_task_id": t.ID.String(),
-		"context_id":  t.ContextID,
-	}}
+	client, err := s.client(ctx, tx.SQL(), t)
+	if err != nil {
+		return err
+	}
+	message := taskservice.Message{Text: t.FirstMessage, Details: details(t)}
 	taskID, err := s.store.GetA2AContextTaskForUpdate(ctx, tx.SQL(), agent.ID, t.CallerTaskID, t.ContextID)
 	switch {
 	case err == nil:
-		if _, err := tx.Update(ctx, actor, taskservice.Ref{ID: taskID, OrgID: agent.OrgID}, taskservice.UpdateParams{
+		if _, err := tx.Update(ctx, taskservice.Actor{Actor: client}, taskservice.Ref{ID: taskID, OrgID: agent.OrgID}, taskservice.UpdateParams{
 			AddMessages: []taskservice.Message{message},
 			Start:       true,
 		}); err != nil {
@@ -135,7 +138,7 @@ func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Ag
 		if agent.Prompt != "" {
 			messages = append(messages, taskservice.Message{Text: agent.Prompt})
 		}
-		message.Actor = model.A2AActor
+		message.Actor = client
 		task, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 			Agent:    agent,
 			Messages: append(messages, message),
@@ -151,12 +154,30 @@ func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Ag
 		return fmt.Errorf("find the context's task: %w", err)
 	}
 	t.TaskID = taskID
-	return s.store.CreateA2ATask(ctx, tx.SQL(), t)
+	if err := s.store.CreateA2ATask(ctx, tx.SQL(), t); err != nil {
+		return err
+	}
+	return s.sent(ctx, tx, t, t.FirstMessage)
+}
+
+// sent records the message text that t's caller task just sent on the
+// caller's own timeline, addressed to t's responsible task. The caller of
+// sent holds the caller task's row. It does nothing for an outside client.
+func (s *Service) sent(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, text string) error {
+	if t.CallerTaskID == 0 {
+		return nil
+	}
+	to, err := s.responsible(ctx, tx.SQL(), t)
+	if err != nil {
+		return err
+	}
+	return s.say(ctx, tx, t.CallerTaskID, t, to, text, "")
 }
 
 // continueTask hands m to the gritz task of the open a2atask t, which its
-// client (an outside client or its caller) read without a lock, and resumes
-// t.
+// client (an outside client or its caller) read without a lock, as a message
+// from the client, and resumes t. A caller task's message is also recorded
+// on its own timeline, in the same transaction.
 func (s *Service) continueTask(ctx context.Context, t *model.A2ATask, m Message) (*model.A2ATask, error) {
 	if t.State.IsTerminal() {
 		return nil, ErrTerminal
@@ -165,19 +186,26 @@ func (s *Service) continueTask(ctx context.Context, t *model.A2ATask, m Message)
 		return nil, ErrContextMismatch
 	}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		// The gritz task's row is locked before the a2atask's.
-		if _, err := tx.Update(ctx, actor, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, taskservice.UpdateParams{
-			AddMessages: []taskservice.Message{{Text: m.Text, Details: map[string]string{
-				"a2a_task_id": t.ID.String(),
-				"context_id":  t.ContextID,
-			}}},
-			Start: true,
+		// The tasks' rows are locked before the a2atask's: the caller's,
+		// whose timeline the message is written to, then the responsible
+		// task's.
+		if t.CallerTaskID != 0 {
+			if _, err := s.store.GetTaskForUpdate(ctx, tx.SQL(), t.CallerTaskID, t.OrgID); err != nil {
+				return fmt.Errorf("lock task %d: %w", t.CallerTaskID, err)
+			}
+		}
+		client, err := s.client(ctx, tx.SQL(), t)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Update(ctx, taskservice.Actor{Actor: client}, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, taskservice.UpdateParams{
+			AddMessages: []taskservice.Message{{Text: m.Text, Details: details(t)}},
+			Start:       true,
 		}); err != nil {
 			return fmt.Errorf("message task %d: %w", t.TaskID, err)
 		}
 		// The a2atask may have turned terminal since it was read: check it
 		// again under its lock, and roll the message back if it did.
-		var err error
 		t, err = s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
 		if err != nil {
 			return err
@@ -186,7 +214,10 @@ func (s *Service) continueTask(ctx context.Context, t *model.A2ATask, m Message)
 			return ErrTerminal
 		}
 		t.Resume()
-		return s.save(ctx, tx, t)
+		if err := s.save(ctx, tx, t); err != nil {
+			return err
+		}
+		return s.sent(ctx, tx, t, m.Text)
 	})
 	if err != nil {
 		return nil, err
@@ -212,10 +243,7 @@ func cancelEvent(t *model.A2ATask) *model.ExternalPayload {
 		EventType:   EventTypeCancel,
 		Description: "A2A cancel",
 		Data:        cancelText,
-		Details: map[string]string{
-			"a2a_task_id": t.ID.String(),
-			"context_id":  t.ContextID,
-		},
+		Details:     details(t),
 	}
 }
 

@@ -27,6 +27,7 @@ type A2aTask struct {
 	FirstMessage    string      `json:"first_message"`
 	CallerTaskID    pgtype.Int8 `json:"caller_task_id"`
 	NotifyCaller    bool        `json:"notify_caller"`
+	Reported        bool        `json:"reported"`
 }
 
 type Agent struct {

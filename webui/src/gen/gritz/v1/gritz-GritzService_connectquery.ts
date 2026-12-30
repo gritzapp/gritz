@@ -138,8 +138,10 @@ export const listA2AAgents = GritzService.method.listA2AAgents;
 /**
  * SendA2AMessage sends a message from the calling task to another agent
  * of its org, as an A2A client would: it starts an A2A task, or continues
- * one the calling task started. The calling task is woken with an a2a
- * status event when the A2A task needs input or ends. Called by the
+ * one the calling task started. The message is recorded on the calling
+ * task's timeline. The calling task is woken when the A2A task needs
+ * input or ends: with a message from the agent's task when the agent
+ * reported it, and with an a2a status event otherwise. Called by the
  * `send_a2a_message` tool.
  *
  * @generated from rpc gritz.v1.GritzService.SendA2AMessage
@@ -208,8 +210,8 @@ export const submitRunnerEvents = GritzService.method.submitRunnerEvents;
 
 /**
  * Called by the runner before it starts a task's sandbox, to get the token the
- * sandbox calls the API with. The token can read and update only that task,
- * plus the requested capabilities.
+ * sandbox calls the API with. The token can read and update only that task
+ * and act as it on A2A tasks, plus the requested capabilities.
  *
  * @generated from rpc gritz.v1.GritzService.CreateTaskToken
  */
@@ -218,7 +220,7 @@ export const createTaskToken = GritzService.method.createTaskToken;
 /**
  * Called by the runner before it starts a task's run, to get what the run's
  * spec needs from the server: the token the sandbox calls the API with, as
- * CreateTaskToken returns it, and the task's variables.
+ * CreateTaskToken returns it, and the task's variables and features.
  *
  * @generated from rpc gritz.v1.GritzService.GetRunSpecInputs
  */

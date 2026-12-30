@@ -38,7 +38,8 @@ CREATE TABLE public.a2a_tasks (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     first_message text DEFAULT ''::text NOT NULL,
     caller_task_id bigint,
-    notify_caller boolean DEFAULT false NOT NULL
+    notify_caller boolean DEFAULT false NOT NULL,
+    reported boolean DEFAULT false NOT NULL
 );
 
 
@@ -1098,4 +1099,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261230000001'),
     ('20261231000001'),
     ('20261231000002'),
-    ('20270101000001');
+    ('20270101000001'),
+    ('20270102000001');

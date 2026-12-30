@@ -18,8 +18,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// UpdateA2ATask checks a2a_task.update on the calling task and hands the
-// change to the a2a service.
+// UpdateA2ATask checks a2a_task.update on the calling task, which a task's
+// token has for its own task only, and hands the change to the a2a service,
+// which checks the task is responsible for the a2atask.
 func (s *Server) UpdateA2ATask(ctx context.Context, req *gritzv1.UpdateA2ATaskRequest) (*gritzv1.UpdateA2ATaskResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	if !caller.Scopes.AllowOp(authscope.OpA2ATaskUpdate) {
@@ -42,7 +43,7 @@ func (s *Server) UpdateA2ATask(ctx context.Context, req *gritzv1.UpdateA2ATaskRe
 	// An ID that isn't a UUID names no a2atask.
 	id, err := uuid.Parse(req.A2ATaskId)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeNotFound, a2aservice.ErrNotFound)
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%q is not an A2A task ID: %w", req.A2ATaskId, a2aservice.ErrNotFound))
 	}
 	// The task is read for its scope attributes; the service locks it and
 	// checks it again.
@@ -54,7 +55,7 @@ func (s *Server) UpdateA2ATask(ctx context.Context, req *gritzv1.UpdateA2ATaskRe
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	if !caller.Scopes.Allow(authscope.OpA2ATaskUpdate, task.ScopeAttr()...) {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot update a2a tasks"))
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("cannot update a2a tasks as task %d", task.ID))
 	}
 	if waiting {
 		err = s.a2a.Wait(ctx, caller.OrgID, task.ID, id, req.Message)
@@ -110,6 +111,7 @@ func (s *Server) ListA2ATasks(ctx context.Context, req *gritzv1.ListA2ATasksRequ
 		PageToken: req.PageToken,
 		TaskID:    req.TaskId,
 		CallerID:  req.CallerTaskId,
+		RelatedID: req.RelatedTaskId,
 		AgentID:   req.AgentId,
 		ContextID: req.ContextId,
 	})
@@ -158,8 +160,9 @@ func (s *Server) CancelA2ATask(ctx context.Context, req *gritzv1.CancelA2ATaskRe
 	return &gritzv1.CancelA2ATaskResponse{A2ATask: protoconv.A2ATaskToProto(t, 0)}, nil
 }
 
-// callingTask checks a2a_task.call on the task taskID, and returns its ID.
-// The task is read for its scope attributes.
+// callingTask checks a2a_task.call on the task taskID, which a task's token
+// has for its own task only, and returns the caller. The task is read for
+// its scope attributes.
 func (s *Server) callingTask(ctx context.Context, taskID int64) (*apiauth.UserInfo, error) {
 	caller := apiauth.MustCaller(ctx)
 	if !caller.Scopes.AllowOp(authscope.OpA2ATaskCall) {
@@ -173,7 +176,7 @@ func (s *Server) callingTask(ctx context.Context, taskID int64) (*apiauth.UserIn
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	if !caller.Scopes.Allow(authscope.OpA2ATaskCall, task.ScopeAttr()...) {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot call a2a agents"))
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("cannot call a2a agents as task %d", task.ID))
 	}
 	return caller, nil
 }
@@ -224,7 +227,7 @@ func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessage
 	if req.A2ATaskId != "" {
 		// An ID that isn't a UUID names no a2atask.
 		if m.TaskID, err = uuid.Parse(req.A2ATaskId); err != nil || m.TaskID == uuid.Nil {
-			return nil, connect.NewError(connect.CodeNotFound, a2aservice.ErrNotFound)
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%q is not an A2A task ID: %w", req.A2ATaskId, a2aservice.ErrNotFound))
 		}
 	}
 	t, err := s.a2a.Call(ctx, a2aservice.Call{
@@ -250,7 +253,7 @@ func (s *Server) CancelA2ACall(ctx context.Context, req *gritzv1.CancelA2ACallRe
 	// An ID that isn't a UUID names no a2atask.
 	id, err := uuid.Parse(req.A2ATaskId)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeNotFound, a2aservice.ErrNotFound)
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%q is not an A2A task ID: %w", req.A2ATaskId, a2aservice.ErrNotFound))
 	}
 	t, err := s.a2a.CancelCall(ctx, caller.OrgID, req.TaskId, id)
 	if err != nil {

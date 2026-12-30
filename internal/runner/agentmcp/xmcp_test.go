@@ -268,7 +268,7 @@ func TestUpdateA2ATask(t *testing.T) {
 					return &gritzv1.UpdateA2ATaskResponse{}, nil
 				},
 			}
-			srv := NewServer(client, &model.Task{ID: 123}, []string{agentauth.CapabilityA2A})
+			srv := NewServer(client, &model.Task{ID: 123}, nil)
 			session := setupTestSession(t, srv)
 
 			// Act
@@ -298,7 +298,7 @@ func TestUpdateA2ATask_Error(t *testing.T) {
 			return nil, errors.New("a2a task is canceled")
 		},
 	}
-	srv := NewServer(client, &model.Task{ID: 123}, []string{agentauth.CapabilityA2A})
+	srv := NewServer(client, &model.Task{ID: 123}, nil)
 	session := setupTestSession(t, srv)
 
 	// Act
@@ -313,44 +313,15 @@ func TestUpdateA2ATask_Error(t *testing.T) {
 	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), "a2a task is canceled"))
 }
 
-func TestUpdateA2ATask_Registration(t *testing.T) {
+// TestA2ATools_Registration asserts every task has the four A2A tools,
+// whatever its capabilities.
+func TestA2ATools_Registration(t *testing.T) {
 	tests := []struct {
 		name         string
 		capabilities []string
-		want         bool
 	}{
-		{"with the capability", []string{agentauth.CapabilityA2A}, true},
-		{"without it", []string{agentauth.CapabilityGitHubToken}, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			session := setupTestSession(t, NewServer(&gritzclient.ClientMock{}, &model.Task{ID: 123}, tt.capabilities))
-
-			// Act
-			tools, err := session.ListTools(t.Context(), nil)
-
-			// Assert
-			assert.NilError(t, err)
-			var got *mcp.Tool
-			for _, tool := range tools.Tools {
-				if tool.Name == "update_a2a_task" {
-					got = tool
-				}
-			}
-			assert.Equal(t, got != nil, tt.want)
-		})
-	}
-}
-
-func TestA2ACallTools_Registration(t *testing.T) {
-	tests := []struct {
-		name         string
-		capabilities []string
-		want         []string
-	}{
-		{"with the capability", []string{agentauth.CapabilityA2ACall}, []string{"cancel_a2a_task", "list_a2a_agents", "send_a2a_message"}},
-		{"without it", []string{agentauth.CapabilityA2A}, nil},
+		{"without capabilities", nil},
+		{"with another capability", []string{agentauth.CapabilityGitHubToken}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -364,13 +335,12 @@ func TestA2ACallTools_Registration(t *testing.T) {
 			assert.NilError(t, err)
 			var got []string
 			for _, tool := range tools.Tools {
-				switch tool.Name {
-				case "list_a2a_agents", "send_a2a_message", "cancel_a2a_task":
+				if strings.Contains(tool.Name, "a2a") {
 					got = append(got, tool.Name)
 				}
 			}
 			slices.Sort(got)
-			assert.DeepEqual(t, got, tt.want)
+			assert.DeepEqual(t, got, []string{"cancel_a2a_task", "list_a2a_agents", "send_a2a_message", "update_a2a_task"})
 		})
 	}
 }
@@ -382,7 +352,7 @@ func TestSendA2AMessage(t *testing.T) {
 			return &gritzv1.SendA2AMessageResponse{A2ATask: &gritzv1.A2ATask{Id: "6f1c0a52-0000-4000-8000-000000000000", ContextId: "c-1"}}, nil
 		},
 	}
-	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, []string{agentauth.CapabilityA2ACall}))
+	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
 
 	// Act
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
@@ -411,7 +381,7 @@ func TestCancelA2ATask(t *testing.T) {
 			return &gritzv1.CancelA2ACallResponse{}, nil
 		},
 	}
-	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, []string{agentauth.CapabilityA2ACall}))
+	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
 
 	// Act
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{

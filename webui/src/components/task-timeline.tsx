@@ -29,8 +29,8 @@ import { useAgent } from '@/components/agent-select'
 import { A2AStateBadge } from '@/components/a2a-state-badge'
 import { A2AIcon } from '@/components/a2a-icon'
 import { useOrgId } from '@/hooks/use-org-id'
-import { a2aEventTitle, linkTypeFromUrl, sourceFromUrl } from '@/lib/timeline'
-import type { TimelineItem, LifecycleCategory } from '@/lib/timeline'
+import { a2aEventTitle, a2aStatus, linkTypeFromUrl, sourceFromUrl } from '@/lib/timeline'
+import type { A2APeer, TimelineItem, LifecycleCategory } from '@/lib/timeline'
 
 // ----- top-level component ---------------------------------------------------
 
@@ -117,10 +117,11 @@ function TimelineRow({ item, agentName }: { item: TimelineItem; agentName: strin
 
 // A message is text written to the task. An inbound one is tinted, so the asks
 // stand out from what came back, and headed by its author, if it has one; the
-// task's own renders under the agent's name. A message about an A2A task (its
-// details have an a2a_task_id) links to it: a client's message has the A2A
-// icon, and the agent's report to the client is addressed to it, with a badge
-// of the state it reported.
+// task's own renders under the agent's name. A message of an A2A task is one
+// side of a conversation: it has the A2A icon and names the other side, as
+// the author of an inbound one and the recipient of the task's own, has a
+// badge of the state it reported, if it is a report, and links to the A2A
+// task (its details have an a2a_task_id).
 function MessageRow({
   item,
   agentName,
@@ -130,33 +131,39 @@ function MessageRow({
 }) {
   const a2aTaskId = item.details?.a2a_task_id
   const link = a2aTaskId ? <A2ATaskLink id={a2aTaskId} /> : undefined
+  // Details are free-form: a message without a state gets no badge, and one
+  // with a state the badge doesn't know shows as unknown.
+  const state = item.details?.state
+  const badge = a2aTaskId && state ? <A2AStateBadge state={state} /> : undefined
   if (!item.inbound) {
-    // Details are free-form: a report without a state gets no badge, and one
-    // with a state the badge doesn't know shows as unknown.
-    const state = item.details?.state
     return (
       <AgentCard
         agentName={agentName}
         at={item.at}
         text={item.text}
         recipient={
-          a2aTaskId ? (
+          item.peer && (
             <>
               <A2AIcon className="relative -top-px mr-1.5 inline size-4" />
-              A2A client
+              <A2APeerName peer={item.peer} a2aTaskId={a2aTaskId} />
             </>
-          ) : undefined
+          )
         }
-        badge={a2aTaskId && state ? <A2AStateBadge state={state} /> : undefined}
+        badge={badge}
         link={link}
       />
     )
   }
   return (
     <Card
-      icon={a2aTaskId ? <A2AIcon className="size-4" /> : <MessageSquare className="size-4" />}
-      label={item.author}
-      meta={item.wakes && <WakeMark />}
+      icon={item.peer ? <A2AIcon className="size-4" /> : <MessageSquare className="size-4" />}
+      label={item.peer ? <A2APeerName peer={item.peer} a2aTaskId={a2aTaskId} /> : item.author}
+      meta={
+        <>
+          {item.peer && badge}
+          {item.wakes && <WakeMark />}
+        </>
+      }
       at={item.at}
       className="border-foreground/15 bg-secondary"
       link={link}
@@ -177,7 +184,13 @@ const EXTERNAL_TINT =
 // place of its raw details and URL, an A2A context URN no browser opens. The
 // server writes its own A2A events' descriptions for the agent, so a short
 // title heads them, and the description follows as other events' data does.
+// An A2A "status" event is a line instead (see A2AStatusRow).
 function ExternalRow({ item }: { item: Extract<TimelineItem, { kind: 'external' }> }) {
+  if (item.source === 'a2a' && item.type === 'status') return <A2AStatusRow item={item} />
+  return <ExternalCard item={item} />
+}
+
+function ExternalCard({ item }: { item: Extract<TimelineItem, { kind: 'external' }> }) {
   // Custom events all persist source "custom", so their style comes from the
   // URL they point at; unrecognized URLs keep the generic "External" style.
   const src = externalSourceStyle(
@@ -185,9 +198,7 @@ function ExternalRow({ item }: { item: Extract<TimelineItem, { kind: 'external' 
   )
   const a2aTaskId = item.details?.a2a_task_id
   const title =
-    item.source === 'a2a'
-      ? a2aEventTitle(item.type, item.description, item.details)
-      : item.description
+    item.source === 'a2a' ? a2aEventTitle(item.type, item.description) : item.description
   return (
     <Card
       icon={src.icon}
@@ -207,6 +218,46 @@ function ExternalRow({ item }: { item: Extract<TimelineItem, { kind: 'external' 
       {!a2aTaskId && item.url && <SourceLink url={item.url} />}
       {!a2aTaskId && item.details && <EventDetails details={item.details} />}
     </Card>
+  )
+}
+
+// An A2A status event says that an A2A task the task started ended with
+// nobody's message: the server failed it, or someone canceled it. It is one
+// line, like a lifecycle event, naming the agent and task that had the work,
+// with the state linking to the A2A task.
+function A2AStatusRow({ item }: { item: Extract<TimelineItem, { kind: 'external' }> }) {
+  const orgId = useOrgId()
+  const { peer, state, reason, a2aTaskId } = a2aStatus(item.details, item.data)
+  return (
+    <li className="relative flex items-center gap-0.5 pl-[11px] text-xs text-muted-foreground">
+      <span className={cn(MARK, 'z-10 rounded-full bg-background')}>
+        <A2AIcon className="size-3.5" />
+      </span>
+      <span className="min-w-0 truncate" title={reason}>
+        {peer ? <A2APeerName peer={peer} a2aTaskId={a2aTaskId} /> : 'A2A task'}{' '}
+        {a2aTaskId ? (
+          <Link
+            to="/a2a/tasks/$id"
+            params={{ id: a2aTaskId }}
+            search={{ org: orgId }}
+            className="hover:text-primary hover:underline"
+          >
+            {state}
+          </Link>
+        ) : (
+          state
+        )}
+        {reason && `: ${reason}`}
+      </span>
+      {item.wakes && (
+        <span className="mx-2 shrink-0">
+          <WakeMark />
+        </span>
+      )}
+      <span className="ml-auto shrink-0 pr-4">
+        <RelativeTime date={item.at} />
+      </span>
+    </li>
   )
 }
 
@@ -365,6 +416,40 @@ function WakeMark() {
       <Zap className="size-3" />
       woke task
     </span>
+  )
+}
+
+// A2APeerName names the other side of an A2A task: the agent, linking to its
+// task, or the outside A2A client, which has no gritz task, linking to the A2A
+// task.
+function A2APeerName({ peer, a2aTaskId }: { peer: A2APeer; a2aTaskId?: string }) {
+  const orgId = useOrgId()
+  const name = peer.agent || 'A2A client'
+  const className = 'hover:text-primary hover:underline'
+  if (peer.taskId !== 0n) {
+    return (
+      <Link
+        to="/tasks/$id"
+        params={{ id: String(peer.taskId) }}
+        search={{ org: orgId }}
+        title={`Task #${peer.taskId}`}
+        className={className}
+      >
+        {name}
+      </Link>
+    )
+  }
+  if (!a2aTaskId) return <>{name}</>
+  return (
+    <Link
+      to="/a2a/tasks/$id"
+      params={{ id: a2aTaskId }}
+      search={{ org: orgId }}
+      title={`A2A task ${a2aTaskId}`}
+      className={className}
+    >
+      {name}
+    </Link>
   )
 }
 

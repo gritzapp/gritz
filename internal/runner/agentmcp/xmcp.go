@@ -62,30 +62,28 @@ func (s *Server) AddTools(server *mcp.Server) {
 		}, s.getGitHubToken)
 	}
 
-	if s.hasCapability(agentauth.CapabilityA2A) {
-		mcp.AddTool(server, &mcp.Tool{
-			Name:        "update_a2a_task",
-			Description: updateA2ATaskDescription,
-			InputSchema: updateA2ATaskSchema(),
-		}, s.updateA2ATask)
-	}
+	// The A2A tools are every task's: the server decides, for each call,
+	// what the task may do.
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "update_a2a_task",
+		Description: updateA2ATaskDescription,
+		InputSchema: updateA2ATaskSchema(),
+	}, s.updateA2ATask)
 
-	if s.hasCapability(agentauth.CapabilityA2ACall) {
-		mcp.AddTool(server, &mcp.Tool{
-			Name:        "list_a2a_agents",
-			Description: "List the agents you can hand work to with send_a2a_message, with their ids.",
-		}, s.listA2AAgents)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "list_a2a_agents",
+		Description: "List the agents you can hand work to with send_a2a_message, with their ids. An empty list means there is no agent you can send to.",
+	}, s.listA2AAgents)
 
-		mcp.AddTool(server, &mcp.Tool{
-			Name:        "send_a2a_message",
-			Description: sendA2AMessageDescription,
-		}, s.sendA2AMessage)
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "send_a2a_message",
+		Description: sendA2AMessageDescription,
+	}, s.sendA2AMessage)
 
-		mcp.AddTool(server, &mcp.Tool{
-			Name:        "cancel_a2a_task",
-			Description: "Cancel an A2A task you started with send_a2a_message, when you no longer need its result. The agent working on it is told to stop, and you are not notified about it again.",
-		}, s.cancelA2ATask)
-	}
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "cancel_a2a_task",
+		Description: "Cancel an A2A task you started with send_a2a_message, when you no longer need its result. The agent working on it is told to stop, and you are not notified about it again. It works only for an A2A task you started that is still open.",
+	}, s.cancelA2ATask)
 }
 
 type createLinkInput struct {
@@ -170,12 +168,12 @@ func (s *Server) getGitHubToken(ctx context.Context, req *mcp.CallToolRequest, i
 	return mcpx.ProtoJSONResult(resp), nil, nil
 }
 
-const updateA2ATaskDescription = `Report the state of an A2A task (a2atask) you are serving. The ID is the a2a_task_id in the details of the A2A client's message. message is shown to the client and is required. Before you stop, report one of these for every a2atask you are serving:
+const updateA2ATaskDescription = `Report the state of an A2A task (a2atask) you are serving. Use it only for work that arrived as an A2A message: a message from an A2A client or from another agent's task whose details carry an a2a_task_id. If you have no such message you are serving no a2atask, and you never need this tool. The ID is that a2a_task_id. message is shown to the client, whoever sent the work, and is required. Before you stop, report one of these for every a2atask you are serving:
 
 - completed: the work is done. The message is the result.
 - failed: you tried and could not finish. This is a normal, honest outcome, and far better than claiming success or stopping silently. Say what you tried and what stopped you.
 - rejected: you won't do this work. Say why.
-- input-required: you need something from the client. The message is your question; the client's answer arrives as a new message from the A2A client.
+- input-required: you need something from the client. The message is your question; the client's answer arrives as a new message from the client.
 - waiting: you are not done, and you are stopping until something else happens, such as a PR merging. Say what you are waiting for. This counts for the current run only: every time you run, declare it again before you stop.`
 
 // a2aTaskStates maps update_a2a_task's states to the RPC's.
@@ -188,7 +186,7 @@ var a2aTaskStates = map[string]gritzv1.A2ATaskState{
 }
 
 type updateA2ATaskInput struct {
-	A2ATaskID string `json:"a2a_task_id" jsonschema:"The a2a_task_id from the details of the A2A client's message"`
+	A2ATaskID string `json:"a2a_task_id" jsonschema:"The a2a_task_id from the details of the client's message"`
 	State     string `json:"state" jsonschema:"completed, failed, rejected, input-required or waiting"`
 	Message   string `json:"message" jsonschema:"Shown to the client: the result, what you tried and what stopped you, why you won't do it, your question, or what you are waiting for"`
 }
@@ -221,10 +219,10 @@ func (s *Server) updateA2ATask(ctx context.Context, _ *mcp.CallToolRequest, inpu
 	return textResult("A2A task %s: %s", input.A2ATaskID, input.State), nil, nil
 }
 
-const sendA2AMessageDescription = `Hand work to another agent, as an A2A message. The agent works on it in its own task, and you do not wait for it: carry on, or stop. You are woken with an a2a status event, carrying the agent's message, when the work completes, fails, is rejected or canceled, or when the agent needs your input.
+const sendA2AMessageDescription = `Hand work to another agent, as an A2A message. The agent works on it in its own task, and you do not wait for it: carry on, or stop. You are woken with a message from the agent, marked with the A2A task's state and carrying its a2a_task_id, when the agent completes, fails or rejects the work, or needs your input (input-required). If the work ends without a word from the agent, because its task failed or someone canceled it, you are woken with an a2a status event instead.
 
-- To start work, pass agent_id (see list_a2a_agents) and message. The result names the new A2A task: keep its a2a_task_id.
-- To answer the agent's question, or to add to work that is still open, pass a2a_task_id and message.
+- To start work, pass agent_id and message. You can send only to the agents list_a2a_agents returns; if it returns none, you cannot use this tool. The result names the new A2A task: keep its a2a_task_id.
+- To answer the agent's question, or to add to work that is still open, pass a2a_task_id and message. It must be an A2A task you started: you cannot send to one you are serving, which you answer with update_a2a_task.
 - To follow up on work that has ended, pass agent_id, message and the earlier A2A task's context_id: the new A2A task goes to the task that did the earlier work, which still has its context.
 
 The agent only knows what your messages say. If you are yourself serving an A2A task (update_a2a_task), report waiting on it before you stop to wait for the agent.`
@@ -237,7 +235,7 @@ func (s *Server) listA2AAgents(ctx context.Context, _ *mcp.CallToolRequest, _ li
 		return mcpx.ErrorResult("failed to list a2a agents: %v", err), nil, nil
 	}
 	if len(resp.GetAgents()) == 0 {
-		return textResult("There are no agents you can send A2A messages to."), nil, nil
+		return textResult("There are no agents you can send A2A messages to: your agent's list of agents it can call is empty."), nil, nil
 	}
 	return mcpx.ProtoJSONResult(resp), nil, nil
 }
@@ -261,7 +259,7 @@ func (s *Server) sendA2AMessage(ctx context.Context, _ *mcp.CallToolRequest, inp
 		return mcpx.ErrorResult("failed to send a2a message: %v", err), nil, nil
 	}
 	t := resp.GetA2ATask()
-	return textResult("Message sent. a2a_task_id: %s, context_id: %s. You will be woken with an a2a status event when the agent needs your input or the A2A task ends.", t.GetId(), t.GetContextId()), nil, nil
+	return textResult("Message sent. a2a_task_id: %s, context_id: %s. You will be woken with the agent's message when it needs your input or finishes, or with an a2a status event if the A2A task ends without one.", t.GetId(), t.GetContextId()), nil, nil
 }
 
 type cancelA2ATaskInput struct {

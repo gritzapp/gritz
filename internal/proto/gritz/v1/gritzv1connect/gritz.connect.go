@@ -245,8 +245,10 @@ type GritzServiceClient interface {
 	ListA2AAgents(context.Context, *v1.ListA2AAgentsRequest) (*v1.ListA2AAgentsResponse, error)
 	// SendA2AMessage sends a message from the calling task to another agent
 	// of its org, as an A2A client would: it starts an A2A task, or continues
-	// one the calling task started. The calling task is woken with an a2a
-	// status event when the A2A task needs input or ends. Called by the
+	// one the calling task started. The message is recorded on the calling
+	// task's timeline. The calling task is woken when the A2A task needs
+	// input or ends: with a message from the agent's task when the agent
+	// reported it, and with an a2a status event otherwise. Called by the
 	// `send_a2a_message` tool.
 	SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error)
 	// CancelA2ACall cancels an A2A task the calling task started. Called by
@@ -269,12 +271,12 @@ type GritzServiceClient interface {
 	// a task's run started, stopped or failed.
 	SubmitRunnerEvents(context.Context, *v1.SubmitRunnerEventsRequest) (*v1.SubmitRunnerEventsResponse, error)
 	// Called by the runner before it starts a task's sandbox, to get the token the
-	// sandbox calls the API with. The token can read and update only that task,
-	// plus the requested capabilities.
+	// sandbox calls the API with. The token can read and update only that task
+	// and act as it on A2A tasks, plus the requested capabilities.
 	CreateTaskToken(context.Context, *v1.CreateTaskTokenRequest) (*v1.CreateTaskTokenResponse, error)
 	// Called by the runner before it starts a task's run, to get what the run's
 	// spec needs from the server: the token the sandbox calls the API with, as
-	// CreateTaskToken returns it, and the task's variables.
+	// CreateTaskToken returns it, and the task's variables and features.
 	GetRunSpecInputs(context.Context, *v1.GetRunSpecInputsRequest) (*v1.GetRunSpecInputsResponse, error)
 	// Called by the runner when it starts, to register the workspaces it serves.
 	// Replaces the workspaces registered before for the same runner.
@@ -1410,8 +1412,10 @@ type GritzServiceHandler interface {
 	ListA2AAgents(context.Context, *v1.ListA2AAgentsRequest) (*v1.ListA2AAgentsResponse, error)
 	// SendA2AMessage sends a message from the calling task to another agent
 	// of its org, as an A2A client would: it starts an A2A task, or continues
-	// one the calling task started. The calling task is woken with an a2a
-	// status event when the A2A task needs input or ends. Called by the
+	// one the calling task started. The message is recorded on the calling
+	// task's timeline. The calling task is woken when the A2A task needs
+	// input or ends: with a message from the agent's task when the agent
+	// reported it, and with an a2a status event otherwise. Called by the
 	// `send_a2a_message` tool.
 	SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error)
 	// CancelA2ACall cancels an A2A task the calling task started. Called by
@@ -1434,12 +1438,12 @@ type GritzServiceHandler interface {
 	// a task's run started, stopped or failed.
 	SubmitRunnerEvents(context.Context, *v1.SubmitRunnerEventsRequest) (*v1.SubmitRunnerEventsResponse, error)
 	// Called by the runner before it starts a task's sandbox, to get the token the
-	// sandbox calls the API with. The token can read and update only that task,
-	// plus the requested capabilities.
+	// sandbox calls the API with. The token can read and update only that task
+	// and act as it on A2A tasks, plus the requested capabilities.
 	CreateTaskToken(context.Context, *v1.CreateTaskTokenRequest) (*v1.CreateTaskTokenResponse, error)
 	// Called by the runner before it starts a task's run, to get what the run's
 	// spec needs from the server: the token the sandbox calls the API with, as
-	// CreateTaskToken returns it, and the task's variables.
+	// CreateTaskToken returns it, and the task's variables and features.
 	GetRunSpecInputs(context.Context, *v1.GetRunSpecInputsRequest) (*v1.GetRunSpecInputsResponse, error)
 	// Called by the runner when it starts, to register the workspaces it serves.
 	// Replaces the workspaces registered before for the same runner.

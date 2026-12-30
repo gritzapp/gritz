@@ -53,6 +53,12 @@ type A2ATask struct {
 	FirstMessage  string
 	State         A2ATaskState
 	StatusMessage string
+	// Reported is whether State and StatusMessage are the agent's own report
+	// (Report), rather than the server's doing (SetState): the agent's task
+	// failed or was archived, it stopped without reporting, or someone
+	// canceled the a2atask. A caller task reads the first as a message from
+	// the agent, and the second as an event.
+	Reported bool
 	// StatusMessageID is the A2A messageId of StatusMessage, new with each
 	// message; uuid.Nil while StatusMessage is empty.
 	StatusMessageID uuid.UUID
@@ -66,8 +72,15 @@ type A2ATask struct {
 	UpdatedAt  time.Time
 }
 
-// SetState moves the a2atask to state with a status message, as the agent or
-// the server reporting an outcome. It clears the wait and resets the
+// Report moves the a2atask to state with the agent's status message, as
+// SetState does, and marks them as the agent's own.
+func (t *A2ATask) Report(state A2ATaskState, message string) {
+	t.SetState(state, message)
+	t.Reported = true
+}
+
+// SetState moves the a2atask to state with a status message, as the server
+// recording an outcome nobody reported. It clears the wait and resets the
 // stop-check count: a report is what the stop check waits for. An a2atask
 // with a caller then owes it a notice of the state. It panics on a terminal
 // a2atask, and for working, which only Wait and Resume enter.
@@ -80,6 +93,7 @@ func (t *A2ATask) SetState(state A2ATaskState, message string) {
 	t.setStatusMessage(message)
 	t.WaitingRun = 0
 	t.StopChecks = 0
+	t.Reported = false
 	t.NotifyCaller = t.CallerTaskID != 0
 }
 
@@ -115,6 +129,7 @@ func (t *A2ATask) Wait(run int64, reason string) {
 	t.setStatusMessage(reason)
 	t.WaitingRun = run
 	t.StopChecks = 0
+	t.Reported = false
 	t.NotifyCaller = false
 }
 
@@ -128,6 +143,7 @@ func (t *A2ATask) Resume() {
 	t.setStatusMessage("")
 	t.WaitingRun = 0
 	t.StopChecks = 0
+	t.Reported = false
 	t.NotifyCaller = false
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/model"
@@ -27,7 +26,7 @@ func (s *Service) Update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 		panic("a2aservice: Update to " + string(state))
 	}
 	return s.update(ctx, orgID, taskID, id, func(_ *model.Task, t *model.A2ATask) {
-		t.SetState(state, message)
+		t.Report(state, message)
 	})
 }
 
@@ -41,8 +40,9 @@ func (s *Service) Wait(ctx context.Context, orgID, taskID int64, id uuid.UUID, r
 }
 
 // update locks the task, then the a2atask, checks the task may change it,
-// applies f, writes it and records the report on the task's timeline. The
-// task's row is locked first, as everywhere.
+// applies f, writes it and records the report on the task's timeline, as a
+// message to the a2atask's client. The task's row is locked first, as
+// everywhere.
 func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID, f func(task *model.Task, t *model.A2ATask)) error {
 	return s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
 		task, err := s.store.GetTaskForUpdate(ctx, tx.SQL(), taskID, orgID)
@@ -50,14 +50,17 @@ func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 			return fmt.Errorf("lock task %d: %w", taskID, err)
 		}
 		t, err := s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), id, orgID)
+		// One answer for an a2atask that doesn't exist and one of another
+		// task: a task learns nothing of work that isn't its own.
+		notServing := fmt.Errorf("task %d is not serving an A2A task %s: %w", taskID, id, ErrNotFound)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+			return notServing
 		}
 		if err != nil {
 			return err
 		}
 		if t.TaskID != task.ID {
-			return ErrNotFound
+			return notServing
 		}
 		if t.State.IsTerminal() {
 			return fmt.Errorf("a2a task is %s: %w", t.State, ErrTerminal)
@@ -66,33 +69,15 @@ func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 		if err := s.save(ctx, tx, t); err != nil {
 			return err
 		}
-		// The report is a message from the task, like a reply: it doesn't
-		// wake the task and isn't in its agent's brief.
+		// The report is a message from the task to the a2atask's client.
 		state := string(t.State)
 		if t.WaitingRun != 0 {
 			state = "waiting"
 		}
-		if err := s.store.CreateEvent(ctx, tx.SQL(), &model.Event{
-			TaskID: task.ID,
-			OrgID:  orgID,
-			Payload: &model.MessagePayload{
-				Text:  t.StatusMessage,
-				Actor: model.TaskActor,
-				Details: map[string]string{
-					"a2a_task_id": t.ID.String(),
-					"context_id":  t.ContextID,
-					"state":       state,
-				},
-			},
-		}); err != nil {
-			return fmt.Errorf("record report on a2a task %s: %w", t.ID, err)
+		client, err := s.client(ctx, tx.SQL(), t)
+		if err != nil {
+			return err
 		}
-		tx.Notify(model.Notification{
-			Type:      "change",
-			Resources: []model.NotificationResource{{Action: "appended", Type: "task_events", ID: task.ID}},
-			OrgID:     orgID,
-			Time:      time.Now(),
-		})
-		return nil
+		return s.say(ctx, tx, task.ID, t, client, t.StatusMessage, state)
 	})
 }

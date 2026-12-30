@@ -52,12 +52,13 @@ func TestCreateTaskToken(t *testing.T) {
 	)
 }
 
-// TestCreateTaskToken_InvalidCapability asserts an unknown capability is refused, and so are
-// "a2a" and "a2a_call", which only the server grants.
+// TestCreateTaskToken_InvalidCapability asserts an unknown capability is
+// refused, "a2a" and "a2a_call" included: every task has the A2A tools, and no
+// capability grants them.
 func TestCreateTaskToken_InvalidCapability(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, nil)
-	for _, capability := range []string{"bogus", agentauth.CapabilityA2A, agentauth.CapabilityA2ACall} {
+	for _, capability := range []string{"bogus", "a2a", "a2a_call"} {
 		t.Run(capability, func(t *testing.T) {
 			t.Parallel()
 			// Arrange

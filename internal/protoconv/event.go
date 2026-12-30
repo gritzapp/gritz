@@ -33,6 +33,9 @@ func EventToProto(e *model.Event) *gritzv1.Event {
 			Actor:   actorToProto(p.Actor),
 			Details: p.Details,
 		}}
+		if p.To != (model.Actor{}) {
+			pb.GetMessage().To = actorToProto(p.To)
+		}
 	case *model.LinkPayload:
 		pb.Payload = &gritzv1.Event_Link{Link: &gritzv1.LinkPayload{
 			LinkId:    p.LinkID,
@@ -97,6 +100,7 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 		return &model.MessagePayload{
 			Text:    arm.Message.Text,
 			Actor:   actorFromProto(arm.Message.Actor),
+			To:      actorFromProto(arm.Message.To),
 			Details: arm.Message.Details,
 		}
 	case *gritzv1.Event_Lifecycle:
@@ -132,12 +136,12 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 
 // actorToProto converts an Actor to its protobuf representation.
 func actorToProto(a model.Actor) *gritzv1.Actor {
-	return &gritzv1.Actor{Kind: a.Kind, Name: a.Name}
+	return &gritzv1.Actor{Kind: a.Kind, Name: a.Name, TaskId: a.TaskID}
 }
 
 func actorFromProto(pb *gritzv1.Actor) model.Actor {
 	if pb == nil {
 		return model.Actor{}
 	}
-	return model.Actor{Kind: pb.Kind, Name: pb.Name}
+	return model.Actor{Kind: pb.Kind, Name: pb.Name, TaskID: pb.TaskId}
 }

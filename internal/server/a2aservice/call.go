@@ -60,9 +60,10 @@ func (s *Service) callable(ctx context.Context, tx pgx.Tx, task *model.Task) ([]
 	return agent.A2AAgents, nil
 }
 
-// Call sends the caller's message as an A2A client's, and returns the
-// a2atask, whose caller is told by an a2a status event that wakes it when
-// the a2atask needs input or ends for any reason (see Worker).
+// Call sends the caller's message to the agent's task as an A2A client's,
+// from the caller's agent and task, records it on the caller's own timeline,
+// and returns the a2atask. The caller is told, and woken, when the a2atask
+// needs input or ends for any reason (see Worker).
 //
 // A message to an a2atask the caller started goes to its gritz task, which
 // it resumes. It needs nothing of the agents' settings: work under way is
@@ -81,8 +82,8 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 		if err != nil {
 			return nil, err
 		}
-		// The caller's row isn't locked: the message writes nothing that
-		// names it, and if the caller is archived meanwhile, the a2atask is
+		// continueTask locks the caller's row, to write the message to its
+		// timeline. If the caller is archived meanwhile, the a2atask is
 		// canceled under its row lock, where continueTask checks it again.
 		return s.continueTask(ctx, t, c.Message)
 	}
@@ -107,13 +108,14 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 		if err != nil {
 			return nil, err
 		}
+		notListed := fmt.Errorf("agent %d is not on the list of agents the agent of task %d can call: %w", c.AgentID, caller.ID, ErrNotCallable)
 		if !slices.Contains(allowed, c.AgentID) {
-			return nil, ErrNotCallable
+			return nil, notListed
 		}
 		agent, err := s.store.GetAgent(ctx, tx.SQL(), c.OrgID, c.AgentID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Deleted since it was listed.
-			return nil, ErrNotCallable
+			return nil, notListed
 		}
 		if err != nil {
 			return nil, fmt.Errorf("agent %d: %w", c.AgentID, err)
@@ -124,7 +126,7 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 		}
 		if err := s.start(ctx, tx, agent, t); err != nil {
 			if errors.Is(err, taskservice.ErrAgentDeleted) {
-				return nil, ErrNotCallable
+				return nil, notListed
 			}
 			return nil, err
 		}
@@ -147,12 +149,18 @@ func (s *Service) CancelCall(ctx context.Context, orgID, taskID int64, id uuid.U
 // getCall returns the a2atask id that the task taskID started, read without
 // a lock, or ErrNotFound. An a2atask's caller never changes.
 func (s *Service) getCall(ctx context.Context, orgID, taskID int64, id uuid.UUID) (*model.A2ATask, error) {
+	// One answer for an a2atask that doesn't exist and one of another
+	// client: a task learns nothing of work that isn't its own.
+	notStarted := fmt.Errorf("task %d did not start an A2A task %s: %w", taskID, id, ErrNotFound)
 	t, err := s.get(ctx, orgID, id)
+	if errors.Is(err, ErrNotFound) {
+		return nil, notStarted
+	}
 	if err != nil {
 		return nil, err
 	}
 	if t.CallerTaskID != taskID {
-		return nil, ErrNotFound
+		return nil, notStarted
 	}
 	return t, nil
 }

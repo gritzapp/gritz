@@ -907,10 +907,12 @@ func TestA2AUpdateTask_Denied(t *testing.T) {
 		code   connect.Code
 	}{
 		{
-			name:   "A2A off",
+			// Every task's token can call UpdateA2ATask, whatever its
+			// agent's A2A setting: what it serves decides.
+			name:   "a task of an agent with A2A off, not responsible",
 			client: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: off.ID}).Client,
 			req:    &gritzv1.UpdateA2ATaskRequest{TaskId: off.ID, A2ATaskId: string(created.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Done."},
-			code:   connect.CodePermissionDenied,
+			code:   connect.CodeNotFound,
 		},
 		{
 			name:   "another task's token",
@@ -1051,16 +1053,19 @@ func TestA2ATaskFailed(t *testing.T) {
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Waiting for CI.",
 				Actor:   &gritzv1.Actor{Kind: "task"},
+				To:      &gritzv1.Actor{Kind: "a2a"},
 				Details: map[string]string{"a2a_task_id": string(waiting.ID), "context_id": "c-1", "state": "waiting"},
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Which tests?",
 				Actor:   &gritzv1.Actor{Kind: "task"},
+				To:      &gritzv1.Actor{Kind: "a2a"},
 				Details: map[string]string{"a2a_task_id": string(question.ID), "context_id": "c-1", "state": "input-required"},
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Docs fixed.",
 				Actor:   &gritzv1.Actor{Kind: "task"},
+				To:      &gritzv1.Actor{Kind: "a2a"},
 				Details: map[string]string{"a2a_task_id": string(done.ID), "context_id": "c-1", "state": "completed"},
 			}}},
 		},

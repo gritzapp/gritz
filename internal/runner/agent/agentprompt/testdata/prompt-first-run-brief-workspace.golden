@@ -4,7 +4,7 @@
 - Task: https://gritz.dev/ui/tasks/1302?org=12
 
 ## How to work this task
-If you have questions, problems, or take no action, respond where the most recent message or event came from: on the platform at its url, or with gritz:update_a2a_task for a message from an A2A client.
+If you have questions, problems, or take no action, respond where the most recent message or event came from: on the platform at its url, or with gritz:update_a2a_task for work an A2A client or another agent sent you.
 Sign every PR body, issue, and comment you create on an external platform. Where Markdown images render (e.g. GitHub), use this badge: `[![gritz task 1302](https://img.shields.io/endpoint?url=https://gritz.dev/badge/1302.json)](https://gritz.dev/ui/tasks/1302?org=12)`. Otherwise, use a plain link: `gritz task 1302: https://gritz.dev/ui/tasks/1302?org=12`.
 When you create a resource (PR, issue, comment), record it with gritz:create_link and the link kind of your agent that fits it, so you receive replies, even after the task is complete. Every link needs a kind.
 Your agent's link kinds (kind: link type, claim — description):

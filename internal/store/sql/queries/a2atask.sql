@@ -13,7 +13,7 @@ FOR UPDATE;
 -- name: UpdateA2ATask :one
 UPDATE a2a_tasks
 SET state = $2, status_message = $3, status_message_id = $4,
-    waiting_run = $5, stop_checks = $6, notify_caller = $7, updated_at = now()
+    waiting_run = $5, stop_checks = $6, notify_caller = $7, reported = $8, updated_at = now()
 WHERE id = $1
 RETURNING updated_at;
 
@@ -29,12 +29,6 @@ WHERE (task_id = sqlc.arg(task_id)::bigint OR caller_task_id = sqlc.arg(task_id)
   AND state IN ('working', 'input-required')
 ORDER BY id
 FOR UPDATE;
-
--- name: GetTaskA2ARoles :one
--- Whether a task is responsible for any a2atask, and whether it started any.
-SELECT
-    EXISTS (SELECT 1 FROM a2a_tasks s WHERE s.task_id = sqlc.arg(task_id)::bigint)::boolean AS serves,
-    EXISTS (SELECT 1 FROM a2a_tasks c WHERE c.caller_task_id = sqlc.arg(task_id)::bigint)::boolean AS calls;
 
 -- name: ListOpenA2ATasksForUpdate :many
 -- The state list is idx_a2a_tasks_open's predicate, so the index serves it.
@@ -78,6 +72,7 @@ WHERE a2a_tasks.org_id = sqlc.arg(org_id)
   AND (sqlc.arg(task_id)::bigint = 0 OR a2a_tasks.task_id = sqlc.arg(task_id)::bigint)
   AND (sqlc.arg(agent_id)::bigint = 0 OR a2a_tasks.agent_id = sqlc.arg(agent_id)::bigint)
   AND (sqlc.arg(caller_task_id)::bigint = 0 OR a2a_tasks.caller_task_id = sqlc.arg(caller_task_id)::bigint)
+  AND (sqlc.arg(related_task_id)::bigint = 0 OR a2a_tasks.task_id = sqlc.arg(related_task_id)::bigint OR a2a_tasks.caller_task_id = sqlc.arg(related_task_id)::bigint)
   AND (sqlc.arg(context_id)::text = '' OR a2a_tasks.context_id = sqlc.arg(context_id)::text)
   AND (
     NOT sqlc.arg(use_cursor)::bool

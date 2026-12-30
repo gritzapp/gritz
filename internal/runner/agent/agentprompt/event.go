@@ -106,17 +106,25 @@ func renderDetails(details map[string]string) string {
 
 // messageHeading names a message event by its actor: "Message from alice"
 // (user), "Message from trigger" (router), "Message from A2A client",
-// "Message" for the unspecified actor, and "Reply" for a message from the
-// task itself.
+// `Message from agent "reviewer" (task #7)` (a task on the other side of an
+// A2A task), "Message" for the unspecified actor, and "Reply" for a message
+// from the task itself. A report from an agent the task called, whose details
+// carry the state it reported, has the state after the name: "[A2A task
+// completed]".
 func messageHeading(event *gritzv1.Event) string {
 	p := protoconv.EventPayloadFromProto(event).(*model.MessagePayload)
 	if !p.Inbound() {
 		return "Reply"
 	}
-	if l := p.Actor.Label(); l != "" {
-		return "Message from " + l
+	l := p.Actor.Label()
+	if l == "" {
+		return "Message"
 	}
-	return "Message"
+	heading := "Message from " + l
+	if state := p.Details["state"]; state != "" && p.Actor.Kind == model.ActorKindA2A {
+		heading += " [A2A task " + state + "]"
+	}
+	return heading
 }
 
 // lifecycleSummary renders a lifecycle event's human-readable summary line

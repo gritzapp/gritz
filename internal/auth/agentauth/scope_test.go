@@ -40,30 +40,14 @@ func TestScopes_GitHubToken(t *testing.T) {
 	assert.Assert(t, !scopes.Allow(authscope.OpTaskRead, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
 }
 
+// TestScopes_A2A asserts every task token can update and call A2A tasks as
+// its own task, while it is unarchived, and as no other task.
 func TestScopes_A2A(t *testing.T) {
-	scopes := Scopes(ScopeOptions{
-		TaskID:       42,
-		Capabilities: []string{CapabilityA2A},
-	})
+	scopes := Scopes(ScopeOptions{TaskID: 42})
 
-	// a2a_task.update as the task itself, while it is unarchived.
-	assert.Assert(t, scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(42), authscope.WithTaskArchived(false)))
-	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(42), authscope.WithTaskArchived(true)))
-	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskUpdate, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
-	assert.Assert(t, !Scopes(ScopeOptions{TaskID: 42}).AllowOp(authscope.OpA2ATaskUpdate))
-}
-
-func TestScopes_A2ACall(t *testing.T) {
-	scopes := Scopes(ScopeOptions{
-		TaskID:       42,
-		Capabilities: []string{CapabilityA2ACall},
-	})
-
-	// a2a_task.call as the task itself, while it is unarchived, and no
-	// a2a_task.update with it.
-	assert.Assert(t, scopes.Allow(authscope.OpA2ATaskCall, authscope.WithTaskID(42), authscope.WithTaskArchived(false)))
-	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskCall, authscope.WithTaskID(42), authscope.WithTaskArchived(true)))
-	assert.Assert(t, !scopes.Allow(authscope.OpA2ATaskCall, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
-	assert.Assert(t, !scopes.AllowOp(authscope.OpA2ATaskUpdate))
-	assert.Assert(t, !Scopes(ScopeOptions{TaskID: 42}).AllowOp(authscope.OpA2ATaskCall))
+	for _, op := range [][]string{authscope.OpA2ATaskUpdate, authscope.OpA2ATaskCall} {
+		assert.Assert(t, scopes.Allow(op, authscope.WithTaskID(42), authscope.WithTaskArchived(false)))
+		assert.Assert(t, !scopes.Allow(op, authscope.WithTaskID(42), authscope.WithTaskArchived(true)))
+		assert.Assert(t, !scopes.Allow(op, authscope.WithTaskID(99), authscope.WithTaskArchived(false)))
+	}
 }

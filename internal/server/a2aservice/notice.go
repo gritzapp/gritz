@@ -95,8 +95,10 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[NoticeArgs]) error {
 	})
 }
 
-// noticeCaller tells the a2atask's caller task of its state, as an a2a status
-// event that wakes it, if the caller is still owed that.
+// noticeCaller tells the a2atask's caller task of its state, and wakes it, if
+// the caller is still owed that. What the agent reported (model.A2ATask.Reported)
+// is a message from the agent's task, with the state in its details. An end
+// nobody wrote a message for is an a2a status event.
 //
 // The notice is of the state the a2atask is in now, read under its lock, not
 // the one that enqueued the job: of two jobs for one a2atask, whichever runs
@@ -129,11 +131,22 @@ func (s *Service) noticeCaller(ctx context.Context, tx *taskservice.Tx, orgID in
 		return nil
 	}
 	if !caller.Archived {
-		ev, err := s.statusEvent(ctx, tx, t)
+		from, err := s.responsible(ctx, tx.SQL(), t)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Attach(ctx, taskservice.Ref{ID: caller.ID, OrgID: orgID}, ev, true); err != nil {
+		ref := taskservice.Ref{ID: caller.ID, OrgID: orgID}
+		if t.Reported {
+			d := details(t)
+			d["state"] = string(t.State)
+			_, err = tx.Update(ctx, taskservice.Actor{Actor: from}, ref, taskservice.UpdateParams{
+				AddMessages: []taskservice.Message{{Text: t.StatusMessage, Details: d}},
+				Start:       true,
+			})
+		} else {
+			_, err = tx.Attach(ctx, ref, statusEvent(t, from), true)
+		}
+		if err != nil {
 			return fmt.Errorf("notify task %d: %w", caller.ID, err)
 		}
 	}
@@ -141,46 +154,35 @@ func (s *Service) noticeCaller(ctx context.Context, tx *taskservice.Tx, orgID in
 	return s.store.ClearA2ATaskNotifyCaller(ctx, tx.SQL(), t.ID)
 }
 
-// statusEvent is the event that tells t's caller of its state. Its
-// description says what happened and, for a question, how to answer; its
-// data is the agent's or the server's status message.
-func (s *Service) statusEvent(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask) (*model.ExternalPayload, error) {
-	// The agent may be deleted since: a2atasks keep their agent's ID.
-	name := fmt.Sprintf("agent %d", t.AgentID)
-	agent, err := s.store.GetAgent(ctx, tx.SQL(), t.OrgID, t.AgentID)
-	switch {
-	case err == nil:
-		name = fmt.Sprintf("agent %q", agent.Name)
-	case !errors.Is(err, pgx.ErrNoRows):
-		return nil, fmt.Errorf("agent %d: %w", t.AgentID, err)
+// statusEvent is the event that tells t's caller that t ended without a
+// report from its agent, whose task is from: the server failed it, or someone
+// other than the caller canceled it. Its description says what happened, and
+// its data is the server's status message.
+func statusEvent(t *model.A2ATask, from model.Actor) *model.ExternalPayload {
+	if t.Reported {
+		panic("a2aservice: a status event of a reported a2atask")
 	}
 	var description string
 	switch t.State {
-	case model.A2ATaskStateInputRequired:
-		description = fmt.Sprintf("The A2A task you sent %s needs your input: answer with send_a2a_message and this a2a_task_id", name)
-	case model.A2ATaskStateCompleted:
-		description = fmt.Sprintf("The A2A task you sent %s completed", name)
 	case model.A2ATaskStateFailed:
-		description = fmt.Sprintf("The A2A task you sent %s failed", name)
-	case model.A2ATaskStateRejected:
-		description = fmt.Sprintf("The A2A task you sent %s was rejected", name)
+		description = fmt.Sprintf("The A2A task you sent %s failed", from.Label())
 	case model.A2ATaskStateCanceled:
-		description = fmt.Sprintf("The A2A task you sent %s was canceled by someone else", name)
+		description = fmt.Sprintf("The A2A task you sent %s was canceled by someone else", from.Label())
 	default:
-		panic("a2aservice: a notice of a " + string(t.State) + " a2atask")
+		panic("a2aservice: a status event of a " + string(t.State) + " a2atask")
 	}
+	d := details(t)
+	d["agent_id"] = strconv.FormatInt(t.AgentID, 10)
+	d["agent_name"] = from.Name
+	d["task_id"] = strconv.FormatInt(t.TaskID, 10)
+	d["state"] = string(t.State)
 	return &model.ExternalPayload{
 		Source:      Source,
 		EventType:   EventTypeStatus,
 		Description: description,
 		Data:        t.StatusMessage,
-		Details: map[string]string{
-			"a2a_task_id": t.ID.String(),
-			"context_id":  t.ContextID,
-			"agent_id":    strconv.FormatInt(t.AgentID, 10),
-			"state":       string(t.State),
-		},
-	}, nil
+		Details:     d,
+	}
 }
 
 // noticeTask adds the cancel event to the responsible task of an a2atask

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/agentauth"
@@ -45,37 +44,16 @@ func (s *Server) CreateTaskToken(ctx context.Context, req *gritzv1.CreateTaskTok
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	// The A2A capabilities, which ValidCapability refused in the request,
-	// follow the work and not the agents' settings alone: a task that is
-	// responsible for an a2atask can report on it, and one that started an
-	// a2atask can answer and cancel it, whatever became of the settings
-	// that let the a2atask be. The agent's list lets a task that hasn't
-	// called yet start.
-	capabilities := slices.Clone(req.Capabilities)
-	agent, err := s.store.GetAgent(ctx, nil, task.OrgID, task.AgentID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("agent %d: %w", task.AgentID, err))
-	}
-	serves, calls, err := s.store.GetTaskA2ARoles(ctx, nil, task.ID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if serves {
-		capabilities = append(capabilities, agentauth.CapabilityA2A)
-	}
-	if calls || len(agent.A2AAgents) > 0 {
-		capabilities = append(capabilities, agentauth.CapabilityA2ACall)
-	}
 	// The runner cannot widen the sandbox: the task identity comes from the row,
 	// only the capability flags come from the request.
 	scopes := agentauth.Scopes(agentauth.ScopeOptions{
 		TaskID:       task.ID,
-		Capabilities: capabilities,
+		Capabilities: req.Capabilities,
 	})
 	token, err := apiauth.SignAppToken(s.appKey, apiauth.NewTaskTokenClaims(task.OrgID, task.ID, scopes))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "task token minted")
-	return &gritzv1.CreateTaskTokenResponse{Token: token, Capabilities: capabilities}, nil
+	return &gritzv1.CreateTaskTokenResponse{Token: token}, nil
 }

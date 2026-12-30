@@ -183,3 +183,46 @@ func TestA2ATaskNotifyCaller(t *testing.T) {
 		})
 	}
 }
+
+func TestA2ATaskReport(t *testing.T) {
+	t.Parallel()
+	// Arrange - a working a2atask of a caller.
+	a := &model.A2ATask{TaskID: 7, CallerTaskID: 5, State: model.A2ATaskStateWorking}
+
+	// Act - the agent asks a question, and the server then fails the
+	// a2atask.
+	a.Report(model.A2ATaskStateInputRequired, "Which branch?")
+	reported := *a
+	a.SetState(model.A2ATaskStateFailed, "the gritz task working on this failed")
+
+	// Assert - only the agent's own words are marked as its report, and the
+	// caller is owed a notice of both.
+	assert.DeepEqual(t, &reported, &model.A2ATask{
+		TaskID:        7,
+		CallerTaskID:  5,
+		State:         model.A2ATaskStateInputRequired,
+		StatusMessage: "Which branch?",
+		Reported:      true,
+		NotifyCaller:  true,
+	}, cmpopts.IgnoreFields(model.A2ATask{}, "StatusMessageID"))
+	assert.DeepEqual(t, a, &model.A2ATask{
+		TaskID:        7,
+		CallerTaskID:  5,
+		State:         model.A2ATaskStateFailed,
+		StatusMessage: "the gritz task working on this failed",
+		NotifyCaller:  true,
+	}, cmpopts.IgnoreFields(model.A2ATask{}, "StatusMessageID"))
+}
+
+func TestA2ATaskResume_ClearsReported(t *testing.T) {
+	t.Parallel()
+	// Arrange - the agent asked a question.
+	a := &model.A2ATask{TaskID: 7, CallerTaskID: 5, State: model.A2ATaskStateWorking}
+	a.Report(model.A2ATaskStateInputRequired, "Which branch?")
+
+	// Act - the caller answers.
+	a.Resume()
+
+	// Assert
+	assert.DeepEqual(t, a, &model.A2ATask{TaskID: 7, CallerTaskID: 5, State: model.A2ATaskStateWorking})
+}

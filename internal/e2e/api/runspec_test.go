@@ -43,35 +43,36 @@ func TestGetRunSpecInputs(t *testing.T) {
 		Capabilities: []string{agentauth.CapabilityGitHubToken},
 	})
 
-	// Assert - the task's stored variables and features, the requested
-	// capabilities with "a2a_call" for its agent's a2a_agents, and a token
-	// the task can call the API with, the agents it may call included.
+	// Assert - the task's stored variables and features, and a token the
+	// task can call the API with, the agents it may call included.
 	assert.NilError(t, err)
 	assert.DeepEqual(t, resp.Variables, map[string]string{"JIRA_ISSUE": "APP-142", "BRANCH": "main"})
 	assert.DeepEqual(t, resp.Features, []string{"jira", "github"})
-	assert.DeepEqual(t, resp.Capabilities, []string{agentauth.CapabilityGitHubToken, agentauth.CapabilityA2ACall})
 	client := h.Server.Client(resp.Token)
 	_, err = client.GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: task.ID})
 	assert.NilError(t, err)
 	agents, err := client.ListA2AAgents(t.Context(), &gritzv1.ListA2AAgentsRequest{TaskId: task.ID})
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(agents.Agents, 1))
-	// It serves no a2atask, so it can't report on one.
+	// Every task's token can report on A2A tasks, but this task serves
+	// none.
 	_, err = client.UpdateA2ATask(t.Context(), &gritzv1.UpdateA2ATaskRequest{
 		TaskId:    task.ID,
 		A2ATaskId: "8d0b6f6e-0000-4000-8000-000000000000",
 		State:     gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED,
 		Message:   "Done.",
 	})
-	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied, "err: %v", err)
+	assert.Equal(t, connect.CodeOf(err), connect.CodeNotFound, "err: %v", err)
+	assert.ErrorContains(t, err, "is not serving an A2A task")
 }
 
-// TestGetRunSpecInputs_InvalidCapability asserts an unknown capability is refused, and so are
-// "a2a" and "a2a_call", which only the server grants.
+// TestGetRunSpecInputs_InvalidCapability asserts an unknown capability is
+// refused, "a2a" and "a2a_call" included: every task has the A2A tools, and no
+// capability grants them.
 func TestGetRunSpecInputs_InvalidCapability(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, nil)
-	for _, capability := range []string{"bogus", agentauth.CapabilityA2A, agentauth.CapabilityA2ACall} {
+	for _, capability := range []string{"bogus", "a2a", "a2a_call"} {
 		t.Run(capability, func(t *testing.T) {
 			t.Parallel()
 			// Arrange

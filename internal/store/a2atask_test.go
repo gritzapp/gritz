@@ -178,13 +178,14 @@ func TestUpdateA2ATask(t *testing.T) {
 	}
 	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
 	createdAt := a.CreatedAt
-	a.SetState(model.A2ATaskStateInputRequired, "Which branch?")
+	a.Report(model.A2ATaskStateInputRequired, "Which branch?")
 
 	// Act
 	err := s.UpdateA2ATask(t.Context(), nil, a)
 
-	// Assert - the state and message are written, the wait is NULL again,
-	// the first message stays, and only updated_at moves.
+	// Assert - the state and message are written, as the agent's report,
+	// the wait is NULL again, the first message stays, and only updated_at
+	// moves.
 	assert.NilError(t, err)
 	assert.Assert(t, a.UpdatedAt.After(createdAt))
 	got, err := s.GetA2ATask(t.Context(), nil, a.ID, org.OrgID)

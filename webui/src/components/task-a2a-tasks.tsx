@@ -1,65 +1,83 @@
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@connectrpc/connect-query'
-import { listA2ATasks } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
+import { getTask, listA2ATasks } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
 import type { A2ATask } from '@/gen/gritz/v1/gritz_pb'
 import { A2AStateBadge } from '@/components/a2a-state-badge'
 import { SectionLabel } from '@/components/agent-overview'
 import { AgentBadge } from '@/components/agent-select'
 import { useOrgId } from '@/hooks/use-org-id'
-import { A2A_REFETCH_INTERVAL, a2aTaskTitle } from '@/lib/a2a'
+import { A2A_REFETCH_INTERVAL, a2aRelation, a2aTaskTitle } from '@/lib/a2a'
+import type { A2ARelation } from '@/lib/a2a'
 import { cn } from '@/lib/utils'
 
 // The most A2A tasks ListA2ATasks returns in a page. The section shows one
-// page: a gritz task rarely serves or starts more.
+// page: a gritz task is rarely on a side of more.
 const PAGE_SIZE = 100
 
-// TaskA2ATasks is the task sidebar's section of the A2A tasks the task is
-// responsible for, with their current states, each opening its page. One that
-// another gritz task started links to that task. It renders nothing, divider
-// included, while the task has none. A2A tasks have no change notifications, so
-// it polls, as the A2A pages do.
+// TaskA2ATasks is the task sidebar's section of the A2A tasks the task is on
+// either side of, newest first: those it sent to other agents and those it is
+// serving, with their current states, each opening its page. A pill says what
+// the other side is to this task, and the card names it (see A2ATaskOtherSide).
+// It renders nothing, divider included, while the task has none. A2A tasks
+// have no change notifications, so it polls, as the A2A pages do.
 export function TaskA2ATasks({ taskId }: { taskId: bigint }) {
   const { data } = useQuery(
     listA2ATasks,
-    { taskId, pageSize: PAGE_SIZE },
+    { relatedTaskId: taskId, pageSize: PAGE_SIZE },
     { refetchInterval: A2A_REFETCH_INTERVAL },
   )
   return (
-    <A2ATaskSection title="A2A tasks">
+    <A2ATaskSection title="A2A">
       {data?.a2aTasks.map((a2aTask) => (
         <A2ATaskCard key={a2aTask.id} a2aTask={a2aTask}>
-          {a2aTask.callerTaskId !== 0n && (
-            <TaskLink taskId={a2aTask.callerTaskId}>
-              from task #{String(a2aTask.callerTaskId)}
-            </TaskLink>
-          )}
+          <A2ATaskOtherSide a2aTask={a2aTask} relation={a2aRelation(a2aTask, taskId)} />
         </A2ATaskCard>
       ))}
     </A2ATaskSection>
   )
 }
 
-// TaskSentA2ATasks is the task sidebar's section of the A2A tasks the task
-// started on other agents: each with the agent it went to and the gritz task
-// working on it. It renders and polls as TaskA2ATasks does.
-export function TaskSentA2ATasks({ taskId }: { taskId: bigint }) {
-  const { data } = useQuery(
-    listA2ATasks,
-    { callerTaskId: taskId, pageSize: PAGE_SIZE },
-    { refetchInterval: A2A_REFETCH_INTERVAL },
-  )
+const relationTitles: Record<A2ARelation, string> = {
+  child: 'This task sent it to another task',
+  parent: 'This task is serving it for another task',
+  client: 'This task is serving it for an outside A2A client',
+}
+
+// A2ATaskOtherSide is the pill of what the other side of an A2A task is to the
+// task whose sidebar this is, then that side's agent and task: the task doing
+// the work of a child, and the task that sent a parent's. A client is outside
+// gritz, and has neither.
+function A2ATaskOtherSide({ a2aTask, relation }: { a2aTask: A2ATask; relation: A2ARelation }) {
   return (
-    <A2ATaskSection title="Sent to other agents">
-      {data?.a2aTasks.map((a2aTask) => (
-        <A2ATaskCard key={a2aTask.id} a2aTask={a2aTask}>
+    <>
+      <span
+        title={relationTitles[relation]}
+        className="rounded border bg-background px-1.5 py-px text-[11px] leading-tight font-medium text-foreground"
+      >
+        {relation}
+      </span>
+      {relation === 'child' && (
+        <>
           <AgentBadge agentId={a2aTask.agentId} className="relative z-10 gap-1.5" />
-          {a2aTask.taskId !== 0n && (
-            <TaskLink taskId={a2aTask.taskId}>Task #{String(a2aTask.taskId)}</TaskLink>
-          )}
-        </A2ATaskCard>
-      ))}
-    </A2ATaskSection>
+          <TaskLink taskId={a2aTask.taskId} />
+        </>
+      )}
+      {relation === 'parent' && (
+        <>
+          <TaskAgentBadge taskId={a2aTask.callerTaskId} />
+          <TaskLink taskId={a2aTask.callerTaskId} />
+        </>
+      )}
+    </>
   )
+}
+
+// TaskAgentBadge is the agent of a gritz task, once the task is read: an A2A
+// task carries its caller task, but not that task's agent.
+function TaskAgentBadge({ taskId }: { taskId: bigint }) {
+  const { data } = useQuery(getTask, { id: taskId })
+  if (!data?.task) return null
+  return <AgentBadge agentId={data.task.agentId} className="relative z-10 gap-1.5" />
 }
 
 // A2ATaskSection is a titled list of A2A task cards under a divider, or nothing
@@ -124,18 +142,18 @@ function A2ATaskCard({ a2aTask, children }: { a2aTask: A2ATask; children?: React
   )
 }
 
-// TaskLink links to a gritz task from an A2A task card, above the card's own
-// link.
-function TaskLink({ taskId, children }: { taskId: bigint; children: React.ReactNode }) {
+// TaskLink links to a gritz task, by its number, from an A2A task card, above
+// the card's own link.
+function TaskLink({ taskId }: { taskId: bigint }) {
   const orgId = useOrgId()
   return (
     <Link
       to="/tasks/$id"
       params={{ id: String(taskId) }}
       search={{ org: orgId }}
-      className="relative z-10 hover:text-foreground hover:underline"
+      className="relative z-10 font-mono hover:text-foreground hover:underline"
     >
-      {children}
+      #{String(taskId)}
     </Link>
   )
 }

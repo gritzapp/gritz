@@ -50,8 +50,10 @@ service GritzService {
   rpc ListA2AAgents(ListA2AAgentsRequest) returns (ListA2AAgentsResponse);
   // SendA2AMessage sends a message from the calling task to another agent
   // of its org, as an A2A client would: it starts an A2A task, or continues
-  // one the calling task started. The calling task is woken with an a2a
-  // status event when the A2A task needs input or ends. Called by the
+  // one the calling task started. The message is recorded on the calling
+  // task's timeline. The calling task is woken when the A2A task needs
+  // input or ends: with a message from the agent's task when the agent
+  // reported it, and with an a2a status event otherwise. Called by the
   // `send_a2a_message` tool.
   rpc SendA2AMessage(SendA2AMessageRequest) returns (SendA2AMessageResponse);
   // CancelA2ACall cancels an A2A task the calling task started. Called by
@@ -74,12 +76,12 @@ service GritzService {
   // a task's run started, stopped or failed.
   rpc SubmitRunnerEvents(SubmitRunnerEventsRequest) returns (SubmitRunnerEventsResponse);
   // Called by the runner before it starts a task's sandbox, to get the token the
-  // sandbox calls the API with. The token can read and update only that task,
-  // plus the requested capabilities.
+  // sandbox calls the API with. The token can read and update only that task
+  // and act as it on A2A tasks, plus the requested capabilities.
   rpc CreateTaskToken(CreateTaskTokenRequest) returns (CreateTaskTokenResponse);
   // Called by the runner before it starts a task's run, to get what the run's
   // spec needs from the server: the token the sandbox calls the API with, as
-  // CreateTaskToken returns it, and the task's variables.
+  // CreateTaskToken returns it, and the task's variables and features.
   rpc GetRunSpecInputs(GetRunSpecInputsRequest) returns (GetRunSpecInputsResponse);
   // Called by the runner when it starts, to register the workspaces it serves.
   // Replaces the workspaces registered before for the same runner.
@@ -551,6 +553,9 @@ message ListA2ATasksRequest {
   string context_id = 5;
   // Only the A2A tasks this gritz task started; 0 for any.
   int64 caller_task_id = 6;
+  // Only the A2A tasks this gritz task is on either side of: those it is
+  // responsible for and those it started; 0 for any.
+  int64 related_task_id = 7;
 }
 
 message ListA2ATasksResponse {
@@ -686,10 +691,14 @@ message MessagePayload {
   string text = 1;
   Actor actor = 2;
   // Extra context defined by whoever wrote the message, shown on the task's
-  // timeline and in the agent's prompt. An A2A client's message (actor kind
-  // "a2a") sets `a2a_task_id` and `context_id`, and a report on an A2A task
-  // those and `state`; other messages set none.
+  // timeline and in the agent's prompt. A message of an A2A task, to or from
+  // its other side, sets `a2a_task_id` and `context_id`, and a report on the
+  // A2A task, sent or received, those and `state`; other messages set none.
   map<string, string> details = 3;
+  // Who a message from the task is addressed to: the other side of the A2A
+  // task it is about (actor kind "a2a"). Unset for a plain reply, and for
+  // every inbound message.
+  Actor to = 4;
 }
 
 // The link event is the timeline source of truth; the task_links row it mirrors
@@ -747,13 +756,21 @@ message LifecyclePayload {
   repeated string fields = 6;
 }
 
-// Actor identifies who wrote a message or caused a lifecycle event.
+// Actor identifies who wrote a message or caused a lifecycle event, or who a
+// message is addressed to.
 message Actor {
-  // One of "user", "router", "runner", "a2a" (an A2A client) or "task" (the
-  // task's own coding agent, the only kind whose messages are outbound). Empty for messages written as
-  // instructions before messages carried an actor; those are inbound.
+  // One of "user", "router", "runner", "a2a" (the other side of an A2A task)
+  // or "task" (the task's own coding agent, the only kind whose messages are
+  // outbound). Empty for messages written as instructions before messages
+  // carried an actor; those are inbound.
   string kind = 1;
-  string name = 2;  // The user's name for a user actor; empty otherwise.
+  // The user's name for a user actor, and the agent's name for an a2a actor
+  // that is a task; empty otherwise.
+  string name = 2;
+  // For an a2a actor, the task on the other side of the A2A task: the one
+  // that sent the work, or the one doing it. 0 for an outside A2A client,
+  // and for every other kind.
+  int64 task_id = 3;
 }
 
 // The TaskChange set, minus Woken, which splits into an external event plus the
@@ -847,10 +864,7 @@ message CreateTaskTokenRequest {
 
 message CreateTaskTokenResponse {
   string token = 1;
-  // The capabilities the token was minted with: the requested ones, "a2a"
-  // when the task is responsible for an A2A task, and "a2a_call" when its
-  // agent lists a2a_agents or the task has started an A2A task.
-  repeated string capabilities = 2;
+  reserved 2;  // Previously: capabilities (the server grants none of its own)
 }
 
 message GetRunSpecInputsRequest {
@@ -866,10 +880,7 @@ message GetRunSpecInputsResponse {
   // The task's features, by name. The runner merges them onto the workspace
   // in this order.
   repeated string features = 3;
-  // The capabilities the token was minted with, as in
-  // CreateTaskTokenResponse.capabilities. The runner gives them to the
-  // injected gritz MCP server.
-  repeated string capabilities = 4;
+  reserved 4;  // Previously: capabilities (the server grants none of its own)
 }
 
 // VariableDecl is a variable a workspace declares; see workspaces.yaml variables:.

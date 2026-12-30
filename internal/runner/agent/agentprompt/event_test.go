@@ -144,6 +144,32 @@ func TestRenderEvent(t *testing.T) {
 			golden: "event-message-a2a.golden",
 		},
 		{
+			name: "message from another agent's task",
+			event: &gritzv1.Event{
+				Id:        77,
+				CreatedAt: at(100),
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:    "Fix the bug in main.go.",
+					Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "orchestrator", TaskId: 41},
+					Details: map[string]string{"a2a_task_id": "6f1c0a52-0000-4000-8000-000000000000", "context_id": "c-1"},
+				}},
+			},
+			golden: "event-message-a2a-task.golden",
+		},
+		{
+			name: "report from an agent the task called",
+			event: &gritzv1.Event{
+				Id:        78,
+				CreatedAt: at(100),
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:    "Which file?",
+					Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "fixer", TaskId: 42},
+					Details: map[string]string{"a2a_task_id": "6f1c0a52-0000-4000-8000-000000000000", "context_id": "c-1", "state": "input-required"},
+				}},
+			},
+			golden: "event-message-a2a-report.golden",
+		},
+		{
 			name: "message from the runner",
 			event: &gritzv1.Event{
 				Id:        73,
