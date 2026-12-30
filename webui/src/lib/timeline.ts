@@ -40,9 +40,9 @@ export type TimelineItem =
       // Who wrote an inbound message: the user's name or "Trigger", or empty
       // for the unspecified actor.
       author: string
-      // Set when the message is about an A2A task: a client's message, or the
-      // agent's report on one.
-      a2a?: A2ARef
+      // Writer-defined key/value context copied from MessagePayload.details,
+      // e.g. the a2a_task_id of an A2A client's message.
+      details?: Record<string, string>
       wakes?: boolean
     }
   | {
@@ -60,9 +60,6 @@ export type TimelineItem =
       // The map is opaque to the UI: it is rendered as raw key/value pairs, with
       // no knowledge of any particular key.
       details?: Record<string, string>
-      // Set when the event is about an A2A task. Its raw details aren't shown
-      // then, and an event of source "a2a" is headed by a2aEventTitle.
-      a2a?: A2ARef
       // The event's type within its source, e.g. "issue_comment" or "cancel".
       type: string
       wakes?: boolean
@@ -90,24 +87,6 @@ export type TimelineItem =
       // Set on the event that disabled the link rather than created it.
       disabled: boolean
     }
-
-// A2ARef is the A2A task an event is about, read from the a2a_task_id in its
-// details.
-export type A2ARef = {
-  taskId: string
-  // The state the agent's report set, as written in its details ("waiting"
-  // for a wait), or empty for anything but a report. Details are free-form
-  // strings, so it may be any string.
-  state: string
-}
-
-// a2aRef reads the A2A task an event's details name, or undefined if they
-// name none. Only a message from the task carries a reported state.
-function a2aRef(details: Record<string, string>, report: boolean): A2ARef | undefined {
-  const taskId = details['a2a_task_id']
-  if (!taskId) return undefined
-  return { taskId, state: (report && details['state']) || '' }
-}
 
 // a2aEventTitle is the short title, for people, of an external event of source
 // "a2a" with the given type: the server writes their descriptions for the
@@ -310,15 +289,14 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
     switch (e.payload.case) {
       case 'message': {
         const v = e.payload.value
-        const inbound = v.actor?.kind !== 'task'
         items.push({
           kind: 'message',
           id,
           at,
           text: v.text,
-          inbound,
+          inbound: v.actor?.kind !== 'task',
           author: messageAuthor(v.actor),
-          a2a: a2aRef(v.details, !inbound),
+          details: Object.keys(v.details).length > 0 ? v.details : undefined,
           wakes: e.wake,
         })
         break
@@ -337,7 +315,6 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
           data: v.data || undefined,
           url: v.url || undefined,
           details: Object.keys(v.details).length > 0 ? v.details : undefined,
-          a2a: a2aRef(v.details, false),
           type: v.type,
           wakes: e.wake,
         })

@@ -149,51 +149,33 @@ describe('eventsToTimeline', () => {
 
     it("names the A2A client as a message's author", () => {
       const [item] = eventsToTimeline([message('a2a', { a2a_task_id: id, context_id: 'abc' })])
-      expect(item).toMatchObject({
-        kind: 'message',
-        inbound: true,
-        author: 'A2A client',
-        a2a: { taskId: id, state: '' },
-      })
+      expect(item).toMatchObject({ kind: 'message', inbound: true, author: 'A2A client' })
     })
 
-    it("reads the state of the agent's report, whatever it is", () => {
+    it("keeps a message's details as they are", () => {
       const items = eventsToTimeline([
         message('task', { a2a_task_id: id, state: 'waiting' }),
         message('task', { a2a_task_id: id, state: 'no-such-state' }),
         message('task', { a2a_task_id: id }),
+        message('user', {}),
       ])
-      expect(items.map((i) => i.kind === 'message' && i.a2a)).toEqual([
-        { taskId: id, state: 'waiting' },
-        { taskId: id, state: 'no-such-state' },
-        { taskId: id, state: '' },
-      ])
-    })
-
-    it('only takes a state from a report', () => {
-      const [item] = eventsToTimeline([message('user', { a2a_task_id: id, state: 'completed' })])
-      expect(item.kind === 'message' && item.a2a).toEqual({ taskId: id, state: '' })
-    })
-
-    it('leaves events without an a2a_task_id alone', () => {
-      const items = eventsToTimeline([
-        message('task', { state: 'completed' }),
-        external('github', 'issue_comment', { path: 'main.go' }),
-      ])
-      expect(items.map((i) => (i.kind === 'message' || i.kind === 'external') && i.a2a)).toEqual([
-        undefined,
+      expect(items.map((i) => i.kind === 'message' && i.details)).toEqual([
+        { a2a_task_id: id, state: 'waiting' },
+        { a2a_task_id: id, state: 'no-such-state' },
+        { a2a_task_id: id },
         undefined,
       ])
     })
 
-    it('marks external events with an a2a_task_id, keeping their type and text', () => {
+    it("keeps an external event's type, text and details", () => {
       const [item] = eventsToTimeline([external('a2a', 'unreported', { a2a_task_id: id })])
       expect(item).toMatchObject({
         kind: 'external',
+        source: 'a2a',
         type: 'unreported',
         description: 'Your run ended without reporting on this A2A task (reminder 1 of 3)',
         data: 'Call update_a2a_task',
-        a2a: { taskId: id, state: '' },
+        details: { a2a_task_id: id },
       })
     })
 
