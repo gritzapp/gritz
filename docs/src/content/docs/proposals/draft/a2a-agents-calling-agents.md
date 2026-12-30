@@ -243,7 +243,7 @@ for a new a2atask, and a message with an optional a2atask ID and context ID.
 4. Insert the a2atask in `working`, with that task as its responsible task and
    the caller in `caller_task_id`.
 5. Write the message on the caller's own timeline, addressed to the agent's
-   task.
+   task, with `taskservice.Tx.Reply`.
 
 **A message to an open a2atask** reads the a2atask without a lock and checks
 that the caller started it. Then, in one transaction, it locks the caller's
@@ -252,6 +252,12 @@ and checks its state again, resumes it (back to `working`, with the status
 message, wait and stop-check count cleared, as for an outside client), and
 writes the message on the caller's timeline. A terminal a2atask is refused,
 and the message rolls back with it.
+
+**A task's own messages are replies.** Every message a task writes on its own
+timeline is written with `taskservice.Tx.Reply`, as the task's own actor: a
+plain reply, the report `UpdateA2ATask` records, and the message a caller
+sends. `taskservice.Message.To` addresses the last two to the other side of
+the a2atask. `a2aservice` has no event write of its own for them.
 
 Sending locks two task rows, the caller's and then the responsible task's, and
 it stays synchronous:
@@ -815,6 +821,20 @@ func A2ATaskActor(agent string, taskID int64) Actor // new
 ```
 
 ```go
+package taskservice // github.com/gritzapp/gritz/internal/server/taskservice
+
+type Message struct {
+	// ...
+	// To is who the message is addressed to. Only Reply takes it: a message
+	// to the task has no recipient.
+	To model.Actor // new
+}
+
+// Reply appends a message from the task to its own stream.
+func (tx *Tx) Reply(ctx context.Context, a Actor, ref Ref, m Message) error // changed: saves m.To
+```
+
+```go
 package authscope // github.com/gritzapp/gritz/internal/auth/authscope
 
 // OpA2ATaskCall is the right to send A2A messages to other agents, and to
@@ -851,6 +871,7 @@ disagrees.
 | a notice job that runs twice writes once | an entry can be written twice |
 | notices on the `events` queue | a `deliveries` queue |
 | an archived caller's notice is dropped | written, without a wake |
+| `a2aservice.say` writes a task's own message of an a2atask | `taskservice.Tx.Reply`, with `Message.To` |
 
 Unchanged from the prototype, at its head (`3ce8ebcef`): one record for both
 kinds of client, contexts that belong to who opened them, the synchronous
@@ -947,16 +968,19 @@ agent. Paths are the prototype's files, at the head (`3ce8ebcef`) of
    tests for a live agent, itself, an unknown ID and a duplicate.
 4. **Actors and addressed messages** — Delivers: `Actor.TaskID`,
    `MessagePayload.To`, `model.A2ATaskActor` and its label, the proto fields,
-   the prompt heading with the reported state, and the `PROMPT.md` line. The
-   report `UpdateA2ATask` records on its own task is addressed to the A2A
-   client. Takes: `model/event.go`, `protoconv/event.go`,
-   `agentprompt/event.go` and `PROMPT.md` with their golden files, and
-   `say` in `a2aservice/a2aservice.go`. Depends on: nothing. Verifiable by:
-   the `agentprompt` golden tests and the `protoconv` round trip.
+   `taskservice.Message.To`, which `Tx.Reply` saves, the prompt heading with
+   the reported state, and the `PROMPT.md` line. The report `UpdateA2ATask`
+   records on its own task is written with `Tx.Reply` and addressed to the
+   A2A client. Takes: `model/event.go`, `protoconv/event.go`,
+   `agentprompt/event.go` and `PROMPT.md` with their golden files. It doesn't
+   take `say` from `a2aservice/a2aservice.go`: `Tx.Reply` already writes a
+   task's own message. Depends on: nothing. Verifiable by: the `agentprompt`
+   golden tests and the `protoconv` round trip.
 5. **Sending** — Delivers: the `a2a_tasks.caller_task_id` migration and
    index, `model.A2ATask.CallerTaskID`, caller-scoped contexts,
    `a2aservice.Call` and `Callable`, `Get` hiding calls from outside clients,
-   the caller's message on its own timeline, `a2a_task.call` on every task
+   the caller's message on its own timeline, written with `Tx.Reply` and
+   addressed to the agent's task, `a2a_task.call` on every task
    token, the `ListA2AAgents` and `SendA2AMessage` RPCs,
    `A2ATask.caller_task_id`, and the two `ListA2ATasks` filters. Takes:
    `a2aservice/call.go` without `CancelCall`, `a2aservice/task.go`,

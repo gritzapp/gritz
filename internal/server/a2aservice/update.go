@@ -66,11 +66,23 @@ func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
 			return err
 		}
-		// The report is a message from the task to the a2atask's client.
+		// The report is the task's reply to the a2atask's client.
 		state := string(t.State)
 		if t.WaitingRun != 0 {
 			state = "waiting"
 		}
-		return s.say(ctx, tx, task.ID, t, model.A2AActor, t.StatusMessage, state)
+		ref := taskservice.Ref{ID: task.ID, OrgID: orgID}
+		if err := tx.Reply(ctx, taskservice.Actor{Actor: model.TaskActor}, ref, taskservice.Message{
+			Text: t.StatusMessage,
+			To:   model.A2AActor,
+			Details: map[string]string{
+				"a2a_task_id": t.ID.String(),
+				"context_id":  t.ContextID,
+				"state":       state,
+			},
+		}); err != nil {
+			return fmt.Errorf("record report on a2a task %s: %w", t.ID, err)
+		}
+		return nil
 	})
 }

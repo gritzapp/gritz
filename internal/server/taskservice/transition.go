@@ -156,6 +156,9 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 			if m.Actor != (model.Actor{}) {
 				panic("taskservice: Update writes messages as the Actor; a Message's Actor is for Create")
 			}
+			if m.To != (model.Actor{}) {
+				panic("taskservice: Update writes messages to the task; a Message's To is for Reply")
+			}
 			if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
 				TaskID: task.ID,
 				OrgID:  task.OrgID,

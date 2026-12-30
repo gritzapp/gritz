@@ -100,6 +100,9 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	// Unless this is a draft, the task already starts via its start command;
 	// message events always wake.
 	for _, m := range p.Messages {
+		if m.To != (model.Actor{}) {
+			panic("taskservice: Create writes messages to the task; a Message's To is for Reply")
+		}
 		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
