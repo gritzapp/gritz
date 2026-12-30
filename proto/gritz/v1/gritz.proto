@@ -779,6 +779,9 @@ message CreateTaskTokenRequest {
 
 message CreateTaskTokenResponse {
   string token = 1;
+  // The capabilities the token was minted with: the requested ones, and
+  // "a2a" when the task's agent has A2A on.
+  repeated string capabilities = 2;
 }
 
 message GetRunSpecInputsRequest {

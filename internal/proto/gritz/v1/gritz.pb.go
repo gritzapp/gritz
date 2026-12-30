@@ -4725,8 +4725,11 @@ func (x *CreateTaskTokenRequest) GetCapabilities() []string {
 }
 
 type CreateTaskTokenResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Token string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	// The capabilities the token was minted with: the requested ones, and
+	// "a2a" when the task's agent has A2A on.
+	Capabilities  []string `protobuf:"bytes,2,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4766,6 +4769,13 @@ func (x *CreateTaskTokenResponse) GetToken() string {
 		return x.Token
 	}
 	return ""
+}
+
+func (x *CreateTaskTokenResponse) GetCapabilities() []string {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
 }
 
 type GetRunSpecInputsRequest struct {
@@ -9555,9 +9565,10 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x1aSubmitRunnerEventsResponse\"U\n" +
 	"\x16CreateTaskTokenRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\"\n" +
-	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"/\n" +
+	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"S\n" +
 	"\x17CreateTaskTokenResponse\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"V\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12\"\n" +
+	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"V\n" +
 	"\x17GetRunSpecInputsRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\"\n" +
 	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"\xff\x01\n" +

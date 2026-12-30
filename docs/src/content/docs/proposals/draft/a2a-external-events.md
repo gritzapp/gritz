@@ -299,12 +299,13 @@ the setting grants it:
 - `agentauth.CapabilityA2A = "a2a"`. `ValidCapability` refuses it, so a
   workspace can't declare it in its `capabilities:`, and a caller of
   `GetRunSpecInputs` or `CreateTaskToken` can't request it.
-- When the task's agent has the setting on, the server adds `a2a` to the
-  requested capabilities before it mints the task token, in both RPCs.
+- When the task's agent has the setting on, `CreateTaskToken`, which
+  `GetRunSpecInputs` calls, adds `a2a` to the requested capabilities before
+  it mints the task token.
   `agentauth.Scopes` adds `a2a_task.update` with it, constrained to the
   task's ID and `task.archived:"false"` like the task scopes.
-- `GetRunSpecInputsResponse.capabilities` returns the capabilities the token
-  was minted with. The runner passes them to the injected `gritz` MCP server
+- `CreateTaskTokenResponse.capabilities` returns the capabilities the token
+  was minted with, and `GetRunSpecInputsResponse.capabilities` copies them. The runner passes them to the injected `gritz` MCP server
   with its `--capability` flags, in place of the workspace's, and `agentmcp`
   registers `update_a2a_task` only when they include `a2a`.
 
