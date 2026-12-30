@@ -78,12 +78,13 @@ func TestGetA2ATask_OtherOrg(t *testing.T) {
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	other := teststore.CreateOrg(t, s, nil)
-	agent := teststore.CreateAgent(t, s, org, nil)
+	task := teststore.CreateTask(t, s, org, nil)
 	a := &model.A2ATask{
 		ID:        uuid.New(),
 		OrgID:     org.OrgID,
-		AgentID:   agent.ID,
+		AgentID:   task.AgentID,
 		ContextID: "c-123",
+		TaskID:    task.ID,
 		State:     model.A2ATaskStateWorking,
 	}
 	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
