@@ -6,17 +6,7 @@ import {
   useNavigate,
   useMatches,
 } from '@tanstack/react-router'
-import {
-  Bot,
-  Boxes,
-  Handshake,
-  KeyRound,
-  ListTodo,
-  LogOut,
-  Settings,
-  Users,
-  Zap,
-} from 'lucide-react'
+import { Bot, Boxes, KeyRound, ListTodo, LogOut, Settings, Users, Zap } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { QueryClient } from '@tanstack/react-query'
 import { useQuery } from '@connectrpc/connect-query'
@@ -28,6 +18,7 @@ import { useOrgId } from '@/hooks/use-org-id'
 import { useOrgSSE } from '@/hooks/use-org-sse'
 import { ConnectionIndicator } from '@/components/connection-indicator'
 import { TaskSwitcher } from '@/components/task-switcher'
+import { A2AIcon } from '@/components/a2a-icon'
 import { ThemeToggle, useApplyTheme } from '@/components/theme-toggle'
 import {
   Select,
@@ -63,7 +54,7 @@ const NAV_ITEMS = [
   { to: '/tasks', label: 'Tasks', icon: ListTodo },
   { to: '/agents', label: 'Agents', icon: Bot },
   { to: '/events', label: 'Events', icon: Zap },
-  { to: '/a2a/tasks', label: 'A2A', icon: Handshake },
+  { to: '/a2a/tasks', label: 'A2A', icon: A2AIcon },
   { to: '/workspaces', label: 'Workspaces', icon: Boxes },
   { to: '/members', label: 'Members', icon: Users },
   { to: '/keys', label: 'Keys', icon: KeyRound },

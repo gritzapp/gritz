@@ -65,13 +65,22 @@ function badgeKind(task: A2ATask): A2ABadgeKind {
   }
 }
 
-// A2AStateBadge is an A2A task's state, as StatusBadge is a gritz task's.
-// Working pulses like a running task.
-export function A2AStateBadge({ task }: { task: A2ATask }) {
-  const kind = badgeKind(task)
+// reportedBadgeKind is what a reported state shows: the state string of an
+// agent's report ("waiting" for a wait). The string is free-form, so one that
+// isn't a known state shows as unknown.
+function reportedBadgeKind(state: string): A2ABadgeKind {
+  return Object.hasOwn(labels, state) ? (state as A2ABadgeKind) : 'unknown'
+}
+
+// A2AStateBadge is an A2A task's state, as StatusBadge is a gritz task's: a
+// task's current state, or a state as it was reported at some point. Only a
+// task's working state pulses, like a running task; a reported one is history.
+export function A2AStateBadge(props: { task: A2ATask } | { state: string }) {
+  const live = 'task' in props
+  const kind = live ? badgeKind(props.task) : reportedBadgeKind(props.state)
   return (
     <Badge variant="outline" className={cn(styles[kind])}>
-      {kind === 'working' && (
+      {live && kind === 'working' && (
         <span className="relative mr-1 flex h-2 w-2">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-75"></span>
           <span className="relative inline-flex h-2 w-2 rounded-full bg-current"></span>
