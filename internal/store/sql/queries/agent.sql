@@ -14,6 +14,15 @@ WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL;
 SELECT id, (deleted_at IS NOT NULL)::boolean AS deleted FROM agents
 WHERE org_id = $1 AND id = ANY(sqlc.arg(ids)::bigint[]);
 
+-- name: ListCallableAgents :many
+-- The live agents the task's agent lists in its a2a_agents.
+SELECT sqlc.embed(callee) FROM tasks
+JOIN agents caller ON caller.id = tasks.agent_id
+JOIN agents callee ON callee.id = ANY(caller.a2a_agents)
+WHERE tasks.id = sqlc.arg(task_id) AND tasks.org_id = sqlc.arg(org_id)
+  AND callee.org_id = tasks.org_id AND callee.deleted_at IS NULL
+ORDER BY callee.name, callee.id;
+
 -- name: LockLiveAgent :one
 -- Share-locks a live agent until the transaction ends, so DeleteAgent (which
 -- locks it for update) can't delete it while a task of it is created or

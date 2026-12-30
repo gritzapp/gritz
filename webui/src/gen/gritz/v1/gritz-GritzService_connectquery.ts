@@ -127,6 +127,23 @@ export const disableLink = GritzService.method.disableLink;
 export const updateA2ATask = GritzService.method.updateA2ATask;
 
 /**
+ * ListA2AAgents lists the agents the calling task may send A2A messages
+ * to: the live agents its own agent's a2a_agents lists.
+ *
+ * @generated from rpc gritz.v1.GritzService.ListA2AAgents
+ */
+export const listA2AAgents = GritzService.method.listA2AAgents;
+
+/**
+ * SendA2AMessage sends a message from the calling task to another agent of
+ * its org: it starts an A2A task, or continues one the calling task
+ * started. The message is recorded on the calling task's timeline.
+ *
+ * @generated from rpc gritz.v1.GritzService.SendA2AMessage
+ */
+export const sendA2AMessage = GritzService.method.sendA2AMessage;
+
+/**
  * GetA2ATask returns an A2A task of the caller's org.
  *
  * @generated from rpc gritz.v1.GritzService.GetA2ATask

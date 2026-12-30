@@ -1,6 +1,6 @@
 -- name: CreateA2ATask :one
-INSERT INTO a2a_tasks (id, org_id, agent_id, context_id, task_id, first_message, state, status_message, status_message_id, waiting_run, stop_checks)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO a2a_tasks (id, org_id, agent_id, context_id, task_id, first_message, state, status_message, status_message_id, waiting_run, stop_checks, caller_task_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING created_at, updated_at;
 
 -- name: GetA2ATask :one
@@ -25,17 +25,22 @@ ORDER BY id
 FOR UPDATE;
 
 -- name: LockA2AContext :exec
--- Takes the transaction-scoped advisory lock of an agent's context, which
--- orders the first messages of its new a2atasks.
+-- Takes the transaction-scoped advisory lock of an agent's context among
+-- outside clients, which orders the first messages of its new a2atasks. A
+-- caller task's contexts need none: its row lock orders its messages.
 SELECT pg_advisory_xact_lock(hashtextextended('a2a ' || sqlc.arg(agent_id)::BIGINT::TEXT || ' ' || sqlc.arg(context_id)::TEXT, 0));
 
 -- name: GetA2AContextTaskForUpdate :one
 -- Locks the unarchived gritz task that handles the agent's context: the
 -- task of its newest a2atask. A task archived while this waits for its lock
--- no longer matches, and none is returned.
+-- no longer matches, and none is returned. A context belongs to who opened
+-- it: a caller task's contexts are its own, apart from outside clients' (a
+-- NULL caller) and other tasks' of the same ID.
 SELECT tasks.id FROM a2a_tasks
 JOIN tasks ON tasks.id = a2a_tasks.task_id
-WHERE a2a_tasks.agent_id = $1 AND a2a_tasks.context_id = $2 AND NOT tasks.archived
+WHERE a2a_tasks.agent_id = sqlc.arg(agent_id) AND a2a_tasks.context_id = sqlc.arg(context_id)
+  AND a2a_tasks.caller_task_id IS NOT DISTINCT FROM sqlc.narg(caller_task_id)::bigint
+  AND NOT tasks.archived
 ORDER BY a2a_tasks.created_at DESC
 LIMIT 1
 FOR UPDATE OF tasks;
@@ -53,6 +58,8 @@ JOIN tasks ON tasks.id = a2a_tasks.task_id
 WHERE a2a_tasks.org_id = sqlc.arg(org_id)
   AND (sqlc.arg(task_id)::bigint = 0 OR a2a_tasks.task_id = sqlc.arg(task_id)::bigint)
   AND (sqlc.arg(agent_id)::bigint = 0 OR a2a_tasks.agent_id = sqlc.arg(agent_id)::bigint)
+  AND (sqlc.arg(caller_task_id)::bigint = 0 OR a2a_tasks.caller_task_id = sqlc.arg(caller_task_id)::bigint)
+  AND (sqlc.arg(related_task_id)::bigint = 0 OR a2a_tasks.task_id = sqlc.arg(related_task_id)::bigint OR a2a_tasks.caller_task_id = sqlc.arg(related_task_id)::bigint)
   AND (sqlc.arg(context_id)::text = '' OR a2a_tasks.context_id = sqlc.arg(context_id)::text)
   AND (
     NOT sqlc.arg(use_cursor)::bool

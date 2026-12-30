@@ -27,7 +27,8 @@ func (s A2ATaskState) IsTerminal() bool {
 	return false
 }
 
-// A2ATask is a unit of work an A2A client handed to an agent in a context.
+// A2ATask is a unit of work an A2A client, or a gritz task (its caller),
+// handed to an agent in a context.
 // Once its state is terminal, nothing moves it again: every method that
 // changes it panics on a terminal a2atask.
 type A2ATask struct {
@@ -38,6 +39,9 @@ type A2ATask struct {
 	// TaskID is the responsible gritz task, the one its first message
 	// reached. It never changes.
 	TaskID int64
+	// CallerTaskID is the gritz task that started the a2atask; 0 for an
+	// outside A2A client's. It never changes.
+	CallerTaskID int64
 	// FirstMessage is the text of the client's first message, as sent. It
 	// never changes.
 	FirstMessage  string
@@ -54,6 +58,15 @@ type A2ATask struct {
 	StopChecks int
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+// Details returns the details of a message or an event about the a2atask:
+// its ID and its context ID, which the tools that act on it take.
+func (t *A2ATask) Details() map[string]string {
+	return map[string]string{
+		"a2a_task_id": t.ID.String(),
+		"context_id":  t.ContextID,
+	}
 }
 
 // SetState moves the a2atask to state with a status message, as the agent or

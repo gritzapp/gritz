@@ -22,6 +22,7 @@ func TestCreateA2ATask(t *testing.T) {
 	// Arrange - an a2atask with every field set.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
+	caller := teststore.CreateTask(t, s, org, nil)
 	task := teststore.CreateTask(t, s, org, nil)
 	a := &model.A2ATask{
 		ID:              uuid.New(),
@@ -29,6 +30,7 @@ func TestCreateA2ATask(t *testing.T) {
 		AgentID:         task.AgentID,
 		ContextID:       "c-123",
 		TaskID:          task.ID,
+		CallerTaskID:    caller.ID,
 		FirstMessage:    "Fix the bug.",
 		State:           model.A2ATaskStateWorking,
 		StatusMessage:   "PR #42 is open",
@@ -317,9 +319,10 @@ func TestListOpenA2ATasksForUpdate_None(t *testing.T) {
 
 func TestGetA2AContextTaskForUpdate(t *testing.T) {
 	t.Parallel()
-	// Arrange - the agent's context c-1 had an a2atask on a task since
-	// archived, then one on a second task; another agent's task has an
-	// a2atask in a context of the same ID.
+	// Arrange - the agent's context c-1 had an outside client's a2atask on
+	// a task since archived, then one on a second task; another agent's
+	// task has an a2atask in a context of the same ID; and a caller task
+	// opened a context of the same ID with the first agent, on a third task.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	archived := teststore.CreateTask(t, s, org, nil)
@@ -335,23 +338,37 @@ func TestGetA2AContextTaskForUpdate(t *testing.T) {
 			State:     model.A2ATaskStateCompleted,
 		}))
 	}
+	caller := teststore.CreateTask(t, s, org, nil)
+	called := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: archived.AgentID})
+	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, &model.A2ATask{
+		ID:           uuid.New(),
+		OrgID:        org.OrgID,
+		AgentID:      called.AgentID,
+		ContextID:    "c-1",
+		TaskID:       called.ID,
+		CallerTaskID: caller.ID,
+		State:        model.A2ATaskStateCompleted,
+	}))
 	archived.Archived = true
 	assert.NilError(t, s.UpdateTask(t.Context(), nil, archived))
 	tests := []struct {
 		name      string
 		agentID   int64
+		callerID  int64
 		contextID string
 		want      int64
 	}{
-		{"the unarchived task", archived.AgentID, "c-1", current.ID},
-		{"another agent's", other.AgentID, "c-1", other.ID},
-		{"another context", archived.AgentID, "c-2", 0},
+		{"the unarchived task", archived.AgentID, 0, "c-1", current.ID},
+		{"another agent's", other.AgentID, 0, "c-1", other.ID},
+		{"another context", archived.AgentID, 0, "c-2", 0},
+		{"a caller's own", archived.AgentID, caller.ID, "c-1", called.ID},
+		{"another caller's", archived.AgentID, called.ID, "c-1", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
 				// Act
-				got, err := s.GetA2AContextTaskForUpdate(t.Context(), tx, tt.agentID, tt.contextID)
+				got, err := s.GetA2AContextTaskForUpdate(t.Context(), tx, tt.agentID, tt.callerID, tt.contextID)
 
 				// Assert - the task, locked; none for a context with no
 				// unarchived task.
@@ -398,17 +415,20 @@ func TestDeleteTask_A2ATask(t *testing.T) {
 
 func TestDestroyOrg_A2ATasks(t *testing.T) {
 	t.Parallel()
-	// Arrange - an org with an a2atask on one of its tasks.
+	// Arrange - an org with an a2atask on one of its tasks, started by
+	// another.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
+	caller := teststore.CreateTask(t, s, org, nil)
 	task := teststore.CreateTask(t, s, org, nil)
 	a := &model.A2ATask{
-		ID:        uuid.New(),
-		OrgID:     org.OrgID,
-		AgentID:   task.AgentID,
-		ContextID: "c-123",
-		TaskID:    task.ID,
-		State:     model.A2ATaskStateWorking,
+		ID:           uuid.New(),
+		OrgID:        org.OrgID,
+		AgentID:      task.AgentID,
+		ContextID:    "c-123",
+		TaskID:       task.ID,
+		CallerTaskID: caller.ID,
+		State:        model.A2ATaskStateWorking,
 	}
 	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
 
