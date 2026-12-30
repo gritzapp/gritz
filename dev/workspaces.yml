@@ -85,3 +85,27 @@ workspaces:
           FEATURE_TOKEN: "feature-secret"
         commands:
           - "echo \"Token: ${FEATURE_TOKEN}\""
+  a2a-silent:
+    description: Dummy agent that never reports on its A2A tasks — exercises the stop check
+    container:
+      image: alpine:3.21
+      networks:
+        - gritz-dev
+    agent:
+      type: dummy
+      dummy:
+        sleep: 5
+  a2a-claude:
+    description: Claude (Sonnet) agent that can update its A2A tasks
+    secrets:
+      ANTHROPIC_API_KEY: ${env:ANTHROPIC_API_KEY}
+    container:
+      image: ghcr.io/gritzapp/workspace-mise:latest
+      working_dir: /root
+      networks:
+        - gritz-dev
+    agent:
+      type: claude
+      cwd: /root
+      claude:
+        model: sonnet
