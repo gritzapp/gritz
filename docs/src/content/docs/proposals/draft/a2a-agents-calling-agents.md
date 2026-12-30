@@ -253,7 +253,8 @@ message, wait and stop-check count cleared, as for an outside client), and
 writes the message on the caller's timeline. A terminal a2atask is refused,
 and the message rolls back with it.
 
-Sending is the one place that locks two task rows, and it stays synchronous:
+Sending locks two task rows, the caller's and then the responsible task's, and
+it stays synchronous:
 the caller's tool call returns the a2atask's ID, and the message is on both
 timelines when it does.
 
@@ -300,6 +301,12 @@ transaction that makes the change knows whether the state is the agent's own
 words or the server's doing, and it has the text. So nothing about the notice
 is stored on the a2atask.
 
+**A `waiting` report doesn't show on the caller's timeline.** The delivery job
+could write it without a wake, but the caller can do nothing about it, and it
+would be one more entry in the caller's next prompt for every run the other
+agent stops in. It is on the a2atask and on the responsible task's timeline,
+and a user opens the other task to see it.
+
 A question or an end is written in three places in `a2aservice` (`update`,
 the hook, `cancel`). Each of them gets the caller's delivery from one unexported
 helper next to the store write, so a new way of ending an a2atask has one
@@ -331,13 +338,17 @@ one gets its `cancel` event delivered to its responsible task. The caller gets
 no entry.
 
 A task that **fails** fails the a2atasks it is responsible for, as today, and
-keeps the calls it started open. A failed task can be restarted, and it is
-still told how they end.
+keeps the calls it started open. So does a task a user **cancelled**. Only
+archiving cancels the calls a task started. A failed or cancelled task can be
+restarted and carry on with the answers, and until then the outcome of a call
+still wakes it, as any waking event wakes a failed or cancelled task. The
+caller is treated like any other task: a call adds no rule about which task
+states can be woken.
 
 Each a2atask the hook or the stop check fails has a caller or it doesn't. With
 one, the caller's `status` event is enqueued in the hook's transaction.
 
-Two neighbouring issues are not designed here:
+Two neighbouring issues stay separate and are not designed here:
 
 - An idle caller is a completed task, so auto-archive archives it once its
   delay passes, which cancels the work it is waiting for. #2774 is about
@@ -379,18 +390,23 @@ type DeliverArgs struct {
 task's own change never locks another task's row. What it owes the other task
 is a delivery. A report locks the responsible task and delivers to the caller.
 The hook runs inside its task's change and delivers to callers and to
-responsible tasks. A cancel holds no task row at all. The one exception is the
-caller sending work, which locks the caller and then the responsible task, and
-whose order is safe for its own reason (see
-[Transactions and lock order](#transactions-and-lock-order)).
+responsible tasks. A cancel holds no task row at all.
 
-**What it replaces.** The prototype had an `a2a_notice` job that carried only
-the a2atask's ID, with two columns behind it: `a2a_tasks.notify_caller`, a
-flag that a notice was owed, and `a2a_tasks.reported`, whether the current
-state was the agent's own words. Neither is needed once the payload is in the
-job. The prototype also wrote the cancel event two ways, in the transaction
-for a direct cancel and by job when a caller's archiving canceled. Now there
-is one.
+The rule is about a task's own change reaching for another task. It doesn't
+forbid a transaction from locking several task rows on purpose, which two do:
+the caller sending work, and the event router delivering one event to several
+tasks. Both lock in ascending task ID, which is the invariant that keeps them
+safe (see [Transactions and lock order](#transactions-and-lock-order)).
+
+**What it replaces.** The prototype has an `a2a_notice` job that carries only
+the a2atask's ID and which of its two tasks to tell, with three columns behind
+it: `a2a_tasks.notify_caller`, a flag that the caller is owed a notice;
+`a2a_tasks.notify_task`, a flag that the responsible task is owed its cancel
+event; and `a2a_tasks.reported`, whether the current state is the agent's own
+words. The worker reads the a2atask, writes what the flags say is owed, and
+clears them. None of the three is needed once the payload is in the job. What
+the prototype already has, and this design keeps, is that every cancel event
+is written by the job and a cancel locks only the a2atask.
 
 **Consequences, all accepted:**
 
@@ -402,7 +418,9 @@ is one.
   its state. An entry's time on the timeline is when it was delivered.
 - A question the caller's own later message made moot is still delivered.
 - River can run a rescued job twice (`jobqueue.Client.CompleteTx` documents
-  it), so an entry can be written twice. Event routing has the same gap.
+  it), so an entry can be written twice. Event routing has the same gap. The
+  prototype's flags closed it for A2A alone: each notice cleared its flag
+  under the a2atask's lock.
 
 **A task archived in the meantime** gets the entry and isn't woken. The worker
 locks the task's row, and passes the wake on only if the task isn't archived.
@@ -425,7 +443,10 @@ worth less than a visible failure. A delivery can't be made again by anyone:
 the change it reports is already committed. So delivery jobs keep River's
 default of 25 attempts, and each attempt is capped at 30 seconds like a route
 job. A worker's errors are a database error or a lock timeout, never the
-payload.
+payload. A delivery that still runs out of attempts is discarded by River and
+logged, and nothing more: after weeks of failing attempts the server has
+larger problems than one missed wake-up, and the outcome is still on the
+a2atask and the other task's timeline.
 
 **The event router keeps delivering directly**, inside its own route job. It
 needs the IDs of the events it created synchronously, for its outcome and its
@@ -455,23 +476,36 @@ stops where it needs no more:
 | any cancel | the a2atask (4) |
 | `ApplyRunnerEvent`, `Archive`, `AutoArchive` with the hook | the task (2), then the open a2atasks it is responsible for, and on an archive those it started (4) |
 | a delivery | the one task (2) |
+| the event router's route job | the event's resource lock, then every task it delivers to (2), in ascending ID |
 
-**Only `Call` locks two task rows**, the caller's and then the responsible
-task's, and that is always ascending ID order. A context belongs to the caller
-that opened it, so the gritz task handling it was created by a message of that
-caller, after the caller existed. The same holds for a follow-up in an old
-context and for a message to an open a2atask. Every other transaction locks at
-most one task row, so no cycle of calls between agents or tasks can deadlock:
-a task of A calling B, whose task calls A back, are three different tasks.
+**The invariant: any transaction that locks more than one task row locks them
+in ascending ID order.** Two kinds of transaction lock more than one:
 
-If a later change lets an existing task take over a context, the argument
-breaks, and `Call` would have to sort the two rows it locks.
+- **The event router.** `Router.apply` attaches the event to every task in
+  its plan's deliveries in one transaction, and the plan sorts them by task
+  ID.
+- **`Call`**, which locks the caller's row and then the responsible task's.
+  That is ascending too, by construction and not by sorting. A context belongs
+  to the caller that opened it, so the gritz task handling it was created by a
+  message of that caller, after the caller existed, and has the higher ID. The
+  same holds for a follow-up in an old context and for a message to an open
+  a2atask.
+
+Every other transaction here locks at most one task row: a report, the hook, a
+delivery, and a cancel, which locks none. With every multi-row transaction
+ascending, no cycle of waits between task rows can form, whatever the calls
+between agents look like and whatever events arrive meanwhile.
+
+`Call`'s half of the invariant depends on caller-scoped contexts. If a later
+change lets an existing task take over a context, `Call` has to sort the two
+rows it locks, as the router does.
 
 **Why not lock the caller when the a2atask changes.** The change often happens
 while the responsible task's row is already held: its own report, or the hook
 inside `ApplyRunnerEvent` or `Archive`. Waking the caller needs the caller's
-row. That is responsible-then-caller, the opposite of `Call`, and two tasks
-working for each other's agents would deadlock on it.
+row, which has the lower ID. That is descending order, and it would deadlock
+against a `Call` between the same two tasks, or against a route job delivering
+to both.
 
 **A send racing the caller's archive.** Both take the caller's row first. The
 send is refused after the archive, and before it the a2atask it started is one
@@ -515,8 +549,9 @@ every task's context.
 
 ### Schema
 
-Two migrations, written by the PRs that need them. The prototype's two
-migrations never reach `master`: one of them only adds a column this design
+Two migrations, written by the PRs that need them. The prototype's three
+migrations never reach `master`: the first also adds `notify_caller`, and the
+other two only add `reported` and `notify_task`, all of which this design
 drops.
 
 ```sql
@@ -537,7 +572,7 @@ CREATE INDEX idx_a2a_tasks_caller ON a2a_tasks(caller_task_id, created_at DESC, 
 
 `caller_task_id` is a plain foreign key like `task_id`: nothing deletes a
 task's row. `a2a_tasks.agent_id` and `task_id` stay `NOT NULL`. There is no
-`notify_caller` and no `reported`.
+`notify_caller`, no `notify_task` and no `reported`.
 
 Queries that change:
 
@@ -548,8 +583,8 @@ Queries that change:
   or `caller_task_id`, ordered by ID, `FOR UPDATE`.
 - `ListA2ATasksPage` gains two filters: the a2atasks a task started, and those
   a task is on either side of.
-- `agentservice` needs one query that says, for a set of IDs in an org, which
-  are live and which are deleted.
+- `ListAgentsDeleted` says, for a set of IDs, which are agents of the org and
+  which of those are deleted, in one query. The save validation uses it.
 
 Delivery jobs live in River's own tables.
 
@@ -810,32 +845,32 @@ disagrees.
 
 | Prototype | This design |
 | --- | --- |
-| an `a2a_notice` job carrying the a2atask's ID; the worker reads the a2atask and delivers its current state | the generic delivery job, with the payload in its args |
-| `a2a_tasks.notify_caller` and `a2a_tasks.reported`; `model.A2ATask.Report`, `CancelByCaller`, `CallerNotified` | none of them |
+| an `a2a_notice` job in `a2aservice` carrying the a2atask's ID and which task to tell; the worker reads the a2atask and writes what its flags say is owed | the generic delivery job in `jobqueue`, with the payload in its args |
+| `a2a_tasks.notify_caller`, `notify_task` and `reported`; `model.A2ATask.NotifyCaller`, `NotifyTask`, `Reported`, `Report`, `CancelByCaller`, `CallerNotified` | none of them |
 | the caller is told the latest state; a caller's message clears an undelivered question | the caller sees every message |
-| the cancel event is written in the transaction for a direct cancel, and by job on a caller's archive | always by the delivery job |
+| a notice job that runs twice writes once | an entry can be written twice |
 | notices on the `events` queue | a `deliveries` queue |
 | an archived caller's notice is dropped | written, without a wake |
-| a deleted agent stays in the lists that name it until someone removes it | saving an agent drops it |
 
-Unchanged from the prototype: one record for both kinds of client, contexts
-that belong to who opened them, the synchronous send, every task getting the
-four tools, both timelines, the sidebar, no limit on depth or volume, and no
-agent descriptions.
+Unchanged from the prototype, at its head (`3ce8ebcef`): one record for both
+kinds of client, contexts that belong to who opened them, the synchronous
+send, every cancel event written by job with the cancel locking only the
+a2atask, saving an agent dropping deleted agents from its call list, every
+task getting the four tools, both timelines, the sidebar, no limit on depth or
+volume, and no agent descriptions.
 
 **What the prototype cut short**, which the real PRs do properly:
 
-- **Migrations.** Their `down` was never run, and `images/schema.svg` wasn't
-  regenerated. The real PRs write their own two migrations and test both
-  directions.
+- **Migrations.** There are three, their `down` was never run, and
+  `images/schema.svg` wasn't regenerated. The real PRs write their own two
+  and test both directions.
 - **`a2aservice.Params.Jobs` is optional** there, so a service built without
   it panics on the first call that has a caller. It is required.
 - **`testjobqueue` imports `a2aservice`** to dispatch notice jobs per org. The
   delivery job is `jobqueue`'s own, so the test dispatcher and a
   `WaitDeliveries` beside `WaitRoutes` need no such import.
-- **`Callable` lists every agent of the org** and filters in Go, and the save
-  validation reads the listed agents one query at a time. Both become one
-  query by IDs, which the "deleted or never existed" check needs anyway.
+- **`Callable` lists every agent of the org** and filters in Go. It becomes a
+  query by IDs, as the save validation already is (`ListAgentsDeleted`).
 - **The sidebar fetches the other task of every card** with its own `GetTask`,
   and polls. That is fine at the section's page size, but the list response
   can carry the other task's name and agent.
@@ -873,7 +908,7 @@ tools, the a2atask and context IDs, and how replies arrive.
 
 Each slice lands on `master` on its own. Call lists are empty by default and
 the sending tools arrive in slice 8, so nothing before it is reachable by an
-agent. Paths are the prototype's files, at the head of
+agent. Paths are the prototype's files, at the head (`3ce8ebcef`) of
 `a2a-agents-calling-agents`.
 
 1. **Delivery job** — Delivers: `jobqueue.DeliverArgs`, `DeliverTx`,
@@ -881,10 +916,12 @@ agent. Paths are the prototype's files, at the head of
    and `WaitDeliveries`, which the e2e harness drains with its routes. Its
    first user: `a2aservice.Cancel` enqueues the `cancel` event instead of
    calling `Tx.Attach`, for the outside client's `CancelTask` and the user's
-   `CancelA2ATask` that exist today. Takes from the prototype: the worker's
-   shape in `a2aservice/notice.go` (one `InTx` with `CompleteTx`), the
-   `Jobs` dependency and `WorkerModule` wiring, and the harness changes, but
-   not `NoticeArgs` or anything that reads `notify_caller`. Depends on:
+   `CancelA2ATask` that exist today. Takes from the prototype: `cancel` in
+   `a2aservice/task.go` as it is at the head, locking only the a2atask;
+   `cancelEvent` and the worker's shape in `a2aservice/notice.go` (one `InTx`
+   with `CompleteTx`); the `Jobs` dependency; and the harness changes. It
+   doesn't take `NoticeArgs`, `noticeTask`'s read of the a2atask, or
+   `notify_task` and its migration: the cancel enqueues the event itself. Depends on:
    nothing. Verifiable by: `jobqueue` tests that a message and an event are
    written and wake, that an archived task gets the entry without a wake, and
    that a missing task completes the job; the existing A2A cancel tests
@@ -901,12 +938,13 @@ agent. Paths are the prototype's files, at the head of
 3. **Call list on the agent** — Delivers: the `agents.a2a_agents` migration,
    `model.Agent.A2AAgents`, the store and `protoconv` changes,
    `Agent.a2a_agents`, the save validation that drops deleted agents, and
-   `put_agent`'s description. Takes: `agentservice/agentservice.go`,
-   `store/agent.go`, `queries/agent.sql`, `mcpserver/agent.go`; the
-   validation is rewritten for the dropped entries. Depends on: nothing.
-   Verifiable by: the migration up and down; `agentservice` tests for a live
-   agent, itself, a deleted agent (dropped, and gone from the returned
-   agent), an unknown ID and a duplicate.
+   `put_agent`'s description. Takes: `validateA2AAgents` in
+   `agentservice/agentservice.go` as it is, `ListAgentsDeleted` and the rest
+   of `store/agent.go` and `queries/agent.sql`, `mcpserver/agent.go`, and
+   `TestA2AAgents_Deleted`. Depends on: nothing.
+   Verifiable by: the migration up and down; `TestA2AAgents_Deleted` (a deleted
+   agent is dropped, and gone from the returned agent), and `agentservice`
+   tests for a live agent, itself, an unknown ID and a duplicate.
 4. **Actors and addressed messages** — Delivers: `Actor.TaskID`,
    `MessagePayload.To`, `model.A2ATaskActor` and its label, the proto fields,
    the prompt heading with the reported state, and the `PROMPT.md` line. The
@@ -932,17 +970,17 @@ agent. Paths are the prototype's files, at the head of
    that makes a call `input-required` or terminal: the agent's reports, the
    responsible task failing or being archived, the stop check giving up, and
    a user's cancel; `EventTypeStatus`. Takes: `statusEvent` and the message a
-   report becomes from `a2aservice/notice.go`, and the call sites in
-   `update.go`, `hook.go` and `task.go`, enqueuing with `DeliverTx` where the
-   prototype called `save`. Depends on: (1), (5). Verifiable by: the rest of
+   report becomes from `noticeCaller` in `a2aservice/notice.go`, and the call
+   sites in `update.go`, `hook.go` and `task.go`, enqueuing with `DeliverTx`
+   where the prototype's `save` set `notify_caller`. Depends on: (1), (5). Verifiable by: the rest of
    `TestA2ACall` (a question, an answer, a result), `TestA2ACall_CalleeEnds`,
    the user's cancel in `TestA2ACall_Cancel`, and `TestA2ACall_Mutual`
    adapted to one entry per report, with `-race`.
 7. **Canceling and the caller's archive** — Delivers: `a2aservice.CancelCall`,
    the `CancelA2ACall` RPC, and the hook canceling the open a2atasks an
-   archived task started, each with its `cancel` event delivered. Takes:
-   `CancelCall` in `a2aservice/call.go`, the archive case in `hook.go`, and
-   `ListOpenA2ATasksAndCallsForUpdate`. Depends on: (6). Verifiable by: the
+   archived task started, each with its `cancel` event delivered as in
+   (1). Takes: `CancelCall` in `a2aservice/call.go`, the archive case in
+   `hook.go`, and `ListOpenA2ATasksAndCallsForUpdate`. Depends on: (6). Verifiable by: the
    caller's cancel in `TestA2ACall_Cancel`, `TestA2ACall_CallerArchived` and
    `TestA2ACall_MutualArchive`.
 8. **Tools** — Delivers: `list_a2a_agents`, `send_a2a_message` and
@@ -1010,9 +1048,9 @@ the same transaction.
 the job carried its ID and delivered whatever state it was in when the job
 ran, if `notify_caller` was still set. That made delivery idempotent and
 order-proof for caller notices: of two jobs, the first delivered the latest
-state and the second found nothing owed. It cost two columns, three model
-methods, a job that only A2A could use, a second path for cancel events, and
-a caller that could miss a question. Carrying the payload gives one mechanism
+state and the second found nothing owed, and a job River ran twice wrote
+once. It cost three columns, three model methods, a job that only A2A could
+use, and a caller that could miss a question. Carrying the payload gives one mechanism
 any service can use and a caller that sees everything said to it. The price
 is the two gaps listed under
 [Delivering to another task](#delivering-to-another-task): order between
@@ -1058,19 +1096,3 @@ only for an end nobody wrote words for, read as what happened.
 **Not waking the responsible task on a cancel.** Unchanged from outside
 clients: canceled work keeps running until its run ends or it reports.
 Interrupting a run is a bigger change than this feature.
-
-## Open Questions
-
-- **Should a `waiting` report show on the caller's timeline?** The delivery
-  job can write an entry without waking. Today the caller only learns that
-  the agent is waiting on something by opening the a2atask or the other task.
-  It would make the conversation complete on both sides, at the cost of
-  entries in the caller's next prompt that it can do nothing about.
-- **A delivery that runs out of attempts** is discarded by River and logged,
-  and the caller is never told. With 25 attempts that takes weeks of failing.
-  Is a log line enough, or should discarded deliveries be surfaced somewhere?
-- **A failed caller keeps its calls open**, and a notice wakes a caller a
-  user had cancelled, as any waking event does. Both follow from treating the
-  caller like any task. Is either surprising enough to change?
-- **Auto-archive and the stop check** for a task that is waiting on another
-  task are #2774 and #2775.
