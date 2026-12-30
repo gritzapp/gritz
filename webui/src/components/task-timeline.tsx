@@ -15,7 +15,6 @@ import {
   Trash2,
   Zap,
   Unlink,
-  Handshake,
 } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
@@ -27,6 +26,7 @@ import { LinkTypeIcon } from '@/components/agent-overview'
 import { ResourceLink } from '@/components/resource-link'
 import { useAgent } from '@/components/agent-select'
 import { A2AStateBadge } from '@/components/a2a-state-badge'
+import { A2AIcon } from '@/components/a2a-icon'
 import { useOrgId } from '@/hooks/use-org-id'
 import { a2aEventTitle, linkTypeFromUrl, sourceFromUrl } from '@/lib/timeline'
 import type { A2ARef, TimelineItem, LifecycleCategory } from '@/lib/timeline'
@@ -124,7 +124,7 @@ function MessageRow({
     return <AgentCard agentName={agentName} at={item.at} text={item.text} a2a={item.a2a} />
   return (
     <Card
-      icon={item.a2a ? <Handshake className="size-4" /> : <MessageSquare className="size-4" />}
+      icon={item.a2a ? <A2AIcon className="size-4" /> : <MessageSquare className="size-4" />}
       label={item.author}
       meta={item.wakes && <WakeMark />}
       at={item.at}
@@ -187,7 +187,7 @@ function A2AExternalRow({
   const title = own ? a2aEventTitle(item.type, item.description) : item.description
   return (
     <Card
-      icon={<Handshake className="size-4" />}
+      icon={<A2AIcon className="size-4" />}
       label={own ? 'A2A event' : label}
       meta={item.wakes && <WakeMark />}
       at={item.at}
@@ -323,7 +323,7 @@ function AgentCard({
     <Card
       icon={
         a2a ? (
-          <Handshake className="size-4 text-violet-700 dark:text-violet-400" />
+          <A2AIcon className="size-4 text-violet-700 dark:text-violet-400" />
         ) : (
           <Bot className="size-4 text-violet-700 dark:text-violet-400" />
         )
