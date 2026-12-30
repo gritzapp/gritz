@@ -41,6 +41,14 @@ func TestEventPayload_ProtoRoundTrip(t *testing.T) {
 			payload: &model.MessagePayload{Text: "opened the PR", Actor: model.TaskActor},
 		},
 		{
+			name: "message from the task with details",
+			payload: &model.MessagePayload{
+				Text:    "Fixed in PR #42.",
+				Actor:   model.TaskActor,
+				Details: map[string]string{"a2a_task_id": "a-1", "context_id": "c-1", "state": "completed"},
+			},
+		},
+		{
 			name:    "message from an unspecified actor",
 			payload: &model.MessagePayload{Text: "written before actors"},
 		},

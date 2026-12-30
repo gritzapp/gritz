@@ -7,9 +7,11 @@
 package a2aservice
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
+	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -32,6 +34,11 @@ const (
 // task it restarts. They are written to the task directly, so no trigger or
 // link kind can match the type, and it isn't registered.
 const EventTypeUnreported = "unreported"
+
+// EventTypeFailed is the type of the events that record the server failing
+// an a2atask on its responsible task. Like unreported events, they are
+// written to the task directly and the type isn't registered.
+const EventTypeFailed = "failed"
 
 // noTaskMessage is the status message of an a2atask whose first message no
 // task accepted, and the text of ErrNoTask.
@@ -85,3 +92,26 @@ func New(params Params) *Service {
 }
 
 var _ taskservice.Hook = (*Service)(nil)
+
+// failed writes the server's failing of t to its responsible task, as
+// an a2a failed event, in the transaction that fails it. The event is
+// written straight to the task, like the stop check's unreported events, and
+// doesn't wake it: the agent reads it if the task runs again.
+func (s *Service) failed(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask) error {
+	return s.store.CreateEvent(ctx, tx.SQL(), &model.Event{
+		TaskID: t.TaskID,
+		OrgID:  t.OrgID,
+		Payload: &model.ExternalPayload{
+			Source:      Source,
+			EventType:   EventTypeFailed,
+			Description: "A2A task failed",
+			URL:         t.ContextURL(),
+			Data:        t.StatusMessage,
+			Details: map[string]string{
+				"a2a_task_id": t.ID.String(),
+				"context_id":  t.ContextID,
+				"state":       string(t.State),
+			},
+		},
+	})
+}

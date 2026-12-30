@@ -45,6 +45,15 @@ service GritzService {
   // link to its context. It becomes the A2A task's responsible task. Called
   // by the `update_a2a_task` tool, with a token of the `a2a` capability.
   rpc UpdateA2ATask(UpdateA2ATaskRequest) returns (UpdateA2ATaskResponse);
+  // GetA2ATask returns an A2A task of the caller's org.
+  rpc GetA2ATask(GetA2ATaskRequest) returns (GetA2ATaskResponse);
+  // ListA2ATasks lists the A2A tasks of the caller's org, newest first.
+  rpc ListA2ATasks(ListA2ATasksRequest) returns (ListA2ATasksResponse);
+  // CancelA2ATask cancels an A2A task the way its A2A client's CancelTask
+  // does: the A2A task becomes CANCELED, and a cancel event is routed to its
+  // context, which the agent reads when its next run starts. The gritz tasks
+  // working on it carry on.
+  rpc CancelA2ATask(CancelA2ATaskRequest) returns (CancelA2ATaskResponse);
   rpc ListExternalEvents(ListExternalEventsRequest) returns (ListExternalEventsResponse);
   rpc GetEvent(GetEventRequest) returns (GetEventResponse);
   rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse);
@@ -459,7 +468,9 @@ message DisableLinkResponse {
   TaskLink link = 1;
 }
 
-// A2ATaskState is what an agent can report about an A2A task.
+// A2ATaskState is the state of an A2A task, or what an agent reports about
+// one. UpdateA2ATask takes COMPLETED, FAILED, INPUT_REQUIRED, REJECTED and
+// WAITING; an A2ATask is never WAITING.
 enum A2ATaskState {
   A2A_TASK_STATE_UNSPECIFIED = 0;
   A2A_TASK_STATE_COMPLETED = 1;
@@ -469,6 +480,69 @@ enum A2ATaskState {
   // Not a state of the A2A task: it stays working, marked as waiting for the
   // calling task's current run, with the message as the reason.
   A2A_TASK_STATE_WAITING = 5;
+  A2A_TASK_STATE_WORKING = 6;
+  // Canceled by the A2A client or a user. Only CancelA2ATask and the A2A
+  // client's CancelTask enter it.
+  A2A_TASK_STATE_CANCELED = 7;
+}
+
+// A2ATask is a unit of work an A2A client handed to an agent.
+message A2ATask {
+  string id = 1;
+  // The agent the A2A client addressed.
+  int64 agent_id = 2;
+  // The A2A context the task belongs to. Context IDs are chosen by A2A
+  // clients, so they are unique only within one agent.
+  string context_id = 3;
+  // The gritz task responsible for the A2A task; 0 when its first message
+  // reached no gritz task.
+  int64 task_id = 4;
+  // Never WAITING: see waiting.
+  A2ATaskState state = 5;
+  // The message the agent or the server passed with the last change, shown
+  // to the A2A client; empty for none.
+  string status_message = 6;
+  // Whether the A2A task is WORKING and the agent declared a wait on it in
+  // the responsible task's current run. status_message is the reason.
+  bool waiting = 7;
+  // The runs in a row that ended without the agent reporting on the A2A
+  // task. Each restarted the responsible task with a reminder; the next one
+  // fails the A2A task.
+  int32 stop_checks = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+message GetA2ATaskRequest {
+  string id = 1;
+}
+
+message GetA2ATaskResponse {
+  A2ATask a2a_task = 1;
+}
+
+message ListA2ATasksRequest {
+  int32 page_size = 1;    // Max A2A tasks to return (default: 50, max: 100)
+  string page_token = 2;  // Opaque cursor from a previous next_page_token; empty for the first page
+  // Only the A2A tasks this gritz task is responsible for; 0 for any.
+  int64 task_id = 3;
+  // Only the A2A tasks of this agent; 0 for any.
+  int64 agent_id = 4;
+  // Only the A2A tasks of this context; empty for any. Requires agent_id.
+  string context_id = 5;
+}
+
+message ListA2ATasksResponse {
+  repeated A2ATask a2a_tasks = 1;
+  string next_page_token = 2;  // Token for the next page; empty when there are no more results
+}
+
+message CancelA2ATaskRequest {
+  string id = 1;
+}
+
+message CancelA2ATaskResponse {
+  A2ATask a2a_task = 1;
 }
 
 message UpdateA2ATaskRequest {
@@ -544,6 +618,10 @@ message ExternalPayload {
 message MessagePayload {
   string text = 1;
   Actor actor = 2;
+  // Extra context defined by whoever wrote the message, shown on the task's
+  // timeline. A report on an A2A task sets `a2a_task_id`, `context_id` and
+  // `state`; other messages set none.
+  map<string, string> details = 3;
 }
 
 // The link event is the timeline source of truth; the task_links row it mirrors

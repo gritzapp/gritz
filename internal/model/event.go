@@ -55,6 +55,9 @@ func (*ExternalPayload) isEventPayload() {}
 type MessagePayload struct {
 	Text  string `json:"text"`
 	Actor Actor  `json:"actor"`
+	// Details is extra context set by whoever wrote the message, such as the
+	// a2atask a report is about. Nothing in the core interprets its keys.
+	Details map[string]string `json:"details,omitempty"`
 }
 
 func (*MessagePayload) Type() string    { return EventTypeMessage }

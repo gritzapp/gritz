@@ -113,6 +113,120 @@ func (q *Queries) GetA2ATaskForUpdate(ctx context.Context, arg GetA2ATaskForUpda
 	return i, err
 }
 
+const getA2ATaskWithTaskVersion = `-- name: GetA2ATaskWithTaskVersion :one
+SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, COALESCE(tasks.version, 0)::bigint AS task_version
+FROM a2a_tasks
+LEFT JOIN tasks ON tasks.id = a2a_tasks.task_id
+WHERE a2a_tasks.id = $1 AND a2a_tasks.org_id = $2
+`
+
+type GetA2ATaskWithTaskVersionParams struct {
+	ID    string `json:"id"`
+	OrgID int64  `json:"org_id"`
+}
+
+type GetA2ATaskWithTaskVersionRow struct {
+	A2aTask     A2aTask `json:"a2a_task"`
+	TaskVersion int64   `json:"task_version"`
+}
+
+// The responsible task's version is 0 when there is none.
+func (q *Queries) GetA2ATaskWithTaskVersion(ctx context.Context, arg GetA2ATaskWithTaskVersionParams) (GetA2ATaskWithTaskVersionRow, error) {
+	row := q.db.QueryRow(ctx, getA2ATaskWithTaskVersion, arg.ID, arg.OrgID)
+	var i GetA2ATaskWithTaskVersionRow
+	err := row.Scan(
+		&i.A2aTask.ID,
+		&i.A2aTask.OrgID,
+		&i.A2aTask.AgentID,
+		&i.A2aTask.ContextID,
+		&i.A2aTask.TaskID,
+		&i.A2aTask.State,
+		&i.A2aTask.StatusMessage,
+		&i.A2aTask.StatusMessageID,
+		&i.A2aTask.WaitingRun,
+		&i.A2aTask.StopChecks,
+		&i.A2aTask.CreatedAt,
+		&i.A2aTask.UpdatedAt,
+		&i.TaskVersion,
+	)
+	return i, err
+}
+
+const listA2ATasksPage = `-- name: ListA2ATasksPage :many
+SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, COALESCE(tasks.version, 0)::bigint AS task_version
+FROM a2a_tasks
+LEFT JOIN tasks ON tasks.id = a2a_tasks.task_id
+WHERE a2a_tasks.org_id = $1
+  AND ($2::bigint = 0 OR a2a_tasks.task_id = $2::bigint)
+  AND ($3::bigint = 0 OR a2a_tasks.agent_id = $3::bigint)
+  AND ($4::text = '' OR a2a_tasks.context_id = $4::text)
+  AND (
+    NOT $5::bool
+    OR (a2a_tasks.created_at, a2a_tasks.id) < ($6::timestamptz, $7::uuid)
+  )
+ORDER BY a2a_tasks.created_at DESC, a2a_tasks.id DESC
+LIMIT $8
+`
+
+type ListA2ATasksPageParams struct {
+	OrgID           int64              `json:"org_id"`
+	TaskID          int64              `json:"task_id"`
+	AgentID         int64              `json:"agent_id"`
+	ContextID       string             `json:"context_id"`
+	UseCursor       bool               `json:"use_cursor"`
+	CursorCreatedAt pgtype.Timestamptz `json:"cursor_created_at"`
+	CursorID        string             `json:"cursor_id"`
+	PageLimit       int32              `json:"page_limit"`
+}
+
+type ListA2ATasksPageRow struct {
+	A2aTask     A2aTask `json:"a2a_task"`
+	TaskVersion int64   `json:"task_version"`
+}
+
+func (q *Queries) ListA2ATasksPage(ctx context.Context, arg ListA2ATasksPageParams) ([]ListA2ATasksPageRow, error) {
+	rows, err := q.db.Query(ctx, listA2ATasksPage,
+		arg.OrgID,
+		arg.TaskID,
+		arg.AgentID,
+		arg.ContextID,
+		arg.UseCursor,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListA2ATasksPageRow{}
+	for rows.Next() {
+		var i ListA2ATasksPageRow
+		if err := rows.Scan(
+			&i.A2aTask.ID,
+			&i.A2aTask.OrgID,
+			&i.A2aTask.AgentID,
+			&i.A2aTask.ContextID,
+			&i.A2aTask.TaskID,
+			&i.A2aTask.State,
+			&i.A2aTask.StatusMessage,
+			&i.A2aTask.StatusMessageID,
+			&i.A2aTask.WaitingRun,
+			&i.A2aTask.StopChecks,
+			&i.A2aTask.CreatedAt,
+			&i.A2aTask.UpdatedAt,
+			&i.TaskVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenA2ATasksForUpdate = `-- name: ListOpenA2ATasksForUpdate :many
 SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at FROM a2a_tasks
 WHERE task_id = $1 AND state IN ('working', 'input-required')
