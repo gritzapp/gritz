@@ -435,6 +435,61 @@ func TestA2ACall_NotListed(t *testing.T) {
 	assert.Equal(t, connect.CodeOf(saveErr), connect.CodeInvalidArgument)
 }
 
+// TestA2AAgents_Deleted asserts deleting an agent leaves the lists naming it
+// alone, where it can't be called, and the next save of a listing agent, a
+// create or an update, drops it from the list; an agent the org never had,
+// another org's and a duplicate are still rejected.
+func TestA2AAgents_Deleted(t *testing.T) {
+	t.Parallel()
+	// Arrange - a caller listing two workers, one of them then deleted.
+	h := harness.New(t, nil)
+	agent := func(name string, a2aAgents ...int64) *gritzv1.Agent {
+		return &gritzv1.Agent{Name: name, Workspace: harness.DefaultWorkspace, Runner: harness.DefaultRunner, A2AAgents: a2aAgents}
+	}
+	kept := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("kept")})
+	gone := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("gone")})
+	caller := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("caller", gone.Id, kept.Id)})
+	_, err := h.Org.Client.DeleteAgent(t.Context(), &gritzv1.DeleteAgentRequest{Id: gone.Id})
+	assert.NilError(t, err)
+
+	// Assert - the delete didn't touch the caller's list.
+	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: caller.Id}).A2AAgents, []int64{gone.Id, kept.Id})
+
+	// Act - the caller is saved with its list as it was, and a new agent is
+	// created with the same list.
+	caller.Prompt = "Hand work out."
+	updated, updateErr := h.Org.Client.UpdateAgent(t.Context(), &gritzv1.UpdateAgentRequest{Agent: caller})
+	created, createErr := h.Org.Client.CreateAgent(t.Context(), &gritzv1.CreateAgentRequest{Agent: agent("second", gone.Id, kept.Id)})
+
+	// Assert - both are saved without the deleted agent.
+	assert.NilError(t, updateErr)
+	assert.NilError(t, createErr)
+	assert.DeepEqual(t, updated.Agent.A2AAgents, []int64{kept.Id})
+	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: caller.Id}).A2AAgents, []int64{kept.Id})
+	assert.DeepEqual(t, created.Agent.A2AAgents, []int64{kept.Id})
+	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: created.Agent.Id}).A2AAgents, []int64{kept.Id})
+
+	// Act - lists naming an agent the org never had, another org's agent,
+	// and an agent twice, a deleted one included.
+	other := h.Server.CreateOrg()
+	rejected := map[string][]int64{
+		"unknown":           {kept.Id, 1 << 40},
+		"another org's":     {other.DefaultAgent.Id},
+		"duplicate":         {kept.Id, kept.Id},
+		"duplicate deleted": {gone.Id, gone.Id},
+	}
+	for name, list := range rejected {
+		caller.A2AAgents = list
+		_, updateErr := h.Org.Client.UpdateAgent(t.Context(), &gritzv1.UpdateAgentRequest{Agent: caller})
+		_, createErr := h.Org.Client.CreateAgent(t.Context(), &gritzv1.CreateAgentRequest{Agent: agent("third", list...)})
+
+		// Assert
+		assert.Equal(t, connect.CodeOf(updateErr), connect.CodeInvalidArgument, "%s: %v", name, updateErr)
+		assert.Equal(t, connect.CodeOf(createErr), connect.CodeInvalidArgument, "%s: %v", name, createErr)
+	}
+	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: caller.Id}).A2AAgents, []int64{kept.Id})
+}
+
 // TestA2ACall_Cancel asserts a caller's cancel stops the work without
 // telling the caller what it did itself, while a user's cancel of the
 // caller's work wakes it.

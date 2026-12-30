@@ -140,6 +140,35 @@ func TestA2ATaskUnreported(t *testing.T) {
 	}
 }
 
+// TestA2ATaskNotifyTask asserts a cancel, by anyone, leaves the responsible
+// task owed the cancel event, and no other state does.
+func TestA2ATaskNotifyTask(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		change func(t *model.A2ATask)
+		want   bool
+	}{
+		{"canceled by someone else", func(t *model.A2ATask) { t.SetState(model.A2ATaskStateCanceled, "") }, true},
+		{"canceled by the caller", func(t *model.A2ATask) { t.CancelByCaller() }, true},
+		{"completed", func(t *model.A2ATask) { t.SetState(model.A2ATaskStateCompleted, "Done.") }, false},
+		{"failed", func(t *model.A2ATask) { t.SetState(model.A2ATaskStateFailed, "Gone.") }, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			a2atask := &model.A2ATask{State: model.A2ATaskStateWorking, CallerTaskID: 7}
+
+			// Act
+			tt.change(a2atask)
+
+			// Assert
+			assert.Equal(t, a2atask.NotifyTask, tt.want)
+		})
+	}
+}
+
 // TestA2ATaskNotifyCaller asserts which changes leave a caller task owed a
 // notice: every state anyone but the caller sets, until a message from the
 // caller or a wait makes it moot, and none without a caller.

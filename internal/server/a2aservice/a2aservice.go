@@ -38,8 +38,9 @@
 // a2atask's context, by the first message of a caller that existed already.
 // Everything that crosses from a task to another the other way, or from
 // inside a task's own change (the hook), is a job: a notice to the caller,
-// and the cancel event of an a2atask whose caller was archived. So no cycle
-// of calls between agents, or between tasks, can deadlock.
+// and the cancel event of a canceled a2atask, which no cancel writes itself.
+// A cancel locks the a2atask's row alone. So no cycle of calls between
+// agents, or between tasks, can deadlock.
 package a2aservice
 
 import (

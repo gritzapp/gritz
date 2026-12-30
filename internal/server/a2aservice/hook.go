@@ -52,14 +52,9 @@ func (s *Service) TaskChanged(ctx context.Context, tx *taskservice.Tx, prev, tas
 	}
 	for _, t := range open {
 		if t.CallerTaskID == task.ID {
-			// The cancel event is the responsible task's, which this
-			// transaction mustn't lock.
 			t.CancelByCaller()
 			if err := s.save(ctx, tx, t); err != nil {
 				return nil, fmt.Errorf("cancel a2a task %s: %w", t.ID, err)
-			}
-			if err := s.notify(ctx, tx, t, NoticeTask); err != nil {
-				return nil, err
 			}
 			continue
 		}

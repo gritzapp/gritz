@@ -41,7 +41,8 @@ type Agent struct {
 	// are served, and a client's messages create and wake its tasks.
 	A2A bool
 	// A2AAgents are the agents of the org the agent's tasks may send A2A
-	// messages to, by ID. An agent listed here needn't have A2A on.
+	// messages to, by ID. An agent listed here needn't have A2A on. One
+	// deleted since stays listed until the agent is next saved.
 	A2AAgents []int64
 }
 

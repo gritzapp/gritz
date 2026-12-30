@@ -8632,7 +8632,8 @@ type Agent struct {
 	A2A bool `protobuf:"varint,14,opt,name=a2a,proto3" json:"a2a,omitempty"`
 	// The agents of the org its tasks may send A2A messages to, by ID, with
 	// the send_a2a_message tool. Empty by default. An agent listed here
-	// doesn't need a2a on.
+	// doesn't need a2a on. Saving rejects an ID that was never an agent of the
+	// org, and drops the agents deleted since they were listed.
 	A2AAgents     []int64 `protobuf:"varint,15,rep,packed,name=a2a_agents,json=a2aAgents,proto3" json:"a2a_agents,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

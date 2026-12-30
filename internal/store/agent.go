@@ -67,6 +67,20 @@ func (s *Store) GetAgent(ctx context.Context, tx pgx.Tx, orgID, id int64) (*mode
 	return a, nil
 }
 
+// ListAgentsDeleted reports, for each of ids that is or was an agent of the
+// org, whether the agent is deleted. An ID the org never had is left out.
+func (s *Store) ListAgentsDeleted(ctx context.Context, tx pgx.Tx, orgID int64, ids []int64) (map[int64]bool, error) {
+	rows, err := s.q(tx).ListAgentsDeleted(ctx, sqlc.ListAgentsDeletedParams{OrgID: orgID, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	deleted := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		deleted[row.ID] = row.Deleted
+	}
+	return deleted, nil
+}
+
 // ListAgents returns the org's live agents with their schedules, ordered by
 // name and ID.
 func (s *Store) ListAgents(ctx context.Context, tx pgx.Tx, orgID int64) ([]*model.Agent, error) {

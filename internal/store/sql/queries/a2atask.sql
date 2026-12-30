@@ -13,7 +13,7 @@ FOR UPDATE;
 -- name: UpdateA2ATask :one
 UPDATE a2a_tasks
 SET state = $2, status_message = $3, status_message_id = $4,
-    waiting_run = $5, stop_checks = $6, notify_caller = $7, reported = $8, updated_at = now()
+    waiting_run = $5, stop_checks = $6, notify_caller = $7, reported = $8, notify_task = $9, updated_at = now()
 WHERE id = $1
 RETURNING updated_at;
 
@@ -21,6 +21,11 @@ RETURNING updated_at;
 -- The caller's notice was delivered. It isn't a change to the a2atask, so
 -- updated_at stays.
 UPDATE a2a_tasks SET notify_caller = false WHERE id = $1;
+
+-- name: ClearA2ATaskNotifyTask :exec
+-- The responsible task's cancel event was written. As above, updated_at
+-- stays.
+UPDATE a2a_tasks SET notify_task = false WHERE id = $1;
 
 -- name: ListOpenA2ATasksAndCallsForUpdate :many
 -- The non-terminal a2atasks a task is responsible for, and those it started.

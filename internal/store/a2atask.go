@@ -65,8 +65,8 @@ func (s *Store) GetA2ATaskForUpdate(ctx context.Context, tx pgx.Tx, id uuid.UUID
 }
 
 // UpdateA2ATask writes t's state, status message and whether the agent
-// reported them, its wait, stop-check count and whether its caller is owed a
-// notice, and sets its UpdatedAt to the stored row's. It returns pgx.ErrNoRows when no
+// reported them, its wait, stop-check count and whether its caller and its
+// responsible task are owed a notice, and sets its UpdatedAt to the stored row's. It returns pgx.ErrNoRows when no
 // a2atask has t's ID.
 func (s *Store) UpdateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) error {
 	updatedAt, err := s.q(tx).UpdateA2ATask(ctx, sqlc.UpdateA2ATaskParams{
@@ -78,6 +78,7 @@ func (s *Store) UpdateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) 
 		StopChecks:      int16(t.StopChecks),
 		NotifyCaller:    t.NotifyCaller,
 		Reported:        t.Reported,
+		NotifyTask:      t.NotifyTask,
 	})
 	if err != nil {
 		return err
@@ -91,6 +92,12 @@ func (s *Store) UpdateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) 
 // doesn't change the a2atask.
 func (s *Store) ClearA2ATaskNotifyCaller(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	return s.q(tx).ClearA2ATaskNotifyCaller(ctx, id.String())
+}
+
+// ClearA2ATaskNotifyTask writes that the responsible task of the a2atask id
+// is owed no cancel event, leaving updated_at like ClearA2ATaskNotifyCaller.
+func (s *Store) ClearA2ATaskNotifyTask(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	return s.q(tx).ClearA2ATaskNotifyTask(ctx, id.String())
 }
 
 // ListOpenA2ATasksAndCallsForUpdate returns the non-terminal a2atasks taskID
@@ -295,6 +302,7 @@ func toModelA2ATask(row sqlc.A2aTask) (*model.A2ATask, error) {
 		StatusMessage: row.StatusMessage,
 		CallerTaskID:  row.CallerTaskID.Int64,
 		NotifyCaller:  row.NotifyCaller,
+		NotifyTask:    row.NotifyTask,
 		Reported:      row.Reported,
 		WaitingRun:    row.WaitingRun.Int64,
 		StopChecks:    int(row.StopChecks),

@@ -18,8 +18,7 @@ import (
 const (
 	// NoticeCaller tells the a2atask's caller task of its state.
 	NoticeCaller = "caller"
-	// NoticeTask tells the a2atask's responsible task that it was canceled
-	// by its caller's archiving.
+	// NoticeTask tells the a2atask's responsible task that it was canceled.
 	NoticeTask = "task"
 )
 
@@ -44,12 +43,18 @@ func (NoticeArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobqueue.QueueEvents}
 }
 
-// save writes t and, when the change left its caller owed a notice, enqueues
-// the notice in the same transaction. Every write of an a2atask's state goes
-// through it, so no way of reaching a state can forget the caller.
+// save writes t and, when the change left its caller owed a notice or its
+// responsible task owed the cancel event, enqueues the notice in the same
+// transaction. Every write of an a2atask's state goes through it, so no way
+// of reaching a state can forget either task.
 func (s *Service) save(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask) error {
 	if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
 		return err
+	}
+	if t.NotifyTask {
+		if err := s.notify(ctx, tx, t, NoticeTask); err != nil {
+			return err
+		}
 	}
 	if !t.NotifyCaller {
 		return nil
@@ -65,7 +70,8 @@ func (s *Service) notify(ctx context.Context, tx *taskservice.Tx, t *model.A2ATa
 }
 
 // Worker delivers the notices. It writes the notice and completes the job in
-// one transaction, so a notice is delivered once.
+// one transaction, and each notice clears the flag that owed it under the
+// a2atask's lock, so a notice is delivered once.
 type Worker struct {
 	river.WorkerDefaults[NoticeArgs]
 
@@ -185,10 +191,24 @@ func statusEvent(t *model.A2ATask, from model.Actor) *model.ExternalPayload {
 	}
 }
 
-// noticeTask adds the cancel event to the responsible task of an a2atask
-// that its caller's archiving canceled, as Cancel does in its own
-// transaction. It doesn't wake the task.
+// cancelEvent is the cancel event of t, for its gritz task.
+func cancelEvent(t *model.A2ATask) *model.ExternalPayload {
+	return &model.ExternalPayload{
+		Source:      Source,
+		EventType:   EventTypeCancel,
+		Description: "A2A cancel",
+		Data:        cancelText,
+		Details:     details(t),
+	}
+}
+
+// noticeTask adds the cancel event to the responsible task of a canceled
+// a2atask, whoever canceled it, if the task is still owed it: a job that
+// River runs twice writes it once. It doesn't wake the task: the task
+// carries on, and its agent reads the cancel when its next run starts.
 func (s *Service) noticeTask(ctx context.Context, tx *taskservice.Tx, orgID int64, id uuid.UUID) error {
+	// Read without a lock for the responsible task, which never changes:
+	// its row is locked before the a2atask's.
 	t, err := s.store.GetA2ATask(ctx, tx.SQL(), id, orgID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Gone with its org.
@@ -197,11 +217,18 @@ func (s *Service) noticeTask(ctx context.Context, tx *taskservice.Tx, orgID int6
 	if err != nil {
 		return err
 	}
-	if t.State != model.A2ATaskStateCanceled {
-		panic("a2aservice: cancel notice of a " + string(t.State) + " a2atask")
+	if _, err := s.store.GetTaskForUpdate(ctx, tx.SQL(), t.TaskID, orgID); err != nil {
+		return fmt.Errorf("lock task %d: %w", t.TaskID, err)
+	}
+	t, err = s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), id, orgID)
+	if err != nil {
+		return err
+	}
+	if !t.NotifyTask {
+		return nil
 	}
 	if _, err := tx.Attach(ctx, taskservice.Ref{ID: t.TaskID, OrgID: orgID}, cancelEvent(t), false); err != nil {
 		return fmt.Errorf("add cancel to task %d: %w", t.TaskID, err)
 	}
-	return nil
+	return s.store.ClearA2ATaskNotifyTask(ctx, tx.SQL(), t.ID)
 }

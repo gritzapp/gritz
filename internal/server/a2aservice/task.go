@@ -225,10 +225,9 @@ func (s *Service) continueTask(ctx context.Context, t *model.A2ATask, m Message)
 	return t, nil
 }
 
-// Cancel cancels t, for its outside A2A client or a user, and adds a cancel
-// event to its gritz task without waking it: the task carries on, and its
-// agent reads the cancel when its next run starts. A caller task is told,
-// since it wasn't the one to cancel (see CancelCall). The caller of Cancel
+// Cancel cancels t, for its outside A2A client or a user. Its gritz task
+// gets a cancel event from a job (see noticeTask), and a caller task is
+// told, since it wasn't the one to cancel (see CancelCall). The caller of Cancel
 // has checked its access to t, which it read without a lock; Cancel checks
 // t's state again under the row lock. Cancel returns ErrTerminal for an
 // a2atask in a terminal state.
@@ -236,26 +235,13 @@ func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask,
 	return s.cancel(ctx, t, false)
 }
 
-// cancelEvent is the cancel event of t, for its gritz task.
-func cancelEvent(t *model.A2ATask) *model.ExternalPayload {
-	return &model.ExternalPayload{
-		Source:      Source,
-		EventType:   EventTypeCancel,
-		Description: "A2A cancel",
-		Data:        cancelText,
-		Details:     details(t),
-	}
-}
-
 func (s *Service) cancel(ctx context.Context, t *model.A2ATask, byCaller bool) (*model.A2ATask, error) {
 	if t.State.IsTerminal() {
 		return nil, ErrTerminal
 	}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		if _, err := tx.Attach(ctx, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, cancelEvent(t), false); err != nil {
-			return fmt.Errorf("add cancel to task %d: %w", t.TaskID, err)
-		}
-		// As in continueTask: check again under the lock.
+		// As in continueTask: check again under the lock, the only one a
+		// cancel takes.
 		var err error
 		t, err = s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
 		if err != nil {

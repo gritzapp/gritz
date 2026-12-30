@@ -260,7 +260,8 @@ func (s *Service) resolveReferences(ctx context.Context, tx pgx.Tx, agent *model
 // *InvalidError when it is rejected: against the built-in and the org's
 // custom event types, its template: a name, a workspace registered on its
 // runner, and variables the workspace accepts, and its schedules' cron
-// expressions and timezones.
+// expressions and timezones, and the agents it may call, of which it drops
+// the deleted ones.
 func (s *Service) validate(ctx context.Context, tx pgx.Tx, agent *model.Agent) error {
 	if agent.Name == "" {
 		return invalidf("name is required")
@@ -290,18 +291,35 @@ func (s *Service) validate(ctx context.Context, tx pgx.Tx, agent *model.Agent) e
 	if err := ws.CheckFeatures(agent.Features); err != nil {
 		return invalidf("workspace %q: %w", agent.Workspace, err)
 	}
-	// An agent may list itself: a task then hands work to another task of
-	// its own agent. One deleted later stays listed, and can't be called.
+	return s.validateA2AAgents(ctx, tx, agent)
+}
+
+// validateA2AAgents checks the agents the agent's tasks may call, and drops
+// the deleted ones from the list: an agent deleted after it was listed stays
+// in the stored list, where it can't be called, until this next save. An
+// agent may list itself: a task then hands work to another task of its own
+// agent.
+func (s *Service) validateA2AAgents(ctx context.Context, tx pgx.Tx, agent *model.Agent) error {
+	if len(agent.A2AAgents) == 0 {
+		return nil
+	}
+	deleted, err := s.store.ListAgentsDeleted(ctx, tx, agent.OrgID, agent.A2AAgents)
+	if err != nil {
+		return err
+	}
+	var live []int64
 	for i, id := range agent.A2AAgents {
 		if slices.Contains(agent.A2AAgents[:i], id) {
 			return invalidf("a2a_agents lists agent %d twice", id)
 		}
-		if _, err := s.store.GetAgent(ctx, tx, agent.OrgID, id); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return invalidf("a2a_agents: agent %d not found", id)
-			}
-			return err
+		gone, ok := deleted[id]
+		if !ok {
+			return invalidf("a2a_agents: agent %d not found", id)
+		}
+		if !gone {
+			live = append(live, id)
 		}
 	}
+	agent.A2AAgents = live
 	return nil
 }

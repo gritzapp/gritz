@@ -4054,7 +4054,8 @@ export type Agent = Message<"gritz.v1.Agent"> & {
   /**
    * The agents of the org its tasks may send A2A messages to, by ID, with
    * the send_a2a_message tool. Empty by default. An agent listed here
-   * doesn't need a2a on.
+   * doesn't need a2a on. Saving rejects an ID that was never an agent of the
+   * org, and drops the agents deleted since they were listed.
    *
    * @generated from field: repeated int64 a2a_agents = 15;
    */

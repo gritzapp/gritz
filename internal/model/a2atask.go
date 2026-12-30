@@ -48,6 +48,10 @@ type A2ATask struct {
 	// anyone but the caller, and cleared once the notice is delivered or a
 	// message from the caller makes it moot. Always false without a caller.
 	NotifyCaller bool
+	// NotifyTask is whether the responsible task is owed the a2atask's
+	// cancel event: set when it is canceled, by anyone, and cleared once
+	// the event is written.
+	NotifyTask bool
 	// FirstMessage is the text of the client's first message, as sent. It
 	// never changes.
 	FirstMessage  string
@@ -82,7 +86,8 @@ func (t *A2ATask) Report(state A2ATaskState, message string) {
 // SetState moves the a2atask to state with a status message, as the server
 // recording an outcome nobody reported. It clears the wait and resets the
 // stop-check count: a report is what the stop check waits for. An a2atask
-// with a caller then owes it a notice of the state. It panics on a terminal
+// with a caller then owes it a notice of the state, and a canceled one owes
+// its responsible task the cancel event. It panics on a terminal
 // a2atask, and for working, which only Wait and Resume enter.
 func (t *A2ATask) SetState(state A2ATaskState, message string) {
 	t.mustBeOpen("SetState")
@@ -95,6 +100,7 @@ func (t *A2ATask) SetState(state A2ATaskState, message string) {
 	t.StopChecks = 0
 	t.Reported = false
 	t.NotifyCaller = t.CallerTaskID != 0
+	t.NotifyTask = state == A2ATaskStateCanceled
 }
 
 // CancelByCaller cancels the a2atask for its caller task, which is owed no

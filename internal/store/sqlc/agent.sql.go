@@ -176,6 +176,43 @@ func (q *Queries) ListAgents(ctx context.Context, orgID int64) ([]Agent, error) 
 	return items, nil
 }
 
+const listAgentsDeleted = `-- name: ListAgentsDeleted :many
+SELECT id, (deleted_at IS NOT NULL)::boolean AS deleted FROM agents
+WHERE org_id = $1 AND id = ANY($2::bigint[])
+`
+
+type ListAgentsDeletedParams struct {
+	OrgID int64   `json:"org_id"`
+	Ids   []int64 `json:"ids"`
+}
+
+type ListAgentsDeletedRow struct {
+	ID      int64 `json:"id"`
+	Deleted bool  `json:"deleted"`
+}
+
+// Whether each of the org's agents among ids is deleted. An ID the org never
+// had has no row.
+func (q *Queries) ListAgentsDeleted(ctx context.Context, arg ListAgentsDeletedParams) ([]ListAgentsDeletedRow, error) {
+	rows, err := q.db.Query(ctx, listAgentsDeleted, arg.OrgID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAgentsDeletedRow{}
+	for rows.Next() {
+		var i ListAgentsDeletedRow
+		if err := rows.Scan(&i.ID, &i.Deleted); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAgentForDelete = `-- name: LockAgentForDelete :one
 SELECT id FROM agents
 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL

@@ -8,6 +8,12 @@ SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, tri
 FROM agents
 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL;
 
+-- name: ListAgentsDeleted :many
+-- Whether each of the org's agents among ids is deleted. An ID the org never
+-- had has no row.
+SELECT id, (deleted_at IS NOT NULL)::boolean AS deleted FROM agents
+WHERE org_id = $1 AND id = ANY(sqlc.arg(ids)::bigint[]);
+
 -- name: LockLiveAgent :one
 -- Share-locks a live agent until the transaction ends, so DeleteAgent (which
 -- locks it for update) can't delete it while a task of it is created or
