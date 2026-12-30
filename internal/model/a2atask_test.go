@@ -139,3 +139,15 @@ func TestA2ATaskUnreported(t *testing.T) {
 		})
 	}
 }
+
+func TestA2ATaskDetails(t *testing.T) {
+	// Arrange
+	id := uuid.New()
+	a := &model.A2ATask{ID: id, ContextID: "c-1", State: model.A2ATaskStateWorking}
+
+	// Act
+	got := a.Details()
+
+	// Assert
+	assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String(), "context_id": "c-1"})
+}

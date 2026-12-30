@@ -60,6 +60,15 @@ type A2ATask struct {
 	UpdatedAt  time.Time
 }
 
+// Details returns the details of a message or an event about the a2atask:
+// its ID and its context ID, which the tools that act on it take.
+func (t *A2ATask) Details() map[string]string {
+	return map[string]string{
+		"a2a_task_id": t.ID.String(),
+		"context_id":  t.ContextID,
+	}
+}
+
 // SetState moves the a2atask to state with a status message, as the agent or
 // the server reporting an outcome. It clears the wait and resets the
 // stop-check count: a report is what the stop check waits for. It panics on a

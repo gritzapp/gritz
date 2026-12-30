@@ -81,10 +81,7 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 				EventType:   EventTypeUnreported,
 				Description: "Your wait on this A2A task lapsed because the task was restarted",
 				Data:        fmt.Sprintf("Report on this A2A task with update_a2a_task again before you stop. You were waiting: %q", t.StatusMessage),
-				Details: map[string]string{
-					"a2a_task_id": t.ID.String(),
-					"context_id":  t.ContextID,
-				},
+				Details:     t.Details(),
 			})
 			continue
 		case t.StopChecks < maxStopChecks:
@@ -95,10 +92,7 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 				EventType:   EventTypeUnreported,
 				Description: fmt.Sprintf("Your run ended without reporting on this A2A task (reminder %d of %d)", t.StopChecks, maxStopChecks),
 				Data:        "Call update_a2a_task for this A2A task before you stop again. If you leave it unreported after the last reminder, it is marked failed.",
-				Details: map[string]string{
-					"a2a_task_id": t.ID.String(),
-					"context_id":  t.ContextID,
-				},
+				Details:     t.Details(),
 			})
 		default:
 			t.SetState(model.A2ATaskStateFailed, "agent stopped without finishing")

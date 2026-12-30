@@ -139,12 +139,3 @@ func (s *Service) failed(ctx context.Context, tx *taskservice.Tx, t *model.A2ATa
 		},
 	})
 }
-
-// details are the details of a message about t: what the tools that act on
-// it take.
-func details(t *model.A2ATask) map[string]string {
-	return map[string]string{
-		"a2a_task_id": t.ID.String(),
-		"context_id":  t.ContextID,
-	}
-}

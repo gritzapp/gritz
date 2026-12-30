@@ -126,7 +126,7 @@ func (s *Service) sent(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask
 	if err := tx.Reply(ctx, taskservice.Actor{Actor: model.TaskActor}, ref, taskservice.Message{
 		Text:    text,
 		To:      model.A2ATaskActor(agent.Name, t.TaskID),
-		Details: details(t),
+		Details: t.Details(),
 	}); err != nil {
 		return fmt.Errorf("record message of a2a task %s on task %d: %w", t.ID, t.CallerTaskID, err)
 	}

@@ -108,7 +108,7 @@ func newA2ATask(agent *model.Agent, callerTaskID int64, m Message) (*model.A2ATa
 // what orders the context's first messages: the context's lock for an
 // outside client, the caller task's row for a caller.
 func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Agent, t *model.A2ATask, client model.Actor) error {
-	message := taskservice.Message{Text: t.FirstMessage, Details: details(t)}
+	message := taskservice.Message{Text: t.FirstMessage, Details: t.Details()}
 	taskID, err := s.store.GetA2AContextTaskForUpdate(ctx, tx.SQL(), agent.ID, t.CallerTaskID, t.ContextID)
 	switch {
 	case err == nil:
@@ -169,7 +169,7 @@ func (s *Service) continueTask(ctx context.Context, t *model.A2ATask, m Message)
 			client = model.A2ATaskActor(callerAgent.Name, caller.ID)
 		}
 		if _, err := tx.Update(ctx, taskservice.Actor{Actor: client}, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, taskservice.UpdateParams{
-			AddMessages: []taskservice.Message{{Text: m.Text, Details: details(t)}},
+			AddMessages: []taskservice.Message{{Text: m.Text, Details: t.Details()}},
 			Start:       true,
 		}); err != nil {
 			return fmt.Errorf("message task %d: %w", t.TaskID, err)
@@ -238,7 +238,7 @@ func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask,
 				EventType:   EventTypeCancel,
 				Description: "A2A cancel",
 				Data:        cancelText,
-				Details:     details(t),
+				Details:     t.Details(),
 			},
 		}); err != nil {
 			return fmt.Errorf("deliver cancel to task %d: %w", t.TaskID, err)
