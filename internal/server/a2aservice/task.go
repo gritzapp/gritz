@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/jackc/pgx/v5"
 )
@@ -164,28 +165,18 @@ func (s *Service) continueTask(ctx context.Context, agent *model.Agent, m Messag
 	return t, nil
 }
 
-// Cancel cancels t, for its A2A client or a user, and adds a cancel event to
-// its gritz task without waking it: the task carries on, and its agent reads
-// the cancel when its next run starts. The caller has checked its access to
-// t, which it read without a lock; Cancel checks t's state again under the
-// row lock. Cancel returns ErrTerminal for an a2atask in a terminal state.
+// Cancel cancels t, for its A2A client or a user. Its gritz task gets a
+// cancel event that doesn't wake it: the task carries on, and its agent reads
+// the cancel when its next run starts. The event is delivered by a job
+// enqueued with the cancel, so a cancel locks only the a2atask's row and
+// never a task's. The caller has checked its access to t, which it read
+// without a lock; Cancel checks t's state again under the row lock. Cancel
+// returns ErrTerminal for an a2atask in a terminal state.
 func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask, error) {
 	if t.State.IsTerminal() {
 		return nil, ErrTerminal
 	}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		if _, err := tx.Attach(ctx, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, &model.ExternalPayload{
-			Source:      Source,
-			EventType:   EventTypeCancel,
-			Description: "A2A cancel",
-			Data:        cancelText,
-			Details: map[string]string{
-				"a2a_task_id": t.ID.String(),
-				"context_id":  t.ContextID,
-			},
-		}, false); err != nil {
-			return fmt.Errorf("add cancel to task %d: %w", t.TaskID, err)
-		}
 		// As in continueTask: check again under the lock.
 		var err error
 		t, err = s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
@@ -196,10 +187,34 @@ func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask,
 			return ErrTerminal
 		}
 		t.SetState(model.A2ATaskStateCanceled, "")
-		return s.store.UpdateA2ATask(ctx, tx.SQL(), t)
+		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
+			return err
+		}
+		if err := s.jobs.DeliverTx(ctx, tx.SQL(), jobqueue.DeliverArgs{
+			OrgID:  t.OrgID,
+			TaskID: t.TaskID,
+			Event:  cancelEvent(t),
+		}); err != nil {
+			return fmt.Errorf("deliver cancel to task %d: %w", t.TaskID, err)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return t, nil
+}
+
+// cancelEvent is the cancel event of t, for its gritz task.
+func cancelEvent(t *model.A2ATask) *model.ExternalPayload {
+	return &model.ExternalPayload{
+		Source:      Source,
+		EventType:   EventTypeCancel,
+		Description: "A2A cancel",
+		Data:        cancelText,
+		Details: map[string]string{
+			"a2a_task_id": t.ID.String(),
+			"context_id":  t.ContextID,
+		},
+	}
 }

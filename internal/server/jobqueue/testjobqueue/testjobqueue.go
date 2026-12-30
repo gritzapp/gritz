@@ -30,6 +30,7 @@ func init() {
 	}
 	suffix := "-test-" + uuid.NewString()
 	jobqueue.QueueEvents += suffix
+	jobqueue.QueueDeliveries += suffix
 	jobqueue.QueueReactions += suffix
 	jobqueue.QueueSchedules += suffix
 	jobqueue.QueueArchive += suffix
@@ -46,8 +47,9 @@ var (
 // and never stopped: it goes away with the process. It enqueues through a
 // teststore store, whose pool every test of the process shares, and works
 // only this process's queues. A route job is worked by the worker
-// HandleRoutes registered for its org. New skips the test if
-// TEST_DATABASE_URL is not set.
+// HandleRoutes registered for its org, and a delivery job by the one
+// HandleDeliveries registered. New skips the test if TEST_DATABASE_URL is
+// not set.
 func New(t *testing.T) *jobqueue.Client {
 	t.Helper()
 	st := teststore.New(t)
@@ -68,6 +70,7 @@ func New(t *testing.T) *jobqueue.Client {
 			return
 		}
 		client.AddWorker(dispatcher{})
+		client.AddWorker(deliverDispatcher{})
 		startErr = client.Start()
 	})
 	if startErr != nil {
@@ -100,17 +103,59 @@ func (dispatcher) Work(ctx context.Context, job *river.Job[jobqueue.RouteArgs]) 
 	return w.Work(ctx, job)
 }
 
+// deliverWorkers holds, by org ID, the worker HandleDeliveries registered.
+var deliverWorkers syncx.Map[int64, *jobqueue.DeliverWorker]
+
+// HandleDeliveries makes w work the delivery jobs of orgID until t ends.
+func HandleDeliveries(t *testing.T, orgID int64, w *jobqueue.DeliverWorker) {
+	if _, loaded := deliverWorkers.LoadOrStore(orgID, w); loaded {
+		panic(fmt.Sprintf("testjobqueue: org %d already has a delivery worker", orgID))
+	}
+	t.Cleanup(func() { deliverWorkers.Delete(orgID) })
+}
+
+// deliverDispatcher works a delivery job with the worker registered for its
+// org.
+type deliverDispatcher struct {
+	river.WorkerDefaults[jobqueue.DeliverArgs]
+}
+
+func (deliverDispatcher) Work(ctx context.Context, job *river.Job[jobqueue.DeliverArgs]) error {
+	w, ok := deliverWorkers.Load(job.Args.OrgID)
+	if !ok {
+		return fmt.Errorf("testjobqueue: delivery job for org %d, which has no delivery worker", job.Args.OrgID)
+	}
+	return w.Work(ctx, job)
+}
+
 // WaitRoutes waits until every route job enqueued in orgID is finished. A
 // route job that has failed an attempt fails the test with its error.
 func WaitRoutes(t *testing.T, c *jobqueue.Client, orgID int64, timeout time.Duration) {
 	t.Helper()
+	wait(t, c, jobqueue.RouteArgs{}.Kind(), "route", orgID, timeout)
+}
+
+// WaitDeliveries waits until every delivery job enqueued in orgID is
+// finished. A delivery job that has failed an attempt fails the test with
+// its error.
+func WaitDeliveries(t *testing.T, c *jobqueue.Client, orgID int64, timeout time.Duration) {
+	t.Helper()
+	wait(t, c, jobqueue.DeliverArgs{}.Kind(), "delivery", orgID, timeout)
+}
+
+// wait waits until every job of kind enqueued in orgID is finished; name
+// names the kind in its messages. Both kinds carry their org as org_id.
+func wait(t *testing.T, c *jobqueue.Client, kind, name string, orgID int64, timeout time.Duration) {
+	t.Helper()
 	poll.WaitOn(t, func(poll.LogT) poll.Result {
 		var n int
-		for job, err := range c.UnfinishedJobs(t.Context(), jobqueue.RouteArgs{}.Kind()) {
+		for job, err := range c.UnfinishedJobs(t.Context(), kind) {
 			if err != nil {
 				return poll.Error(err)
 			}
-			var args jobqueue.RouteArgs
+			var args struct {
+				OrgID int64 `json:"org_id"`
+			}
 			if err := json.Unmarshal(job.EncodedArgs, &args); err != nil {
 				return poll.Error(err)
 			}
@@ -119,12 +164,12 @@ func WaitRoutes(t *testing.T, c *jobqueue.Client, orgID int64, timeout time.Dura
 			}
 			if len(job.Errors) > 0 {
 				e := slicex.At(job.Errors, -1)
-				return poll.Error(fmt.Errorf("route job %d failed attempt %d: %s", job.ID, e.Attempt, e.Error))
+				return poll.Error(fmt.Errorf("%s job %d failed attempt %d: %s", name, job.ID, e.Attempt, e.Error))
 			}
 			n++
 		}
 		if n > 0 {
-			return poll.Continue("%d route jobs unfinished", n)
+			return poll.Continue("%d %s jobs unfinished", n, name)
 		}
 		return poll.Success()
 	}, poll.WithTimeout(timeout), poll.WithDelay(10*time.Millisecond))

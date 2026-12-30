@@ -93,7 +93,8 @@ func New(t *testing.T, opts *Options) *Harness {
 	// queue client, supplied in place of their modules. The webhooks
 	// enqueue their events, and the process's client routes them with this
 	// harness's route worker (see testjobqueue.HandleRoutes); TestEvent fire
-	// and FireSchedule route inline. The harness has no GitHub integration, so
+	// and FireSchedule route inline. Deliveries are worked the same way, by
+	// this harness's delivery worker. The harness has no GitHub integration, so
 	// only gritz's outcome hook.
 	var srv *server.Server
 	app := fxtest.New(t,
@@ -127,7 +128,7 @@ func New(t *testing.T, opts *Options) *Harness {
 		atlassianserver.Module,
 		a2aservice.Module,
 		a2aserver.Module,
-		fx.Populate(&srv, &s.tasks, &s.routes),
+		fx.Populate(&srv, &s.tasks, &s.routes, &s.deliveries),
 	)
 	app.RequireStart()
 	t.Cleanup(app.RequireStop)
