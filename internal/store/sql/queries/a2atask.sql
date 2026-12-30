@@ -12,8 +12,8 @@ FOR UPDATE;
 
 -- name: UpdateA2ATask :one
 UPDATE a2a_tasks
-SET task_id = $2, state = $3, status_message = $4, status_message_id = $5,
-    waiting_run = $6, stop_checks = $7, updated_at = now()
+SET state = $2, status_message = $3, status_message_id = $4,
+    waiting_run = $5, stop_checks = $6, updated_at = now()
 WHERE id = $1
 RETURNING updated_at;
 
@@ -24,23 +24,32 @@ WHERE task_id = $1 AND state IN ('working', 'input-required')
 ORDER BY id
 FOR UPDATE;
 
--- name: TaskHasEnabledLink :one
-SELECT EXISTS (
-    SELECT 1 FROM task_links
-    WHERE task_id = sqlc.arg(task_id) AND url = sqlc.arg(url) AND disabled_at IS NULL
-);
+-- name: LockA2AContext :exec
+-- Takes the transaction-scoped advisory lock of an agent's context, which
+-- orders the first messages of its new a2atasks.
+SELECT pg_advisory_xact_lock(hashtextextended('a2a ' || sqlc.arg(agent_id)::BIGINT::TEXT || ' ' || sqlc.arg(context_id)::TEXT, 0));
+
+-- name: LockA2AContextTask :one
+-- Locks the unarchived gritz task that handles the agent's context: the
+-- task of its newest a2atask. A task archived while this waits for its lock
+-- no longer matches, and none is returned.
+SELECT tasks.id FROM a2a_tasks
+JOIN tasks ON tasks.id = a2a_tasks.task_id
+WHERE a2a_tasks.agent_id = $1 AND a2a_tasks.context_id = $2 AND NOT tasks.archived
+ORDER BY a2a_tasks.created_at DESC
+LIMIT 1
+FOR UPDATE OF tasks;
 
 -- name: GetA2ATaskWithTaskVersion :one
--- The responsible task's version is 0 when there is none.
-SELECT sqlc.embed(a2a_tasks), COALESCE(tasks.version, 0)::bigint AS task_version
+SELECT sqlc.embed(a2a_tasks), tasks.version AS task_version
 FROM a2a_tasks
-LEFT JOIN tasks ON tasks.id = a2a_tasks.task_id
+JOIN tasks ON tasks.id = a2a_tasks.task_id
 WHERE a2a_tasks.id = $1 AND a2a_tasks.org_id = $2;
 
 -- name: ListA2ATasksPage :many
-SELECT sqlc.embed(a2a_tasks), COALESCE(tasks.version, 0)::bigint AS task_version
+SELECT sqlc.embed(a2a_tasks), tasks.version AS task_version
 FROM a2a_tasks
-LEFT JOIN tasks ON tasks.id = a2a_tasks.task_id
+JOIN tasks ON tasks.id = a2a_tasks.task_id
 WHERE a2a_tasks.org_id = sqlc.arg(org_id)
   AND (sqlc.arg(task_id)::bigint = 0 OR a2a_tasks.task_id = sqlc.arg(task_id)::bigint)
   AND (sqlc.arg(agent_id)::bigint = 0 OR a2a_tasks.agent_id = sqlc.arg(agent_id)::bigint)

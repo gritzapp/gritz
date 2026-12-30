@@ -226,19 +226,18 @@ type GritzServiceClient interface {
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
 	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	// UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
-	// as waiting. The calling task must have run at least once, be unarchived
-	// and not failed, and be the A2A task's responsible task or hold an enabled
-	// link to its context. It becomes the A2A task's responsible task. Called
-	// by the `update_a2a_task` tool, with a token of the `a2a` capability.
+	// as waiting. The calling task must be the A2A task's responsible task.
+	// Called by the `update_a2a_task` tool, with the token of a task whose
+	// agent has A2A on.
 	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
 	// GetA2ATask returns an A2A task of the caller's org.
 	GetA2ATask(context.Context, *v1.GetA2ATaskRequest) (*v1.GetA2ATaskResponse, error)
 	// ListA2ATasks lists the A2A tasks of the caller's org, newest first.
 	ListA2ATasks(context.Context, *v1.ListA2ATasksRequest) (*v1.ListA2ATasksResponse, error)
 	// CancelA2ATask cancels an A2A task the way its A2A client's CancelTask
-	// does: the A2A task becomes CANCELED, and a cancel event is routed to its
-	// context, which the agent reads when its next run starts. The gritz tasks
-	// working on it carry on.
+	// does: the A2A task becomes CANCELED, and a cancel event is added to its
+	// gritz task, which the agent reads when its next run starts. The gritz
+	// task carries on.
 	CancelA2ATask(context.Context, *v1.CancelA2ATaskRequest) (*v1.CancelA2ATaskResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
@@ -1331,19 +1330,18 @@ type GritzServiceHandler interface {
 	ListLinks(context.Context, *v1.ListLinksRequest) (*v1.ListLinksResponse, error)
 	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	// UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
-	// as waiting. The calling task must have run at least once, be unarchived
-	// and not failed, and be the A2A task's responsible task or hold an enabled
-	// link to its context. It becomes the A2A task's responsible task. Called
-	// by the `update_a2a_task` tool, with a token of the `a2a` capability.
+	// as waiting. The calling task must be the A2A task's responsible task.
+	// Called by the `update_a2a_task` tool, with the token of a task whose
+	// agent has A2A on.
 	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
 	// GetA2ATask returns an A2A task of the caller's org.
 	GetA2ATask(context.Context, *v1.GetA2ATaskRequest) (*v1.GetA2ATaskResponse, error)
 	// ListA2ATasks lists the A2A tasks of the caller's org, newest first.
 	ListA2ATasks(context.Context, *v1.ListA2ATasksRequest) (*v1.ListA2ATasksResponse, error)
 	// CancelA2ATask cancels an A2A task the way its A2A client's CancelTask
-	// does: the A2A task becomes CANCELED, and a cancel event is routed to its
-	// context, which the agent reads when its next run starts. The gritz tasks
-	// working on it carry on.
+	// does: the A2A task becomes CANCELED, and a cancel event is added to its
+	// gritz task, which the agent reads when its next run starts. The gritz
+	// task carries on.
 	CancelA2ATask(context.Context, *v1.CancelA2ATaskRequest) (*v1.CancelA2ATaskResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)

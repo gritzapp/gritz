@@ -158,7 +158,7 @@ func (tx *Tx) Update(ctx context.Context, a Actor, ref Ref, p UpdateParams) (*mo
 				OrgID:  task.OrgID,
 				// Only a wake if this update actually starts the task.
 				Wake:    p.Start && task.CanStart(),
-				Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor},
+				Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor, Details: m.Details},
 			}); err != nil {
 				return record{}, err
 			}

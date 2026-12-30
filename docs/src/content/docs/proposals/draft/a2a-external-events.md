@@ -25,12 +25,14 @@ to finish or report. Both leave the A2A task open with no run. The agent needs
 a way to say "I know I'm not done", and the server needs to catch the agent
 that stops without saying anything.
 
-This is an experiment. A2A messages arrive as external events, the way GitHub
-and Jira webhooks do, and reach tasks through the same agent triggers and link
-kinds. Outside the new `a2aservice` and `a2aserver` packages the additions are
-one RPC, one agent tool, the workspace capability that gates them, and one hook
-in the task service, called when a run starts or completes and when a task fails or is
-archived.
+This is an experiment. An a2atask is an entity of its own, owned by the new
+`a2aservice`, and the event router has no part in it. A setting on the agent
+publishes it, and `a2aservice` picks the gritz task for each message from the
+a2atasks the agent already has, then creates, messages or wakes it through
+`taskservice`. Outside the new `a2aservice` and `a2aserver` packages the
+additions are the agent setting, one actor kind, one RPC, one agent tool, the
+run-spec flag that gates it, and one hook in the task service, called when a
+run completes and when a task fails or is archived.
 
 This proposal is the server half only. gritz acting as an A2A client is a
 separate, later proposal (see [Follow-up](#follow-up)).
@@ -41,26 +43,24 @@ separate, later proposal (see [Follow-up](#follow-up)).
 
 | A2A | gritz |
 | --- | --- |
-| agent | a gritz [agent](/concepts/agents/) with an `a2a:message` trigger, addressed by ID in the endpoint path |
-| context (`contextId`) | a gritz task holding a link to `urn:gritz:a2a:context:{contextId}`, of a kind whose type is `a2a.context` |
+| agent | a gritz [agent](/concepts/agents/) with its `a2a` setting on, addressed by ID in the endpoint path |
+| context (`contextId`) | the gritz task of the agent's latest a2atask in the context whose gritz task isn't archived |
 | task (`id`) | an **a2atask**: a row in `a2a_tasks`, owned by `a2aservice` |
-| user message | an external event, source `a2a`, type `message` |
-| `CancelTask` | an external event, source `a2a`, type `cancel` |
+| user message | a `message` event on the gritz task, from an actor of kind `a2a` |
+| `CancelTask` | an external event, source `a2a`, type `cancel`, written to the gritz task |
 | `status.message` | the message the agent passed with its last state change |
 
 - "Task" keeps its gritz meaning, and "agent" means the gritz agent. The new
   entity is `A2ATask` / `a2a_task` in code, and "a2atask" in prose.
-- An a2atask belongs to one context and one gritz agent, spans any number of
-  runs, and a context can have several open at once.
-- The gritz task model, the main proto messages and the event payloads don't
-  change. The context appears on the gritz task as an ordinary link, and A2A
-  messages appear as ordinary external events.
-- The agent's trigger creates the gritz task for a new context, and the link
-  kind the trigger names delivers every later event of the context to it.
-- A gritz task created from the UI, the CLI or a schedule joins a context by
-  creating a link of an `a2a.context` kind of its agent to the context's URN.
-- Each open a2atask has one **responsible** gritz task: the one the server
-  holds to account for it when a run stops (see
+- An a2atask belongs to one context, one gritz agent and one gritz task, and
+  spans any number of runs. A context can have several open at once.
+- The gritz task model doesn't change. A client's message is a `message`
+  event like a user's, with the a2atask's ID and context in its details. The
+  cancel, the [stop check](#stop-check)'s reminders and the server's failures
+  are external events written straight to the gritz task. No trigger, link
+  kind or link is involved.
+- Each a2atask has one **responsible** gritz task: the one its first message
+  reached, which the server holds to account for it when a run stops (see
   [Responsible task](#responsible-task)).
 
 ### States
@@ -73,7 +73,7 @@ An a2atask's states are A2A's `TaskState` names, and gritz uses six of them:
 | `input-required` | no | the agent |
 | `completed` | yes | the agent |
 | `rejected` | yes | the agent |
-| `failed` | yes | the agent; the [stop check](#stop-check) giving up; the responsible gritz task failing or being archived; the message not reaching any task |
+| `failed` | yes | the agent; the [stop check](#stop-check) giving up; the responsible gritz task failing or being archived |
 | `canceled` | yes | the client's `CancelTask` |
 
 `canceled` only ever means the client called `CancelTask`. An a2atask is created
@@ -108,9 +108,8 @@ a `working` a2atask that says which run declared it:
 - A client sees `TASK_STATE_WORKING` with the reason as the status message.
   The reason stays until something replaces or clears it, so a client can
   still read it during a later run in which the agent hasn't reported yet.
-- `waiting_run` means something only for the responsible task that declared
-  it. Every other write to the a2atask clears it: the agent setting a state,
-  a client message, and a change of responsible task.
+- Every other write to the a2atask clears `waiting_run`: the agent setting a
+  state, and a client message.
 
 A user's restart of a running task moves its version on before the old run has
 stopped. A wait that run declares in its last moments is stamped with the new
@@ -125,9 +124,9 @@ POST /a2a/{org_id}/{agent_id}                               JSON-RPC 2.0, Bearer
 ```
 
 `{agent_id}` is the ID of a live agent of the org. An agent is published over
-A2A when it has a trigger on `a2a:message`; that trigger is the operator's
-opt-in. For any other ID (unknown, deleted, in another org, or an agent with no
-such trigger) both routes return HTTP 404. The path takes the ID, not the name:
+A2A when its `a2a` setting is on; the setting is the operator's opt-in. For any
+other ID (unknown, deleted, in another org, or an agent with the setting off)
+both routes return HTTP 404. The path takes the ID, not the name:
 agent names are free text and not unique within an org.
 
 The org is in the path because the card is fetched before the client has a
@@ -169,85 +168,33 @@ The card is static apart from the URLs and the agent's name:
 The `oauth` scheme and its requirement are present only when the server has
 OAuth configured, which is also when it serves the OAuth routes.
 
-### Event types, link type and agent setup
+### Agent setting
 
-`a2aservice` registers on `eventrouter.DefaultSchemaRegistry` from its `init`, as
-`githubserver`, `atlassianserver`, `customserver` and `gritzevents` do:
+`model.Agent` gains `A2A bool`: the `agents.a2a` column, off by default, and
+`Agent.a2a` in the proto. It is edited like any other field of the agent:
+`put_agent` takes and returns it, and the web UI's agent editor carries it
+through a save, since saving replaces the whole agent. With it on, the
+endpoint serves the agent and every task of the agent gets `update_a2a_task`
+(see [Agent side](#agent-side)).
 
-- the link type `a2a.context` (source `a2a`, label "A2A: Context"), whose
-  `Canonical` accepts `urn:gritz:a2a:context:{contextId}` with a `contextId`
-  matching `^[A-Za-z0-9._-]{1,128}$` and returns it unchanged;
-- `a2a:message` (label "A2A: Message"), attrs `body` and `url`, link types
-  `[a2a.context]`, `Public`;
-- `a2a:cancel` (label "A2A: Cancel"), attr `url`, link types `[a2a.context]`,
-  `Public`.
+Nothing else is set up. The agent's `prompt` is the first message of the gritz
+tasks A2A creates, as it is for those its triggers and schedules create, and
+is where an operator tells the coding agent it is serving an A2A client. The
+agent's triggers, link kinds and schedules work as before and don't interact
+with A2A: `a2aservice` sends a message only to a gritz task an a2atask names,
+and the router never sees it.
 
-Both types are `Public` in the registry's sense: their events carry no actor
-(see [Requests](#requests)), so `ValidateAgent` already rejects a trigger or a
-link-kind entry that selects one without `public`, as it does for custom
-events.
+Nothing is registered on `eventrouter.DefaultSchemaRegistry`. There is no A2A
+link type or event type, so no trigger or link kind can select A2A traffic.
+The `cancel`, `unreported` and `failed` external events are written straight
+to the task that has to see them.
 
-The [stop check](#stop-check)'s `a2a:unreported` events aren't registered:
-they are written straight to the task that has to see them, and no trigger or
-link kind should match them.
-
-An agent published over A2A looks like this, in the agent's JSON fields:
-
-```yaml
-name: fixer
-workspace: gritz
-runner: default
-triggers:
-  - source: a2a
-    type: message
-    public: true
-    link: a2a
-    yield_to: [a2a]
-    prompt: >-
-      You are serving an A2A client. Each a2a event names an a2atask in its
-      details. Before you stop, report every a2atask with update_a2a_task.
-links:
-  - type: a2a.context
-    kind: a2a
-    claim: a2a
-    description: The A2A context this task serves.
-    events:
-      - {type: message, public: true, wake: true}
-      - {type: cancel, public: true}
-```
-
-The trigger creates the gritz task for a new context with a link of kind `a2a`
-to the context's URN, and yields while an unarchived task holds the `a2a`
-claim on that URN through an enabled link, so a later message to the context
-is delivered through the link instead of creating a second task. The cancel
-entry doesn't wake: a client's cancel doesn't start a run. Events reach the
-agent only when a run starts, so it reads the cancel at the start of its next
-run, whatever causes that. A run in progress carries on unaware, and its
-`update_a2a_task` on the cancelled a2atask returns the tool error.
-
-Beyond `public`, nothing checks that an agent is set up this way: a
-misconfigured agent just doesn't work, which is fine for an experiment. The
-integration page documents the setup and what each part is for:
-
-- **`link` and `yield_to`** on the trigger, naming a kind and its claim.
-  Without them, every follow-up message to a context creates another gritz
-  task.
-- **`wake`** on the `message` entry. Without it, a follow-up message waits
-  until something else wakes the task.
-- **No trigger on `a2a:cancel`.** A cancel is routed like a message, so such a
-  trigger would create a task for it when no task holds the context.
-- **`disable_link`** on the context link stops the task receiving the
-  context's events and gives up the claim, so the next message creates a fresh
-  task. The task stays responsible for the a2atasks it had (see
-  [Responsible task](#responsible-task)) and should settle them first.
-- **The claim `a2a`** on every `a2a.context` kind in the org, so that any
-  agent's trigger yields to any task already serving the context.
-- **An auto-archive delay longer than the agent's waits.** Archiving a task
-  fails its open a2atasks (see [Failure and archiving](#failure-and-archiving)).
-- **`autolink`** works on an `a2a.context` kind as on any other: every task of
-  the agent is linked to the listed context URNs when it is created. That puts
-  several tasks on one context, each of which receives its messages. Nothing
-  forbids it and nothing here needs it.
+**Existing agents** are converted by the migration that adds the column. An
+agent with an `a2a:message` trigger gets the setting on. Every agent loses its
+triggers of source `a2a`, its link kinds of type `a2a.context`, and the `link`
+of any trigger that names one of those kinds. The links of type `a2a.context`
+are deleted from `task_links`: the type is no longer registered, and looking
+up an unregistered link type panics.
 
 ### Requests
 
@@ -268,73 +215,60 @@ The message's `text` parts are joined with blank lines. A message with a `raw`,
 `historyLength` are ignored: `SendMessage` always returns at once, and
 `history` is always empty (see [Trade-offs](#trade-offs)).
 
-Every event `a2aservice` routes is a `model.InputEvent` with:
+A client's message is written to its gritz task as a `message`, like a
+user's:
 
 | Field | Value |
 | --- | --- |
-| `Source` | `a2a` |
-| `Type` | `message` or `cancel` |
-| `URL` | `urn:gritz:a2a:context:{contextId}` |
-| `Description` | `A2A message` or `A2A cancel` |
-| `Data` | the message text; for a cancel, a fixed sentence telling the agent the client cancelled the a2atask |
+| `Actor` | kind `a2a`, labelled "A2A client" |
+| `Text` | the message text |
 | `Details` | `a2a_task_id`, `context_id` |
-| `AgentID` | the path's agent, so only its triggers are considered; deliveries aren't limited |
-| `UserID` | empty, so only public triggers and public link-kind entries admit it, as for custom events |
 
-**Routing is inline.** Webhook producers enqueue their events
-(`jobqueue.Client.EnqueueTx`) and a River job routes them later. `a2aservice`
-doesn't: a request's answer depends on what routing did, so it calls
-`jobqueue.Routing.RouteTx` in a `taskservice.InTx` of its own, as `TestEvent`
-fire and `FireSchedule` route theirs. `RouteTx` runs `Router.Route`, which
-takes the context URN's advisory lock, plans and applies. The a2atask's row is
-written in the same transaction, so a request either commits the a2atask, the
-event on the gritz task and the task it created together, or nothing. An error
-rolls everything back and is returned as `-32603`; the client retries, as it
-would any failed request.
+The agent's prompt renders a message's details as the JSON block it already
+prints for an external event's, so the agent reads the a2atask's ID next to
+the text. A gritz task A2A creates starts with the agent's `prompt`, if it has
+one, then the client's message, both written with the `a2a` actor.
 
-The event *reached a task* when the returned `RouteOutcome` has a delivery with
-an `EventID` or a trigger match with a `TaskID`. `InputEvent.AgentID` is what
-restricts triggers to the path's agent: another agent's `a2a:message` trigger
-creates nothing, while delivery through links reaches any task holding one,
-whatever its agent. `a2aservice` registers no outcome hook.
+**Routing is `a2aservice`'s own.** Each request runs in one
+`taskservice.InTx`, which writes the a2atask's row and the gritz task's change
+together, or nothing. An error rolls everything back and is returned as
+`-32603`; the client retries, as it would any failed request.
 
 - **`SendMessage`, no `taskId`:** a new a2atask. If the message has no
   `contextId`, `a2aservice` generates a UUID. A client-supplied `contextId` is
   accepted if it matches `^[A-Za-z0-9._-]{1,128}$` and returns `-32602`
-  (invalid params) otherwise. That is what lets a client address a context a
-  gritz task joined with `create_link`. `a2aservice` routes a `message` event
-  and inserts the a2atask (`working`, the path's agent).
-  - A link to the URN whose kind lists `message` delivers it to the task
-    holding the link, and wakes it when the entry has `wake`.
-  - The path agent's first trigger that matches creates a gritz task of the
-    agent with a link of the trigger's kind, unless it yields to a task
-    holding the claim on the URN. This is `eventrouter.Router.create`,
-    unchanged.
-  - The a2atask's responsible task is set from the outcome (see
-    [Responsible task](#responsible-task)).
-  - If the event reaches no task (the trigger's conditions didn't hold, or it
-    yielded to a task whose link kind doesn't deliver `message`), the a2atask
-    is inserted as `failed` with the status message
-    `no gritz task accepted the message`, and the response carries it.
+  (invalid params) otherwise. Under the agent and context's advisory lock (see
+  [Transactions and lock order](#transactions-and-lock-order)):
+  - The context's gritz task is the task of the agent's latest a2atask in the
+    context whose gritz task isn't archived. It gets the message, and a start
+    (`Tx.Update` with `Start`), which wakes it or queues a run behind the
+    current one.
+  - Otherwise `a2aservice` creates a gritz task of the agent (`Tx.Create`),
+    with the agent's prompt and the message.
 
-  The result is `{"task": <Task>}`, A2A's `SendMessageResponse`.
+  The a2atask is inserted in `working`, with that gritz task as its
+  responsible task. The result is `{"task": <Task>}`, A2A's
+  `SendMessageResponse`.
 - **`SendMessage`, `taskId`:** a message to an existing a2atask. An unknown ID
   returns `-32001` (TaskNotFoundError), a terminal a2atask returns `-32004`
   (UnsupportedOperationError), and a `contextId` other than the a2atask's
-  returns `-32602`. `a2aservice` routes a `message` event to the a2atask's
-  context in the same way. If it reaches no task, the request returns
-  `-32603` and nothing is written. Otherwise an `input-required` a2atask moves
-  back to `working`, and for any a2atask the status message, the wait mark
-  and the stop-check count are cleared and the responsible task is set from
-  the outcome. The agent's question or reason has been answered by a message
-  it hasn't yet read.
+  returns `-32602`. The message goes to the a2atask's gritz task, with a
+  start. An `input-required` a2atask moves back to `working`, and for any
+  a2atask the status message, the wait mark and the stop-check count are
+  cleared. The agent's question or reason has been answered by a message it
+  hasn't yet read. Its gritz task is never archived while it is open (see
+  [Failure and archiving](#failure-and-archiving)), so the message always has
+  somewhere to go.
 - **`GetTask`:** returns the a2atask. It is a plain read.
-- **`CancelTask`:** moves the a2atask to `canceled` and routes a `cancel` event
-  to its context. The gritz task and its current run carry on, and the agent
-  reads the event when its next run starts. In the documented setup the entry
-  has no `wake`, so the cancel doesn't start one. A
-  cancel that reaches no task still cancels the a2atask. A terminal a2atask
-  returns `-32002` (TaskNotCancelableError).
+- **`CancelTask`:** moves the a2atask to `canceled` and writes a `cancel`
+  external event to its gritz task, without waking it. The gritz task and its
+  current run carry on, and the agent reads the event when its next run
+  starts, whatever causes that. A run in progress carries on unaware, and its
+  `update_a2a_task` on the cancelled a2atask returns the tool error. A
+  terminal a2atask returns `-32002` (TaskNotCancelableError).
+
+A message to an agent with A2A on always reaches a gritz task, so no a2atask
+fails for want of one.
 
 An a2atask in another org or of another agent than the path's returns `-32001`.
 
@@ -356,15 +290,19 @@ An a2atask in another org or of another agent than the path's returns `-32001`.
 
 ### Agent side
 
-A new workspace capability, `a2a`, gates both additions, as `github_token`
-gates `get_github_token`. Like `github_token`, it is listed in the workspace's
-`capabilities:`; features don't carry capabilities.
+The agent's `a2a` setting gates both additions, for every task of the agent.
+There is no workspace capability for it.
 
-- `agentauth.CapabilityA2A = "a2a"`, accepted by `ValidCapability`.
-- `agentauth.Scopes` adds `a2a_task.update` with the capability, constrained to
-  the task's ID and `task.archived:"false"` like the task scopes.
-- `agentmcp.Server.AddTools` registers `update_a2a_task` only when the
-  capability is set.
+- `GetRunSpecInputs` reads the setting of the task's agent. With it on, the
+  task token it mints gets `a2a_task.update`, constrained to the task's ID and
+  `task.archived:"false"` like the task scopes, and its response sets `a2a`.
+  `CreateTaskToken` mints the same token.
+- The runner passes the flag to the injected `gritz` MCP server as `--a2a`,
+  and `agentmcp` registers `update_a2a_task` only with it.
+
+The MCP server's arguments and token are written once per sandbox, so a task
+keeps what the setting was when its sandbox was created. That is enough: A2A
+messages only reach gritz tasks that A2A created, which had the setting on.
 
 The tool:
 
@@ -383,7 +321,7 @@ a2atask before stopping.
 The tool's description is where the agent learns what each state is for:
 
 > Report the state of an A2A task (a2atask) you are serving. The ID is the
-> `a2a_task_id` in the details of an `a2a` event. `message` is shown to the
+> `a2a_task_id` in the details of the A2A client's message. `message` is shown to the
 > client and is required. Before you stop, report one of these for every
 > a2atask you are serving:
 >
@@ -393,16 +331,21 @@ The tool's description is where the agent learns what each state is for:
 >   tried and what stopped you.
 > - `rejected`: you won't do this work. Say why.
 > - `input-required`: you need something from the client. The message is your
->   question; the client's answer arrives as a new `a2a` event.
+>   question; the client's answer arrives as a new message from the A2A
+>   client.
 > - `waiting`: you are not done, and you are stopping until something else
 >   happens, such as a PR merging. Say what you are waiting for. This counts
 >   for the current run only: every time you run, declare it again before you
 >   stop.
 
-The agent learns about a2atasks only from the events it receives: the
-`message`, `cancel` and `unreported` events render like any external event,
-with the details as the JSON block `agentprompt` already prints. The trigger's `prompt` is where
-an operator tells the coding agent it is serving an A2A client.
+The agent learns about a2atasks only from what its task receives: the
+client's messages, with their details, and the `cancel` and `unreported`
+events, which render like any external event, with the details as the JSON
+block `agentprompt` already prints. The agent's `prompt` is where an operator
+tells the coding agent it is serving an A2A client. The prompt's standing
+instruction to respond where the most recent event came from names
+`update_a2a_task` for a message from an A2A client, so it still makes sense
+for a task whose only input is one.
 
 The tool calls the new RPC through the task's `gritzclient`, like
 `create_link`. `apiserver` implements it by checking the scope and handing off
@@ -413,9 +356,9 @@ service GritzService {
   // ...
 
   // UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
-  // as waiting. The calling task must have run at least once, be unarchived
-  // and not failed, and be the A2A task's responsible task or hold an enabled
-  // link to its context. It becomes the A2A task's responsible task.
+  // as waiting. The calling task must be the A2A task's responsible task.
+  // Called by the `update_a2a_task` tool, with the token of a task whose
+  // agent has A2A on.
   rpc UpdateA2ATask(UpdateA2ATaskRequest) returns (UpdateA2ATaskResponse);
 }
 
@@ -433,7 +376,7 @@ enum A2ATaskState {
 
 message UpdateA2ATaskRequest {
   int64 task_id = 1;         // The calling task.
-  string a2a_task_id = 2;    // The A2A task's ID, from an a2a event's details.
+  string a2a_task_id = 2;    // The A2A task's ID, from the details of the A2A client's message.
   A2ATaskState state = 3;
   string message = 4;        // Shown to the A2A client as the status message. Required.
 }
@@ -443,53 +386,35 @@ message UpdateA2ATaskResponse {}
 
 Errors: `PermissionDenied` without `a2a_task.update` on `task_id`, which
 includes an archived task's own token, since the scope constrains
-`task.archived:"false"`; `NotFound`
-for an a2atask outside the caller's org, or one `task_id` is neither
-responsible for nor holds an enabled context link to; `FailedPrecondition` for
-a terminal a2atask, or when the calling task has never run (a draft, at
-version 0, which no run's wait could count for), is archived (seen by a caller
-whose scopes aren't tied to the task, or by a token whose task was archived
-after the scope check) or is `FAILED`;
-`InvalidArgument` for an unspecified state or an empty message.
+`task.archived:"false"`; `NotFound` for an a2atask outside the caller's org,
+or one `task_id` isn't responsible for; `FailedPrecondition` for a terminal
+a2atask, which every a2atask of a failed or archived task is (see
+[Failure and archiving](#failure-and-archiving)); `InvalidArgument` for an
+unspecified state or an empty message.
 
-The call locks the calling task's row, then the a2atask's. Under the task's
-lock it checks that the task has run and is neither archived nor `FAILED`, and reads its
-version for `waiting_run`. Every accepted call resets the a2atask's stop-check
-count and makes the caller its responsible task.
+The call locks the calling task's row, then the a2atask's, and reads the
+task's version under its lock for `waiting_run`. Every accepted call resets
+the a2atask's stop-check count.
 
 ### Responsible task
 
-`a2a_tasks.task_id` names the one gritz task the server holds to account for an
-open a2atask. The stop check finds a task's a2atasks by this column, and so
+`a2a_tasks.task_id` names the one gritz task the server holds to account for
+an a2atask. The stop check finds a task's a2atasks by this column, and so
 does the failure of a task's a2atasks when it fails or is archived.
 
-It is set in two places:
+It is set once, when the a2atask is created, to the gritz task its first
+message reached, and never changes. Every a2atask has one. Later messages and
+the cancel go to it, and only it can update the a2atask. No other gritz task
+can join a context or take an a2atask over.
 
-- **When a message is routed** (`SendMessage`, with or without a `taskId`),
-  from the outcome: the task the trigger created; otherwise the a2atask's
-  current responsible task, if the event was delivered to it; otherwise the
-  task with the lowest ID among those it was delivered to. A task archived
-  between the route's plan and its delivery isn't a candidate: the route
-  holds the row locks of the tasks it delivered to, so `a2aservice` reads them
-  in the same transaction and skips an archived one.
-- **When a task updates the a2atask**, to that task. A task that reports on an
-  a2atask has shown it is the one handling it.
+The same column is what routes a new a2atask: the context's gritz task is the
+responsible task of the agent's latest a2atask in the context whose gritz
+task isn't archived. A context therefore keeps one gritz task until that task
+is archived, and the next a2atask in it creates a fresh one, which later
+a2atasks in the context then follow.
 
-An a2atask has none only when its message reached no task, and it is `failed`
-from the start. The task an open a2atask names is never archived: both places
-set it while holding that task's row lock and having seen it unarchived, and
-archiving, under the same lock, closes the a2atasks the task has.
-
-So when two gritz tasks hold a link to one context, both receive its events and
-either may update its a2atasks, but each a2atask is checked against one of
-them: the oldest holder until the other reports on it. A task that joined a
-context to watch it isn't restarted for a2atasks it never touched, and its
-stopping can't fail them.
-
-Responsibility doesn't follow the link. A task that disables its context link,
-or whose link kind its agent has since dropped, stays responsible for the
-a2atasks it had and can still update them; `UpdateA2ATask` allows the
-responsible task as well as any task with an enabled link to the context.
+The task an open a2atask names is never archived: archiving, under the task's
+row lock, fails the a2atasks it has.
 
 ### Task hook
 
@@ -578,10 +503,9 @@ which is what the stream already shows when a start was queued behind the run:
 the `sandbox_exited` lifecycle event records `RUNNING` → `PENDING`, the command
 event carries the new version, and no "completed" notification is published.
 
-**The restart events** are one external event per a2atask, where a routed
-event would be one per message. Each has source `a2a`, type `unreported`, the
-context's URN as its URL, and `a2a_task_id` and `context_id` in its details,
-as the `message` and `cancel` events do:
+**The restart events** are one external event per a2atask. Each has source
+`a2a`, type `unreported`, and `a2a_task_id` and `context_id` in its details,
+as the client's messages and the `cancel` event do:
 
 | For | `Description` | `Data` |
 | --- | --- | --- |
@@ -596,11 +520,9 @@ only when the task restarts. Each counted a2atask carries its own reminder,
 since the count is kept per a2atask. The states aren't explained again: the
 tool's description has them.
 
-The events are written straight to the task, not routed: the task is the one
-that has to report, and no trigger or link kind should act on them, which is
-also why `unreported` isn't in the schema registry. Being external events
-from source `a2a`, they render like the `message` and `cancel` events the agent
-already reads, with the a2atask's ID in the details block.
+The events are written straight to the task: it is the one that has to
+report. They render like the `cancel` event the agent already reads, with the
+a2atask's ID in the details block.
 
 The stop check is the only time the server lists a task's open a2atasks. A run
 that starts for any other reason isn't told that its waits have lapsed: the
@@ -645,12 +567,16 @@ waiting or not, and `input-required`) in the transaction that makes either:
   still failed its a2atasks, and the client sends the work again if it wants
   it done.
 - **The gritz task is archived**, by a user (`Tx.Archive`) or the archiver
-  (`Tx.AutoArchive`). Archiving revokes the task's token and delivery skips
-  archived tasks, so it could never report on them again. The status message
+  (`Tx.AutoArchive`). Archiving revokes the task's token, so it could never
+  report on them again, and the next a2atask in the context creates a new
+  gritz task. The status message
   is `the gritz task working on this was archived`. The archiver doesn't skip
   a task with open a2atasks, and there is no new task status: an agent that
   declares waits needs an auto-archive delay longer than its waits, which
   the integration page says. Unarchiving the task doesn't reopen them.
+
+Each failed a2atask also gets a `failed` external event on the gritz task,
+with its state in the details, which doesn't wake it.
 
 **Cancelling doesn't.** A `CANCELLED` gritz task keeps its a2atasks open, as
 they were. Restarting it lets the agent carry on, and its next completed run is
@@ -672,33 +598,44 @@ second see the same outcome.
 Every transaction that touches a2atasks takes its locks in this order, and
 stops where it needs no more:
 
-1. the context URN's advisory lock (`store.LockResource`, in `Router.Route`);
-2. `tasks` rows, in ascending ID (`Router.apply`'s deliveries);
+1. the agent and context's advisory lock (`store.LockA2AContext`);
+2. `tasks` rows;
 3. `agents` rows (`Tx.Create`'s `LockLiveAgent`);
 4. `a2a_tasks` rows, in ascending ID.
 
 | Transaction | Locks |
 | --- | --- |
-| `SendMessage`, `CancelTask` | 1–3 inside `RouteTx`, then the a2atask's row (4) |
-| `UpdateA2ATask` | the calling task's row (2), then the a2atask's row (4); it reads the task's links without locking |
+| `SendMessage`, no `taskId` | 1, then the context's gritz task (2, `store.LockA2AContextTask`), or the agent (3) when it creates one; the new a2atask's row is inserted |
+| `SendMessage` with a `taskId`, `CancelTask` | the a2atask's gritz task (2, in `Tx.Update` or `Tx.Attach`), then the a2atask's row (4) |
+| `UpdateA2ATask` | the calling task's row (2), then the a2atask's row (4) |
 | `ApplyRunnerEvent`, `Archive`, `AutoArchive` with the hook | the task's row (2), then its a2atasks (4) |
 | `GetTask` | none |
 
-`SendMessage` with a `taskId` and `CancelTask` first read the a2atask without
-a lock, for its context, then route, then lock the row and check it again. If
-it turned terminal in between, the request fails with its usual error and the
-routing rolls back with it.
+**Two first messages in one context** must end on one gritz task. Both take
+the agent and context's advisory lock, a transaction-scoped
+`pg_advisory_xact_lock` on a hash of the agent ID and context ID, as the event
+router locks an event's resource. The second waits until the first commits,
+then finds the first's a2atask and goes to its gritz task. Without the lock
+both would find no a2atask in the context and each create a gritz task. The
+lock is per agent: the same context ID at two agents names two contexts.
 
-`UpdateA2ATask` locks the calling task before the a2atask because it can move
-an a2atask from another task to the caller. The hook finds a failed or archived task's a2atasks by
-`task_id`, so without the task's lock it could run for the caller, find
-nothing, and commit before the takeover did, leaving an open a2atask on a
-failed or archived task for good. With it, the two are serialized on the
-caller's row: either the takeover commits first and the hook fails the
-a2atask with the rest, or the task is already archived or `FAILED` and the
-call is rejected. The task losing the a2atask needs no lock. Its own
-failure or archive either locks the row first and fails it, so the call finds it
-terminal, or waits for the takeover and then no longer matches it.
+**A new a2atask racing an archive.** `LockA2AContextTask` picks the context's
+gritz task with `FOR UPDATE OF tasks`. If an archive holds the row, the lookup
+waits, and Postgres re-checks `NOT archived` on the row it then reads: an
+archived task is skipped, and the message creates a new task instead of
+going to one that can no longer report.
+
+**A message or cancel to an existing a2atask** first reads the a2atask without
+a lock, for its gritz task and context, then locks the task's row through
+`Tx.Update` or `Tx.Attach`, then locks the a2atask's row and checks it again.
+If it turned terminal in between, because the client cancelled it, its task
+reported or failed, or its task was archived, the request fails with its
+usual error and the message rolls back with it. Since archiving and failing
+take the task's row first and then fail its a2atasks, the re-check sees their
+result.
+
+`UpdateA2ATask` locks the calling task before the a2atask, as everything does,
+and reads the task's version for `waiting_run` under that lock.
 
 The hook runs in the transaction that changes the task, so the restart, the
 counts and the failures commit with the task's status or not at all.
@@ -706,7 +643,7 @@ counts and the failures commit with the task's status or not at all.
 ### Schema
 
 ```sql
--- migrate:up
+ALTER TABLE agents ADD COLUMN a2a boolean NOT NULL DEFAULT false;
 
 -- A2A tasks. See proposals/draft/a2a-external-events.md.
 CREATE TABLE a2a_tasks (
@@ -714,7 +651,7 @@ CREATE TABLE a2a_tasks (
     org_id            bigint NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
     agent_id          bigint NOT NULL REFERENCES agents(id), -- the {agent_id} path segment
     context_id        text NOT NULL,
-    task_id           bigint REFERENCES tasks(id), -- the responsible gritz task; NULL when the message reached none
+    task_id           bigint NOT NULL REFERENCES tasks(id), -- the responsible gritz task
     state             text NOT NULL,           -- working, input-required, completed, ...
     status_message    text NOT NULL DEFAULT '',
     status_message_id uuid,                    -- the A2A messageId of status_message; NULL while it is empty
@@ -723,15 +660,18 @@ CREATE TABLE a2a_tasks (
     created_at        timestamptz NOT NULL DEFAULT now(),
     updated_at        timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_a2a_tasks_context ON a2a_tasks(org_id, context_id);
+-- Routing: the agent's latest a2atask in a context.
+CREATE INDEX idx_a2a_tasks_agent_context ON a2a_tasks(agent_id, context_id, created_at DESC);
 -- The stop check's lookup: a task's open a2atasks.
 CREATE INDEX idx_a2a_tasks_open ON a2a_tasks(task_id)
     WHERE state IN ('working', 'input-required');
-
--- migrate:down
-
-DROP TABLE IF EXISTS a2a_tasks;
 ```
+
+The migration that takes A2A out of the router adds `agents.a2a`, converts
+existing agents (see [Agent setting](#agent-setting)), deletes the a2atasks
+with no gritz task, which are all `failed` and can't be routed to, sets
+`task_id` `NOT NULL`, and replaces the `(org_id, context_id)` index with the
+routing one.
 
 Agents are soft-deleted (`deleted_at`), so the foreign key to `agents` holds
 for the a2atasks of a deleted agent, which the endpoint no longer serves. The
@@ -741,6 +681,20 @@ runner's SQLite state doesn't change.
 
 ```go
 package model // github.com/gritzapp/gritz/internal/model
+
+type Agent struct {
+	// ...
+
+	// A2A publishes the agent over A2A: its card and endpoint are served, a
+	// client's messages create and wake its tasks, and its tasks can report
+	// on their A2A tasks.
+	A2A bool // new
+}
+
+const ActorKindA2A = "a2a" // new, labelled "A2A client"
+
+// A2AActor is the actor of an A2A client's messages, and of the tasks they create.
+var A2AActor = Actor{Kind: ActorKindA2A} // new
 
 // A2ATaskState is an A2A task's state, named after A2A's TaskState.
 type A2ATaskState string // new
@@ -763,7 +717,8 @@ type A2ATask struct { // new
 	OrgID     int64
 	AgentID   int64
 	ContextID string
-	// TaskID is the responsible gritz task; 0 when the message reached none.
+	// TaskID is the responsible gritz task, the one its first message
+	// reached. It never changes.
 	TaskID          int64
 	State           A2ATaskState
 	StatusMessage   string
@@ -778,9 +733,6 @@ type A2ATask struct { // new
 	UpdatedAt  time.Time
 }
 
-// ContextURL returns the context's URN, the URL of its events and links.
-func (t *A2ATask) ContextURL() string // new
-
 // SetState moves the a2atask to state with a status message, as the agent or the server reporting an outcome, and clears its wait. It panics on a terminal a2atask.
 func (t *A2ATask) SetState(state A2ATaskState, message string) // new
 
@@ -789,9 +741,6 @@ func (t *A2ATask) Wait(run int64, reason string) // new
 
 // Resume applies a client's message: it moves the a2atask to working and clears its status message, wait and stop-check count.
 func (t *A2ATask) Resume() // new
-
-// SetTask makes taskID the responsible task, clearing the wait when it changes.
-func (t *A2ATask) SetTask(taskID int64) // new
 
 // Unreported reports whether a run at version run completed without the agent saying anything about the a2atask: it is working, with no wait declared in that run.
 func (t *A2ATask) Unreported(run int64) bool // new
@@ -818,14 +767,20 @@ func (s *Store) GetA2ATask(ctx context.Context, tx pgx.Tx, id uuid.UUID, orgID i
 // GetA2ATaskForUpdate returns the org's a2atask by ID, locking its row.
 func (s *Store) GetA2ATaskForUpdate(ctx context.Context, tx pgx.Tx, id uuid.UUID, orgID int64) (*model.A2ATask, error) // new
 
-// UpdateA2ATask writes t's state, status message, responsible task, wait and stop-check count.
+// UpdateA2ATask writes t's state, status message, wait and stop-check count.
 func (s *Store) UpdateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) error // new
 
 // ListOpenA2ATasksForUpdate returns the non-terminal a2atasks taskID is responsible for, by ID, locking their rows.
 func (s *Store) ListOpenA2ATasksForUpdate(ctx context.Context, tx pgx.Tx, taskID int64) ([]*model.A2ATask, error) // new
 
-// TaskHasEnabledLink reports whether the task holds an enabled link on url.
-func (s *Store) TaskHasEnabledLink(ctx context.Context, tx pgx.Tx, taskID int64, url string) (bool, error) // new
+// LockA2AContext takes the lock of the agent's context, held until tx ends. Whoever holds it decides which gritz task handles the context.
+func (s *Store) LockA2AContext(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) error // new
+
+// LockA2AContextTask returns the unarchived gritz task that handles the agent's context, the task of its newest a2atask, and locks its row. It returns pgx.ErrNoRows when there is none.
+func (s *Store) LockA2AContextTask(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) (int64, error) // new
+
+// AgentA2A reports whether A2A is on for the org's agent, deleted or not.
+func (s *Store) AgentA2A(ctx context.Context, tx pgx.Tx, orgID, id int64) (bool, error) // new
 ```
 
 ```go
@@ -842,33 +797,31 @@ func (s *Service) AddHook(h Hook) // new
 
 // ApplyRunnerEvent, like every Tx method that changes a task, additionally calls the hooks, and restarts the task with the events they return for a completed run. // changed
 func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.RunnerEvent) error
+
+type Message struct {
+	// ...
+	Details map[string]string // new: written to the message event's details
+}
 ```
 
 ```go
 package a2aservice // github.com/gritzapp/gritz/internal/server/a2aservice
 
-// Source is the event source of A2A messages and cancels.
+// Source is the source of the external events the service writes to a gritz task about its a2atasks.
 const Source = "a2a"
 
-// LinkTypeContext is the link type of an A2A context's URN.
-const LinkTypeContext = "a2a.context"
-
-// Event types set on model.InputEvent.Type.
+// The types of those events, each written to the a2atask's gritz task directly; none is registered.
 const (
-	EventTypeMessage = "message"
-	EventTypeCancel  = "cancel"
+	EventTypeCancel     = "cancel"     // the client cancelled the a2atask
+	EventTypeUnreported = "unreported" // a stop check's reminder, which restarts the task
+	EventTypeFailed     = "failed"     // the server failed the a2atask
 )
 
-// EventTypeUnreported is the type of the stop check's events, written straight to the task it restarts; not registered.
-const EventTypeUnreported = "unreported"
-
 var (
-	ErrNotFound         error // the agent, or the task, has no such a2atask
+	ErrNotFound         error // the agent, or the gritz task, has no such a2atask
 	ErrTerminal         error // the a2atask is in a terminal state
 	ErrInvalidContextID error // a context ID that isn't ^[A-Za-z0-9._-]{1,128}$
 	ErrContextMismatch  error // a message whose context isn't its a2atask's
-	ErrNoTask           error // a message to an a2atask that no task accepted; nothing is written
-	ErrCallerInactive   error // an update from a task that has never run, or is archived or failed
 )
 
 // Module provides the Service, and registers it as a hook with taskservice.Service.AddHook.
@@ -878,9 +831,8 @@ var Module fx.Option
 type Params struct {
 	fx.In
 
-	Store   *store.Store
-	Tasks   *taskservice.Service
-	Routing *jobqueue.Routing
+	Store *store.Store
+	Tasks *taskservice.Service
 }
 
 // Service makes every change to an a2atask, and owns the a2a_tasks table.
@@ -888,9 +840,6 @@ type Service struct{ ... }
 
 // New returns a new Service.
 func New(params Params) *Service
-
-// RegisterSchemas records the a2a.context link type and the a2a:message and a2a:cancel event types on reg.
-func RegisterSchemas(reg *eventrouter.SchemaRegistry)
 
 // Message is a client's message to an agent.
 type Message struct {
@@ -902,13 +851,13 @@ type Message struct {
 // Get returns the agent's a2atask, read without a lock.
 func (s *Service) Get(ctx context.Context, agent *model.Agent, id uuid.UUID) (*model.A2ATask, error)
 
-// Send routes m to a new a2atask in its context, or to the a2atask it names, which it resumes.
+// Send writes m to a new a2atask in its context, on the context's gritz task or a new one, or to the a2atask it names, which it resumes. Each wakes the gritz task.
 func (s *Service) Send(ctx context.Context, agent *model.Agent, m Message) (*model.A2ATask, error)
 
-// Cancel cancels the agent's a2atask and routes a cancel event to its context.
-func (s *Service) Cancel(ctx context.Context, agent *model.Agent, id uuid.UUID) (*model.A2ATask, error)
+// Cancel cancels the a2atask, read by Get, and writes a cancel event to its gritz task without waking it.
+func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask, error)
 
-// Update applies the agent's state change to an a2atask the task is responsible for or holds the context link of.
+// Update applies the agent's state change to an a2atask the task is responsible for.
 func (s *Service) Update(ctx context.Context, orgID, taskID int64, id uuid.UUID, state model.A2ATaskState, message string) error
 
 // Wait marks such an a2atask as waiting for the task's current run.
@@ -986,8 +935,12 @@ type Params struct {
 ```go
 package agentauth // github.com/gritzapp/gritz/internal/auth/agentauth
 
-// CapabilityA2A allows updating A2A tasks via the UpdateA2ATask RPC.
-const CapabilityA2A = "a2a" // new
+type ScopeOptions struct {
+	// ...
+
+	// A2A is whether the task's agent has A2A on: it adds a2a_task.update on the task's own id.
+	A2A bool // new
+}
 ```
 
 ```go
@@ -1000,8 +953,8 @@ var OpA2ATaskUpdate = []string{"a2a_task", "update"} // new
 ```go
 package agentmcp // github.com/gritzapp/gritz/internal/runner/agentmcp
 
-// AddTools registers update_a2a_task when the workspace has the a2a capability.
-func (s *Server) AddTools(server *mcp.Server) // changed
+// NewServer returns the task's gritz MCP server. a2a is whether the task's agent has A2A on, from the run spec; with it, AddTools registers update_a2a_task.
+func NewServer(client gritzclient.Client, task *model.Task, capabilities []string, a2a bool) *Server // changed
 ```
 
 **How it fits:** the work is split between two packages, as `agentservice`
@@ -1010,27 +963,26 @@ them.
 
 - **`a2aservice` makes every change to an a2atask** and owns `a2a_tasks`. It
   takes and returns `model` types and has its own errors, and doesn't import
-  the A2A SDK or `net/http`. `Send` and `Cancel` route the event with
-  `Routing.RouteTx` and write `a2a_tasks` through the store with `tx.SQL()`, in
-  one `Tasks.InTx`, check the a2atask again under its row lock, and pick the
-  responsible task. `Update` and `Wait` lock the task and then the a2atask,
-  check the task has run and is neither archived nor failed and is responsible or linked,
-  and write the a2atask, in one transaction. It is also `taskservice`'s
-  hook: `Module` registers it with `Tasks.AddHook`, and its `TaskChanged` reads
-  and writes only `a2a_tasks`, in the task's transaction. Its `init` calls
-  `RegisterSchemas` on the default registry, so the agent editor lists the new
-  types and `ValidateAgent`, `CreateLink` and the autolink check resolve them.
+  the A2A SDK or `net/http`. `Send` picks the gritz task and creates,
+  messages or wakes it with `Tx.Create` and `Tx.Update`, and `Cancel` writes
+  its event with `Tx.Attach`; each writes `a2a_tasks` through the store with
+  `tx.SQL()`, in one `Tasks.InTx`, and checks an existing a2atask again under
+  its row lock. `Update` and `Wait` lock the task and then the a2atask, check
+  the task is responsible, and write the a2atask, in one transaction. It is
+  also `taskservice`'s hook: `Module` registers it with `Tasks.AddHook`, and
+  its `TaskChanged` reads and writes only `a2a_tasks` and the task's events,
+  in the task's transaction. It uses neither the event router nor its
+  schema registry.
 - **`a2aserver` is the protocol only.** Both its handlers load the path agent
-  with `store.GetAgent` and check it has an `a2a:message` trigger. The
+  with `store.GetAgent` and check its `A2A` setting. The
   JSON-RPC handler checks the path org against `apiauth.MustCaller` and the
   method's scope, then hands the request to its `a2asrv.RequestHandler`, which
   validates the A2A message, gets its text, calls the service, and maps its
-  results and errors to A2A's. It opens no transaction and routes nothing.
+  results and errors to A2A's. It opens no transaction.
 
 `servercli.App` lists `a2aservice.Module` and `a2aserver.Module`, and supplies
 the server's `Config`. `a2aservice.Module` provides the `Service` and, with an
-`fx.Invoke`, registers it as a hook on the `taskservice.Service`, as
-`githubserver.Module` adds its outcome hook to `jobqueue.Routing`, so
+`fx.Invoke`, registers it as a hook on the `taskservice.Service`, so
 `taskservice` doesn't depend on `a2aservice` to be constructed. `server.New` takes
 the `Server` as `Params.A2A` and the `Service` as `Params.A2ATasks`, hands the
 `Service` to `apiserver.New` as `Options.A2A`, and `server.Handler` mounts
@@ -1127,15 +1079,50 @@ status message on the wire.
    two event types and the link type in `reference/event-types`. Depends on:
    (6). Verifiable by: `pnpm build`; pointing a real A2A client at the dev
    stack by following the page.
+8. **Out of the event router**
+   ([#2764](https://github.com/gritzapp/gritz/issues/2764)). Delivers: the
+   agent's `a2a` setting and the migration converting existing agents;
+   `a2aservice` routing through `a2a_tasks` under the agent and context's
+   lock; client messages as `message` events from the `a2a` actor, with their
+   details in the prompt; the run-spec flag replacing the `a2a` capability;
+   and the removal of the `a2a.context` link type, the context URN, the
+   registered event types and the takeover. Steps 1–7 above describe what
+   they delivered at the time; this section's design supersedes them where
+   they differ. Depends on: (7). Verifiable by: e2e tests that a second
+   a2atask in a context wakes the same gritz task, another agent's context
+   of the same ID gets its own, an archived task's context gets a new one,
+   and concurrent first messages in a context end on one gritz task; a store
+   test that the context's task is locked and skips archived tasks;
+   `GetRunSpecInputs` returning the flag and a token that can update; the
+   migration run on agents with the old setup. The user docs follow in a
+   separate change.
 
 ## Trade-offs
 
-- **External events vs a first-class entity in the main API**
+- **An entity of the A2A service vs a first-class entity in the main API**
   ([#2260](https://github.com/gritzapp/gritz/pull/2260)). That design added RPCs
   for every A2A operation, lifecycle hooks in `CancelTask` and
-  `SubmitRunnerEvents`, and an `a2a_tasks` list on the task. Routing A2A
-  messages as events reuses agent triggers, link kinds, claims and the existing
-  prompt rendering, and keeps the main API to one RPC.
+  `SubmitRunnerEvents`, and an `a2a_tasks` list on the task. Here the main API
+  gains one RPC and one agent field, and a2atasks reach their gritz tasks as
+  messages and external events the prompt already renders.
+- **`a2aservice`'s own routing vs the event router.** Earlier revisions routed
+  A2A messages as external events through agent triggers and link kinds: an
+  `a2a:message` trigger created the task with a link to the context's URN, and
+  the link delivered the context's later messages. But an a2atask already
+  records its gritz task, and the setup was fragile: a trigger, a link kind, a
+  claim, `yield_to` and `wake` all had to agree, or follow-ups created more
+  tasks, went nowhere or didn't wake, and a message could reach no task at
+  all. Looking the task up in `a2a_tasks` needs no setup, always reaches a
+  task, and answers `SendMessage` in the same transaction. What it gives up
+  came with the trigger and the link: conditions on the message text and a
+  prompt only for A2A tasks; a second gritz task joining a context or taking
+  over an a2atask; an agent listening on a fixed, named context through
+  autolinks; and the agent choosing whether messages and cancels wake it.
+- **A lock per agent and context vs relying on the row locks.** Two first
+  messages in a new context have no row to lock: neither finds an a2atask.
+  The advisory lock, like the router's lock on an event's resource, puts the
+  second behind the first's commit. It costs one lock per new a2atask, and
+  none for a message to an existing one.
 - **The hook costs some of that isolation.** Earlier revisions of this
   proposal kept every line of A2A code out of the task's own transactions.
   Catching an agent that stops silently, and closing a2atasks the moment
@@ -1197,9 +1184,10 @@ status message on the wire.
   change the shell's design for an A2A edge. One extra agent run that
   repeats its waits is accepted.
 - **Locking the calling task in `UpdateA2ATask`.** It makes every agent
-  report take its own task's row lock, which a runner report or a delivery to
-  the same task can briefly hold. Without it a takeover can slip past the
-  task's archive or failure and leave an a2atask nothing will ever close.
+  report take its own task's row lock, which a runner report or a message to
+  the same task can briefly hold. It keeps the lock order every other
+  transaction follows, and reads the version a wait is stamped with under the
+  same lock that a runner report moves it under.
 - **Not verifying a wait.** The server could require a waiting task to hold
   an enabled link that wakes it. It can't tell which link the agent means, an
   agent may be waiting on a person, a schedule or another context message, and
@@ -1209,48 +1197,32 @@ status message on the wire.
   on `tasks`, and a new a2atask arriving during a chase would inherit a count
   it didn't earn or reset one that was earned. Per a2atask, the bound is local
   and the main table is untouched.
-- **A responsible task vs every holder of the context link.** Deriving
-  responsibility from links needs no column, but with two holders it restarts
-  both for the same a2atask and lets the one that isn't working on it run the
-  count out. One column gives each a2atask one owner, and says whose failure
-  or archive closes it.
-- **External events vs a message for the restart.** One message listing the
-  a2atasks reads in one piece, but it needs an actor: the `runner` actor has
-  no label, and a new kind (`server`, or `a2a`) is one every reader of
-  `Actor` has to learn. An `a2a:unreported` event per a2atask is what A2A
-  messages and cancels already are, renders with the a2atask's ID in its
-  details, and carries its own reminder.
-- **Inline routing vs the event queue.** Enqueueing with `EnqueueTx` and
-  settling the a2atask in an outcome hook would give A2A messages the queue's
-  retries. But the answer to `SendMessage` would no longer say whether a task
-  took the message, a follow-up message nothing accepted would have to fail
-  the a2atask after the client was told it was fine, and outcome hooks don't
-  run for an event that reached nothing, which is the case that matters here.
-  An A2A client is a synchronous caller that can retry, unlike a webhook
-  sender. The cost is that a retried `SendMessage` whose first attempt did
-  commit creates a second a2atask.
-- **Restricting triggers with `InputEvent.AgentID` vs filtering a plan.**
-  Earlier revisions called `Router.Plan`, dropped other agents' trigger
-  matches and called `Apply`. `Route` no longer splits that way, and
-  `AgentID`, added for schedules, already means "this agent's triggers only".
-  A cancel's trigger matches are no longer dropped: a trigger on `a2a:cancel`
-  is a misconfiguration the docs warn about.
-- **Publishing an agent by its `a2a:message` trigger vs a separate setting.**
-  The trigger already carries everything A2A needs from the operator: whether
-  the agent takes new contexts, the link kind, the claim and the prompt. A
-  separate "published" flag would duplicate it, and an agent with the flag but
-  no trigger could never start a context.
+- **A fixed responsible task vs letting another task take over.** Earlier
+  revisions let any task holding the context's link update an a2atask, and
+  made it responsible. Without links there is nothing to say which other
+  task may, and a column that never changes means no update can race a
+  failure or an archive for the a2atask.
+- **External events vs messages for the server's reminders and failures.**
+  A client's message is a `message` from the `a2a` actor, because it is
+  someone writing to the task, as a user would. The cancel, the stop check's
+  reminders and the failures come from the server, not the client: each is
+  an external event of source `a2a`, written to the task, which renders with
+  the a2atask's ID in its details and carries its own reminder.
+- **Writing inline vs the event queue.** Enqueueing the message and settling
+  the a2atask later would give A2A messages the queue's retries. But
+  `SendMessage` would no longer answer with the a2atask as written, and an A2A
+  client is a synchronous caller that can retry, unlike a webhook sender. The
+  cost is that a retried `SendMessage` whose first attempt did commit creates
+  a second a2atask.
+- **Publishing an agent by a setting vs by its `a2a:message` trigger.** The
+  trigger carried the link kind, the claim and the prompt, which the setting
+  doesn't need: the a2atask names its task, and the agent's prompt serves.
+  A switch is what an operator expects to turn A2A on with.
 - **Agent ID vs name in the path.** Agent names are free text and not unique
   in an org, so they can't address one. The ID is stable across renames, at
   the cost of a URL that doesn't say what it serves; the card does. The public
   card reveals the name of a published agent to anyone who guesses its org and
   ID, which is no more than publishing it means.
-- **Documenting the agent setup vs validating it.** A trigger that doesn't
-  yield to its own link kind's claim splits a context across tasks. Rules in
-  `ValidateAgent` would catch that, but this is an experiment: a misconfigured
-  agent just doesn't work, and the integration page says how to set one up.
-  `public` is the exception, and only because the registry's `Public` flag
-  enforces it for free.
 - **Failing a2atasks with the gritz task vs lazily on `GetTask`.** Earlier
   revisions had `GetTask` look at the gritz task's status, which needed no
   hook. The outcome then depended on timing: a task that failed and was
@@ -1278,12 +1250,6 @@ status message on the wire.
   (`invocationType`, among others), which this proposal rejects with
   `-32005`. Passing other parts through as JSON in `details` can come later,
   with a real client to test against.
-- **Claim names are left to the operator.** Claims are org-wide names. If
-  agent B's task joins a context with `create_link` and a client then
-  messages agent A in that context, B's task gets the message, and A's
-  trigger creates a second task unless it also yields to B's kind's claim.
-  The docs suggest every `a2a.context` kind use the claim `a2a`. A fixed
-  claim for the link type would be the first claim the server assigns.
 - **Returning at once from `SendMessage`.** A2A 1.0 makes `SendMessage` block
   until a terminal or interrupted state unless the client sets
   `returnImmediately`. A gritz a2atask can take days, longer than any HTTP
@@ -1295,7 +1261,7 @@ status message on the wire.
 - **a2a-go's types and JSON-RPC handler, with our own `RequestHandler`, vs its
   default handler or hand-written types.** a2a-go's default request handler
   (`a2asrv.NewHandler`) assumes an in-process task store and event queue, driven
-  by an `AgentExecutor`, which don't fit routing through events. Its types and
+  by an `AgentExecutor`, which don't fit gritz tasks. Its types and
   JSON-RPC handler don't need them: `a2aserver` implements `RequestHandler`
   over `a2aservice`, and leaves the wire format to the SDK. Generating
   from `a2a.proto` with `buf` would add googleapis dependencies to the proto
@@ -1311,5 +1277,5 @@ None. The questions earlier revisions listed were settled in review and are
 recorded above: an archived task fails its a2atasks
 ([Failure and archiving](#failure-and-archiving)); the limit of two restarts is
 a constant and open a2atasks are listed only in the restart events
-([Stop check](#stop-check)); and waiting in metadata, non-text parts and
-claim names are under [Trade-offs](#trade-offs).
+([Stop check](#stop-check)); and waiting in metadata and non-text parts are
+under [Trade-offs](#trade-offs).

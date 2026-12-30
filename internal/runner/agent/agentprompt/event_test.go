@@ -131,6 +131,19 @@ func TestRenderEvent(t *testing.T) {
 			golden: "event-message-router.golden",
 		},
 		{
+			name: "message from an A2A client",
+			event: &gritzv1.Event{
+				Id:        76,
+				CreatedAt: at(100),
+				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text:    "Fix the bug in main.go.",
+					Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A},
+					Details: map[string]string{"a2a_task_id": "6f1c0a52-0000-4000-8000-000000000000", "context_id": "c-1"},
+				}},
+			},
+			golden: "event-message-a2a.golden",
+		},
+		{
 			name: "message from the runner",
 			event: &gritzv1.Event{
 				Id:        73,

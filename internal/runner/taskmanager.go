@@ -406,6 +406,7 @@ func (m *TaskManager) specs(ctx context.Context, c runnerstore.TaskChange) (*bac
 		RunnerID:   m.runnerID,
 		Token:      inputs.Token,
 		Variables:  variables,
+		A2A:        inputs.A2A,
 		BinaryPath: m.backend.BinaryPath(),
 		RunEnv:     runEnv,
 	})

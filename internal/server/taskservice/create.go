@@ -103,7 +103,7 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
 			Wake:    true,
-			Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor},
+			Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor, Details: m.Details},
 		}); err != nil {
 			return nil, err
 		}

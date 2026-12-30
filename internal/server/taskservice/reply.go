@@ -7,10 +7,11 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 )
 
-// Message is the text of a message to add; its actor is the Actor making the
-// change.
+// Message is a message to add; its actor is the Actor making the change.
 type Message struct {
 	Text string
+	// Details are the message's details (see model.MessagePayload).
+	Details map[string]string
 }
 
 // Reply appends a message from the task to its own stream. a must be the
@@ -26,7 +27,7 @@ func (tx *Tx) Reply(ctx context.Context, a Actor, ref Ref, m Message) error {
 	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
 		TaskID:  ref.ID,
 		OrgID:   ref.OrgID,
-		Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor},
+		Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor, Details: m.Details},
 	}); err != nil {
 		return err
 	}

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"slices"
 	"strconv"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
@@ -46,7 +45,7 @@ func (s *Server) CardHandler() http.Handler {
 
 // publishedAgent returns the agent the request's path names in orgID, or nil
 // when it isn't published over A2A: the ID is unknown, the agent is deleted
-// or in another org, or it has no a2a:message trigger.
+// or in another org, or it has A2A off.
 func (s *Server) publishedAgent(r *http.Request, orgID int64) (*model.Agent, error) {
 	agentID, err := strconv.ParseInt(r.PathValue("agent"), 10, 64)
 	if err != nil {
@@ -59,9 +58,7 @@ func (s *Server) publishedAgent(r *http.Request, orgID int64) (*model.Agent, err
 	if err != nil {
 		return nil, err
 	}
-	if !slices.ContainsFunc(agent.Triggers, func(t model.AgentTrigger) bool {
-		return t.Source == a2aservice.Source && t.Type == a2aservice.EventTypeMessage
-	}) {
+	if !agent.A2A {
 		return nil, nil
 	}
 	return agent, nil
@@ -241,8 +238,6 @@ func toError(err error) error {
 		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId: "+err.Error())
 	case errors.Is(err, a2aservice.ErrContextMismatch):
 		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId is not the task's context")
-	case errors.Is(err, a2aservice.ErrNoTask):
-		return a2a.NewError(a2a.ErrInternalError, err.Error())
 	}
 	return err
 }

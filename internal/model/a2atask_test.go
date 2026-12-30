@@ -30,18 +30,6 @@ func TestA2ATaskStateIsTerminal(t *testing.T) {
 	}
 }
 
-func TestA2ATaskContextURL(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	a := &model.A2ATask{ContextID: "c-123"}
-
-	// Act
-	url := a.ContextURL()
-
-	// Assert
-	assert.Equal(t, url, "urn:gritz:a2a:context:c-123")
-}
-
 func TestA2ATaskSetState(t *testing.T) {
 	t.Parallel()
 	// Arrange - a working a2atask waiting for run 3, checked once.
@@ -128,53 +116,6 @@ func TestA2ATaskResume(t *testing.T) {
 			})
 		})
 	}
-}
-
-func TestA2ATaskSetTask(t *testing.T) {
-	t.Parallel()
-	// Arrange - a2atask waiting for run 3 of task 7.
-	a := &model.A2ATask{
-		TaskID:        7,
-		State:         model.A2ATaskStateWorking,
-		StatusMessage: "PR #42 is open",
-		WaitingRun:    3,
-		StopChecks:    1,
-	}
-
-	// Act - task 7 stays responsible.
-	a.SetTask(7)
-
-	// Assert - the wait still counts.
-	assert.DeepEqual(t, a, &model.A2ATask{
-		TaskID:        7,
-		State:         model.A2ATaskStateWorking,
-		StatusMessage: "PR #42 is open",
-		WaitingRun:    3,
-		StopChecks:    1,
-	})
-}
-
-func TestA2ATaskSetTask_Change(t *testing.T) {
-	t.Parallel()
-	// Arrange - a2atask waiting for run 3 of task 7.
-	a := &model.A2ATask{
-		TaskID:        7,
-		State:         model.A2ATaskStateWorking,
-		StatusMessage: "PR #42 is open",
-		WaitingRun:    3,
-		StopChecks:    1,
-	}
-
-	// Act - task 8 takes it over.
-	a.SetTask(8)
-
-	// Assert - task 7's wait is cleared; the message and count stay.
-	assert.DeepEqual(t, a, &model.A2ATask{
-		TaskID:        8,
-		State:         model.A2ATaskStateWorking,
-		StatusMessage: "PR #42 is open",
-		StopChecks:    1,
-	})
 }
 
 func TestA2ATaskUnreported(t *testing.T) {

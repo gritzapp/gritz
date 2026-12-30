@@ -16,15 +16,15 @@ import (
 // CreateA2ATask inserts t, whose ID the caller chooses, and sets its
 // CreatedAt and UpdatedAt to the stored row's.
 func (s *Store) CreateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) error {
-	if t.ID == uuid.Nil {
-		panic("store: CreateA2ATask without an ID")
+	if t.ID == uuid.Nil || t.TaskID == 0 {
+		panic("store: CreateA2ATask without an ID or a gritz task")
 	}
 	row, err := s.q(tx).CreateA2ATask(ctx, sqlc.CreateA2ATaskParams{
 		ID:              t.ID.String(),
 		OrgID:           t.OrgID,
 		AgentID:         t.AgentID,
 		ContextID:       t.ContextID,
-		TaskID:          pgtype.Int8{Int64: t.TaskID, Valid: t.TaskID != 0},
+		TaskID:          t.TaskID,
 		State:           string(t.State),
 		StatusMessage:   t.StatusMessage,
 		StatusMessageID: pgtype.UUID{Bytes: t.StatusMessageID, Valid: t.StatusMessageID != uuid.Nil},
@@ -62,13 +62,11 @@ func (s *Store) GetA2ATaskForUpdate(ctx context.Context, tx pgx.Tx, id uuid.UUID
 	return toModelA2ATask(row)
 }
 
-// UpdateA2ATask writes t's state, status message, responsible task, wait and
-// stop-check count, and sets its UpdatedAt to the stored row's. It returns
+// UpdateA2ATask writes t's state, status message, wait and stop-check count, and sets its UpdatedAt to the stored row's. It returns
 // pgx.ErrNoRows when no a2atask has t's ID.
 func (s *Store) UpdateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) error {
 	updatedAt, err := s.q(tx).UpdateA2ATask(ctx, sqlc.UpdateA2ATaskParams{
 		ID:              t.ID.String(),
-		TaskID:          pgtype.Int8{Int64: t.TaskID, Valid: t.TaskID != 0},
 		State:           string(t.State),
 		StatusMessage:   t.StatusMessage,
 		StatusMessageID: pgtype.UUID{Bytes: t.StatusMessageID, Valid: t.StatusMessageID != uuid.Nil},
@@ -88,7 +86,7 @@ func (s *Store) ListOpenA2ATasksForUpdate(ctx context.Context, tx pgx.Tx, taskID
 	if tx == nil {
 		panic("store: ListOpenA2ATasksForUpdate outside a transaction")
 	}
-	rows, err := s.q(tx).ListOpenA2ATasksForUpdate(ctx, pgtype.Int8{Int64: taskID, Valid: true})
+	rows, err := s.q(tx).ListOpenA2ATasksForUpdate(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -103,16 +101,31 @@ func (s *Store) ListOpenA2ATasksForUpdate(ctx context.Context, tx pgx.Tx, taskID
 	return tasks, nil
 }
 
-// TaskHasEnabledLink reports whether the task holds an enabled link on url.
-func (s *Store) TaskHasEnabledLink(ctx context.Context, tx pgx.Tx, taskID int64, url string) (bool, error) {
-	return s.q(tx).TaskHasEnabledLink(ctx, sqlc.TaskHasEnabledLinkParams{TaskID: taskID, Url: url})
+// LockA2AContext takes the lock of the agent's context agentID and
+// contextID, held until tx ends. Whoever holds it decides which gritz task
+// handles the context.
+func (s *Store) LockA2AContext(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) error {
+	if tx == nil {
+		panic("store: LockA2AContext outside a transaction")
+	}
+	return s.q(tx).LockA2AContext(ctx, sqlc.LockA2AContextParams{AgentID: agentID, ContextID: contextID})
+}
+
+// LockA2AContextTask returns the unarchived gritz task that handles the
+// agent's context, the task of its newest a2atask, and locks its row. It
+// returns pgx.ErrNoRows when there is none.
+func (s *Store) LockA2AContextTask(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) (int64, error) {
+	if tx == nil {
+		panic("store: LockA2AContextTask outside a transaction")
+	}
+	return s.q(tx).LockA2AContextTask(ctx, sqlc.LockA2AContextTaskParams{AgentID: agentID, ContextID: contextID})
 }
 
 // A2ATaskEntry is an a2atask read with the version of its responsible task,
 // which tells whether it is waiting (model.A2ATask.Waiting).
 type A2ATaskEntry struct {
 	A2ATask *model.A2ATask
-	// TaskVersion is the responsible task's version; 0 when it has none.
+	// TaskVersion is the responsible task's version.
 	TaskVersion int64
 }
 
@@ -226,7 +239,7 @@ func toModelA2ATask(row sqlc.A2aTask) (*model.A2ATask, error) {
 		OrgID:         row.OrgID,
 		AgentID:       row.AgentID,
 		ContextID:     row.ContextID,
-		TaskID:        row.TaskID.Int64,
+		TaskID:        row.TaskID,
 		State:         model.A2ATaskState(row.State),
 		StatusMessage: row.StatusMessage,
 		WaitingRun:    row.WaitingRun.Int64,

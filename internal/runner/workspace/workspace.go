@@ -98,9 +98,8 @@ type Workspace struct {
 	Agent         Agent          `yaml:"agent"`
 	Commands      []Command      `yaml:"commands"`
 	// Capabilities grant agents in this workspace additional capabilities, such
-	// as "github_token" to issue GitHub App installation tokens, or "a2a" to
-	// update the A2A tasks they serve. None are granted unless explicitly
-	// listed.
+	// as "github_token" to issue GitHub App installation tokens. None are
+	// granted unless explicitly listed.
 	Capabilities []string `yaml:"capabilities"`
 	// Secrets declares credentials for the sandbox, backend-agnostic. Each entry
 	// becomes an environment variable exactly like an environment: entry — values

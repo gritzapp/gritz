@@ -23,6 +23,7 @@ const agent = create(AgentSchema, {
   features: ['github', 'jira'],
   monogramHue: 205,
   monogramText: '🦊',
+  a2a: true,
   triggers: [
     {
       source: 'github',
@@ -64,6 +65,7 @@ describe('agentFormValues', () => {
   it('round-trips through buildAgent', () => {
     const built = buildAgent(agentFormValues(agent), agent.id)
     expect(built.links).toEqual(agent.links)
+    expect(built.a2a).toBe(true)
     expect(built.schedules.map((s) => [s.id, s.ref])).toEqual([
       [7n, ''],
       [8n, ''],

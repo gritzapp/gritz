@@ -72,7 +72,7 @@ func TestCreateLink(t *testing.T) {
 					return &gritzv1.CreateLinkResponse{Link: &gritzv1.TaskLink{Id: 7, TaskId: req.TaskId, Url: req.Url}}, nil
 				},
 			}
-			srv := NewServer(client, &model.Task{ID: 123}, nil)
+			srv := NewServer(client, &model.Task{ID: 123}, nil, false)
 			session := setupTestSession(t, srv)
 
 			// Act
@@ -99,7 +99,7 @@ func TestCreateLink_Error(t *testing.T) {
 			return nil, errors.New(`unknown link kind "pr": agent "implementer" has link kinds "owned-pr"`)
 		},
 	}
-	srv := NewServer(client, &model.Task{ID: 123}, nil)
+	srv := NewServer(client, &model.Task{ID: 123}, nil, false)
 	session := setupTestSession(t, srv)
 
 	// Act
@@ -121,7 +121,7 @@ func TestDisableLink(t *testing.T) {
 			return &gritzv1.DisableLinkResponse{Link: &gritzv1.TaskLink{Id: req.LinkId, TaskId: req.TaskId, Url: "gritz://schedule/42"}}, nil
 		},
 	}
-	srv := NewServer(client, &model.Task{ID: 123}, nil)
+	srv := NewServer(client, &model.Task{ID: 123}, nil, false)
 	session := setupTestSession(t, srv)
 
 	// Act
@@ -146,7 +146,7 @@ func TestDisableLink_Error(t *testing.T) {
 			return nil, errors.New("not_found: task 123 has no enabled link 7")
 		},
 	}
-	srv := NewServer(client, &model.Task{ID: 123}, nil)
+	srv := NewServer(client, &model.Task{ID: 123}, nil, false)
 	session := setupTestSession(t, srv)
 
 	// Act
@@ -176,7 +176,7 @@ func TestGetGitHubToken(t *testing.T) {
 		ID:        123,
 		Runner:    "test-runner",
 		Workspace: "test-workspace",
-	}, []string{agentauth.CapabilityGitHubToken})
+	}, []string{agentauth.CapabilityGitHubToken}, false)
 	session := setupTestSession(t, srv)
 
 	// Act
@@ -207,7 +207,7 @@ func TestGetGitHubToken_Error(t *testing.T) {
 		ID:        123,
 		Runner:    "test-runner",
 		Workspace: "test-workspace",
-	}, []string{agentauth.CapabilityGitHubToken})
+	}, []string{agentauth.CapabilityGitHubToken}, false)
 	session := setupTestSession(t, srv)
 
 	// Act
@@ -235,7 +235,7 @@ func TestGetGitHubToken_NotRegisteredWithoutCapability(t *testing.T) {
 		ID:        123,
 		Runner:    "test-runner",
 		Workspace: "test-workspace",
-	}, nil)
+	}, nil, false)
 	session := setupTestSession(t, srv)
 
 	// Act
@@ -267,7 +267,7 @@ func TestUpdateA2ATask(t *testing.T) {
 					return &gritzv1.UpdateA2ATaskResponse{}, nil
 				},
 			}
-			srv := NewServer(client, &model.Task{ID: 123}, []string{agentauth.CapabilityA2A})
+			srv := NewServer(client, &model.Task{ID: 123}, nil, true)
 			session := setupTestSession(t, srv)
 
 			// Act
@@ -297,7 +297,7 @@ func TestUpdateA2ATask_Error(t *testing.T) {
 			return nil, errors.New("a2a task is canceled")
 		},
 	}
-	srv := NewServer(client, &model.Task{ID: 123}, []string{agentauth.CapabilityA2A})
+	srv := NewServer(client, &model.Task{ID: 123}, nil, true)
 	session := setupTestSession(t, srv)
 
 	// Act
@@ -314,17 +314,17 @@ func TestUpdateA2ATask_Error(t *testing.T) {
 
 func TestUpdateA2ATask_Registration(t *testing.T) {
 	tests := []struct {
-		name         string
-		capabilities []string
-		want         bool
+		name string
+		a2a  bool
+		want bool
 	}{
-		{"with the capability", []string{agentauth.CapabilityA2A}, true},
-		{"without it", []string{agentauth.CapabilityGitHubToken}, false},
+		{"with A2A", true, true},
+		{"without it", false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			session := setupTestSession(t, NewServer(&gritzclient.ClientMock{}, &model.Task{ID: 123}, tt.capabilities))
+			session := setupTestSession(t, NewServer(&gritzclient.ClientMock{}, &model.Task{ID: 123}, nil, tt.a2a))
 
 			// Act
 			tools, err := session.ListTools(t.Context(), nil)

@@ -32,6 +32,7 @@ func TestGetRunSpecInputs(t *testing.T) {
 		Runner:    "runner-1",
 		Variables: map[string]string{"JIRA_ISSUE": "APP-142"},
 		Features:  []string{"jira", "github"},
+		A2A:       true,
 	}})
 	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
 
@@ -41,13 +42,23 @@ func TestGetRunSpecInputs(t *testing.T) {
 		Capabilities: []string{agentauth.CapabilityGitHubToken},
 	})
 
-	// Assert - the task's stored variables and features, and a token the task
-	// can call the API with.
+	// Assert - the task's stored variables and features, its agent's A2A
+	// setting, and a token the task can call the API with, A2A tasks
+	// included: an unknown one is not found rather than denied.
 	assert.NilError(t, err)
 	assert.DeepEqual(t, resp.Variables, map[string]string{"JIRA_ISSUE": "APP-142", "BRANCH": "main"})
 	assert.DeepEqual(t, resp.Features, []string{"jira", "github"})
-	_, err = h.Server.Client(resp.Token).GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: task.ID})
+	assert.Assert(t, resp.A2A)
+	client := h.Server.Client(resp.Token)
+	_, err = client.GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: task.ID})
 	assert.NilError(t, err)
+	_, err = client.UpdateA2ATask(t.Context(), &gritzv1.UpdateA2ATaskRequest{
+		TaskId:    task.ID,
+		A2ATaskId: "8d0b6f6e-0000-4000-8000-000000000000",
+		State:     gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED,
+		Message:   "Done.",
+	})
+	assert.Equal(t, connect.CodeOf(err), connect.CodeNotFound, "err: %v", err)
 }
 
 func TestGetRunSpecInputs_InvalidCapability(t *testing.T) {

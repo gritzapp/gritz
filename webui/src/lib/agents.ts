@@ -128,6 +128,9 @@ export interface AgentFormValues {
   // merge in: later wins.
   features: string[]
   monogram: MonogramStyle
+  // Whether the agent is published over A2A. Saving replaces the whole
+  // agent, so the draft carries it even where the editor doesn't show it.
+  a2a: boolean
   triggers: TriggerDraft[]
   schedules: ScheduleDraft[]
   links: LinkKindDraft[]
@@ -143,6 +146,7 @@ export function emptyAgentValues(): AgentFormValues {
     variables: {},
     features: [],
     monogram: { hue: undefined, emoji: '' },
+    a2a: false,
     triggers: [],
     schedules: [],
     links: [],
@@ -191,6 +195,7 @@ export function agentFormValues(agent: Agent): AgentFormValues {
     variables: { ...agent.variables },
     features: [...agent.features],
     monogram: { hue: agent.monogramHue, emoji: agent.monogramText },
+    a2a: agent.a2a,
     triggers: agent.triggers.map((t) => ({
       source: t.source,
       type: t.type,
@@ -275,6 +280,7 @@ export function buildAgent(values: AgentFormValues, id: bigint): Agent {
     features: values.features,
     monogramHue: values.monogram.hue,
     monogramText: values.monogram.emoji,
+    a2a: values.a2a,
     triggers: values.triggers.map((t) => ({
       source: t.source,
       type: t.type,
@@ -361,7 +367,6 @@ const AUTOLINK_PLACEHOLDERS: Record<string, string> = {
   'github.workflow_run': 'https://github.com/owner/repo/actions/runs/1',
   'jira.issue': 'https://your-domain.atlassian.net/browse/PROJ-1',
   'pagerduty.incident': 'https://your-subdomain.pagerduty.com/incidents/Q1ABCDEF',
-  'a2a.context': 'urn:gritz:a2a:context:my-context',
 }
 
 export function autolinkPlaceholder(linkType: string): string {

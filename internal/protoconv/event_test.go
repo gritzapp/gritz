@@ -49,6 +49,14 @@ func TestEventPayload_ProtoRoundTrip(t *testing.T) {
 			},
 		},
 		{
+			name: "message from an A2A client",
+			payload: &model.MessagePayload{
+				Text:    "Fix the bug.",
+				Actor:   model.A2AActor,
+				Details: map[string]string{"a2a_task_id": "a-1", "context_id": "c-1"},
+			},
+		},
+		{
 			name:    "message from an unspecified actor",
 			payload: &model.MessagePayload{Text: "written before actors"},
 		},

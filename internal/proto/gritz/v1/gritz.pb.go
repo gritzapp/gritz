@@ -2840,8 +2840,8 @@ type A2ATask struct {
 	// The A2A context the task belongs to. Context IDs are chosen by A2A
 	// clients, so they are unique only within one agent.
 	ContextId string `protobuf:"bytes,3,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
-	// The gritz task responsible for the A2A task; 0 when its first message
-	// reached no gritz task.
+	// The gritz task responsible for the A2A task: the one its first message
+	// reached.
 	TaskId int64 `protobuf:"varint,4,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
 	// Never WAITING: see waiting.
 	State A2ATaskState `protobuf:"varint,5,opt,name=state,proto3,enum=gritz.v1.A2ATaskState" json:"state,omitempty"`
@@ -3272,7 +3272,7 @@ type UpdateA2ATaskRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The calling task.
 	TaskId int64 `protobuf:"varint,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	// The A2A task's ID, from an a2a event's details.
+	// The A2A task's ID, from the details of the A2A client's message.
 	A2ATaskId string       `protobuf:"bytes,2,opt,name=a2a_task_id,json=a2aTaskId,proto3" json:"a2a_task_id,omitempty"`
 	State     A2ATaskState `protobuf:"varint,3,opt,name=state,proto3,enum=gritz.v1.A2ATaskState" json:"state,omitempty"`
 	// Shown to the A2A client as the status message. Required.
@@ -3738,8 +3738,9 @@ type MessagePayload struct {
 	Text  string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	Actor *Actor                 `protobuf:"bytes,2,opt,name=actor,proto3" json:"actor,omitempty"`
 	// Extra context defined by whoever wrote the message, shown on the task's
-	// timeline. A report on an A2A task sets `a2a_task_id`, `context_id` and
-	// `state`; other messages set none.
+	// timeline and in the agent's prompt. An A2A client's message (actor kind
+	// "a2a") sets `a2a_task_id` and `context_id`, and a report on an A2A task
+	// those and `state`; other messages set none.
 	Details       map[string]string `protobuf:"bytes,3,rep,name=details,proto3" json:"details,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4056,8 +4057,8 @@ func (x *LifecyclePayload) GetFields() []string {
 // Actor identifies who wrote a message or caused a lifecycle event.
 type Actor struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// One of "user", "router", "runner" or "task" (the task's own coding agent,
-	// the only kind whose messages are outbound). Empty for messages written as
+	// One of "user", "router", "runner", "a2a" (an A2A client) or "task" (the
+	// task's own coding agent, the only kind whose messages are outbound). Empty for messages written as
 	// instructions before messages carried an actor; those are inbound.
 	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"` // The user's name for a user actor; empty otherwise.
@@ -4827,7 +4828,11 @@ type GetRunSpecInputsResponse struct {
 	Variables map[string]string `protobuf:"bytes,2,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// The task's features, by name. The runner merges them onto the workspace
 	// in this order.
-	Features      []string `protobuf:"bytes,3,rep,name=features,proto3" json:"features,omitempty"`
+	Features []string `protobuf:"bytes,3,rep,name=features,proto3" json:"features,omitempty"`
+	// Whether the task's agent has A2A on. The token then carries
+	// a2a_task.update, and the runner gives the injected gritz MCP server the
+	// update_a2a_task tool.
+	A2A           bool `protobuf:"varint,4,opt,name=a2a,proto3" json:"a2a,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4881,6 +4886,13 @@ func (x *GetRunSpecInputsResponse) GetFeatures() []string {
 		return x.Features
 	}
 	return nil
+}
+
+func (x *GetRunSpecInputsResponse) GetA2A() bool {
+	if x != nil {
+		return x.A2A
+	}
+	return false
 }
 
 // VariableDecl is a variable a workspace declares; see workspaces.yaml variables:.
@@ -8171,7 +8183,7 @@ type Agent struct {
 	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Workspace string                 `protobuf:"bytes,3,opt,name=workspace,proto3" json:"workspace,omitempty"`
 	Runner    string                 `protobuf:"bytes,4,opt,name=runner,proto3" json:"runner,omitempty"`
-	Prompt    string                 `protobuf:"bytes,5,opt,name=prompt,proto3" json:"prompt,omitempty"` // The first message, from the trigger, of the tasks its triggers and schedules create.
+	Prompt    string                 `protobuf:"bytes,5,opt,name=prompt,proto3" json:"prompt,omitempty"` // The first message of the tasks its triggers, schedules and A2A clients create.
 	// The auto-archive delay of its tasks, as in Task.auto_archive.
 	AutoArchive *durationpb.Duration `protobuf:"bytes,6,opt,name=auto_archive,json=autoArchive,proto3" json:"auto_archive,omitempty"`
 	// Variables of its tasks, by name, as saved. Each must be declared by the
@@ -8190,7 +8202,11 @@ type Agent struct {
 	MonogramHue *int32 `protobuf:"varint,12,opt,name=monogram_hue,json=monogramHue,proto3,oneof" json:"monogram_hue,omitempty"`
 	// Shown by its monogram in place of its initials; empty shows the
 	// initials. The server stores it as is; the web UI sets an emoji.
-	MonogramText  string `protobuf:"bytes,13,opt,name=monogram_text,json=monogramText,proto3" json:"monogram_text,omitempty"`
+	MonogramText string `protobuf:"bytes,13,opt,name=monogram_text,json=monogramText,proto3" json:"monogram_text,omitempty"`
+	// Publishes the agent over A2A at /a2a/{org_id}/{agent_id}: an A2A
+	// client's message creates or wakes a task of the agent, and its tasks get
+	// the update_a2a_task tool.
+	A2A           bool `protobuf:"varint,14,opt,name=a2a,proto3" json:"a2a,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8314,6 +8330,13 @@ func (x *Agent) GetMonogramText() string {
 		return x.MonogramText
 	}
 	return ""
+}
+
+func (x *Agent) GetA2A() bool {
+	if x != nil {
+		return x.A2A
+	}
+	return false
 }
 
 // AgentSchedule creates a task of its agent each time its cron expression
@@ -9537,11 +9560,12 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x05token\x18\x01 \x01(\tR\x05token\"V\n" +
 	"\x17GetRunSpecInputsRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\"\n" +
-	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"\xdb\x01\n" +
+	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"\xed\x01\n" +
 	"\x18GetRunSpecInputsResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12O\n" +
 	"\tvariables\x18\x02 \x03(\v21.gritz.v1.GetRunSpecInputsResponse.VariablesEntryR\tvariables\x12\x1a\n" +
-	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x1a<\n" +
+	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x12\x10\n" +
+	"\x03a2a\x18\x04 \x01(\bR\x03a2a\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"z\n" +
@@ -9756,7 +9780,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x19CreateGitHubTokenResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xc3\x04\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xd5\x04\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -9771,7 +9795,8 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	" \x03(\tR\bfeatures\x125\n" +
 	"\tschedules\x18\v \x03(\v2\x17.gritz.v1.AgentScheduleR\tschedules\x12&\n" +
 	"\fmonogram_hue\x18\f \x01(\x05H\x00R\vmonogramHue\x88\x01\x01\x12#\n" +
-	"\rmonogram_text\x18\r \x01(\tR\fmonogramText\x1a<\n" +
+	"\rmonogram_text\x18\r \x01(\tR\fmonogramText\x12\x10\n" +
+	"\x03a2a\x18\x0e \x01(\bR\x03a2a\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +

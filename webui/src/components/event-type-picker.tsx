@@ -9,7 +9,6 @@ export const SOURCE_LABELS: Record<string, string> = {
   github: 'GitHub',
   atlassian: 'Jira',
   pagerduty: 'PagerDuty',
-  a2a: 'A2A',
   custom: 'Custom',
 }
 

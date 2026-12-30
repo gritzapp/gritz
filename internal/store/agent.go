@@ -31,6 +31,7 @@ func (s *Store) CreateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) erro
 		Features:     cols.features,
 		MonogramHue:  nullInt32(a.MonogramHue),
 		MonogramText: a.MonogramText,
+		A2a:          a.A2A,
 	})
 	if err != nil {
 		return err
@@ -137,6 +138,7 @@ func (s *Store) UpdateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) erro
 		Features:     cols.features,
 		MonogramHue:  nullInt32(a.MonogramHue),
 		MonogramText: a.MonogramText,
+		A2a:          a.A2A,
 		ID:           a.ID,
 		OrgID:        a.OrgID,
 	})
@@ -260,6 +262,12 @@ func (s *Store) DeleteAgent(ctx context.Context, tx pgx.Tx, orgID, id int64) err
 	return s.q(tx).DeleteAgent(ctx, sqlc.DeleteAgentParams{ID: id, OrgID: orgID})
 }
 
+// AgentA2A reports whether A2A is on for the org's agent id, deleted or not.
+// It returns pgx.ErrNoRows when the org has no such agent.
+func (s *Store) AgentA2A(ctx context.Context, tx pgx.Tx, orgID, id int64) (bool, error) {
+	return s.q(tx).AgentA2A(ctx, sqlc.AgentA2AParams{OrgID: orgID, ID: id})
+}
+
 // LockLiveAgent share-locks the org's agent until tx ends, and returns
 // pgx.ErrNoRows when it is deleted or the org has none. Creating or
 // unarchiving a task of the agent holds it, so DeleteAgent can't delete an
@@ -307,6 +315,7 @@ func toModelAgent(row sqlc.Agent) (*model.Agent, error) {
 		AutoArchive:  time.Duration(row.AutoArchive) * time.Microsecond,
 		MonogramHue:  int32Ptr(row.MonogramHue),
 		MonogramText: row.MonogramText,
+		A2A:          row.A2a,
 	}
 	if err := json.Unmarshal(row.Variables, &a.Variables); err != nil {
 		return nil, fmt.Errorf("decode agent %d variables: %w", row.ID, err)

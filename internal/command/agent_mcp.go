@@ -47,6 +47,10 @@ var AgentMcpCommand = &cli.Command{
 			Name:  "capability",
 			Usage: "Capability granted to the task (repeatable)",
 		},
+		&cli.BoolFlag{
+			Name:  "a2a",
+			Usage: "The task's agent has A2A on: add update_a2a_task",
+		},
 	},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		server := mcp.NewServer(&mcp.Implementation{
@@ -63,7 +67,7 @@ var AgentMcpCommand = &cli.Command{
 			Runner:    cmd.String("runner"),
 			Workspace: cmd.String("workspace"),
 		}
-		agentmcp.NewServer(client, task, cmd.StringSlice("capability")).AddTools(server)
+		agentmcp.NewServer(client, task, cmd.StringSlice("capability"), cmd.Bool("a2a")).AddTools(server)
 
 		return server.Run(ctx, &mcp.StdioTransport{})
 	},

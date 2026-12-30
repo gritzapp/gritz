@@ -13,6 +13,7 @@ import (
 	"github.com/gritzapp/gritz/internal/runner/agent"
 	"github.com/gritzapp/gritz/internal/runner/runnerstore"
 	"github.com/gritzapp/gritz/internal/runner/workspace"
+	"github.com/gritzapp/gritz/internal/x/slicex"
 	"gotest.tools/v3/assert"
 )
 
@@ -167,10 +168,11 @@ func TestBuildSpecs_Variables(t *testing.T) {
 	assert.DeepEqual(t, rs.GetEnv(), want)
 }
 
-// TestTaskManagerSpecs_Features asserts the task's features are applied to
-// the workspace its specs are built from: the run gets their secrets and the
-// agent config their agent: and MCP servers, with the gritz server injected.
-func TestTaskManagerSpecs_Features(t *testing.T) {
+// TestTaskManagerSpecs_Inputs asserts the task's run spec inputs shape its
+// specs: its features are applied to the workspace, so the run gets their
+// secrets and the agent config their agent: and MCP servers, and the
+// injected gritz server is told its agent has A2A on.
+func TestTaskManagerSpecs_Inputs(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	m := &TaskManager{
@@ -180,7 +182,7 @@ func TestTaskManagerSpecs_Features(t *testing.T) {
 		},
 		client: &gritzclient.ClientMock{
 			GetRunSpecInputsFunc: func(context.Context, *gritzv1.GetRunSpecInputsRequest) (*gritzv1.GetRunSpecInputsResponse, error) {
-				return &gritzv1.GetRunSpecInputsResponse{Token: "t", Features: []string{"jira"}}, nil
+				return &gritzv1.GetRunSpecInputsResponse{Token: "t", Features: []string{"jira"}, A2A: true}, nil
 			},
 		},
 		workspaces: &workspace.Config{Workspaces: map[string]workspace.Workspace{
@@ -212,6 +214,7 @@ func TestTaskManagerSpecs_Features(t *testing.T) {
 	assert.Equal(t, cfg.Type, "dummy")
 	assert.Equal(t, cfg.McpServers["jira"].Command, "jira-mcp")
 	assert.Equal(t, cfg.McpServers["gritz"].Command, "/gritz/bin/gritz")
+	assert.Equal(t, slicex.At(cfg.McpServers["gritz"].Args, -1), "--a2a")
 }
 
 // TestTaskManagerSpecs_UnknownFeature asserts a run whose task names a

@@ -118,6 +118,7 @@ func TestPutAgentCreates(t *testing.T) {
 			"features":      []any{"jira", "codex"},
 			"monogram_hue":  205,
 			"monogram_text": "🦊",
+			"a2a":           true,
 			"triggers": []any{map[string]any{
 				"source":   "github",
 				"type":     "pull_request_comment",
@@ -139,6 +140,7 @@ func TestPutAgentCreates(t *testing.T) {
 		Features:     []string{"jira", "codex"},
 		MonogramHue:  proto.Int32(205),
 		MonogramText: "🦊",
+		A2A:          true,
 		Triggers: []*gritzv1.AgentTrigger{{
 			Source:  "github",
 			Type:    "pull_request_comment",
@@ -150,6 +152,7 @@ func TestPutAgentCreates(t *testing.T) {
 	var out map[string]any
 	mcptest.UnmarshalCallToolResult(t, result, &out)
 	assert.Equal(t, out["id"], "7")
+	assert.Equal(t, out["a2a"], true)
 }
 
 func TestPutAgentUpdates(t *testing.T) {

@@ -16,7 +16,7 @@ type A2aTask struct {
 	OrgID           int64       `json:"org_id"`
 	AgentID         int64       `json:"agent_id"`
 	ContextID       string      `json:"context_id"`
-	TaskID          pgtype.Int8 `json:"task_id"`
+	TaskID          int64       `json:"task_id"`
 	State           string      `json:"state"`
 	StatusMessage   string      `json:"status_message"`
 	StatusMessageID pgtype.UUID `json:"status_message_id"`
@@ -43,6 +43,7 @@ type Agent struct {
 	Features     json.RawMessage    `json:"features"`
 	MonogramHue  pgtype.Int4        `json:"monogram_hue"`
 	MonogramText string             `json:"monogram_text"`
+	A2a          bool               `json:"a2a"`
 }
 
 type AuthSession struct {
