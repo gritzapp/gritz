@@ -44,6 +44,7 @@ func (h *handlers) addAgentTools(server *mcp.Server) {
 			"Keep a schedule's id to keep its last run, leave it out to add one, and leave a schedule out to delete it; ref, which you make up, names the schedule for autolink references, unique within the call, and is never stored or returned; next_run_at, last_run_at and last_task_id are set by the server. " +
 			"monogram_hue, a hue angle in degrees, colours the agent's monogram in the web UI, which leaving it out derives from the name; monogram_text replaces the monogram's initials, which an empty one keeps (the web UI sets an emoji). " +
 			"a2a publishes the agent to A2A clients, with its card at /a2a/<org_id>/<id>/.well-known/agent-card.json: a client's message creates a task of the agent with its prompt, or wakes the task already handling the message's A2A task or context; leaving it out turns it off. " +
+			"a2a_agents lists the ids of the agents of the org its tasks may send work to over A2A, whether or not those agents have a2a on, and its own id is allowed; a save drops the ids of agents deleted since and refuses an id that was never an agent of the org or is listed twice; leaving it out lets its tasks call no agent. " +
 			"Its tasks copy its variables and features when they are created, so replacing an agent doesn't change the tasks it already created. Returns the stored agent.",
 	}, h.putAgent)
 

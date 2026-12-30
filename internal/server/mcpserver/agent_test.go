@@ -119,6 +119,7 @@ func TestPutAgentCreates(t *testing.T) {
 			"monogram_hue":  205,
 			"monogram_text": "🦊",
 			"a2a":           true,
+			"a2a_agents":    []any{"3", "5"},
 			"triggers": []any{map[string]any{
 				"source":   "github",
 				"type":     "pull_request_comment",
@@ -141,6 +142,7 @@ func TestPutAgentCreates(t *testing.T) {
 		MonogramHue:  proto.Int32(205),
 		MonogramText: "🦊",
 		A2A:          true,
+		A2AAgents:    []int64{3, 5},
 		Triggers: []*gritzv1.AgentTrigger{{
 			Source:  "github",
 			Type:    "pull_request_comment",

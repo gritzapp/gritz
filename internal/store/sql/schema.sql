@@ -61,7 +61,8 @@ CREATE TABLE public.agents (
     features jsonb DEFAULT '[]'::jsonb NOT NULL,
     monogram_hue integer,
     monogram_text text DEFAULT ''::text NOT NULL,
-    a2a boolean DEFAULT false NOT NULL
+    a2a boolean DEFAULT false NOT NULL,
+    a2a_agents bigint[] DEFAULT '{}'::bigint[] NOT NULL
 );
 
 
@@ -1079,4 +1080,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261229000001'),
     ('20261230000001'),
     ('20261231000001'),
-    ('20261231000002');
+    ('20261231000002'),
+    ('20270101000001');

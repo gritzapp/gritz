@@ -24,6 +24,7 @@ const agent = create(AgentSchema, {
   monogramHue: 205,
   monogramText: '🦊',
   a2a: true,
+  a2aAgents: [42n, 7n],
   triggers: [
     {
       source: 'github',
@@ -66,6 +67,7 @@ describe('agentFormValues', () => {
     const built = buildAgent(agentFormValues(agent), agent.id)
     expect(built.links).toEqual(agent.links)
     expect(built.a2a).toBe(true)
+    expect(built.a2aAgents).toEqual([42n, 7n])
     expect(built.schedules.map((s) => [s.id, s.ref])).toEqual([
       [7n, ''],
       [8n, ''],

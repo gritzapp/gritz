@@ -1179,6 +1179,11 @@ message Agent {
   // Publishes the agent over A2A at /a2a/{org_id}/{agent_id}: an A2A
   // client's message creates or wakes a task of the agent.
   bool a2a = 14;
+  // The agents of the org its tasks may send A2A messages to, by ID. Empty by
+  // default. An agent listed here doesn't need a2a on, and an agent may list
+  // itself. A save drops the IDs of agents deleted since, and rejects an ID
+  // that was never an agent of the org and one listed twice.
+  repeated int64 a2a_agents = 15;
 }
 
 // AgentSchedule creates a task of its agent each time its cron expression
