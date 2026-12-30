@@ -3751,7 +3751,11 @@ type MessagePayload struct {
 	// timeline and in the agent's prompt. An A2A client's message (actor kind
 	// "a2a") sets `a2a_task_id` and `context_id`, and a report on an A2A task
 	// those and `state`; other messages set none.
-	Details       map[string]string `protobuf:"bytes,3,rep,name=details,proto3" json:"details,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Details map[string]string `protobuf:"bytes,3,rep,name=details,proto3" json:"details,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Who a message from the task is addressed to: the other side of the A2A
+	// task it is about (actor kind "a2a"). Unset for a plain reply, and for
+	// every inbound message.
+	To            *Actor `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3803,6 +3807,13 @@ func (x *MessagePayload) GetActor() *Actor {
 func (x *MessagePayload) GetDetails() map[string]string {
 	if x != nil {
 		return x.Details
+	}
+	return nil
+}
+
+func (x *MessagePayload) GetTo() *Actor {
+	if x != nil {
+		return x.To
 	}
 	return nil
 }
@@ -4064,14 +4075,21 @@ func (x *LifecyclePayload) GetFields() []string {
 	return nil
 }
 
-// Actor identifies who wrote a message or caused a lifecycle event.
+// Actor identifies who wrote a message or caused a lifecycle event, or who a
+// message is addressed to.
 type Actor struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// One of "user", "router", "runner", "a2a" (an A2A client) or "task" (the
-	// task's own coding agent, the only kind whose messages are outbound). Empty for messages written as
-	// instructions before messages carried an actor; those are inbound.
-	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"` // The user's name for a user actor; empty otherwise.
+	// One of "user", "router", "runner", "a2a" (the other side of an A2A task)
+	// or "task" (the task's own coding agent, the only kind whose messages are
+	// outbound). Empty for messages written as instructions before messages
+	// carried an actor; those are inbound.
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// The user's name for a user actor, and the agent's name for an a2a actor
+	// that is a task; empty otherwise.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// For an a2a actor, the task on the other side of the A2A task. 0 for an
+	// outside A2A client, and for every other kind.
+	TaskId        int64 `protobuf:"varint,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4118,6 +4136,13 @@ func (x *Actor) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *Actor) GetTaskId() int64 {
+	if x != nil {
+		return x.TaskId
+	}
+	return 0
 }
 
 type ListExternalEventsRequest struct {
@@ -9501,11 +9526,12 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x04type\x18\x06 \x01(\tR\x04type\x1a:\n" +
 	"\fDetailsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc8\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe9\x01\n" +
 	"\x0eMessagePayload\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12%\n" +
 	"\x05actor\x18\x02 \x01(\v2\x0f.gritz.v1.ActorR\x05actor\x12?\n" +
-	"\adetails\x18\x03 \x03(\v2%.gritz.v1.MessagePayload.DetailsEntryR\adetails\x1a:\n" +
+	"\adetails\x18\x03 \x03(\v2%.gritz.v1.MessagePayload.DetailsEntryR\adetails\x12\x1f\n" +
+	"\x02to\x18\x04 \x01(\v2\x0f.gritz.v1.ActorR\x02to\x1a:\n" +
 	"\fDetailsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb8\x01\n" +
@@ -9529,10 +9555,11 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"fromStatus\x12\x1b\n" +
 	"\tto_status\x18\x04 \x01(\tR\btoStatus\x12\x18\n" +
 	"\amessage\x18\x05 \x01(\tR\amessage\x12\x16\n" +
-	"\x06fields\x18\x06 \x03(\tR\x06fields\"/\n" +
+	"\x06fields\x18\x06 \x03(\tR\x06fields\"H\n" +
 	"\x05Actor\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"1\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\x03R\x06taskId\"1\n" +
 	"\x19ListExternalEventsRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\x05R\x05limit\"E\n" +
 	"\x1aListExternalEventsResponse\x12'\n" +
@@ -10221,191 +10248,192 @@ var file_gritz_v1_gritz_proto_depIdxs = []int32{
 	165, // 41: gritz.v1.ExternalPayload.details:type_name -> gritz.v1.ExternalPayload.DetailsEntry
 	66,  // 42: gritz.v1.MessagePayload.actor:type_name -> gritz.v1.Actor
 	166, // 43: gritz.v1.MessagePayload.details:type_name -> gritz.v1.MessagePayload.DetailsEntry
-	1,   // 44: gritz.v1.CommandPayload.command:type_name -> gritz.v1.TaskCommand
-	3,   // 45: gritz.v1.LifecyclePayload.kind:type_name -> gritz.v1.LifecycleKind
-	66,  // 46: gritz.v1.LifecyclePayload.actor:type_name -> gritz.v1.Actor
-	60,  // 47: gritz.v1.ListExternalEventsResponse.events:type_name -> gritz.v1.Event
-	60,  // 48: gritz.v1.GetEventResponse.event:type_name -> gritz.v1.Event
-	60,  // 49: gritz.v1.ListEventsByTaskResponse.events:type_name -> gritz.v1.Event
-	75,  // 50: gritz.v1.SubmitRunnerEventsRequest.events:type_name -> gritz.v1.RunnerEvent
-	167, // 51: gritz.v1.GetRunSpecInputsResponse.variables:type_name -> gritz.v1.GetRunSpecInputsResponse.VariablesEntry
-	171, // 52: gritz.v1.RegisteredWorkspace.updated_at:type_name -> google.protobuf.Timestamp
-	82,  // 53: gritz.v1.RegisteredWorkspace.variables:type_name -> gritz.v1.VariableDecl
-	83,  // 54: gritz.v1.RegisteredWorkspace.features:type_name -> gritz.v1.FeatureDecl
-	84,  // 55: gritz.v1.RegisterWorkspacesRequest.workspaces:type_name -> gritz.v1.RegisteredWorkspace
-	84,  // 56: gritz.v1.ListWorkspacesResponse.workspaces:type_name -> gritz.v1.RegisteredWorkspace
-	171, // 57: gritz.v1.Key.expires_at:type_name -> google.protobuf.Timestamp
-	171, // 58: gritz.v1.Key.created_at:type_name -> google.protobuf.Timestamp
-	171, // 59: gritz.v1.CreateKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
-	91,  // 60: gritz.v1.CreateKeyResponse.key:type_name -> gritz.v1.Key
-	91,  // 61: gritz.v1.ListKeysResponse.keys:type_name -> gritz.v1.Key
-	171, // 62: gritz.v1.GitHubAccount.created_at:type_name -> google.protobuf.Timestamp
-	171, // 63: gritz.v1.AtlassianAccount.created_at:type_name -> google.protobuf.Timestamp
-	171, // 64: gritz.v1.Org.created_at:type_name -> google.protobuf.Timestamp
-	171, // 65: gritz.v1.Org.updated_at:type_name -> google.protobuf.Timestamp
-	171, // 66: gritz.v1.OrgMember.created_at:type_name -> google.protobuf.Timestamp
-	106, // 67: gritz.v1.CreateOrgResponse.org:type_name -> gritz.v1.Org
-	106, // 68: gritz.v1.ListOrgsResponse.orgs:type_name -> gritz.v1.Org
-	107, // 69: gritz.v1.AddOrgMemberResponse.member:type_name -> gritz.v1.OrgMember
-	107, // 70: gritz.v1.ListOrgMembersResponse.members:type_name -> gritz.v1.OrgMember
-	124, // 71: gritz.v1.GetOrgSettingsResponse.pagerduty_webhooks:type_name -> gritz.v1.PagerDutyWebhook
-	171, // 72: gritz.v1.PagerDutyWebhook.created_at:type_name -> google.protobuf.Timestamp
-	124, // 73: gritz.v1.AddPagerDutyWebhookResponse.webhook:type_name -> gritz.v1.PagerDutyWebhook
-	130, // 74: gritz.v1.EventTypeDef.attrs:type_name -> gritz.v1.AttrDef
-	131, // 75: gritz.v1.GetEventTypesResponse.event_types:type_name -> gritz.v1.EventTypeDef
-	132, // 76: gritz.v1.GetEventTypesResponse.link_types:type_name -> gritz.v1.LinkTypeDef
-	131, // 77: gritz.v1.GetCustomEventTypesResponse.event_types:type_name -> gritz.v1.EventTypeDef
-	131, // 78: gritz.v1.SetCustomEventTypesRequest.event_types:type_name -> gritz.v1.EventTypeDef
-	131, // 79: gritz.v1.SetCustomEventTypesResponse.event_types:type_name -> gritz.v1.EventTypeDef
-	168, // 80: gritz.v1.TestEventRequest.attrs:type_name -> gritz.v1.TestEventRequest.AttrsEntry
-	169, // 81: gritz.v1.TestEventRequest.details:type_name -> gritz.v1.TestEventRequest.DetailsEntry
-	142, // 82: gritz.v1.TestEventResponse.agents:type_name -> gritz.v1.TestEventAgent
-	143, // 83: gritz.v1.TestEventAgent.deliveries:type_name -> gritz.v1.TestEventDelivery
-	171, // 84: gritz.v1.CreateGitHubTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	172, // 85: gritz.v1.Agent.auto_archive:type_name -> google.protobuf.Duration
-	170, // 86: gritz.v1.Agent.variables:type_name -> gritz.v1.Agent.VariablesEntry
-	150, // 87: gritz.v1.Agent.triggers:type_name -> gritz.v1.AgentTrigger
-	151, // 88: gritz.v1.Agent.links:type_name -> gritz.v1.AgentLink
-	147, // 89: gritz.v1.Agent.schedules:type_name -> gritz.v1.AgentSchedule
-	171, // 90: gritz.v1.AgentSchedule.next_run_at:type_name -> google.protobuf.Timestamp
-	171, // 91: gritz.v1.AgentSchedule.last_run_at:type_name -> google.protobuf.Timestamp
-	129, // 92: gritz.v1.AgentTrigger.conditions:type_name -> gritz.v1.RuleCondition
-	152, // 93: gritz.v1.AgentLink.events:type_name -> gritz.v1.AgentLinkEvent
-	129, // 94: gritz.v1.AgentLinkEvent.conditions:type_name -> gritz.v1.RuleCondition
-	146, // 95: gritz.v1.CreateAgentRequest.agent:type_name -> gritz.v1.Agent
-	146, // 96: gritz.v1.CreateAgentResponse.agent:type_name -> gritz.v1.Agent
-	146, // 97: gritz.v1.GetAgentResponse.agent:type_name -> gritz.v1.Agent
-	146, // 98: gritz.v1.ListAgentsResponse.agents:type_name -> gritz.v1.Agent
-	146, // 99: gritz.v1.UpdateAgentRequest.agent:type_name -> gritz.v1.Agent
-	146, // 100: gritz.v1.UpdateAgentResponse.agent:type_name -> gritz.v1.Agent
-	140, // 101: gritz.v1.TestEventRequest.AttrsEntry.value:type_name -> gritz.v1.AttrValues
-	4,   // 102: gritz.v1.GritzService.Ping:input_type -> gritz.v1.PingRequest
-	11,  // 103: gritz.v1.GritzService.GetProfile:input_type -> gritz.v1.GetProfileRequest
-	13,  // 104: gritz.v1.GritzService.GetCaller:input_type -> gritz.v1.GetCallerRequest
-	15,  // 105: gritz.v1.GritzService.ListTasks:input_type -> gritz.v1.ListTasksRequest
-	17,  // 106: gritz.v1.GritzService.ListRunnerEvents:input_type -> gritz.v1.ListRunnerEventsRequest
-	19,  // 107: gritz.v1.GritzService.CreateTask:input_type -> gritz.v1.CreateTaskRequest
-	21,  // 108: gritz.v1.GritzService.GetTask:input_type -> gritz.v1.GetTaskRequest
-	23,  // 109: gritz.v1.GritzService.UpdateTask:input_type -> gritz.v1.UpdateTaskRequest
-	25,  // 110: gritz.v1.GritzService.ArchiveTask:input_type -> gritz.v1.ArchiveTaskRequest
-	27,  // 111: gritz.v1.GritzService.UnarchiveTask:input_type -> gritz.v1.UnarchiveTaskRequest
-	29,  // 112: gritz.v1.GritzService.CancelTask:input_type -> gritz.v1.CancelTaskRequest
-	31,  // 113: gritz.v1.GritzService.RestartTask:input_type -> gritz.v1.RestartTaskRequest
-	33,  // 114: gritz.v1.GritzService.OpenShell:input_type -> gritz.v1.OpenShellRequest
-	35,  // 115: gritz.v1.GritzService.ResetSandbox:input_type -> gritz.v1.ResetSandboxRequest
-	37,  // 116: gritz.v1.GritzService.Reply:input_type -> gritz.v1.ReplyRequest
-	40,  // 117: gritz.v1.GritzService.AppendLogChunk:input_type -> gritz.v1.AppendLogChunkRequest
-	42,  // 118: gritz.v1.GritzService.ListLogChunksByTask:input_type -> gritz.v1.ListLogChunksByTaskRequest
-	45,  // 119: gritz.v1.GritzService.CreateLink:input_type -> gritz.v1.CreateLinkRequest
-	58,  // 120: gritz.v1.GritzService.ListLinks:input_type -> gritz.v1.ListLinksRequest
-	47,  // 121: gritz.v1.GritzService.DisableLink:input_type -> gritz.v1.DisableLinkRequest
-	56,  // 122: gritz.v1.GritzService.UpdateA2ATask:input_type -> gritz.v1.UpdateA2ATaskRequest
-	50,  // 123: gritz.v1.GritzService.GetA2ATask:input_type -> gritz.v1.GetA2ATaskRequest
-	52,  // 124: gritz.v1.GritzService.ListA2ATasks:input_type -> gritz.v1.ListA2ATasksRequest
-	54,  // 125: gritz.v1.GritzService.CancelA2ATask:input_type -> gritz.v1.CancelA2ATaskRequest
-	67,  // 126: gritz.v1.GritzService.ListExternalEvents:input_type -> gritz.v1.ListExternalEventsRequest
-	69,  // 127: gritz.v1.GritzService.GetEvent:input_type -> gritz.v1.GetEventRequest
-	71,  // 128: gritz.v1.GritzService.DeleteEvent:input_type -> gritz.v1.DeleteEventRequest
-	73,  // 129: gritz.v1.GritzService.ListEventsByTask:input_type -> gritz.v1.ListEventsByTaskRequest
-	76,  // 130: gritz.v1.GritzService.SubmitRunnerEvents:input_type -> gritz.v1.SubmitRunnerEventsRequest
-	78,  // 131: gritz.v1.GritzService.CreateTaskToken:input_type -> gritz.v1.CreateTaskTokenRequest
-	80,  // 132: gritz.v1.GritzService.GetRunSpecInputs:input_type -> gritz.v1.GetRunSpecInputsRequest
-	85,  // 133: gritz.v1.GritzService.RegisterWorkspaces:input_type -> gritz.v1.RegisterWorkspacesRequest
-	87,  // 134: gritz.v1.GritzService.ListWorkspaces:input_type -> gritz.v1.ListWorkspacesRequest
-	89,  // 135: gritz.v1.GritzService.ClearWorkspaces:input_type -> gritz.v1.ClearWorkspacesRequest
-	92,  // 136: gritz.v1.GritzService.CreateKey:input_type -> gritz.v1.CreateKeyRequest
-	94,  // 137: gritz.v1.GritzService.ListKeys:input_type -> gritz.v1.ListKeysRequest
-	96,  // 138: gritz.v1.GritzService.DeleteKey:input_type -> gritz.v1.DeleteKeyRequest
-	99,  // 139: gritz.v1.GritzService.UnlinkGitHubAccount:input_type -> gritz.v1.UnlinkGitHubAccountRequest
-	101, // 140: gritz.v1.GritzService.LinkGitHubInstallation:input_type -> gritz.v1.LinkGitHubInstallationRequest
-	104, // 141: gritz.v1.GritzService.UnlinkAtlassianAccount:input_type -> gritz.v1.UnlinkAtlassianAccountRequest
-	108, // 142: gritz.v1.GritzService.CreateOrg:input_type -> gritz.v1.CreateOrgRequest
-	110, // 143: gritz.v1.GritzService.ListOrgs:input_type -> gritz.v1.ListOrgsRequest
-	112, // 144: gritz.v1.GritzService.DeleteOrg:input_type -> gritz.v1.DeleteOrgRequest
-	114, // 145: gritz.v1.GritzService.AddOrgMember:input_type -> gritz.v1.AddOrgMemberRequest
-	116, // 146: gritz.v1.GritzService.RemoveOrgMember:input_type -> gritz.v1.RemoveOrgMemberRequest
-	118, // 147: gritz.v1.GritzService.ListOrgMembers:input_type -> gritz.v1.ListOrgMembersRequest
-	120, // 148: gritz.v1.GritzService.GetOrgSettings:input_type -> gritz.v1.GetOrgSettingsRequest
-	122, // 149: gritz.v1.GritzService.GenerateAtlassianWebhookSecret:input_type -> gritz.v1.GenerateAtlassianWebhookSecretRequest
-	125, // 150: gritz.v1.GritzService.AddPagerDutyWebhook:input_type -> gritz.v1.AddPagerDutyWebhookRequest
-	127, // 151: gritz.v1.GritzService.DeletePagerDutyWebhook:input_type -> gritz.v1.DeletePagerDutyWebhookRequest
-	133, // 152: gritz.v1.GritzService.GetEventTypes:input_type -> gritz.v1.GetEventTypesRequest
-	135, // 153: gritz.v1.GritzService.GetCustomEventTypes:input_type -> gritz.v1.GetCustomEventTypesRequest
-	137, // 154: gritz.v1.GritzService.SetCustomEventTypes:input_type -> gritz.v1.SetCustomEventTypesRequest
-	139, // 155: gritz.v1.GritzService.TestEvent:input_type -> gritz.v1.TestEventRequest
-	144, // 156: gritz.v1.GritzService.CreateGitHubToken:input_type -> gritz.v1.CreateGitHubTokenRequest
-	153, // 157: gritz.v1.GritzService.CreateAgent:input_type -> gritz.v1.CreateAgentRequest
-	155, // 158: gritz.v1.GritzService.GetAgent:input_type -> gritz.v1.GetAgentRequest
-	157, // 159: gritz.v1.GritzService.ListAgents:input_type -> gritz.v1.ListAgentsRequest
-	159, // 160: gritz.v1.GritzService.UpdateAgent:input_type -> gritz.v1.UpdateAgentRequest
-	161, // 161: gritz.v1.GritzService.DeleteAgent:input_type -> gritz.v1.DeleteAgentRequest
-	148, // 162: gritz.v1.GritzService.FireSchedule:input_type -> gritz.v1.FireScheduleRequest
-	5,   // 163: gritz.v1.GritzService.Ping:output_type -> gritz.v1.PingResponse
-	12,  // 164: gritz.v1.GritzService.GetProfile:output_type -> gritz.v1.GetProfileResponse
-	14,  // 165: gritz.v1.GritzService.GetCaller:output_type -> gritz.v1.GetCallerResponse
-	16,  // 166: gritz.v1.GritzService.ListTasks:output_type -> gritz.v1.ListTasksResponse
-	18,  // 167: gritz.v1.GritzService.ListRunnerEvents:output_type -> gritz.v1.ListRunnerEventsResponse
-	20,  // 168: gritz.v1.GritzService.CreateTask:output_type -> gritz.v1.CreateTaskResponse
-	22,  // 169: gritz.v1.GritzService.GetTask:output_type -> gritz.v1.GetTaskResponse
-	24,  // 170: gritz.v1.GritzService.UpdateTask:output_type -> gritz.v1.UpdateTaskResponse
-	26,  // 171: gritz.v1.GritzService.ArchiveTask:output_type -> gritz.v1.ArchiveTaskResponse
-	28,  // 172: gritz.v1.GritzService.UnarchiveTask:output_type -> gritz.v1.UnarchiveTaskResponse
-	30,  // 173: gritz.v1.GritzService.CancelTask:output_type -> gritz.v1.CancelTaskResponse
-	32,  // 174: gritz.v1.GritzService.RestartTask:output_type -> gritz.v1.RestartTaskResponse
-	34,  // 175: gritz.v1.GritzService.OpenShell:output_type -> gritz.v1.OpenShellResponse
-	36,  // 176: gritz.v1.GritzService.ResetSandbox:output_type -> gritz.v1.ResetSandboxResponse
-	38,  // 177: gritz.v1.GritzService.Reply:output_type -> gritz.v1.ReplyResponse
-	41,  // 178: gritz.v1.GritzService.AppendLogChunk:output_type -> gritz.v1.AppendLogChunkResponse
-	43,  // 179: gritz.v1.GritzService.ListLogChunksByTask:output_type -> gritz.v1.ListLogChunksByTaskResponse
-	46,  // 180: gritz.v1.GritzService.CreateLink:output_type -> gritz.v1.CreateLinkResponse
-	59,  // 181: gritz.v1.GritzService.ListLinks:output_type -> gritz.v1.ListLinksResponse
-	48,  // 182: gritz.v1.GritzService.DisableLink:output_type -> gritz.v1.DisableLinkResponse
-	57,  // 183: gritz.v1.GritzService.UpdateA2ATask:output_type -> gritz.v1.UpdateA2ATaskResponse
-	51,  // 184: gritz.v1.GritzService.GetA2ATask:output_type -> gritz.v1.GetA2ATaskResponse
-	53,  // 185: gritz.v1.GritzService.ListA2ATasks:output_type -> gritz.v1.ListA2ATasksResponse
-	55,  // 186: gritz.v1.GritzService.CancelA2ATask:output_type -> gritz.v1.CancelA2ATaskResponse
-	68,  // 187: gritz.v1.GritzService.ListExternalEvents:output_type -> gritz.v1.ListExternalEventsResponse
-	70,  // 188: gritz.v1.GritzService.GetEvent:output_type -> gritz.v1.GetEventResponse
-	72,  // 189: gritz.v1.GritzService.DeleteEvent:output_type -> gritz.v1.DeleteEventResponse
-	74,  // 190: gritz.v1.GritzService.ListEventsByTask:output_type -> gritz.v1.ListEventsByTaskResponse
-	77,  // 191: gritz.v1.GritzService.SubmitRunnerEvents:output_type -> gritz.v1.SubmitRunnerEventsResponse
-	79,  // 192: gritz.v1.GritzService.CreateTaskToken:output_type -> gritz.v1.CreateTaskTokenResponse
-	81,  // 193: gritz.v1.GritzService.GetRunSpecInputs:output_type -> gritz.v1.GetRunSpecInputsResponse
-	86,  // 194: gritz.v1.GritzService.RegisterWorkspaces:output_type -> gritz.v1.RegisterWorkspacesResponse
-	88,  // 195: gritz.v1.GritzService.ListWorkspaces:output_type -> gritz.v1.ListWorkspacesResponse
-	90,  // 196: gritz.v1.GritzService.ClearWorkspaces:output_type -> gritz.v1.ClearWorkspacesResponse
-	93,  // 197: gritz.v1.GritzService.CreateKey:output_type -> gritz.v1.CreateKeyResponse
-	95,  // 198: gritz.v1.GritzService.ListKeys:output_type -> gritz.v1.ListKeysResponse
-	97,  // 199: gritz.v1.GritzService.DeleteKey:output_type -> gritz.v1.DeleteKeyResponse
-	100, // 200: gritz.v1.GritzService.UnlinkGitHubAccount:output_type -> gritz.v1.UnlinkGitHubAccountResponse
-	102, // 201: gritz.v1.GritzService.LinkGitHubInstallation:output_type -> gritz.v1.LinkGitHubInstallationResponse
-	105, // 202: gritz.v1.GritzService.UnlinkAtlassianAccount:output_type -> gritz.v1.UnlinkAtlassianAccountResponse
-	109, // 203: gritz.v1.GritzService.CreateOrg:output_type -> gritz.v1.CreateOrgResponse
-	111, // 204: gritz.v1.GritzService.ListOrgs:output_type -> gritz.v1.ListOrgsResponse
-	113, // 205: gritz.v1.GritzService.DeleteOrg:output_type -> gritz.v1.DeleteOrgResponse
-	115, // 206: gritz.v1.GritzService.AddOrgMember:output_type -> gritz.v1.AddOrgMemberResponse
-	117, // 207: gritz.v1.GritzService.RemoveOrgMember:output_type -> gritz.v1.RemoveOrgMemberResponse
-	119, // 208: gritz.v1.GritzService.ListOrgMembers:output_type -> gritz.v1.ListOrgMembersResponse
-	121, // 209: gritz.v1.GritzService.GetOrgSettings:output_type -> gritz.v1.GetOrgSettingsResponse
-	123, // 210: gritz.v1.GritzService.GenerateAtlassianWebhookSecret:output_type -> gritz.v1.GenerateAtlassianWebhookSecretResponse
-	126, // 211: gritz.v1.GritzService.AddPagerDutyWebhook:output_type -> gritz.v1.AddPagerDutyWebhookResponse
-	128, // 212: gritz.v1.GritzService.DeletePagerDutyWebhook:output_type -> gritz.v1.DeletePagerDutyWebhookResponse
-	134, // 213: gritz.v1.GritzService.GetEventTypes:output_type -> gritz.v1.GetEventTypesResponse
-	136, // 214: gritz.v1.GritzService.GetCustomEventTypes:output_type -> gritz.v1.GetCustomEventTypesResponse
-	138, // 215: gritz.v1.GritzService.SetCustomEventTypes:output_type -> gritz.v1.SetCustomEventTypesResponse
-	141, // 216: gritz.v1.GritzService.TestEvent:output_type -> gritz.v1.TestEventResponse
-	145, // 217: gritz.v1.GritzService.CreateGitHubToken:output_type -> gritz.v1.CreateGitHubTokenResponse
-	154, // 218: gritz.v1.GritzService.CreateAgent:output_type -> gritz.v1.CreateAgentResponse
-	156, // 219: gritz.v1.GritzService.GetAgent:output_type -> gritz.v1.GetAgentResponse
-	158, // 220: gritz.v1.GritzService.ListAgents:output_type -> gritz.v1.ListAgentsResponse
-	160, // 221: gritz.v1.GritzService.UpdateAgent:output_type -> gritz.v1.UpdateAgentResponse
-	162, // 222: gritz.v1.GritzService.DeleteAgent:output_type -> gritz.v1.DeleteAgentResponse
-	149, // 223: gritz.v1.GritzService.FireSchedule:output_type -> gritz.v1.FireScheduleResponse
-	163, // [163:224] is the sub-list for method output_type
-	102, // [102:163] is the sub-list for method input_type
-	102, // [102:102] is the sub-list for extension type_name
-	102, // [102:102] is the sub-list for extension extendee
-	0,   // [0:102] is the sub-list for field type_name
+	66,  // 44: gritz.v1.MessagePayload.to:type_name -> gritz.v1.Actor
+	1,   // 45: gritz.v1.CommandPayload.command:type_name -> gritz.v1.TaskCommand
+	3,   // 46: gritz.v1.LifecyclePayload.kind:type_name -> gritz.v1.LifecycleKind
+	66,  // 47: gritz.v1.LifecyclePayload.actor:type_name -> gritz.v1.Actor
+	60,  // 48: gritz.v1.ListExternalEventsResponse.events:type_name -> gritz.v1.Event
+	60,  // 49: gritz.v1.GetEventResponse.event:type_name -> gritz.v1.Event
+	60,  // 50: gritz.v1.ListEventsByTaskResponse.events:type_name -> gritz.v1.Event
+	75,  // 51: gritz.v1.SubmitRunnerEventsRequest.events:type_name -> gritz.v1.RunnerEvent
+	167, // 52: gritz.v1.GetRunSpecInputsResponse.variables:type_name -> gritz.v1.GetRunSpecInputsResponse.VariablesEntry
+	171, // 53: gritz.v1.RegisteredWorkspace.updated_at:type_name -> google.protobuf.Timestamp
+	82,  // 54: gritz.v1.RegisteredWorkspace.variables:type_name -> gritz.v1.VariableDecl
+	83,  // 55: gritz.v1.RegisteredWorkspace.features:type_name -> gritz.v1.FeatureDecl
+	84,  // 56: gritz.v1.RegisterWorkspacesRequest.workspaces:type_name -> gritz.v1.RegisteredWorkspace
+	84,  // 57: gritz.v1.ListWorkspacesResponse.workspaces:type_name -> gritz.v1.RegisteredWorkspace
+	171, // 58: gritz.v1.Key.expires_at:type_name -> google.protobuf.Timestamp
+	171, // 59: gritz.v1.Key.created_at:type_name -> google.protobuf.Timestamp
+	171, // 60: gritz.v1.CreateKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	91,  // 61: gritz.v1.CreateKeyResponse.key:type_name -> gritz.v1.Key
+	91,  // 62: gritz.v1.ListKeysResponse.keys:type_name -> gritz.v1.Key
+	171, // 63: gritz.v1.GitHubAccount.created_at:type_name -> google.protobuf.Timestamp
+	171, // 64: gritz.v1.AtlassianAccount.created_at:type_name -> google.protobuf.Timestamp
+	171, // 65: gritz.v1.Org.created_at:type_name -> google.protobuf.Timestamp
+	171, // 66: gritz.v1.Org.updated_at:type_name -> google.protobuf.Timestamp
+	171, // 67: gritz.v1.OrgMember.created_at:type_name -> google.protobuf.Timestamp
+	106, // 68: gritz.v1.CreateOrgResponse.org:type_name -> gritz.v1.Org
+	106, // 69: gritz.v1.ListOrgsResponse.orgs:type_name -> gritz.v1.Org
+	107, // 70: gritz.v1.AddOrgMemberResponse.member:type_name -> gritz.v1.OrgMember
+	107, // 71: gritz.v1.ListOrgMembersResponse.members:type_name -> gritz.v1.OrgMember
+	124, // 72: gritz.v1.GetOrgSettingsResponse.pagerduty_webhooks:type_name -> gritz.v1.PagerDutyWebhook
+	171, // 73: gritz.v1.PagerDutyWebhook.created_at:type_name -> google.protobuf.Timestamp
+	124, // 74: gritz.v1.AddPagerDutyWebhookResponse.webhook:type_name -> gritz.v1.PagerDutyWebhook
+	130, // 75: gritz.v1.EventTypeDef.attrs:type_name -> gritz.v1.AttrDef
+	131, // 76: gritz.v1.GetEventTypesResponse.event_types:type_name -> gritz.v1.EventTypeDef
+	132, // 77: gritz.v1.GetEventTypesResponse.link_types:type_name -> gritz.v1.LinkTypeDef
+	131, // 78: gritz.v1.GetCustomEventTypesResponse.event_types:type_name -> gritz.v1.EventTypeDef
+	131, // 79: gritz.v1.SetCustomEventTypesRequest.event_types:type_name -> gritz.v1.EventTypeDef
+	131, // 80: gritz.v1.SetCustomEventTypesResponse.event_types:type_name -> gritz.v1.EventTypeDef
+	168, // 81: gritz.v1.TestEventRequest.attrs:type_name -> gritz.v1.TestEventRequest.AttrsEntry
+	169, // 82: gritz.v1.TestEventRequest.details:type_name -> gritz.v1.TestEventRequest.DetailsEntry
+	142, // 83: gritz.v1.TestEventResponse.agents:type_name -> gritz.v1.TestEventAgent
+	143, // 84: gritz.v1.TestEventAgent.deliveries:type_name -> gritz.v1.TestEventDelivery
+	171, // 85: gritz.v1.CreateGitHubTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	172, // 86: gritz.v1.Agent.auto_archive:type_name -> google.protobuf.Duration
+	170, // 87: gritz.v1.Agent.variables:type_name -> gritz.v1.Agent.VariablesEntry
+	150, // 88: gritz.v1.Agent.triggers:type_name -> gritz.v1.AgentTrigger
+	151, // 89: gritz.v1.Agent.links:type_name -> gritz.v1.AgentLink
+	147, // 90: gritz.v1.Agent.schedules:type_name -> gritz.v1.AgentSchedule
+	171, // 91: gritz.v1.AgentSchedule.next_run_at:type_name -> google.protobuf.Timestamp
+	171, // 92: gritz.v1.AgentSchedule.last_run_at:type_name -> google.protobuf.Timestamp
+	129, // 93: gritz.v1.AgentTrigger.conditions:type_name -> gritz.v1.RuleCondition
+	152, // 94: gritz.v1.AgentLink.events:type_name -> gritz.v1.AgentLinkEvent
+	129, // 95: gritz.v1.AgentLinkEvent.conditions:type_name -> gritz.v1.RuleCondition
+	146, // 96: gritz.v1.CreateAgentRequest.agent:type_name -> gritz.v1.Agent
+	146, // 97: gritz.v1.CreateAgentResponse.agent:type_name -> gritz.v1.Agent
+	146, // 98: gritz.v1.GetAgentResponse.agent:type_name -> gritz.v1.Agent
+	146, // 99: gritz.v1.ListAgentsResponse.agents:type_name -> gritz.v1.Agent
+	146, // 100: gritz.v1.UpdateAgentRequest.agent:type_name -> gritz.v1.Agent
+	146, // 101: gritz.v1.UpdateAgentResponse.agent:type_name -> gritz.v1.Agent
+	140, // 102: gritz.v1.TestEventRequest.AttrsEntry.value:type_name -> gritz.v1.AttrValues
+	4,   // 103: gritz.v1.GritzService.Ping:input_type -> gritz.v1.PingRequest
+	11,  // 104: gritz.v1.GritzService.GetProfile:input_type -> gritz.v1.GetProfileRequest
+	13,  // 105: gritz.v1.GritzService.GetCaller:input_type -> gritz.v1.GetCallerRequest
+	15,  // 106: gritz.v1.GritzService.ListTasks:input_type -> gritz.v1.ListTasksRequest
+	17,  // 107: gritz.v1.GritzService.ListRunnerEvents:input_type -> gritz.v1.ListRunnerEventsRequest
+	19,  // 108: gritz.v1.GritzService.CreateTask:input_type -> gritz.v1.CreateTaskRequest
+	21,  // 109: gritz.v1.GritzService.GetTask:input_type -> gritz.v1.GetTaskRequest
+	23,  // 110: gritz.v1.GritzService.UpdateTask:input_type -> gritz.v1.UpdateTaskRequest
+	25,  // 111: gritz.v1.GritzService.ArchiveTask:input_type -> gritz.v1.ArchiveTaskRequest
+	27,  // 112: gritz.v1.GritzService.UnarchiveTask:input_type -> gritz.v1.UnarchiveTaskRequest
+	29,  // 113: gritz.v1.GritzService.CancelTask:input_type -> gritz.v1.CancelTaskRequest
+	31,  // 114: gritz.v1.GritzService.RestartTask:input_type -> gritz.v1.RestartTaskRequest
+	33,  // 115: gritz.v1.GritzService.OpenShell:input_type -> gritz.v1.OpenShellRequest
+	35,  // 116: gritz.v1.GritzService.ResetSandbox:input_type -> gritz.v1.ResetSandboxRequest
+	37,  // 117: gritz.v1.GritzService.Reply:input_type -> gritz.v1.ReplyRequest
+	40,  // 118: gritz.v1.GritzService.AppendLogChunk:input_type -> gritz.v1.AppendLogChunkRequest
+	42,  // 119: gritz.v1.GritzService.ListLogChunksByTask:input_type -> gritz.v1.ListLogChunksByTaskRequest
+	45,  // 120: gritz.v1.GritzService.CreateLink:input_type -> gritz.v1.CreateLinkRequest
+	58,  // 121: gritz.v1.GritzService.ListLinks:input_type -> gritz.v1.ListLinksRequest
+	47,  // 122: gritz.v1.GritzService.DisableLink:input_type -> gritz.v1.DisableLinkRequest
+	56,  // 123: gritz.v1.GritzService.UpdateA2ATask:input_type -> gritz.v1.UpdateA2ATaskRequest
+	50,  // 124: gritz.v1.GritzService.GetA2ATask:input_type -> gritz.v1.GetA2ATaskRequest
+	52,  // 125: gritz.v1.GritzService.ListA2ATasks:input_type -> gritz.v1.ListA2ATasksRequest
+	54,  // 126: gritz.v1.GritzService.CancelA2ATask:input_type -> gritz.v1.CancelA2ATaskRequest
+	67,  // 127: gritz.v1.GritzService.ListExternalEvents:input_type -> gritz.v1.ListExternalEventsRequest
+	69,  // 128: gritz.v1.GritzService.GetEvent:input_type -> gritz.v1.GetEventRequest
+	71,  // 129: gritz.v1.GritzService.DeleteEvent:input_type -> gritz.v1.DeleteEventRequest
+	73,  // 130: gritz.v1.GritzService.ListEventsByTask:input_type -> gritz.v1.ListEventsByTaskRequest
+	76,  // 131: gritz.v1.GritzService.SubmitRunnerEvents:input_type -> gritz.v1.SubmitRunnerEventsRequest
+	78,  // 132: gritz.v1.GritzService.CreateTaskToken:input_type -> gritz.v1.CreateTaskTokenRequest
+	80,  // 133: gritz.v1.GritzService.GetRunSpecInputs:input_type -> gritz.v1.GetRunSpecInputsRequest
+	85,  // 134: gritz.v1.GritzService.RegisterWorkspaces:input_type -> gritz.v1.RegisterWorkspacesRequest
+	87,  // 135: gritz.v1.GritzService.ListWorkspaces:input_type -> gritz.v1.ListWorkspacesRequest
+	89,  // 136: gritz.v1.GritzService.ClearWorkspaces:input_type -> gritz.v1.ClearWorkspacesRequest
+	92,  // 137: gritz.v1.GritzService.CreateKey:input_type -> gritz.v1.CreateKeyRequest
+	94,  // 138: gritz.v1.GritzService.ListKeys:input_type -> gritz.v1.ListKeysRequest
+	96,  // 139: gritz.v1.GritzService.DeleteKey:input_type -> gritz.v1.DeleteKeyRequest
+	99,  // 140: gritz.v1.GritzService.UnlinkGitHubAccount:input_type -> gritz.v1.UnlinkGitHubAccountRequest
+	101, // 141: gritz.v1.GritzService.LinkGitHubInstallation:input_type -> gritz.v1.LinkGitHubInstallationRequest
+	104, // 142: gritz.v1.GritzService.UnlinkAtlassianAccount:input_type -> gritz.v1.UnlinkAtlassianAccountRequest
+	108, // 143: gritz.v1.GritzService.CreateOrg:input_type -> gritz.v1.CreateOrgRequest
+	110, // 144: gritz.v1.GritzService.ListOrgs:input_type -> gritz.v1.ListOrgsRequest
+	112, // 145: gritz.v1.GritzService.DeleteOrg:input_type -> gritz.v1.DeleteOrgRequest
+	114, // 146: gritz.v1.GritzService.AddOrgMember:input_type -> gritz.v1.AddOrgMemberRequest
+	116, // 147: gritz.v1.GritzService.RemoveOrgMember:input_type -> gritz.v1.RemoveOrgMemberRequest
+	118, // 148: gritz.v1.GritzService.ListOrgMembers:input_type -> gritz.v1.ListOrgMembersRequest
+	120, // 149: gritz.v1.GritzService.GetOrgSettings:input_type -> gritz.v1.GetOrgSettingsRequest
+	122, // 150: gritz.v1.GritzService.GenerateAtlassianWebhookSecret:input_type -> gritz.v1.GenerateAtlassianWebhookSecretRequest
+	125, // 151: gritz.v1.GritzService.AddPagerDutyWebhook:input_type -> gritz.v1.AddPagerDutyWebhookRequest
+	127, // 152: gritz.v1.GritzService.DeletePagerDutyWebhook:input_type -> gritz.v1.DeletePagerDutyWebhookRequest
+	133, // 153: gritz.v1.GritzService.GetEventTypes:input_type -> gritz.v1.GetEventTypesRequest
+	135, // 154: gritz.v1.GritzService.GetCustomEventTypes:input_type -> gritz.v1.GetCustomEventTypesRequest
+	137, // 155: gritz.v1.GritzService.SetCustomEventTypes:input_type -> gritz.v1.SetCustomEventTypesRequest
+	139, // 156: gritz.v1.GritzService.TestEvent:input_type -> gritz.v1.TestEventRequest
+	144, // 157: gritz.v1.GritzService.CreateGitHubToken:input_type -> gritz.v1.CreateGitHubTokenRequest
+	153, // 158: gritz.v1.GritzService.CreateAgent:input_type -> gritz.v1.CreateAgentRequest
+	155, // 159: gritz.v1.GritzService.GetAgent:input_type -> gritz.v1.GetAgentRequest
+	157, // 160: gritz.v1.GritzService.ListAgents:input_type -> gritz.v1.ListAgentsRequest
+	159, // 161: gritz.v1.GritzService.UpdateAgent:input_type -> gritz.v1.UpdateAgentRequest
+	161, // 162: gritz.v1.GritzService.DeleteAgent:input_type -> gritz.v1.DeleteAgentRequest
+	148, // 163: gritz.v1.GritzService.FireSchedule:input_type -> gritz.v1.FireScheduleRequest
+	5,   // 164: gritz.v1.GritzService.Ping:output_type -> gritz.v1.PingResponse
+	12,  // 165: gritz.v1.GritzService.GetProfile:output_type -> gritz.v1.GetProfileResponse
+	14,  // 166: gritz.v1.GritzService.GetCaller:output_type -> gritz.v1.GetCallerResponse
+	16,  // 167: gritz.v1.GritzService.ListTasks:output_type -> gritz.v1.ListTasksResponse
+	18,  // 168: gritz.v1.GritzService.ListRunnerEvents:output_type -> gritz.v1.ListRunnerEventsResponse
+	20,  // 169: gritz.v1.GritzService.CreateTask:output_type -> gritz.v1.CreateTaskResponse
+	22,  // 170: gritz.v1.GritzService.GetTask:output_type -> gritz.v1.GetTaskResponse
+	24,  // 171: gritz.v1.GritzService.UpdateTask:output_type -> gritz.v1.UpdateTaskResponse
+	26,  // 172: gritz.v1.GritzService.ArchiveTask:output_type -> gritz.v1.ArchiveTaskResponse
+	28,  // 173: gritz.v1.GritzService.UnarchiveTask:output_type -> gritz.v1.UnarchiveTaskResponse
+	30,  // 174: gritz.v1.GritzService.CancelTask:output_type -> gritz.v1.CancelTaskResponse
+	32,  // 175: gritz.v1.GritzService.RestartTask:output_type -> gritz.v1.RestartTaskResponse
+	34,  // 176: gritz.v1.GritzService.OpenShell:output_type -> gritz.v1.OpenShellResponse
+	36,  // 177: gritz.v1.GritzService.ResetSandbox:output_type -> gritz.v1.ResetSandboxResponse
+	38,  // 178: gritz.v1.GritzService.Reply:output_type -> gritz.v1.ReplyResponse
+	41,  // 179: gritz.v1.GritzService.AppendLogChunk:output_type -> gritz.v1.AppendLogChunkResponse
+	43,  // 180: gritz.v1.GritzService.ListLogChunksByTask:output_type -> gritz.v1.ListLogChunksByTaskResponse
+	46,  // 181: gritz.v1.GritzService.CreateLink:output_type -> gritz.v1.CreateLinkResponse
+	59,  // 182: gritz.v1.GritzService.ListLinks:output_type -> gritz.v1.ListLinksResponse
+	48,  // 183: gritz.v1.GritzService.DisableLink:output_type -> gritz.v1.DisableLinkResponse
+	57,  // 184: gritz.v1.GritzService.UpdateA2ATask:output_type -> gritz.v1.UpdateA2ATaskResponse
+	51,  // 185: gritz.v1.GritzService.GetA2ATask:output_type -> gritz.v1.GetA2ATaskResponse
+	53,  // 186: gritz.v1.GritzService.ListA2ATasks:output_type -> gritz.v1.ListA2ATasksResponse
+	55,  // 187: gritz.v1.GritzService.CancelA2ATask:output_type -> gritz.v1.CancelA2ATaskResponse
+	68,  // 188: gritz.v1.GritzService.ListExternalEvents:output_type -> gritz.v1.ListExternalEventsResponse
+	70,  // 189: gritz.v1.GritzService.GetEvent:output_type -> gritz.v1.GetEventResponse
+	72,  // 190: gritz.v1.GritzService.DeleteEvent:output_type -> gritz.v1.DeleteEventResponse
+	74,  // 191: gritz.v1.GritzService.ListEventsByTask:output_type -> gritz.v1.ListEventsByTaskResponse
+	77,  // 192: gritz.v1.GritzService.SubmitRunnerEvents:output_type -> gritz.v1.SubmitRunnerEventsResponse
+	79,  // 193: gritz.v1.GritzService.CreateTaskToken:output_type -> gritz.v1.CreateTaskTokenResponse
+	81,  // 194: gritz.v1.GritzService.GetRunSpecInputs:output_type -> gritz.v1.GetRunSpecInputsResponse
+	86,  // 195: gritz.v1.GritzService.RegisterWorkspaces:output_type -> gritz.v1.RegisterWorkspacesResponse
+	88,  // 196: gritz.v1.GritzService.ListWorkspaces:output_type -> gritz.v1.ListWorkspacesResponse
+	90,  // 197: gritz.v1.GritzService.ClearWorkspaces:output_type -> gritz.v1.ClearWorkspacesResponse
+	93,  // 198: gritz.v1.GritzService.CreateKey:output_type -> gritz.v1.CreateKeyResponse
+	95,  // 199: gritz.v1.GritzService.ListKeys:output_type -> gritz.v1.ListKeysResponse
+	97,  // 200: gritz.v1.GritzService.DeleteKey:output_type -> gritz.v1.DeleteKeyResponse
+	100, // 201: gritz.v1.GritzService.UnlinkGitHubAccount:output_type -> gritz.v1.UnlinkGitHubAccountResponse
+	102, // 202: gritz.v1.GritzService.LinkGitHubInstallation:output_type -> gritz.v1.LinkGitHubInstallationResponse
+	105, // 203: gritz.v1.GritzService.UnlinkAtlassianAccount:output_type -> gritz.v1.UnlinkAtlassianAccountResponse
+	109, // 204: gritz.v1.GritzService.CreateOrg:output_type -> gritz.v1.CreateOrgResponse
+	111, // 205: gritz.v1.GritzService.ListOrgs:output_type -> gritz.v1.ListOrgsResponse
+	113, // 206: gritz.v1.GritzService.DeleteOrg:output_type -> gritz.v1.DeleteOrgResponse
+	115, // 207: gritz.v1.GritzService.AddOrgMember:output_type -> gritz.v1.AddOrgMemberResponse
+	117, // 208: gritz.v1.GritzService.RemoveOrgMember:output_type -> gritz.v1.RemoveOrgMemberResponse
+	119, // 209: gritz.v1.GritzService.ListOrgMembers:output_type -> gritz.v1.ListOrgMembersResponse
+	121, // 210: gritz.v1.GritzService.GetOrgSettings:output_type -> gritz.v1.GetOrgSettingsResponse
+	123, // 211: gritz.v1.GritzService.GenerateAtlassianWebhookSecret:output_type -> gritz.v1.GenerateAtlassianWebhookSecretResponse
+	126, // 212: gritz.v1.GritzService.AddPagerDutyWebhook:output_type -> gritz.v1.AddPagerDutyWebhookResponse
+	128, // 213: gritz.v1.GritzService.DeletePagerDutyWebhook:output_type -> gritz.v1.DeletePagerDutyWebhookResponse
+	134, // 214: gritz.v1.GritzService.GetEventTypes:output_type -> gritz.v1.GetEventTypesResponse
+	136, // 215: gritz.v1.GritzService.GetCustomEventTypes:output_type -> gritz.v1.GetCustomEventTypesResponse
+	138, // 216: gritz.v1.GritzService.SetCustomEventTypes:output_type -> gritz.v1.SetCustomEventTypesResponse
+	141, // 217: gritz.v1.GritzService.TestEvent:output_type -> gritz.v1.TestEventResponse
+	145, // 218: gritz.v1.GritzService.CreateGitHubToken:output_type -> gritz.v1.CreateGitHubTokenResponse
+	154, // 219: gritz.v1.GritzService.CreateAgent:output_type -> gritz.v1.CreateAgentResponse
+	156, // 220: gritz.v1.GritzService.GetAgent:output_type -> gritz.v1.GetAgentResponse
+	158, // 221: gritz.v1.GritzService.ListAgents:output_type -> gritz.v1.ListAgentsResponse
+	160, // 222: gritz.v1.GritzService.UpdateAgent:output_type -> gritz.v1.UpdateAgentResponse
+	162, // 223: gritz.v1.GritzService.DeleteAgent:output_type -> gritz.v1.DeleteAgentResponse
+	149, // 224: gritz.v1.GritzService.FireSchedule:output_type -> gritz.v1.FireScheduleResponse
+	164, // [164:225] is the sub-list for method output_type
+	103, // [103:164] is the sub-list for method input_type
+	103, // [103:103] is the sub-list for extension type_name
+	103, // [103:103] is the sub-list for extension extendee
+	0,   // [0:103] is the sub-list for field type_name
 }
 
 func init() { file_gritz_v1_gritz_proto_init() }

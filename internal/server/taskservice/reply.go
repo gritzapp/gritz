@@ -17,11 +17,14 @@ type Message struct {
 	// creating one. Only Create takes it: a task created for someone's
 	// message records its creation as its own actor's.
 	Actor model.Actor
+	// To is who the message is addressed to (see model.MessagePayload).
+	// Only Reply takes it: a message to the task has no recipient.
+	To model.Actor
 }
 
 // Reply appends a message from the task to its own stream. a must be the
 // task's own actor (see Caller). A reply never wakes the task and writes no
-// lifecycle event: the message is the record.
+// lifecycle event: the message is the record. m.To addresses it.
 func (tx *Tx) Reply(ctx context.Context, a Actor, ref Ref, m Message) error {
 	if a.Actor.Kind != model.ActorKindTask {
 		panic("taskservice: Reply requires the task's own actor")
@@ -35,7 +38,7 @@ func (tx *Tx) Reply(ctx context.Context, a Actor, ref Ref, m Message) error {
 	if err := tx.s.store.CreateEvent(ctx, tx.sql, &model.Event{
 		TaskID:  ref.ID,
 		OrgID:   ref.OrgID,
-		Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor, Details: m.Details},
+		Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor, To: m.To, Details: m.Details},
 	}); err != nil {
 		return err
 	}
