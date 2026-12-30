@@ -12,3 +12,9 @@ export function isA2ATaskOpen(task: A2ATask): boolean {
     task.state === A2ATaskState.A2A_TASK_STATE_INPUT_REQUIRED
   )
 }
+
+// agentCardUrl is where A2A clients fetch the card of an agent with A2A on.
+// The web UI is served by the server, so the page's origin is its public URL.
+export function agentCardUrl(orgId: string, agentId: bigint): string {
+  return `${window.location.origin}/a2a/${orgId}/${agentId}/.well-known/agent-card.json`
+}

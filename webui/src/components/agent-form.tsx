@@ -51,6 +51,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { RelativeTime } from '@/components/relative-time'
+import { CopyButton } from '@/components/copy-button'
+import { agentCardUrl } from '@/lib/a2a'
 import { useOrgId } from '@/hooks/use-org-id'
 import { cn } from '@/lib/utils'
 import {
@@ -580,6 +582,29 @@ export function AgentForm({
                   ))}
                 </div>
               )}
+            </section>
+
+            <section id="agent-a2a" className="scroll-mt-8 space-y-5">
+              <SectionHeading
+                title="A2A"
+                description="Let other agents send this agent work over the A2A protocol."
+                hint="An A2A client's message creates a task of this agent with its prompt, or wakes the task already handling that A2A task or context."
+              />
+              <FlagSwitch
+                id="agent-a2a-enabled"
+                label="Publish over A2A"
+                checked={values.a2a}
+                onChange={(a2a) => setValues((prev) => ({ ...prev, a2a }))}
+                description="Other agents can send this agent work over A2A, using its agent card."
+              />
+              {values.a2a &&
+                (agentId !== undefined && initialValues.a2a ? (
+                  <AgentCardUrl url={agentCardUrl(orgId, agentId)} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    The agent card URL appears here once the agent is saved.
+                  </p>
+                ))}
             </section>
           </div>
         </div>
@@ -1655,6 +1680,24 @@ function AutolinkEditor({
           )}
         </>
       )}
+    </div>
+  )
+}
+
+// AgentCardUrl shows where A2A clients find a published agent's card.
+function AgentCardUrl({ url }: { url: string }) {
+  return (
+    <div className="space-y-2">
+      <FieldLabel
+        htmlFor="agent-a2a-card-url"
+        hint="Give this URL to an A2A client. It authenticates with an API key of this org."
+      >
+        Agent card URL
+      </FieldLabel>
+      <div className="flex items-center gap-2">
+        <Input id="agent-a2a-card-url" readOnly value={url} className="font-mono text-xs" />
+        <CopyButton text={url} label="Copy agent card URL" />
+      </div>
     </div>
   )
 }
