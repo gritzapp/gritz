@@ -60,7 +60,9 @@ func (s *Service) Send(ctx context.Context, agent *model.Agent, m Message) (*mod
 		if err != nil {
 			return nil, err
 		}
-		return s.continueTask(ctx, t, m)
+		return s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.A2ATask, error) {
+			return s.continueTask(ctx, tx, t, m, model.A2AActor)
+		})
 	}
 	t, err := newA2ATask(agent, 0, m)
 	if err != nil {
@@ -146,60 +148,35 @@ func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Ag
 }
 
 // continueTask hands m to the gritz task of the open a2atask t, which its
-// client (an outside client or its caller) read without a lock, as a message
-// from the client, and resumes t. A caller task's message is also recorded
-// on its own timeline, in the same transaction.
-func (s *Service) continueTask(ctx context.Context, t *model.A2ATask, m Message) (*model.A2ATask, error) {
+// client read without a lock, as a message from client that wakes it, and
+// resumes t. It returns t as it locked and wrote it. The caller of
+// continueTask has checked that t is the client's, and holds whatever tasks
+// row comes before the responsible task's.
+func (s *Service) continueTask(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, m Message, client model.Actor) (*model.A2ATask, error) {
 	if t.State.IsTerminal() {
 		return nil, ErrTerminal
 	}
 	if m.ContextID != "" && m.ContextID != t.ContextID {
 		return nil, ErrContextMismatch
 	}
-	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
-		// The tasks' rows are locked before the a2atask's: the caller's,
-		// whose timeline the message is written to, then the responsible
-		// task's, which is the order of their IDs (see the package doc).
-		client := model.A2AActor
-		if t.CallerTaskID != 0 {
-			caller, callerAgent, err := s.lockCaller(ctx, tx, t.OrgID, t.CallerTaskID)
-			if err != nil {
-				return err
-			}
-			client = model.A2ATaskActor(callerAgent.Name, caller.ID)
-		}
-		if _, err := tx.Update(ctx, taskservice.Actor{Actor: client}, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, taskservice.UpdateParams{
-			AddMessages: []taskservice.Message{{Text: m.Text, Details: t.Details()}},
-			Start:       true,
-		}); err != nil {
-			return fmt.Errorf("message task %d: %w", t.TaskID, err)
-		}
-		// The a2atask may have turned terminal since it was read: check it
-		// again under its lock, and roll the message back if it did.
-		var err error
-		t, err = s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
-		if err != nil {
-			return err
-		}
-		if t.State.IsTerminal() {
-			return ErrTerminal
-		}
-		t.Resume()
-		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
-			return err
-		}
-		if t.CallerTaskID == 0 {
-			return nil
-		}
-		// The a2atask is open, so its responsible task isn't archived, and
-		// that task's agent is live.
-		agent, err := s.store.GetAgent(ctx, tx.SQL(), t.OrgID, t.AgentID)
-		if err != nil {
-			return fmt.Errorf("agent %d: %w", t.AgentID, err)
-		}
-		return s.sent(ctx, tx, t, agent, m.Text)
-	})
+	// The responsible task's row is locked before the a2atask's.
+	if _, err := tx.Update(ctx, taskservice.Actor{Actor: client}, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, taskservice.UpdateParams{
+		AddMessages: []taskservice.Message{{Text: m.Text, Details: t.Details()}},
+		Start:       true,
+	}); err != nil {
+		return nil, fmt.Errorf("message task %d: %w", t.TaskID, err)
+	}
+	// The a2atask may have turned terminal since it was read: check it
+	// again under its lock, and roll the message back if it did.
+	t, err := s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
 	if err != nil {
+		return nil, err
+	}
+	if t.State.IsTerminal() {
+		return nil, ErrTerminal
+	}
+	t.Resume()
+	if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
 		return nil, err
 	}
 	return t, nil

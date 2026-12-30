@@ -48,18 +48,19 @@ func (s *Service) Callable(ctx context.Context, orgID, taskID int64) ([]*model.A
 // ErrNotCallable for an agent the caller may not call and for an archived
 // caller, and Send's ErrInvalidContextID, ErrTerminal and ErrContextMismatch.
 func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
+	var open *model.A2ATask
 	if c.Message.TaskID != uuid.Nil {
 		// One answer for an a2atask that doesn't exist and one of another
 		// client: a task learns nothing of work that isn't its own. An
 		// a2atask's caller never changes, so the read needs no lock.
-		t, err := s.store.GetA2ATask(ctx, nil, c.Message.TaskID, c.OrgID)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && t.CallerTaskID != c.TaskID {
+		var err error
+		open, err = s.store.GetA2ATask(ctx, nil, c.Message.TaskID, c.OrgID)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && open.CallerTaskID != c.TaskID {
 			return nil, fmt.Errorf("task %d did not start an A2A task %s: %w", c.TaskID, c.Message.TaskID, ErrNotFound)
 		}
 		if err != nil {
 			return nil, err
 		}
-		return s.continueTask(ctx, t, c.Message)
 	}
 	return s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.A2ATask, error) {
 		// The caller's row is locked first: its archiving must come wholly
@@ -71,33 +72,61 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 		if err != nil {
 			return nil, err
 		}
-		notListed := fmt.Errorf("agent %d is not on the list of agents the agent of task %d can call: %w", c.AgentID, caller.ID, ErrNotCallable)
-		if !slices.Contains(callerAgent.A2AAgents, c.AgentID) {
-			return nil, notListed
-		}
-		agent, err := s.store.GetAgent(ctx, tx.SQL(), c.OrgID, c.AgentID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			// Deleted since it was listed.
-			return nil, notListed
-		}
-		if err != nil {
-			return nil, fmt.Errorf("agent %d: %w", c.AgentID, err)
-		}
-		t, err := newA2ATask(agent, caller.ID, c.Message)
-		if err != nil {
-			return nil, err
-		}
-		if err := s.start(ctx, tx, agent, t, model.A2ATaskActor(callerAgent.Name, caller.ID)); err != nil {
-			if errors.Is(err, taskservice.ErrAgentDeleted) {
-				return nil, notListed
+		client := model.A2ATaskActor(callerAgent.Name, caller.ID)
+		var t *model.A2ATask
+		var agent *model.Agent
+		if open != nil {
+			t, err = s.continueTask(ctx, tx, open, c.Message, client)
+			if err != nil {
+				return nil, err
 			}
-			return nil, err
+			// The a2atask is open, so its responsible task isn't archived,
+			// and that task's agent is live.
+			agent, err = s.store.GetAgent(ctx, tx.SQL(), t.OrgID, t.AgentID)
+			if err != nil {
+				return nil, fmt.Errorf("agent %d: %w", t.AgentID, err)
+			}
+		} else {
+			t, agent, err = s.startCall(ctx, tx, caller, callerAgent, client, c)
+			if err != nil {
+				return nil, err
+			}
 		}
-		if err := s.sent(ctx, tx, t, agent, t.FirstMessage); err != nil {
+		if err := s.sent(ctx, tx, t, agent, c.Message.Text); err != nil {
 			return nil, err
 		}
 		return t, nil
 	})
+}
+
+// startCall starts the a2atask of c at c.AgentID, which the caller's agent
+// must list, as a message from client, the caller's actor. It returns the
+// a2atask and its agent. The caller of startCall holds the caller task's
+// row. It returns ErrNotCallable and ErrInvalidContextID.
+func (s *Service) startCall(ctx context.Context, tx *taskservice.Tx, caller *model.Task, callerAgent *model.Agent, client model.Actor, c Call) (*model.A2ATask, *model.Agent, error) {
+	notListed := fmt.Errorf("agent %d is not on the list of agents the agent of task %d can call: %w", c.AgentID, caller.ID, ErrNotCallable)
+	if !slices.Contains(callerAgent.A2AAgents, c.AgentID) {
+		return nil, nil, notListed
+	}
+	agent, err := s.store.GetAgent(ctx, tx.SQL(), c.OrgID, c.AgentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Deleted since it was listed.
+		return nil, nil, notListed
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("agent %d: %w", c.AgentID, err)
+	}
+	t, err := newA2ATask(agent, caller.ID, c.Message)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.start(ctx, tx, agent, t, client); err != nil {
+		if errors.Is(err, taskservice.ErrAgentDeleted) {
+			return nil, nil, notListed
+		}
+		return nil, nil, err
+	}
+	return t, agent, nil
 }
 
 // lockCaller locks the row of the caller task taskID and returns it with its
