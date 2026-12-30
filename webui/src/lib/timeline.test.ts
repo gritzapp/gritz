@@ -2,12 +2,19 @@ import { describe, it, expect } from 'vitest'
 import { create } from '@bufbuild/protobuf'
 import {
   EventSchema,
+  ExternalPayloadSchema,
   LifecycleKind,
   LifecyclePayloadSchema,
   LinkPayloadSchema,
   MessagePayloadSchema,
 } from '@/gen/gritz/v1/gritz_pb'
-import { eventsToTimeline, linkTypeFromUrl, scheduleIdFromUrl, sourceFromUrl } from './timeline'
+import {
+  a2aEventTitle,
+  eventsToTimeline,
+  linkTypeFromUrl,
+  scheduleIdFromUrl,
+  sourceFromUrl,
+} from './timeline'
 
 describe('sourceFromUrl', () => {
   it('recognizes Dynatrace hosts', () => {
@@ -114,5 +121,87 @@ describe('eventsToTimeline', () => {
       { inbound: true, author: '', text: 'keep going' },
       { inbound: false, author: '', text: 'Opened the PR' },
     ])
+  })
+
+  describe('A2A', () => {
+    const id = '0193f1a2-7c4e-7b1a-9f3e-2d5c8a6b4e10'
+    const message = (kind: string, details: Record<string, string>) =>
+      create(EventSchema, {
+        payload: {
+          case: 'message',
+          value: create(MessagePayloadSchema, { text: 'hi', actor: { kind }, details }),
+        },
+      })
+    const external = (source: string, type: string, details: Record<string, string>) =>
+      create(EventSchema, {
+        payload: {
+          case: 'external',
+          value: create(ExternalPayloadSchema, {
+            source,
+            type,
+            description: 'Your run ended without reporting on this A2A task (reminder 1 of 3)',
+            data: 'Call update_a2a_task',
+            url: 'urn:gritz:a2a:context:abc',
+            details,
+          }),
+        },
+      })
+
+    it("names the A2A client as a message's author", () => {
+      const [item] = eventsToTimeline([message('a2a', { a2a_task_id: id, context_id: 'abc' })])
+      expect(item).toMatchObject({
+        kind: 'message',
+        inbound: true,
+        author: 'A2A client',
+        a2a: { taskId: id, state: '' },
+      })
+    })
+
+    it("reads the state of the agent's report, whatever it is", () => {
+      const items = eventsToTimeline([
+        message('task', { a2a_task_id: id, state: 'waiting' }),
+        message('task', { a2a_task_id: id, state: 'no-such-state' }),
+        message('task', { a2a_task_id: id }),
+      ])
+      expect(items.map((i) => i.kind === 'message' && i.a2a)).toEqual([
+        { taskId: id, state: 'waiting' },
+        { taskId: id, state: 'no-such-state' },
+        { taskId: id, state: '' },
+      ])
+    })
+
+    it('only takes a state from a report', () => {
+      const [item] = eventsToTimeline([message('user', { a2a_task_id: id, state: 'completed' })])
+      expect(item.kind === 'message' && item.a2a).toEqual({ taskId: id, state: '' })
+    })
+
+    it('leaves events without an a2a_task_id alone', () => {
+      const items = eventsToTimeline([
+        message('task', { state: 'completed' }),
+        external('github', 'issue_comment', { path: 'main.go' }),
+      ])
+      expect(items.map((i) => (i.kind === 'message' || i.kind === 'external') && i.a2a)).toEqual([
+        undefined,
+        undefined,
+      ])
+    })
+
+    it('marks external events with an a2a_task_id, keeping their type and text', () => {
+      const [item] = eventsToTimeline([external('a2a', 'unreported', { a2a_task_id: id })])
+      expect(item).toMatchObject({
+        kind: 'external',
+        type: 'unreported',
+        description: 'Your run ended without reporting on this A2A task (reminder 1 of 3)',
+        data: 'Call update_a2a_task',
+        a2a: { taskId: id, state: '' },
+      })
+    })
+
+    it('titles the server events for people, keeping unknown ones as described', () => {
+      expect(a2aEventTitle('cancel', 'A2A cancel')).toBe('A2A task canceled')
+      expect(a2aEventTitle('unreported', 'Your run ended')).toBe('Agent reminded to report')
+      expect(a2aEventTitle('failed', 'A2A task failed')).toBe('A2A task failed')
+      expect(a2aEventTitle('', 'Something new')).toBe('Something new')
+    })
   })
 })
