@@ -193,7 +193,16 @@ func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask,
 		if err := s.jobs.DeliverTx(ctx, tx.SQL(), jobqueue.DeliverArgs{
 			OrgID:  t.OrgID,
 			TaskID: t.TaskID,
-			Event:  cancelEvent(t),
+			Event: &model.ExternalPayload{
+				Source:      Source,
+				EventType:   EventTypeCancel,
+				Description: "A2A cancel",
+				Data:        cancelText,
+				Details: map[string]string{
+					"a2a_task_id": t.ID.String(),
+					"context_id":  t.ContextID,
+				},
+			},
 		}); err != nil {
 			return fmt.Errorf("deliver cancel to task %d: %w", t.TaskID, err)
 		}
@@ -203,18 +212,4 @@ func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask,
 		return nil, err
 	}
 	return t, nil
-}
-
-// cancelEvent is the cancel event of t, for its gritz task.
-func cancelEvent(t *model.A2ATask) *model.ExternalPayload {
-	return &model.ExternalPayload{
-		Source:      Source,
-		EventType:   EventTypeCancel,
-		Description: "A2A cancel",
-		Data:        cancelText,
-		Details: map[string]string{
-			"a2a_task_id": t.ID.String(),
-			"context_id":  t.ContextID,
-		},
-	}
 }
