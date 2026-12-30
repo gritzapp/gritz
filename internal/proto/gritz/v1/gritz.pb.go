@@ -3079,7 +3079,10 @@ type ListA2ATasksRequest struct {
 	TaskId int64 `protobuf:"varint,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
 	// Only the A2A tasks of this agent; 0 for any.
 	AgentId int64 `protobuf:"varint,4,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	// Only the A2A tasks of this context; empty for any. Requires agent_id.
+	// Only the A2A tasks with this context ID; empty for any. Requires
+	// agent_id. A context belongs to whoever opened it, so one ID can match
+	// several contexts of the agent: its outside A2A clients', and each gritz
+	// task's that used the ID.
 	ContextId string `protobuf:"bytes,5,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	// Only the A2A tasks this gritz task started; 0 for any.
 	CallerTaskId int64 `protobuf:"varint,6,opt,name=caller_task_id,json=callerTaskId,proto3" json:"caller_task_id,omitempty"`

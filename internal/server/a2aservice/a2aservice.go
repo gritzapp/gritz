@@ -27,12 +27,16 @@
 //  3. agents rows;
 //  4. a2a_tasks rows, in ascending ID.
 //
-// Only Call locks two tasks rows, to hand the caller's message to the
-// responsible task and record it on the caller's own timeline. Their order
-// is the order of their IDs: a context belongs to the caller that opened it,
-// so its responsible task was created by a message of that caller, after the
-// caller existed. Every other transaction locks at most one tasks row, so no
-// cycle of calls between agents, or between tasks, can deadlock.
+// Any transaction that locks more than one tasks row locks them in ascending
+// ID, here and in the event router, which delivers one event to several
+// tasks. That rule is what keeps calls between agents, or between tasks,
+// from deadlocking, whatever else is running. Call locks two, to hand the
+// caller's message to the responsible task and record it on the caller's own
+// timeline, and meets the rule because the caller's ID is always lower than
+// the responsible task's: a context belongs to the caller that opened it, so
+// its responsible task was created by a message of that caller, after the
+// caller existed. Every other transaction of this package locks at most one
+// tasks row.
 package a2aservice
 
 import (

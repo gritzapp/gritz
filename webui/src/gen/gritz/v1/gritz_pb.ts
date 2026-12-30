@@ -1399,7 +1399,10 @@ export type ListA2ATasksRequest = Message<"gritz.v1.ListA2ATasksRequest"> & {
   agentId: bigint;
 
   /**
-   * Only the A2A tasks of this context; empty for any. Requires agent_id.
+   * Only the A2A tasks with this context ID; empty for any. Requires
+   * agent_id. A context belongs to whoever opened it, so one ID can match
+   * several contexts of the agent: its outside A2A clients', and each gritz
+   * task's that used the ID.
    *
    * @generated from field: string context_id = 5;
    */

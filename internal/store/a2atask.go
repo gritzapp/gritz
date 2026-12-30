@@ -175,7 +175,7 @@ type ListA2ATasksPageParams struct {
 	CallerID  int64  // only the a2atasks this task started; 0 for any
 	RelatedID int64  // only the a2atasks this task is responsible for or started; 0 for any
 	AgentID   int64  // only the a2atasks of this agent; 0 for any
-	ContextID string // only the a2atasks of this context; empty for any
+	ContextID string // only the a2atasks with this context ID; empty for any
 }
 
 // a2aTaskSource implements pagination.CursorSource for the a2a_tasks table,
