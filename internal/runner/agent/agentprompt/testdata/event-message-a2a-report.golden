@@ -1,0 +1,10 @@
+### Message from agent "fixer" (task #42) [A2A task input-required] — 2023-11-14 22:15 UTC
+Which file?
+
+```json
+{
+  "a2a_task_id": "6f1c0a52-0000-4000-8000-000000000000",
+  "context_id": "c-1",
+  "state": "input-required"
+}
+```

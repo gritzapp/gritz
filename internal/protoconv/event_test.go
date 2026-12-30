@@ -57,6 +57,32 @@ func TestEventPayload_ProtoRoundTrip(t *testing.T) {
 			},
 		},
 		{
+			name: "message from the task to an A2A client",
+			payload: &model.MessagePayload{
+				Text:    "Fixed in PR #42.",
+				Actor:   model.TaskActor,
+				To:      model.A2AActor,
+				Details: map[string]string{"a2a_task_id": "a-1", "context_id": "c-1", "state": "completed"},
+			},
+		},
+		{
+			name: "message from another agent's task",
+			payload: &model.MessagePayload{
+				Text:    "Fix the bug.",
+				Actor:   model.A2ATaskActor("orchestrator", 5),
+				Details: map[string]string{"a2a_task_id": "a-1", "context_id": "c-1"},
+			},
+		},
+		{
+			name: "message from the task to another agent's task",
+			payload: &model.MessagePayload{
+				Text:    "Fixed in PR #42.",
+				Actor:   model.TaskActor,
+				To:      model.A2ATaskActor("orchestrator", 5),
+				Details: map[string]string{"a2a_task_id": "a-1", "context_id": "c-1", "state": "completed"},
+			},
+		},
+		{
 			name:    "message from an unspecified actor",
 			payload: &model.MessagePayload{Text: "written before actors"},
 		},

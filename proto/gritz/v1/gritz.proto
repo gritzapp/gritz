@@ -625,6 +625,10 @@ message MessagePayload {
   // "a2a") sets `a2a_task_id` and `context_id`, and a report on an A2A task
   // those and `state`; other messages set none.
   map<string, string> details = 3;
+  // Who a message from the task is addressed to: the other side of the A2A
+  // task it is about (actor kind "a2a"). Unset for a plain reply, and for
+  // every inbound message.
+  Actor to = 4;
 }
 
 // The link event is the timeline source of truth; the task_links row it mirrors
@@ -682,13 +686,20 @@ message LifecyclePayload {
   repeated string fields = 6;
 }
 
-// Actor identifies who wrote a message or caused a lifecycle event.
+// Actor identifies who wrote a message or caused a lifecycle event, or who a
+// message is addressed to.
 message Actor {
-  // One of "user", "router", "runner", "a2a" (an A2A client) or "task" (the
-  // task's own coding agent, the only kind whose messages are outbound). Empty for messages written as
-  // instructions before messages carried an actor; those are inbound.
+  // One of "user", "router", "runner", "a2a" (the other side of an A2A task)
+  // or "task" (the task's own coding agent, the only kind whose messages are
+  // outbound). Empty for messages written as instructions before messages
+  // carried an actor; those are inbound.
   string kind = 1;
-  string name = 2;  // The user's name for a user actor; empty otherwise.
+  // The user's name for a user actor, and the agent's name for an a2a actor
+  // that is a task; empty otherwise.
+  string name = 2;
+  // For an a2a actor, the task on the other side of the A2A task. 0 for an
+  // outside A2A client, and for every other kind.
+  int64 task_id = 3;
 }
 
 // The TaskChange set, minus Woken, which splits into an external event plus the

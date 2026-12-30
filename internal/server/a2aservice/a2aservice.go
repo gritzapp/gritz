@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
@@ -104,4 +105,34 @@ func (s *Service) failed(ctx context.Context, tx *taskservice.Tx, t *model.A2ATa
 			},
 		},
 	})
+}
+
+// say records a message of t from the task taskID, addressed to the other
+// side of t, on the task's own timeline. The caller of say holds the task's
+// row. Like a reply, the message doesn't wake the task and isn't in its
+// agent's brief. state is the state the message reports.
+func (s *Service) say(ctx context.Context, tx *taskservice.Tx, taskID int64, t *model.A2ATask, to model.Actor, text, state string) error {
+	if err := s.store.CreateEvent(ctx, tx.SQL(), &model.Event{
+		TaskID: taskID,
+		OrgID:  t.OrgID,
+		Payload: &model.MessagePayload{
+			Text:  text,
+			Actor: model.TaskActor,
+			To:    to,
+			Details: map[string]string{
+				"a2a_task_id": t.ID.String(),
+				"context_id":  t.ContextID,
+				"state":       state,
+			},
+		},
+	}); err != nil {
+		return fmt.Errorf("record message of a2a task %s on task %d: %w", t.ID, taskID, err)
+	}
+	tx.Notify(model.Notification{
+		Type:      "change",
+		Resources: []model.NotificationResource{{Action: "appended", Type: "task_events", ID: taskID}},
+		OrgID:     t.OrgID,
+		Time:      time.Now(),
+	})
+	return nil
 }
