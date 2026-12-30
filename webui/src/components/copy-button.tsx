@@ -13,7 +13,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   }
 
   return (
-    <Button variant="outline" size="sm" onClick={handleCopy} aria-label={label}>
+    <Button type="button" variant="outline" size="sm" onClick={handleCopy} aria-label={label}>
       {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
     </Button>
   )
