@@ -20,8 +20,8 @@ type Server struct {
 	capabilities []string
 }
 
-// NewServer returns the task's gritz MCP server. capabilities are its task
-// token's.
+// NewServer returns the task's gritz MCP server. capabilities are its
+// workspace's.
 func NewServer(client gritzclient.Client, task *model.Task, capabilities []string) *Server {
 	return &Server{
 		client:       client,
@@ -62,13 +62,13 @@ func (s *Server) AddTools(server *mcp.Server) {
 		}, s.getGitHubToken)
 	}
 
-	if s.hasCapability(agentauth.CapabilityA2A) {
-		mcp.AddTool(server, &mcp.Tool{
-			Name:        "update_a2a_task",
-			Description: updateA2ATaskDescription,
-			InputSchema: updateA2ATaskSchema(),
-		}, s.updateA2ATask)
-	}
+	// Every task has it, whatever its agent's settings: the server checks
+	// that the task is responsible for the a2atask it names.
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "update_a2a_task",
+		Description: updateA2ATaskDescription,
+		InputSchema: updateA2ATaskSchema(),
+	}, s.updateA2ATask)
 }
 
 type createLinkInput struct {
@@ -153,7 +153,7 @@ func (s *Server) getGitHubToken(ctx context.Context, req *mcp.CallToolRequest, i
 	return mcpx.ProtoJSONResult(resp), nil, nil
 }
 
-const updateA2ATaskDescription = `Report the state of an A2A task (a2atask) you are serving. The ID is the a2a_task_id in the details of the A2A client's message. message is shown to the client and is required. Before you stop, report one of these for every a2atask you are serving:
+const updateA2ATaskDescription = `Report the state of an A2A task (a2atask) you are serving. Use it only for work that arrived as an A2A message: a message from an A2A client whose details carry an a2a_task_id. If you have no such message you are serving no a2atask, and you never need this tool. The ID is that a2a_task_id. message is shown to the client and is required. Before you stop, report one of these for every a2atask you are serving:
 
 - completed: the work is done. The message is the result.
 - failed: you tried and could not finish. This is a normal, honest outcome, and far better than claiming success or stopping silently. Say what you tried and what stopped you.

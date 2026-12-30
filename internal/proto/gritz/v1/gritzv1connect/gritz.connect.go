@@ -227,8 +227,8 @@ type GritzServiceClient interface {
 	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	// UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
 	// as waiting. The calling task must be the A2A task's responsible task.
-	// Called by the `update_a2a_task` tool, with the token of a task whose
-	// agent has A2A on.
+	// Called by the `update_a2a_task` tool, which every task has, with the
+	// task's token.
 	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
 	// GetA2ATask returns an A2A task of the caller's org.
 	GetA2ATask(context.Context, *v1.GetA2ATaskRequest) (*v1.GetA2ATaskResponse, error)
@@ -1331,8 +1331,8 @@ type GritzServiceHandler interface {
 	DisableLink(context.Context, *v1.DisableLinkRequest) (*v1.DisableLinkResponse, error)
 	// UpdateA2ATask moves an A2A task to a state the agent sets, or marks it
 	// as waiting. The calling task must be the A2A task's responsible task.
-	// Called by the `update_a2a_task` tool, with the token of a task whose
-	// agent has A2A on.
+	// Called by the `update_a2a_task` tool, which every task has, with the
+	// task's token.
 	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
 	// GetA2ATask returns an A2A task of the caller's org.
 	GetA2ATask(context.Context, *v1.GetA2ATaskRequest) (*v1.GetA2ATaskResponse, error)

@@ -848,9 +848,11 @@ func TestA2AUpdateTask_Waiting(t *testing.T) {
 	assert.Equal(t, stored.WaitingRun, int64(2))
 }
 
-// TestA2AUpdateTask_Denied asserts who may not update an a2atask: a task
-// whose agent has A2A off, another task's token, a task not responsible for
-// it, and an archived task.
+// TestA2AUpdateTask_Denied asserts who may not update an a2atask: another
+// task's token, a task not responsible for it, whether or not its agent has
+// A2A on, and an archived task. Every task's token can call UpdateA2ATask, so
+// a task that isn't responsible is told the a2atask is not found, and the
+// a2atask is unchanged.
 func TestA2AUpdateTask_Denied(t *testing.T) {
 	t.Parallel()
 	h := harness.New(t, nil)
@@ -909,10 +911,16 @@ func TestA2AUpdateTask_Denied(t *testing.T) {
 		code   connect.Code
 	}{
 		{
-			name:   "A2A off",
+			name:   "not responsible, A2A off",
 			client: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: off.ID}).Client,
 			req:    &gritzv1.UpdateA2ATaskRequest{TaskId: off.ID, A2ATaskId: string(created.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Done."},
-			code:   connect.CodePermissionDenied,
+			code:   connect.CodeNotFound,
+		},
+		{
+			name:   "not responsible, waiting",
+			client: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: off.ID}).Client,
+			req:    &gritzv1.UpdateA2ATaskRequest{TaskId: off.ID, A2ATaskId: string(created.ID), State: gritzv1.A2ATaskState_A2A_TASK_STATE_WAITING, Message: "Waiting."},
+			code:   connect.CodeNotFound,
 		},
 		{
 			name:   "another task's token",

@@ -14,10 +14,10 @@ type ScopeOptions struct {
 }
 
 // Scopes builds the scopes granted to a task token from the task's identity and
-// its capabilities (CapabilityGitHubToken, CapabilityA2A).
-// Every task always gets read and write on its own id; the github-token
-// capability adds github_token.create, and the a2a capability a2a_task.update
-// on its own id.
+// its capabilities (CapabilityGitHubToken). Every task always gets, on its own
+// id, read and write and a2a_task.update: the scope says the token acts as
+// the task, and whether the task may update a particular A2A task is checked
+// for each call. The github-token capability adds github_token.create.
 //
 // Every task scope additionally constrains task.archived:"false", which is what
 // makes archiving a task revoke its token: an archived task's row carries
@@ -30,12 +30,10 @@ func Scopes(opts ScopeOptions) authscope.Scopes {
 	scopes := authscope.Scopes{
 		authscope.New(authscope.OpTaskRead, authscope.WithTaskID(opts.TaskID), authscope.WithTaskArchived(false)),
 		authscope.New(authscope.OpTaskWrite, authscope.WithTaskID(opts.TaskID), authscope.WithTaskArchived(false)),
+		authscope.New(authscope.OpA2ATaskUpdate, authscope.WithTaskID(opts.TaskID), authscope.WithTaskArchived(false)),
 	}
 	if slices.Contains(opts.Capabilities, CapabilityGitHubToken) {
 		scopes = append(scopes, authscope.New(authscope.OpGitHubTokenCreate))
-	}
-	if slices.Contains(opts.Capabilities, CapabilityA2A) {
-		scopes = append(scopes, authscope.New(authscope.OpA2ATaskUpdate, authscope.WithTaskID(opts.TaskID), authscope.WithTaskArchived(false)))
 	}
 	return scopes
 }
