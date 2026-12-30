@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
+  ArrowRight,
   Bot,
   MessageSquare,
   Play,
@@ -138,7 +139,14 @@ function MessageRow({
         agentName={agentName}
         at={item.at}
         text={item.text}
-        recipient={a2aTaskId ? 'A2A client' : undefined}
+        recipient={
+          a2aTaskId ? (
+            <>
+              <A2AIcon className="relative -top-px mr-1.5 inline size-4" />
+              A2A client
+            </>
+          ) : undefined
+        }
         badge={a2aTaskId && state ? <A2AStateBadge state={state} /> : undefined}
         link={link}
       />
@@ -315,7 +323,7 @@ function AgentCard({
   agentName: string
   at: Date
   text: string
-  recipient?: string
+  recipient?: React.ReactNode
   badge?: React.ReactNode
   link?: React.ReactNode
 }) {
@@ -325,8 +333,13 @@ function AgentCard({
       label={
         recipient ? (
           <>
-            {agentName} <span aria-hidden>→</span>
-            <span className="sr-only">to</span> {recipient}
+            {agentName}
+            <ArrowRight
+              className="relative -top-px mx-1.5 inline size-3 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="sr-only"> to </span>
+            {recipient}
           </>
         ) : (
           agentName
