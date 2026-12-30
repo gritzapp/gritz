@@ -12,23 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const agentA2A = `-- name: AgentA2A :one
-SELECT a2a FROM agents WHERE org_id = $1 AND id = $2
-`
-
-type AgentA2AParams struct {
-	OrgID int64 `json:"org_id"`
-	ID    int64 `json:"id"`
-}
-
-// Whether A2A is on for the agent, deleted or not.
-func (q *Queries) AgentA2A(ctx context.Context, arg AgentA2AParams) (bool, error) {
-	row := q.db.QueryRow(ctx, agentA2A, arg.OrgID, arg.ID)
-	var a2a bool
-	err := row.Scan(&a2a)
-	return a2a, err
-}
-
 const agentInUse = `-- name: AgentInUse :one
 SELECT EXISTS (
     SELECT 1 FROM tasks t

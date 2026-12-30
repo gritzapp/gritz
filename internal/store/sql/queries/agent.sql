@@ -51,7 +51,3 @@ SELECT EXISTS (
     SELECT 1 FROM tasks t
     WHERE t.agent_id = sqlc.arg(agent_id) AND t.org_id = sqlc.arg(org_id) AND t.archived = FALSE
 )::boolean AS in_use;
-
--- name: AgentA2A :one
--- Whether A2A is on for the agent, deleted or not.
-SELECT a2a FROM agents WHERE org_id = $1 AND id = $2;

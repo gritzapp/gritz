@@ -13,8 +13,9 @@ import (
 )
 
 // GetRunSpecInputs returns the task token, the capabilities it was minted
-// with, and the task's variables for a run's spec. The token is minted by CreateTaskToken, which also checks that the task
-// belongs to the caller's org.
+// with, and the task's variables for a run's spec. The token is minted by
+// CreateTaskToken, which also checks that the task belongs to the caller's
+// org.
 func (s *Server) GetRunSpecInputs(ctx context.Context, req *gritzv1.GetRunSpecInputsRequest) (*gritzv1.GetRunSpecInputsResponse, error) {
 	caller := apiauth.MustCaller(ctx)
 	if !caller.Scopes.Allow(authscope.OpTaskTokenCreate) {

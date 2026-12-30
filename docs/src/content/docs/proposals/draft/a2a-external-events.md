@@ -787,9 +787,6 @@ func (s *Store) LockA2AContext(ctx context.Context, tx pgx.Tx, agentID int64, co
 
 // LockA2AContextTask returns the unarchived gritz task that handles the agent's context, the task of its newest a2atask, and locks its row. It returns pgx.ErrNoRows when there is none.
 func (s *Store) LockA2AContextTask(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) (int64, error) // new
-
-// AgentA2A reports whether A2A is on for the org's agent, deleted or not.
-func (s *Store) AgentA2A(ctx context.Context, tx pgx.Tx, orgID, id int64) (bool, error) // new
 ```
 
 ```go

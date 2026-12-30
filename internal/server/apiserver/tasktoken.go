@@ -48,11 +48,11 @@ func (s *Server) CreateTaskToken(ctx context.Context, req *gritzv1.CreateTaskTok
 	// The agent's A2A setting is the only grant of CapabilityA2A, which
 	// ValidCapability refused in the request.
 	capabilities := req.Capabilities
-	a2a, err := s.store.AgentA2A(ctx, nil, task.OrgID, task.AgentID)
+	agent, err := s.store.GetAgent(ctx, nil, task.OrgID, task.AgentID)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("agent %d: %w", task.AgentID, err))
 	}
-	if a2a {
+	if agent.A2A {
 		capabilities = append(slices.Clone(capabilities), agentauth.CapabilityA2A)
 	}
 	// The runner cannot widen the sandbox: the task identity comes from the row,
