@@ -45,6 +45,7 @@ type Agent struct {
 	MonogramHue  pgtype.Int4        `json:"monogram_hue"`
 	MonogramText string             `json:"monogram_text"`
 	A2a          bool               `json:"a2a"`
+	A2aAgents    []int64            `json:"a2a_agents"`
 }
 
 type AuthSession struct {

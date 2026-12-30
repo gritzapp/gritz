@@ -33,8 +33,8 @@ func (q *Queries) AgentInUse(ctx context.Context, arg AgentInUseParams) (bool, e
 }
 
 const createAgent = `-- name: CreateAgent :one
-INSERT INTO agents (org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, features, monogram_hue, monogram_text, a2a)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+INSERT INTO agents (org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, features, monogram_hue, monogram_text, a2a, a2a_agents)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 RETURNING id
 `
 
@@ -52,6 +52,7 @@ type CreateAgentParams struct {
 	MonogramHue  pgtype.Int4     `json:"monogram_hue"`
 	MonogramText string          `json:"monogram_text"`
 	A2a          bool            `json:"a2a"`
+	A2aAgents    []int64         `json:"a2a_agents"`
 }
 
 func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (int64, error) {
@@ -69,6 +70,7 @@ func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (int64
 		arg.MonogramHue,
 		arg.MonogramText,
 		arg.A2a,
+		arg.A2aAgents,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -92,7 +94,7 @@ func (q *Queries) DeleteAgent(ctx context.Context, arg DeleteAgentParams) error 
 }
 
 const getAgent = `-- name: GetAgent :one
-SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text, a2a
+SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text, a2a, a2a_agents
 FROM agents
 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -123,12 +125,13 @@ func (q *Queries) GetAgent(ctx context.Context, arg GetAgentParams) (Agent, erro
 		&i.MonogramHue,
 		&i.MonogramText,
 		&i.A2a,
+		&i.A2aAgents,
 	)
 	return i, err
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text, a2a
+SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text, a2a, a2a_agents
 FROM agents
 WHERE org_id = $1 AND deleted_at IS NULL
 ORDER BY name, id
@@ -161,7 +164,45 @@ func (q *Queries) ListAgents(ctx context.Context, orgID int64) ([]Agent, error) 
 			&i.MonogramHue,
 			&i.MonogramText,
 			&i.A2a,
+			&i.A2aAgents,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentsDeleted = `-- name: ListAgentsDeleted :many
+SELECT id, (deleted_at IS NOT NULL)::boolean AS deleted FROM agents
+WHERE org_id = $1 AND id = ANY($2::bigint[])
+`
+
+type ListAgentsDeletedParams struct {
+	OrgID int64   `json:"org_id"`
+	Ids   []int64 `json:"ids"`
+}
+
+type ListAgentsDeletedRow struct {
+	ID      int64 `json:"id"`
+	Deleted bool  `json:"deleted"`
+}
+
+// Whether each of the org's agents among ids is deleted. An ID the org never
+// had has no row.
+func (q *Queries) ListAgentsDeleted(ctx context.Context, arg ListAgentsDeletedParams) ([]ListAgentsDeletedRow, error) {
+	rows, err := q.db.Query(ctx, listAgentsDeleted, arg.OrgID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAgentsDeletedRow{}
+	for rows.Next() {
+		var i ListAgentsDeletedRow
+		if err := rows.Scan(&i.ID, &i.Deleted); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -215,8 +256,8 @@ const updateAgent = `-- name: UpdateAgent :execrows
 UPDATE agents
 SET name = $1, workspace = $2, runner = $3, prompt = $4, auto_archive = $5,
     variables = $6, triggers = $7, links = $8, features = $9,
-    monogram_hue = $10, monogram_text = $11, a2a = $12, updated_at = now()
-WHERE id = $13 AND org_id = $14 AND deleted_at IS NULL
+    monogram_hue = $10, monogram_text = $11, a2a = $12, a2a_agents = $13, updated_at = now()
+WHERE id = $14 AND org_id = $15 AND deleted_at IS NULL
 `
 
 type UpdateAgentParams struct {
@@ -232,6 +273,7 @@ type UpdateAgentParams struct {
 	MonogramHue  pgtype.Int4     `json:"monogram_hue"`
 	MonogramText string          `json:"monogram_text"`
 	A2a          bool            `json:"a2a"`
+	A2aAgents    []int64         `json:"a2a_agents"`
 	ID           int64           `json:"id"`
 	OrgID        int64           `json:"org_id"`
 }
@@ -250,6 +292,7 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (int64
 		arg.MonogramHue,
 		arg.MonogramText,
 		arg.A2a,
+		arg.A2aAgents,
 		arg.ID,
 		arg.OrgID,
 	)

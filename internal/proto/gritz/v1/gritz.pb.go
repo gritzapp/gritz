@@ -8204,7 +8204,12 @@ type Agent struct {
 	MonogramText string `protobuf:"bytes,13,opt,name=monogram_text,json=monogramText,proto3" json:"monogram_text,omitempty"`
 	// Publishes the agent over A2A at /a2a/{org_id}/{agent_id}: an A2A
 	// client's message creates or wakes a task of the agent.
-	A2A           bool `protobuf:"varint,14,opt,name=a2a,proto3" json:"a2a,omitempty"`
+	A2A bool `protobuf:"varint,14,opt,name=a2a,proto3" json:"a2a,omitempty"`
+	// The agents of the org its tasks may send A2A messages to, by ID. Empty by
+	// default. An agent listed here doesn't need a2a on, and an agent may list
+	// itself. A save drops the IDs of agents deleted since, and rejects an ID
+	// that was never an agent of the org and one listed twice.
+	A2AAgents     []int64 `protobuf:"varint,15,rep,packed,name=a2a_agents,json=a2aAgents,proto3" json:"a2a_agents,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8335,6 +8340,13 @@ func (x *Agent) GetA2A() bool {
 		return x.A2A
 	}
 	return false
+}
+
+func (x *Agent) GetA2AAgents() []int64 {
+	if x != nil {
+		return x.A2AAgents
+	}
+	return nil
 }
 
 // AgentSchedule creates a task of its agent each time its cron expression
@@ -9778,7 +9790,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x19CreateGitHubTokenResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xd5\x04\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xf4\x04\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -9794,7 +9806,9 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\tschedules\x18\v \x03(\v2\x17.gritz.v1.AgentScheduleR\tschedules\x12&\n" +
 	"\fmonogram_hue\x18\f \x01(\x05H\x00R\vmonogramHue\x88\x01\x01\x12#\n" +
 	"\rmonogram_text\x18\r \x01(\tR\fmonogramText\x12\x10\n" +
-	"\x03a2a\x18\x0e \x01(\bR\x03a2a\x1a<\n" +
+	"\x03a2a\x18\x0e \x01(\bR\x03a2a\x12\x1d\n" +
+	"\n" +
+	"a2a_agents\x18\x0f \x03(\x03R\ta2aAgents\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +

@@ -911,3 +911,109 @@ func TestAgentSchedule_EditBetweenFires(t *testing.T) {
 	)
 	assert.Equal(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: agent.Id}).Schedules[0].LastTaskId, second.Id)
 }
+
+// TestAgent_A2AAgents asserts an agent is saved with the agents its tasks may
+// call, in the order given, and that it may list itself.
+func TestAgent_A2AAgents(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	h := harness.New(t, nil)
+	agent := func(name string, a2aAgents ...int64) *gritzv1.Agent {
+		return &gritzv1.Agent{Name: name, Workspace: harness.DefaultWorkspace, Runner: harness.DefaultRunner, A2AAgents: a2aAgents}
+	}
+	first := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("first")})
+	second := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("second")})
+
+	// Act - an agent is created listing both, and then also lists itself.
+	caller := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("caller", second.Id, first.Id)})
+	created := h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: caller.Id})
+	caller.A2AAgents = []int64{second.Id, caller.Id, first.Id}
+	updated, err := h.Org.Client.UpdateAgent(t.Context(), &gritzv1.UpdateAgentRequest{Agent: caller})
+
+	// Assert
+	assert.NilError(t, err)
+	assert.DeepEqual(t, created.A2AAgents, []int64{second.Id, first.Id})
+	assert.DeepEqual(t, updated.Agent.A2AAgents, []int64{second.Id, caller.Id, first.Id})
+	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: caller.Id}).A2AAgents, []int64{second.Id, caller.Id, first.Id})
+	assert.Equal(t, len(h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: first.Id}).A2AAgents), 0)
+}
+
+// TestAgent_A2AAgents_Invalid asserts a save is rejected when its list names
+// an agent the org never had, another org's agent, or an agent twice, and
+// that the stored list is left as it was.
+func TestAgent_A2AAgents_Invalid(t *testing.T) {
+	t.Parallel()
+	h := harness.New(t, nil)
+	agent := func(name string, a2aAgents ...int64) *gritzv1.Agent {
+		return &gritzv1.Agent{Name: name, Workspace: harness.DefaultWorkspace, Runner: harness.DefaultRunner, A2AAgents: a2aAgents}
+	}
+	kept := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("kept")})
+	gone := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("gone")})
+	caller := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("caller", kept.Id)})
+	_, err := h.Org.Client.DeleteAgent(t.Context(), &gritzv1.DeleteAgentRequest{Id: gone.Id})
+	assert.NilError(t, err)
+	other := h.Server.CreateOrg()
+
+	tests := []struct {
+		name string
+		list []int64
+		want string
+	}{
+		{name: "unknown", list: []int64{kept.Id, 1 << 40}, want: fmt.Sprintf("a2a_agents: agent %d not found", int64(1<<40))},
+		{name: "another org's", list: []int64{other.DefaultAgent.Id}, want: fmt.Sprintf("a2a_agents: agent %d not found", other.DefaultAgent.Id)},
+		{name: "duplicate", list: []int64{kept.Id, kept.Id}, want: fmt.Sprintf("a2a_agents lists agent %d twice", kept.Id)},
+		{name: "duplicate deleted", list: []int64{gone.Id, gone.Id}, want: fmt.Sprintf("a2a_agents lists agent %d twice", gone.Id)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			update := proto.CloneOf(caller)
+			update.A2AAgents = tt.list
+
+			// Act
+			_, updateErr := h.Org.Client.UpdateAgent(t.Context(), &gritzv1.UpdateAgentRequest{Agent: update})
+			_, createErr := h.Org.Client.CreateAgent(t.Context(), &gritzv1.CreateAgentRequest{Agent: agent("new "+tt.name, tt.list...)})
+
+			// Assert
+			assert.Equal(t, connect.CodeOf(updateErr), connect.CodeInvalidArgument)
+			assert.ErrorContains(t, updateErr, tt.want)
+			assert.Equal(t, connect.CodeOf(createErr), connect.CodeInvalidArgument)
+			assert.ErrorContains(t, createErr, tt.want)
+			assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: caller.Id}).A2AAgents, []int64{kept.Id})
+		})
+	}
+}
+
+// TestA2AAgents_Deleted asserts deleting an agent leaves the lists naming it
+// alone, and the next save of a listing agent, a create or an update, drops
+// it from the list and from the agent the save returns.
+func TestA2AAgents_Deleted(t *testing.T) {
+	t.Parallel()
+	// Arrange - a caller listing two agents, one of them then deleted.
+	h := harness.New(t, nil)
+	agent := func(name string, a2aAgents ...int64) *gritzv1.Agent {
+		return &gritzv1.Agent{Name: name, Workspace: harness.DefaultWorkspace, Runner: harness.DefaultRunner, A2AAgents: a2aAgents}
+	}
+	kept := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("kept")})
+	gone := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("gone")})
+	caller := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: agent("caller", gone.Id, kept.Id)})
+	_, err := h.Org.Client.DeleteAgent(t.Context(), &gritzv1.DeleteAgentRequest{Id: gone.Id})
+	assert.NilError(t, err)
+
+	// Assert - the delete didn't touch the caller's list.
+	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: caller.Id}).A2AAgents, []int64{gone.Id, kept.Id})
+
+	// Act - the caller is saved with its list as it was, and a new agent is
+	// created with the same list.
+	caller.Prompt = "Hand work out."
+	updated, updateErr := h.Org.Client.UpdateAgent(t.Context(), &gritzv1.UpdateAgentRequest{Agent: caller})
+	created, createErr := h.Org.Client.CreateAgent(t.Context(), &gritzv1.CreateAgentRequest{Agent: agent("second", gone.Id, kept.Id)})
+
+	// Assert - both are saved without the deleted agent.
+	assert.NilError(t, updateErr)
+	assert.NilError(t, createErr)
+	assert.DeepEqual(t, updated.Agent.A2AAgents, []int64{kept.Id})
+	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: caller.Id}).A2AAgents, []int64{kept.Id})
+	assert.DeepEqual(t, created.Agent.A2AAgents, []int64{kept.Id})
+	assert.DeepEqual(t, h.Org.GetAgent(&gritzv1.GetAgentRequest{Id: created.Agent.Id}).A2AAgents, []int64{kept.Id})
+}

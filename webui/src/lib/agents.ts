@@ -131,6 +131,11 @@ export interface AgentFormValues {
   // Whether the agent is published over A2A. Saving replaces the whole
   // agent, so the draft carries it even where the editor doesn't show it.
   a2a: boolean
+  // The decimal IDs of the agents this agent's tasks may call, in the order
+  // they were added. The editor doesn't show them, and the draft carries them
+  // so that saving doesn't clear the list. Strings, as a schedule's id is, so
+  // the draft stays JSON-comparable.
+  a2aAgents: string[]
   triggers: TriggerDraft[]
   schedules: ScheduleDraft[]
   links: LinkKindDraft[]
@@ -147,6 +152,7 @@ export function emptyAgentValues(): AgentFormValues {
     features: [],
     monogram: { hue: undefined, emoji: '' },
     a2a: false,
+    a2aAgents: [],
     triggers: [],
     schedules: [],
     links: [],
@@ -196,6 +202,7 @@ export function agentFormValues(agent: Agent): AgentFormValues {
     features: [...agent.features],
     monogram: { hue: agent.monogramHue, emoji: agent.monogramText },
     a2a: agent.a2a,
+    a2aAgents: agent.a2aAgents.map(String),
     triggers: agent.triggers.map((t) => ({
       source: t.source,
       type: t.type,
@@ -281,6 +288,7 @@ export function buildAgent(values: AgentFormValues, id: bigint): Agent {
     monogramHue: values.monogram.hue,
     monogramText: values.monogram.emoji,
     a2a: values.a2a,
+    a2aAgents: values.a2aAgents.map(BigInt),
     triggers: values.triggers.map((t) => ({
       source: t.source,
       type: t.type,

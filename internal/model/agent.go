@@ -41,6 +41,11 @@ type Agent struct {
 	// client's messages create and wake its tasks, and its tasks can report
 	// on their A2A tasks.
 	A2A bool
+	// A2AAgents are the agents of the org the agent's tasks may send A2A
+	// messages to, by ID, in the order they were added. An agent listed here
+	// needn't have A2A on. One deleted since stays listed until the agent is
+	// next saved.
+	A2AAgents []int64
 }
 
 // Link returns the entry whose kind is kind, and false if the agent has none.
