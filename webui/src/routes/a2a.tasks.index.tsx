@@ -20,7 +20,7 @@ import {
 import { TableBody, TableCell, TableRow } from '@/components/ui/table'
 import { useOrgId } from '@/hooks/use-org-id'
 import { useOrgLocalStorage } from '@/hooks/use-org-local-storage'
-import { A2A_REFETCH_INTERVAL } from '@/lib/a2a'
+import { A2A_REFETCH_INTERVAL, a2aTaskTitle } from '@/lib/a2a'
 
 const PAGE_SIZE_OPTIONS = ['10', '20', '50', '100']
 
@@ -98,7 +98,7 @@ function A2ATasksPage() {
         <ListTable
           header={
             <>
-              <ListHead>Status</ListHead>
+              <ListHead>A2A task</ListHead>
               <ListHead>State</ListHead>
               <ListHead className="hidden md:table-cell">Agent</ListHead>
               <ListHead className="hidden md:table-cell">Task</ListHead>
@@ -131,11 +131,13 @@ function A2ATasksPage() {
   )
 }
 
-// A2ATaskRow is an A2A task as a ListTable row. As with TaskRow, the whole row
-// opens the A2A task: its status message's link is stretched over the row,
-// and the agent and task links sit above it.
+// A2ATaskRow is an A2A task as a ListTable row: its title, then its latest
+// status message, or its ID while it has none. As with TaskRow, the whole row
+// opens the A2A task: the title's link is stretched over the row, and the
+// agent and task links sit above it.
 function A2ATaskRow({ a2aTask }: { a2aTask: A2ATask }) {
   const orgId = useOrgId()
+  const title = a2aTaskTitle(a2aTask)
 
   return (
     <TableRow className="relative">
@@ -148,16 +150,20 @@ function A2ATaskRow({ a2aTask }: { a2aTask: A2ATask }) {
         >
           <span
             className={
-              a2aTask.statusMessage
-                ? 'block truncate font-medium'
-                : 'text-muted-foreground block truncate italic'
+              title ? 'block truncate font-medium' : 'text-muted-foreground block truncate italic'
             }
           >
-            {a2aTask.statusMessage || 'No status message'}
+            {title || 'Untitled A2A task'}
           </span>
-          <span className="text-muted-foreground block truncate font-mono text-xs">
-            {a2aTask.id}
-          </span>
+          {a2aTask.statusMessage ? (
+            <span className="text-muted-foreground block truncate text-xs">
+              {a2aTask.statusMessage}
+            </span>
+          ) : (
+            <span className="text-muted-foreground block truncate font-mono text-xs">
+              {a2aTask.id}
+            </span>
+          )}
         </Link>
       </TableCell>
       <TableCell className="py-2.5">

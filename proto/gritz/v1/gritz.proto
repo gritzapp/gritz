@@ -510,6 +510,9 @@ message A2ATask {
   int32 stop_checks = 8;
   google.protobuf.Timestamp created_at = 9;
   google.protobuf.Timestamp updated_at = 10;
+  // The text of the A2A client's first message, as sent. It never changes.
+  // Empty for some A2A tasks created before it was recorded.
+  string first_message = 11;
 }
 
 message GetA2ATaskRequest {

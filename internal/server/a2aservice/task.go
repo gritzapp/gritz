@@ -65,11 +65,12 @@ func (s *Service) start(ctx context.Context, agent *model.Agent, m Message) (*mo
 		return nil, ErrInvalidContextID
 	}
 	t := &model.A2ATask{
-		ID:        uuid.New(),
-		OrgID:     agent.OrgID,
-		AgentID:   agent.ID,
-		ContextID: m.ContextID,
-		State:     model.A2ATaskStateWorking,
+		ID:           uuid.New(),
+		OrgID:        agent.OrgID,
+		AgentID:      agent.ID,
+		ContextID:    m.ContextID,
+		FirstMessage: m.Text,
+		State:        model.A2ATaskStateWorking,
 	}
 	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
 		// The context's lock orders the first messages of its new a2atasks,

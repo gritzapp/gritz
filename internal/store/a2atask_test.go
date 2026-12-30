@@ -29,6 +29,7 @@ func TestCreateA2ATask(t *testing.T) {
 		AgentID:         task.AgentID,
 		ContextID:       "c-123",
 		TaskID:          task.ID,
+		FirstMessage:    "Fix the bug.",
 		State:           model.A2ATaskStateWorking,
 		StatusMessage:   "PR #42 is open",
 		StatusMessageID: uuid.New(),
@@ -168,6 +169,7 @@ func TestUpdateA2ATask(t *testing.T) {
 		AgentID:         task.AgentID,
 		ContextID:       "c-123",
 		TaskID:          task.ID,
+		FirstMessage:    "Fix the bug.",
 		State:           model.A2ATaskStateWorking,
 		StatusMessage:   "PR #42 is open",
 		StatusMessageID: uuid.New(),
@@ -182,7 +184,7 @@ func TestUpdateA2ATask(t *testing.T) {
 	err := s.UpdateA2ATask(t.Context(), nil, a)
 
 	// Assert - the state and message are written, the wait is NULL again,
-	// and only updated_at moves.
+	// the first message stays, and only updated_at moves.
 	assert.NilError(t, err)
 	assert.Assert(t, a.UpdatedAt.After(createdAt))
 	got, err := s.GetA2ATask(t.Context(), nil, a.ID, org.OrgID)

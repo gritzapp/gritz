@@ -5,7 +5,7 @@ import type { A2ATask } from '@/gen/gritz/v1/gritz_pb'
 import { A2AStateBadge } from '@/components/a2a-state-badge'
 import { SectionLabel } from '@/components/agent-overview'
 import { useOrgId } from '@/hooks/use-org-id'
-import { A2A_REFETCH_INTERVAL } from '@/lib/a2a'
+import { A2A_REFETCH_INTERVAL, a2aTaskTitle } from '@/lib/a2a'
 
 // The most A2A tasks ListA2ATasks returns in a page. The section shows one
 // page: a gritz task rarely serves more.
@@ -39,8 +39,11 @@ export function TaskA2ATasks({ taskId }: { taskId: bigint }) {
   )
 }
 
+// A2ATaskCard is an A2A task as an entry of the section: its title and state,
+// then its latest status message.
 function A2ATaskCard({ a2aTask }: { a2aTask: A2ATask }) {
   const orgId = useOrgId()
+  const title = a2aTaskTitle(a2aTask)
   return (
     <li>
       <Link
@@ -49,12 +52,22 @@ function A2ATaskCard({ a2aTask }: { a2aTask: A2ATask }) {
         search={{ org: orgId }}
         className="flex flex-col gap-1.5 rounded-lg border bg-card p-2.5 transition-colors hover:border-muted-foreground/40 hover:bg-accent/50"
       >
-        <span className="flex min-w-0 items-center justify-between gap-2">
-          <span className="truncate font-mono text-xs text-muted-foreground">{a2aTask.id}</span>
-          <A2AStateBadge task={a2aTask} />
+        <span className="flex min-w-0 items-start justify-between gap-2">
+          <span
+            className={
+              title
+                ? 'line-clamp-2 min-w-0 break-words text-[13px] leading-snug font-medium text-foreground'
+                : 'min-w-0 truncate text-[13px] leading-snug text-muted-foreground italic'
+            }
+          >
+            {title || 'Untitled A2A task'}
+          </span>
+          <span className="shrink-0">
+            <A2AStateBadge task={a2aTask} />
+          </span>
         </span>
         {a2aTask.statusMessage && (
-          <span className="line-clamp-2 break-words text-[13px] leading-snug text-foreground">
+          <span className="line-clamp-2 break-words text-xs leading-snug text-muted-foreground">
             {a2aTask.statusMessage}
           </span>
         )}

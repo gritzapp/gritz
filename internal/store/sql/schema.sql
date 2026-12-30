@@ -35,7 +35,8 @@ CREATE TABLE public.a2a_tasks (
     waiting_run bigint,
     stop_checks smallint DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    first_message text DEFAULT ''::text NOT NULL
 );
 
 
@@ -1077,4 +1078,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261213000001'),
     ('20261229000001'),
     ('20261230000001'),
-    ('20261231000001');
+    ('20261231000001'),
+    ('20261231000002');

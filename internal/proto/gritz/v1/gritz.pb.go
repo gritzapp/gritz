@@ -2854,9 +2854,12 @@ type A2ATask struct {
 	// The runs in a row that ended without the agent reporting on the A2A
 	// task. Each restarted the responsible task with a reminder; the next one
 	// fails the A2A task.
-	StopChecks    int32                  `protobuf:"varint,8,opt,name=stop_checks,json=stopChecks,proto3" json:"stop_checks,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	StopChecks int32                  `protobuf:"varint,8,opt,name=stop_checks,json=stopChecks,proto3" json:"stop_checks,omitempty"`
+	CreatedAt  *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt  *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// The text of the A2A client's first message, as sent. It never changes.
+	// Empty for some A2A tasks created before it was recorded.
+	FirstMessage  string `protobuf:"bytes,11,opt,name=first_message,json=firstMessage,proto3" json:"first_message,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2959,6 +2962,13 @@ func (x *A2ATask) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *A2ATask) GetFirstMessage() string {
+	if x != nil {
+		return x.FirstMessage
+	}
+	return ""
 }
 
 type GetA2ATaskRequest struct {
@@ -9431,7 +9441,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\x17\n" +
 	"\alink_id\x18\x02 \x01(\x03R\x06linkId\"=\n" +
 	"\x13DisableLinkResponse\x12&\n" +
-	"\x04link\x18\x01 \x01(\v2\x12.gritz.v1.TaskLinkR\x04link\"\xf2\x02\n" +
+	"\x04link\x18\x01 \x01(\v2\x12.gritz.v1.TaskLinkR\x04link\"\x97\x03\n" +
 	"\aA2ATask\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\x03R\aagentId\x12\x1d\n" +
@@ -9447,7 +9457,8 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"#\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
+	"\rfirst_message\x18\v \x01(\tR\ffirstMessage\"#\n" +
 	"\x11GetA2ATaskRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"B\n" +
 	"\x12GetA2ATaskResponse\x12,\n" +
