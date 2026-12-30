@@ -25,8 +25,9 @@ On a task's first run, before your messages, gritz tells the agent to:
 - prefer URLs a person can open over API URLs;
 - use `reply` for anything you should see, since its text responses aren't
   shown;
-- answer questions or problems on the platform the latest event came from, such
-  as the pull request, and say which task it is from.
+- answer questions or problems on the platform the latest message or event
+  came from, such as the pull request, and say which task it is from, or with
+  `update_a2a_task` when it came from an A2A client.
 
 Then it gives the agent the task: its messages, events and links, each link
 with its ID, so it doesn't need a tool call to start. On later runs the agent
@@ -88,26 +89,27 @@ use. See [`secrets`](/operators/secrets/).
 ### `update_a2a_task`
 
 Reports on an A2A task the task is serving for an [A2A](/integrations/a2a/)
-client. Only tasks whose workspace has the `a2a`
-[capability](/operators/workspaces-yaml/#capabilities) get this tool.
+client. Only tasks of an agent published over A2A get this tool.
 
 | Parameter | |
 | --- | --- |
-| `a2a_task_id` | The A2A task's ID, from the details of an `a2a` event. |
+| `a2a_task_id` | The A2A task's ID, from the details of the A2A client's message. |
 | `state` | `completed`, `failed`, `rejected`, `input-required` or `waiting`. |
 | `message` | Required. Shown to the client as the A2A task's status message: the result, what was tried and what stopped it, why the work is declined, a question, or what the task is waiting for. |
 
 `completed`, `failed` and `rejected` finish the A2A task, and `input-required`
-asks the client a question, whose answer arrives as a new `a2a` event.
+asks the client a question, whose answer arrives as a new message from the A2A
+client.
 `waiting` leaves it working, with the message as the reason, for the current run
 only: every run has to report each of its A2A tasks again before it stops. A
 run that stops without reporting on one is restarted with a reminder, and the
 A2A task fails after two. See
 [When the agent stops without reporting](/integrations/a2a/#when-the-agent-stops-without-reporting).
 
-The tool's description tells the agent what each state is for. It fails for an
-A2A task that is already finished, canceled by the client included, and for
-one the task neither serves nor holds an enabled link to the context of.
+Each report shows on the task's timeline, with the state it reported. The
+tool's description tells the agent what each state is for. It fails for an A2A
+task that is already finished, canceled included, and for one another task
+serves.
 
 ## Writing messages that use them
 

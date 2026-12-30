@@ -1,6 +1,6 @@
 ---
 title: Event types
-description: Every built-in GitHub, Jira, PagerDuty, A2A and gritz event type, with its source and type, its label in the Web UI, and the attributes trigger conditions can match, and the link types each can deliver to.
+description: Every built-in GitHub, Jira, PagerDuty and gritz event type, with its source and type, its label in the Web UI, and the attributes trigger conditions can match, and the link types each can deliver to.
 sidebar:
   order: 2
 ---
@@ -13,26 +13,23 @@ A [link kind](/concepts/agents/#link-kinds) delivers the event types that can
 name its link type; see [Link types](#link-types).
 
 This page lists the built-in types, from the [GitHub](/integrations/github/),
-[Jira](/integrations/jira/), [PagerDuty](/integrations/pagerduty/) and
-[A2A](/integrations/a2a/) integrations, and from gritz itself. An organisation's own types have the
+[Jira](/integrations/jira/) and [PagerDuty](/integrations/pagerduty/)
+integrations, and from gritz itself. An organisation's own types have the
 source `custom` and the attributes their schema defines; see
 [Custom events](/integrations/custom-events/).
 
 ## Attributes
 
-Every type except `schedule.fired` and A2A's `cancel`, which have no `body`, has
-two attributes:
+Every type except `schedule.fired`, which has no `body`, has two attributes:
 
 - `body`: the event's text. For a comment or a review it is that text; for a
   push it is the newest commit's message; for a check run it is the check's
-  output; for a PagerDuty incident it is the incident's title; for an A2A
-  message it is the message's text; for the other
+  output; for a PagerDuty incident it is the incident's title; for the other
   types it is the description of the issue or pull request.
 - `url`: the event's own URL. For a comment or a review it is the comment's or
   review's URL; for a push it is the newest commit's URL; for a check run it is
   the check run's or the pull request's URL; for a PagerDuty event it is the
-  incident's URL; for an A2A event it is the context's URN; for
-  `schedule.fired` it is the schedule's URL; for the other
+  incident's URL; for `schedule.fired` it is the schedule's URL; for the other
   types it is the issue's or pull request's URL.
 
 Each type adds others. An attribute can hold several values, such as every user
@@ -442,40 +439,6 @@ carries, for the agent but not for conditions, the incident's `number`, `title`,
 A note doesn't carry its incident's service, team or urgency. The event also
 carries the incident's `title`, for the agent.
 
-## A2A
-
-Source `a2a`: messages and cancels from clients of an agent published over
-[A2A](/integrations/a2a/). They have no author, so both types are
-[public](/concepts/agents/#members-and-public): a trigger or a link kind's event
-type on them must be public. Only the triggers of the agent the client called
-match them; any task with a link to the context can receive them. Their
-details carry the A2A task's `a2a_task_id` and the `context_id`, for the agent.
-
-### `message`
-
-**A2A: Message.** A client sent a message, starting a new A2A task or
-continuing one. Its description is `A2A message`.
-
-| Attribute | Label | Value |
-| --- | --- | --- |
-| `body` | Message | The message's text, its text parts joined with blank lines. |
-| `url` | Context URN | The context's URN, `urn:gritz:a2a:context:<contextId>`. |
-
-### `cancel`
-
-**A2A: Cancel.** A client cancelled an A2A task. Its description is
-`A2A cancel`, and its text tells the agent to stop working on the A2A task.
-Don't put a trigger on it: see [Publish an agent](/integrations/a2a/#1-publish-an-agent).
-
-| Attribute | Label | Value |
-| --- | --- | --- |
-| `url` | Context URN | The URN of the cancelled A2A task's context, `urn:gritz:a2a:context:<contextId>`. |
-
-gritz also writes `unreported` events to a task whose run ended without
-reporting on an A2A task; see
-[When the agent stops without reporting](/integrations/a2a/#when-the-agent-stops-without-reporting).
-No trigger or link kind can select them.
-
 ## gritz
 
 Source `gritz`: events gritz emits about its own resources. They come from gritz
@@ -509,7 +472,6 @@ but is never delivered to a subscribed task.
 | `github.workflow_run` | A GitHub Actions workflow run, `https://github.com/{owner}/{repo}/actions/runs/{id}` | `check_run_completed` |
 | `jira.issue` | A Jira issue, `https://{site}.atlassian.net/browse/{KEY}` | every Jira type |
 | `pagerduty.incident` | A PagerDuty incident, `https://{subdomain}.pagerduty.com/incidents/{ID}` or `https://{subdomain}.eu.pagerduty.com/incidents/{ID}` | every PagerDuty type |
-| `a2a.context` | An A2A context, `urn:gritz:a2a:context:{contextId}`, where the context ID is 1 to 128 letters, digits, `.`, `_` or `-` | `message`, `cancel` |
 | `gritz.schedule` | One of the organisation's [schedules](/concepts/schedules/), `gritz://schedule/{id}` | `schedule.fired` |
 | `custom.url` | A custom event's URL, exactly as sent | the [custom types](/integrations/custom-events/) that declare it |
 
