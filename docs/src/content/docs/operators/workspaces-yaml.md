@@ -394,11 +394,9 @@ part of `agent` and stay as they are.
 
 ## `capabilities`
 
-Capabilities let a task's token do more than read and update its own task:
+Capabilities let a task's token do more than read and update its own task. The
+only one a workspace can declare is:
 
-- `a2a`: lets the task report on the A2A tasks it serves, and gives the agent
-  the [`update_a2a_task`](/using/agent-tools/#update_a2a_task) tool. Workspaces
-  of agents published over [A2A](/integrations/a2a/) need it.
 - `github_token`: meant to let the task get GitHub App installation tokens for
   its organisation. The runner accepts it and the agent gets a
   [`get_github_token`](/using/agent-tools/#get_github_token) tool, but the

@@ -94,8 +94,9 @@ task records with it, such as renaming itself, shows on the timeline as done by
 the task.
 
 A workspace can ask for more permissions for its tasks' tokens with
-[capabilities](/operators/workspaces-yaml/#capabilities): `a2a` to report on the
-[A2A](/integrations/a2a/) tasks they serve, and `github_token` to get GitHub
-tokens through the organisation's GitHub App. The server doesn't issue
+[capabilities](/operators/workspaces-yaml/#capabilities): `github_token` to get
+GitHub tokens through the organisation's GitHub App. The server doesn't issue
 these tokens yet, so agents get GitHub access from a token in their workspace's
-`secrets:` instead, such as `GH_TOKEN`.
+`secrets:` instead, such as `GH_TOKEN`. The tokens of an agent
+[published over A2A](/integrations/a2a/) can also report on the A2A tasks their
+task serves.

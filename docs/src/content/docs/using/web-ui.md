@@ -1,6 +1,6 @@
 ---
 title: Web UI
-description: A tour of the gritz Web UI, the task list and task page, agents and their schedules, events, workspaces, members, keys and settings.
+description: A tour of the gritz Web UI, the task list and task page, agents and their schedules, A2A tasks, events, workspaces, members, keys and settings.
 sidebar:
   order: 1
 ---
@@ -38,7 +38,10 @@ The sidebar on the left holds the task's status, its agent, name, ID, runner and
 workspace, its three views, its created and updated times, its variables, the
 links it **Follows** with their [kind and claim](/concepts/agents/#link-kinds),
 and its actions. A link the agent [disabled](/using/agent-tools/#disable_link)
-is greyed out and marked **disabled**, with when in its tooltip.
+is greyed out and marked **disabled**, with when in its tooltip. When the task
+serves [A2A](/integrations/a2a/) clients, an **A2A tasks** section under
+**Follows** lists those A2A tasks, each with its state and status message, and
+links to their [pages](#a2a-tasks).
 
 - **Archive** or **Unarchive**. When an auto-archive delay is counting down, the
   time left shows next to it.
@@ -59,6 +62,12 @@ trigger that created the task), events from GitHub, Jira, custom sources and
 schedules, the agent's replies under the agent's name, links it created or
 disabled, and status changes with who caused them. It opens at the
 latest entry and loads older ones as you scroll up.
+
+For an agent published over [A2A](/integrations/a2a/), the timeline also shows
+the client's messages under **A2A client**, the agent's reports under
+**`<agent>` → A2A client** with the state it reported, and **A2A event** entries
+for a cancel, a reminder to report, and an A2A task that gritz failed. Each
+links to its [A2A task](#a2a-tasks).
 
 The box at the bottom sends a message: Enter sends it, Shift+Enter adds a
 new line. An archived task has no box. A finished task starts again with it; a running task picks it up when
@@ -97,7 +106,7 @@ An agent's page is its form, with **Run**, **Test event** and **⋯** at the top
 with a copy of this one, named `<name> (copy)`; the copy is created only when
 you save it. Click the agent's monogram to pick its colour, and an emoji to
 show in place of its initials; every monogram of the agent shows them. The form
-has four sections:
+has five sections:
 
 - **Template**: name, runner, workspace, variables,
   [features](/concepts/agents/#the-template), prompt and auto-archive delay.
@@ -116,12 +125,32 @@ has four sections:
   every new task is linked to, or for a **gritz: Schedule** kind a pick of the
   agent's schedules. A switched-on event type has its conditions, **Public**
   and **Wake**.
+- **A2A**: the **Publish over A2A** switch, which
+  [publishes the agent](/integrations/a2a/#1-publish-an-agent) to A2A clients.
+  Once it is saved on, the section shows the agent's **Agent card URL**, with a
+  copy button.
 
 The bar at the bottom saves the agent, or discards the changes.
 
 **Test event**, on the **Agents** page, the **Events** page or an agent's page,
 composes an event and shows what each agent would do with it, or fires it. See
 [Testing with a test event](/concepts/agents/#testing-with-a-test-event).
+
+## A2A tasks
+
+**A2A** lists the organisation's [A2A tasks](/integrations/a2a/), newest first:
+each one's title, the first line of its client's first message, with its latest
+status message beneath, its state, its agent, the gritz task working on it and
+when it was last updated. Click a row to open the A2A task's page, which shows
+the client's whole first message, its state and status message, how many
+[reminders](/integrations/a2a/#when-the-agent-stops-without-reporting) the
+agent has had, its context ID, its agent and its gritz task. Both pages refresh
+every few seconds.
+
+While the A2A task is open, its page has a **Cancel** button. It cancels the A2A
+task as the client's `CancelTask` does: the client sees it canceled, and the
+gritz task carries on and learns of the cancel when its next run starts. See
+[`CancelTask`](/integrations/a2a/#canceltask).
 
 ## Events
 

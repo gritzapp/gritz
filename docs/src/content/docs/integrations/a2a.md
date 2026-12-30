@@ -1,6 +1,6 @@
 ---
 title: A2A
-description: Publish a gritz agent to A2A clients, so another agent or platform can hand it work over the Agent2Agent protocol and poll the outcome; the agent setup, the endpoint and agent card, and what happens to an A2A task as its gritz task runs.
+description: Publish a gritz agent to A2A clients, so another agent or platform can hand it work over the Agent2Agent protocol and poll the outcome; the agent setting, the endpoint and agent card, which task each message reaches, and what happens to an A2A task as its gritz task runs.
 sidebar:
   order: 6
 ---
@@ -12,118 +12,64 @@ coding agent uses may change in ways that break existing clients and agents.
 
 gritz can serve an [agent](/concepts/agents/) over
 [A2A](https://a2a-protocol.org) (Agent2Agent) 1.0, so another agent or platform
-can hand it work and poll until it is done. Each A2A message reaches gritz as an
-event, and the agent's triggers and link kinds decide which task gets it, as
-they do for GitHub or Jira events.
+can hand it work and poll until it is done. A client's messages go straight to
+the agent's tasks: the agent's triggers and link kinds play no part.
 
 An A2A task and a gritz task are different things:
 
 | A2A | gritz |
 | --- | --- |
-| Agent | A gritz agent with a trigger on **A2A: Message**. |
-| Context (`contextId`) | A gritz task with a link to the context, `urn:gritz:a2a:context:<contextId>`. Every message in the context reaches that task. |
-| Task (`id`) | An **A2A task**: one unit of work in a context, with its own state. The gritz task's coding agent reports on it. |
-| Message | An `a2a` `message` event on the gritz task. |
+| Agent | A gritz agent with **Publish over A2A** on. |
+| Context (`contextId`) | A conversation with one agent. Its A2A tasks go to the same gritz task while that task isn't archived. |
+| Task (`id`) | An **A2A task**: one unit of work in a context, with its own state. One gritz task works on it, and its coding agent reports on it. |
+| Message | A message from the **A2A client** on the gritz task. |
 | `CancelTask` | An `a2a` `cancel` event on the gritz task. |
 
 A gritz task lives through many messages and runs, and finishes each time a run
 ends. An A2A task ends once: when the coding agent says it is done, failed or
 needs input, its state changes, and the client reads it with `GetTask`. A gritz
-task can serve several A2A tasks of its context, one per message, and one A2A
-task can span several runs, such as one that opens a pull request and finishes
-when it merges.
+task can serve several A2A tasks of its context, one per message that starts
+one, and one A2A task can span several runs, such as one that opens a pull
+request and finishes when it merges.
 
 ## 1. Publish an agent
 
-An agent is published over A2A when it has a trigger on **A2A: Message**. Set it
-up so that the first message of a context creates a task, and every later
-message of the context reaches the same task.
+Open the agent on the **Agents** page, or add one with **+ Agent**, and turn on
+**Publish over A2A** in its **A2A** section. Then:
 
-Open **Agents** and add an agent with **+ Agent**, with a runner and a workspace
-that has the [`a2a` capability](#2-give-the-workspace-the-a2a-capability). Then:
-
-- **Link kinds**: add one with the link type **A2A: Context**, the kind `a2a`
-  and the claim `a2a`. Check `A2A: Message` with **Wake** on, and
-  `A2A: Cancel` with **Wake** off. **Public** is on for both and can't be turned
-  off.
-- **Triggers**: add one with:
-  - **Event type**: `A2A: Message`.
-  - **Link**: `a2a`, the link kind above.
-  - **Yield to claims**: `a2a`.
-  - **Public**: on, and can't be turned off.
-  - **Prompt**: tell the coding agent it is serving an A2A client, such as
-    "You are serving an A2A client. Each a2a event names an A2A task in its
-    details. Before you stop, report every A2A task with update_a2a_task."
+- **Prompt**: the first message of every task A2A creates, before the client's
+  message. Tell the coding agent it is serving an A2A client, such as "You are
+  serving an A2A client. Each of its messages names an A2A task in its details.
+  Before you stop, report every A2A task with update_a2a_task."
 - **Auto-archive**: longer than the agent's tasks may wait for something, or
   never. See [Archiving](#failing-cancelling-and-archiving-the-gritz-task).
 
-With the [MCP tools](/integrations/mcp/#agents), the same agent's triggers and
-link kinds are:
+Save it, and the section shows the agent's **Agent card URL**, which you give to
+clients. The agent's triggers, link kinds and schedules keep working as usual,
+and its tasks all get the [`update_a2a_task`](/using/agent-tools/#update_a2a_task)
+tool, whatever created them.
+
+With the [MCP tools](/integrations/mcp/#agents), `put_agent` takes the same
+setting as `a2a`:
 
 ```json
 {
-  "triggers": [
-    {
-      "source": "a2a",
-      "type": "message",
-      "public": true,
-      "link": "a2a",
-      "yield_to": ["a2a"],
-      "prompt": "You are serving an A2A client. Each a2a event names an A2A task in its details. Before you stop, report every A2A task with update_a2a_task."
-    }
-  ],
-  "links": [
-    {
-      "type": "a2a.context",
-      "kind": "a2a",
-      "claim": "a2a",
-      "description": "The A2A context this task serves.",
-      "events": [
-        {"type": "message", "public": true, "wake": true},
-        {"type": "cancel", "public": true}
-      ]
-    }
-  ]
+  "name": "fixer",
+  "runner": "default",
+  "workspace": "fixer",
+  "prompt": "You are serving an A2A client. Each of its messages names an A2A task in its details. Before you stop, report every A2A task with update_a2a_task.",
+  "auto_archive": "0s",
+  "a2a": true
 }
 ```
 
-gritz only checks that the A2A types are public. An agent set up otherwise is
-saved, and works differently:
+Turning the setting off unpublishes the agent: its card and endpoint answer
+`404`, and its tasks' later runs don't get `update_a2a_task`. Turn it off once
+the agent's A2A tasks are finished: one still open can no longer be reported
+on, and fails after the [stop check](#when-the-agent-stops-without-reporting)'s
+reminders.
 
-- **The trigger's link and yield.** Without them, every message creates a new
-  gritz task, and the context's earlier task never hears of it.
-- **Wake on `message`.** Without it, a follow-up message is added to the task
-  but waits until something else wakes the task.
-- **No wake on `cancel`.** A cancel needs no run: the coding agent reads it the
-  next time the task runs for another reason.
-- **No trigger on A2A: Cancel.** A cancel is routed like a message, so a trigger
-  on it would create a task for a cancel when no task holds the context.
-- **The same claim on every A2A: Context kind** in the organisation, such as
-  `a2a`, so every published agent's trigger yields to whichever task already
-  serves the context.
-
-Messages to an agent are matched only against that agent's triggers: another
-agent's A2A: Message trigger never creates a task for them. They are delivered
-to every task with a link to the context, whatever its agent.
-
-## 2. Give the workspace the `a2a` capability
-
-The coding agent reports on A2A tasks with the
-[`update_a2a_task`](/using/agent-tools/#update_a2a_task) tool, which tasks get
-only when their workspace lists the `a2a`
-[capability](/operators/workspaces-yaml/#capabilities):
-
-```yaml
-workspaces:
-  fixer:
-    capabilities:
-      - a2a
-```
-
-Without it, the agent can't report, and every A2A task it is given fails after
-the [stop check](#when-the-agent-stops-without-reporting)'s reminders.
-
-## 3. Connect a client
+## 2. Connect a client
 
 Give the client the agent card's URL:
 
@@ -139,9 +85,10 @@ its `supportedInterfaces` gives the JSON-RPC endpoint the client calls:
 POST https://gritz.dev/a2a/<org-id>/<agent-id>
 ```
 
-Both return `404` for an agent that isn't published: an unknown or deleted
-agent, one without an A2A: Message trigger, or one in another organisation than
-the caller's.
+The agent's page shows this URL as its **Agent card URL** once
+**Publish over A2A** is saved on. Both return `404` for an agent that isn't
+published: an unknown or deleted agent, one with **Publish over A2A** off, or
+one in another organisation than the caller's.
 
 The card carries the agent's name, and offers two ways to authenticate:
 
@@ -202,22 +149,19 @@ curl https://gritz.dev/a2a/12/34 \
 - `contextId` is optional. Without one, gritz makes one up and returns it. One
   you give must be 1 to 128 letters, digits, `.`, `_` or `-`.
 - Only `text` parts are accepted. Several are joined with blank lines into the
-  event's text.
-- The message reaches the context's task, or creates one through the agent's
-  trigger, before the response is sent. When it reaches no task, for example
-  because the trigger's conditions don't hold, the new A2A task is `failed`
-  at once, with the status message `no gritz task accepted the message`.
+  message's text.
+- The message reaches the context's task, or creates one, before the response
+  is sent. See [Which task a message reaches](#which-task-a-message-reaches).
 
 `SendMessage` returns at once, in `TASK_STATE_WORKING`, whatever the client asks
 for: poll `GetTask` for the outcome. A retried request whose first attempt
 succeeded starts a second A2A task: `messageId` isn't checked for repeats.
 
 A message with the `taskId` of an open A2A task continues it, such as to answer
-the agent's question. It reaches the context's task the same way, and the A2A
-task goes back to `working` with its status message cleared. The `contextId` can
-be left out; if given, it must be the A2A task's. A message to a finished A2A
-task is refused with `-32004`, and one that reaches no task with `-32603`,
-without changing anything.
+the agent's question. It reaches the gritz task working on the A2A task, and the
+A2A task goes back to `working` with its status message cleared. The
+`contextId` can be left out; if given, it must be the A2A task's. A message to a
+finished A2A task is refused with `-32004`, without changing anything.
 
 ### `GetTask`
 
@@ -260,12 +204,14 @@ A2A task is found only under the agent it was sent to.
 {"jsonrpc": "2.0", "id": 3, "method": "CancelTask", "params": {"id": "f14e1b8c-faf5-4cca-8ba5-f016db5a67f4"}}
 ```
 
-moves the A2A task to `canceled` at once, and sends a `cancel` event to the
-context's task. The gritz task isn't stopped: a run in progress carries on, and
-the coding agent reads the cancel when the task next runs. Its
-`update_a2a_task` on a canceled A2A task fails. A cancel that reaches no task
-still cancels the A2A task. Cancelling a finished A2A task is refused with
-`-32002`.
+moves the A2A task to `canceled` at once, and adds a `cancel` event to the
+gritz task working on it. The gritz task isn't stopped or woken: a run in
+progress carries on, and the coding agent reads the cancel when the task next
+runs. Its `update_a2a_task` on a canceled A2A task fails. Cancelling a finished
+A2A task is refused with `-32002`.
+
+A member can cancel an open A2A task the same way with **Cancel** on its page in
+the Web UI; see [Following A2A tasks](#following-a2a-tasks).
 
 ### Permissions
 
@@ -281,39 +227,45 @@ HTTP `403`. An organisation's API keys and its members' OAuth tokens have both.
 | `TASK_STATE_INPUT_REQUIRED` | no | The coding agent, asking the client something. Its status message is the question. |
 | `TASK_STATE_COMPLETED` | yes | The coding agent. Its status message is the result. |
 | `TASK_STATE_REJECTED` | yes | The coding agent, declining the work. |
-| `TASK_STATE_FAILED` | yes | The coding agent; gritz, when the message reached no task, the agent [stopped without reporting](#when-the-agent-stops-without-reporting), or the gritz task [failed or was archived](#failing-cancelling-and-archiving-the-gritz-task). |
-| `TASK_STATE_CANCELED` | yes | The client's `CancelTask`, and nothing else. |
+| `TASK_STATE_FAILED` | yes | The coding agent; gritz, when the agent [stopped without reporting](#when-the-agent-stops-without-reporting), or the gritz task [failed or was archived](#failing-cancelling-and-archiving-the-gritz-task). |
+| `TASK_STATE_CANCELED` | yes | The client's `CancelTask`, or a member's **Cancel** in the Web UI. |
 
 A finished A2A task never changes again. Sandboxes starting and stopping don't
 move an A2A task, so none is ever `submitted`, and none is `auth-required`.
 
+## Which task a message reaches
+
+Every message from a client wakes the gritz task it reaches. A running task
+picks it up when its current run ends; a finished or cancelled one starts
+again.
+
+- **A message that continues an A2A task**, with its `taskId`, goes to the
+  gritz task working on that A2A task.
+- **A message that starts an A2A task** goes to the gritz task already handling
+  its context: the one working on the context's newest A2A task, unless that
+  task is archived.
+- **Any other message**, the first of a context or the first after its task was
+  archived, creates a task of the agent. The task starts with the agent's
+  prompt, followed by the client's message.
+
+Contexts belong to one agent: the same `contextId` sent to two agents names two
+separate contexts, each with its own task. Two first messages of a new context
+sent at once still reach one task.
+
 ## What the coding agent sees
 
-Each message and cancel arrives on the gritz task as an `a2a` event, shown on
-its timeline and in the coding agent's prompt like any other event, with the
-A2A task's `a2a_task_id` and the `context_id` in its details. The coding agent
-reports on each A2A task with
-[`update_a2a_task`](/using/agent-tools/#update_a2a_task): `completed`, `failed`,
-`rejected` or `input-required`, or `waiting`, each with a message for the
-client.
+Each client message arrives on the gritz task as a message from the A2A client,
+shown on its timeline and in the coding agent's prompt with the A2A task's
+`a2a_task_id` and the `context_id` in its details. A cancel arrives as an `a2a`
+`cancel` event with the same details. The coding agent reports on each A2A task
+with [`update_a2a_task`](/using/agent-tools/#update_a2a_task): `completed`,
+`failed`, `rejected` or `input-required`, or `waiting`, each with a message for
+the client. Each report shows on the task's timeline.
 
-Each open A2A task has one gritz task responsible for it: the task the message
-created, or else the one it was delivered to, the oldest when several tasks
-hold a link to the context. A task may report on an A2A task when it is
-responsible for it or holds an enabled link to its context, and reporting makes
-it the responsible task. Only the responsible task is restarted for an A2A task,
-or fails it, as described below. A task that
-[disables](/using/agent-tools/#disable_link) its context link stops receiving
-the context's messages and releases its claim, so the next message creates a new
-task, but it stays responsible for the A2A tasks it had: it should report on
-them first.
-
-A task created another way, such as by hand or from a schedule, can join a
-context with [`create_link`](/using/agent-tools/#create_link) and an A2A: Context
-kind of its agent, given the URL `urn:gritz:a2a:context:<contextId>`. A client
-can then send messages to that context. An A2A: Context kind's
-[autolinks](/concepts/agents/#autolinks) link every task of the agent to the
-contexts they list.
+Each A2A task has one gritz task working on it, the one its first message
+reached, and it never moves to another. Only that task can report on it, is
+restarted for it, or fails it, as described below. A task created another way,
+such as by hand, by a trigger or from a schedule, serves no A2A task.
 
 ### Waiting
 
@@ -329,9 +281,9 @@ such as a pull request link from [`create_link`](/using/agent-tools/#create_link
 
 ### When the agent stops without reporting
 
-When a run of the gritz task ends normally and an A2A task it is responsible
-for is still `working` with no wait declared in that run, gritz starts the task
-again at once. The new run gets an `a2a` `unreported` event for that A2A task:
+When a run of the gritz task ends normally and an A2A task it works on is still
+`working` with no wait declared in that run, gritz starts the task again at
+once. The new run gets an `a2a` `unreported` event for that A2A task:
 "Your run ended without reporting on this A2A task (reminder 1 of 2)". The
 restarted run also gets an event for each A2A task the ended run declared a wait
 on, saying its wait lapsed and must be declared again.
@@ -362,8 +314,28 @@ What happens to the gritz task decides what happens to its open A2A tasks,
   reopen them. Auto-archive counts from the task's last change, so a task
   waiting for something longer than its delay fails its A2A tasks: set the
   agent's delay longer than its tasks wait, or leave it at never.
-- **The gritz task is cancelled**: they stay open. Restarting the task lets the
-  coding agent carry on, and its next run is checked as usual.
+- **The gritz task is cancelled**: they stay open. Restarting the task, or a
+  client's next message to it, lets the coding agent carry on, and its next run
+  is checked as usual.
+
+Each A2A task gritz fails, here or after the
+[stop check](#when-the-agent-stops-without-reporting)'s reminders, is recorded
+on the gritz task as an `a2a` `failed` event. It doesn't wake the task: the
+coding agent reads it if the task runs again.
+
+## Following A2A tasks
+
+The **A2A** page of the [Web UI](/using/web-ui/#a2a-tasks) lists the
+organisation's A2A tasks, newest first, each titled by its client's first
+message, with its state, agent and gritz task. An A2A task's page shows its
+state and status message, its whole first message, its context ID and how many
+reminders the agent has had. While the A2A task is open, **Cancel** cancels it
+as the client's [`CancelTask`](#canceltask) does: the gritz task carries on.
+
+On a gritz task's page, the **A2A tasks** section of the sidebar lists the A2A
+tasks it works on, and the timeline shows the client's messages, the agent's
+reports with the state they set, and the cancels, reminders and failures, each
+linked to its A2A task.
 
 ## Not supported
 
@@ -394,5 +366,5 @@ as `TASK_NOT_FOUND`, and the domain `a2a-protocol.org`.
 | `-32005` | A part that isn't text. |
 | `-32009` | No `A2A-Version: 1.0` header. |
 | `-32602` | A message without parts or `messageId`, with a role other than `ROLE_USER`, a malformed `contextId`, or a `contextId` that isn't its A2A task's. |
-| `-32603` | A follow-up message that reached no task, or an internal error. Nothing was changed. |
+| `-32603` | An internal error. Nothing was changed. |
 | `-32700`, `-32600`, `-32601` | The standard JSON-RPC errors: a body that isn't JSON, a request that isn't JSON-RPC 2.0, an unknown method. |
