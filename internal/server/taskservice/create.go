@@ -26,7 +26,7 @@ type CreateParams struct {
 	// autolinks. Create sets their task and IDs.
 	Links []*model.Link
 	// Messages seed the task's stream, each written with the creating Actor's
-	// actor.
+	// actor or its own.
 	Messages []Message
 	// ChannelMessage, when set, builds the created task's channel message in
 	// place of the default "Task N created on runner/workspace." line.
@@ -99,11 +99,15 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	// Unless this is a draft, the task already starts via its start command;
 	// message events always wake.
 	for _, m := range p.Messages {
+		actor := a.Actor
+		if m.Actor != nil {
+			actor = *m.Actor
+		}
 		if err := st.CreateEvent(ctx, tx.sql, &model.Event{
 			TaskID:  task.ID,
 			OrgID:   task.OrgID,
 			Wake:    true,
-			Payload: &model.MessagePayload{Text: m.Text, Actor: a.Actor, Details: m.Details},
+			Payload: &model.MessagePayload{Text: m.Text, Actor: actor, Details: m.Details},
 		}); err != nil {
 			return nil, err
 		}

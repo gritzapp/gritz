@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"connectrpc.com/connect"
 	"github.com/gritzapp/gritz/internal/auth/agentauth"
@@ -31,20 +32,21 @@ func (s *Server) CreateTaskToken(ctx context.Context, req *gritzv1.CreateTaskTok
 	return &gritzv1.CreateTaskTokenResponse{Token: token}, nil
 }
 
-// mintTaskToken is CreateTaskToken. It also returns the task, and whether
-// its agent has A2A on, which the token's scopes reflect. Its errors are
-// connect errors.
-func (s *Server) mintTaskToken(ctx context.Context, taskID int64, capabilities []string) (string, *model.Task, bool, error) {
+// mintTaskToken is CreateTaskToken. It adds CapabilityA2A to the requested
+// capabilities when the task's agent has A2A on, and also returns the task
+// and the capabilities the token was minted with. Its errors are connect
+// errors.
+func (s *Server) mintTaskToken(ctx context.Context, taskID int64, capabilities []string) (string, *model.Task, []string, error) {
 	caller := apiauth.MustCaller(ctx)
 	if !caller.Scopes.Allow(authscope.OpTaskTokenCreate) {
-		return "", nil, false, connect.NewError(connect.CodePermissionDenied, errors.New("cannot mint task tokens"))
+		return "", nil, nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot mint task tokens"))
 	}
 	// Reject an unrecognized capability outright rather than silently dropping it:
 	// the runner and server must agree on the flag set, so an unknown flag is a bug
 	// to surface, not a grant to discard.
 	for _, c := range capabilities {
 		if !agentauth.ValidCapability(c) {
-			return "", nil, false, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid capability: %q", c))
+			return "", nil, nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid capability: %q", c))
 		}
 	}
 	// Tenancy: the task must belong to the caller's org. An org-scoped read also
@@ -52,25 +54,30 @@ func (s *Server) mintTaskToken(ctx context.Context, taskID int64, capabilities [
 	task, err := s.store.GetTask(ctx, nil, taskID, caller.OrgID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", nil, false, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", taskID))
+			return "", nil, nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %d not found", taskID))
 		}
-		return "", nil, false, connect.NewError(connect.CodeInternal, err)
+		return "", nil, nil, connect.NewError(connect.CodeInternal, err)
 	}
+	// The agent's A2A setting is the only grant of CapabilityA2A, which
+	// ValidCapability refused in the request.
 	a2a, err := s.store.AgentA2A(ctx, nil, task.OrgID, task.AgentID)
 	if err != nil {
-		return "", nil, false, connect.NewError(connect.CodeInternal, fmt.Errorf("agent %d: %w", task.AgentID, err))
+		return "", nil, nil, connect.NewError(connect.CodeInternal, fmt.Errorf("agent %d: %w", task.AgentID, err))
+	}
+	if a2a {
+		capabilities = append(slices.Clone(capabilities), agentauth.CapabilityA2A)
 	}
 	// The runner cannot widen the sandbox: the task identity and its agent's
-	// settings come from the rows, only the capability flags from the request.
+	// settings come from the rows, only the workspace's capability flags from
+	// the request.
 	scopes := agentauth.Scopes(agentauth.ScopeOptions{
 		TaskID:       task.ID,
 		Capabilities: capabilities,
-		A2A:          a2a,
 	})
 	token, err := apiauth.SignAppToken(s.appKey, apiauth.NewTaskTokenClaims(task.OrgID, task.ID, scopes))
 	if err != nil {
-		return "", nil, false, connect.NewError(connect.CodeInternal, err)
+		return "", nil, nil, connect.NewError(connect.CodeInternal, err)
 	}
 	s.log.InfoContext(ctx, "task token minted")
-	return token, task, a2a, nil
+	return token, task, capabilities, nil
 }

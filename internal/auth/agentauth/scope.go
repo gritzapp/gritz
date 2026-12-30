@@ -6,20 +6,18 @@ import (
 	"github.com/gritzapp/gritz/internal/auth/authscope"
 )
 
-// ScopeOptions describes the task identity, workspace capabilities and agent
-// settings a token's scopes are minted from.
+// ScopeOptions describes the task identity and workspace capabilities a token's
+// scopes are minted from.
 type ScopeOptions struct {
 	TaskID       int64
 	Capabilities []string
-	// A2A is whether the task's agent has A2A on.
-	A2A bool
 }
 
-// Scopes builds the scopes granted to a task token from the task's identity,
-// the workspace's enabled capabilities (CapabilityGitHubToken) and its
-// agent's A2A setting. Every task always gets read and write on its own id;
-// the github-token capability adds github_token.create, and A2A
-// a2a_task.update on its own id.
+// Scopes builds the scopes granted to a task token from the task's identity and
+// its capabilities (CapabilityGitHubToken, CapabilityA2A).
+// Every task always gets read and write on its own id; the github-token
+// capability adds github_token.create, and the a2a capability a2a_task.update
+// on its own id.
 //
 // Every task scope additionally constrains task.archived:"false", which is what
 // makes archiving a task revoke its token: an archived task's row carries
@@ -36,7 +34,7 @@ func Scopes(opts ScopeOptions) authscope.Scopes {
 	if slices.Contains(opts.Capabilities, CapabilityGitHubToken) {
 		scopes = append(scopes, authscope.New(authscope.OpGitHubTokenCreate))
 	}
-	if opts.A2A {
+	if slices.Contains(opts.Capabilities, CapabilityA2A) {
 		scopes = append(scopes, authscope.New(authscope.OpA2ATaskUpdate, authscope.WithTaskID(opts.TaskID), authscope.WithTaskArchived(false)))
 	}
 	return scopes

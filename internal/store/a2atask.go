@@ -62,8 +62,9 @@ func (s *Store) GetA2ATaskForUpdate(ctx context.Context, tx pgx.Tx, id uuid.UUID
 	return toModelA2ATask(row)
 }
 
-// UpdateA2ATask writes t's state, status message, wait and stop-check count, and sets its UpdatedAt to the stored row's. It returns
-// pgx.ErrNoRows when no a2atask has t's ID.
+// UpdateA2ATask writes t's state, status message, wait and stop-check count,
+// and sets its UpdatedAt to the stored row's. It returns pgx.ErrNoRows when no
+// a2atask has t's ID.
 func (s *Store) UpdateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) error {
 	updatedAt, err := s.q(tx).UpdateA2ATask(ctx, sqlc.UpdateA2ATaskParams{
 		ID:              t.ID.String(),

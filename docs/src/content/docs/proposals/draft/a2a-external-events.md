@@ -31,7 +31,7 @@ publishes it, and `a2aservice` picks the gritz task for each message from the
 a2atasks the agent already has, then creates, messages or wakes it through
 `taskservice`. Outside the new `a2aservice` and `a2aserver` packages the
 additions are the agent setting, one actor kind, one RPC, one agent tool, the
-run-spec flag that gates it, and one hook in the task service, called when a
+capability the setting grants, and one hook in the task service, called when a
 run completes and when a task fails or is archived.
 
 This proposal is the server half only. gritz acting as an A2A client is a
@@ -227,7 +227,9 @@ user's:
 The agent's prompt renders a message's details as the JSON block it already
 prints for an external event's, so the agent reads the a2atask's ID next to
 the text. A gritz task A2A creates starts with the agent's `prompt`, if it has
-one, then the client's message, both written with the `a2a` actor.
+one, then the client's message. The task's creation and the prompt are the
+router's, as on the tasks triggers create, since the prompt is the operator's
+instructions; only the client's message is written with the `a2a` actor.
 
 **Routing is `a2aservice`'s own.** Each request runs in one
 `taskservice.InTx`, which writes the a2atask's row and the gritz task's change
@@ -290,15 +292,21 @@ An a2atask in another org or of another agent than the path's returns `-32001`.
 
 ### Agent side
 
-The agent's `a2a` setting gates both additions, for every task of the agent.
-There is no workspace capability for it.
+The agent's `a2a` setting gates both additions, for every task of the agent,
+through a capability, `a2a`, as `github_token` gates `get_github_token`. Only
+the setting grants it:
 
-- `GetRunSpecInputs` reads the setting of the task's agent. With it on, the
-  task token it mints gets `a2a_task.update`, constrained to the task's ID and
-  `task.archived:"false"` like the task scopes, and its response sets `a2a`.
-  `CreateTaskToken` mints the same token.
-- The runner passes the flag to the injected `gritz` MCP server as `--a2a`,
-  and `agentmcp` registers `update_a2a_task` only with it.
+- `agentauth.CapabilityA2A = "a2a"`. `ValidCapability` refuses it, so a
+  workspace can't declare it in its `capabilities:`, and a caller of
+  `GetRunSpecInputs` or `CreateTaskToken` can't request it.
+- When the task's agent has the setting on, the server adds `a2a` to the
+  requested capabilities before it mints the task token, in both RPCs.
+  `agentauth.Scopes` adds `a2a_task.update` with it, constrained to the
+  task's ID and `task.archived:"false"` like the task scopes.
+- `GetRunSpecInputsResponse.capabilities` returns the capabilities the token
+  was minted with. The runner passes them to the injected `gritz` MCP server
+  with its `--capability` flags, in place of the workspace's, and `agentmcp`
+  registers `update_a2a_task` only when they include `a2a`.
 
 The MCP server's arguments and token are written once per sandbox, so a task
 keeps what the setting was when its sandbox was created. That is enough: A2A
@@ -693,7 +701,7 @@ type Agent struct {
 
 const ActorKindA2A = "a2a" // new, labelled "A2A client"
 
-// A2AActor is the actor of an A2A client's messages, and of the tasks they create.
+// A2AActor is the actor of an A2A client's messages.
 var A2AActor = Actor{Kind: ActorKindA2A} // new
 
 // A2ATaskState is an A2A task's state, named after A2A's TaskState.
@@ -801,6 +809,7 @@ func (tx *Tx) ApplyRunnerEvent(ctx context.Context, a Actor, ref Ref, ev *model.
 type Message struct {
 	// ...
 	Details map[string]string // new: written to the message event's details
+	Actor   *model.Actor      // new: when set, written in place of the creating actor; Create only
 }
 ```
 
@@ -935,12 +944,11 @@ type Params struct {
 ```go
 package agentauth // github.com/gritzapp/gritz/internal/auth/agentauth
 
-type ScopeOptions struct {
-	// ...
+// CapabilityA2A allows updating A2A tasks via the UpdateA2ATask RPC. Only the task's agent's A2A setting grants it: the server adds it when it mints the task's token.
+const CapabilityA2A = "a2a" // new
 
-	// A2A is whether the task's agent has A2A on: it adds a2a_task.update on the task's own id.
-	A2A bool // new
-}
+// ValidCapability reports whether capability is a capability a workspace may declare and a caller may request for a task's token. CapabilityA2A isn't. // changed
+func ValidCapability(capability string) bool
 ```
 
 ```go
@@ -953,8 +961,8 @@ var OpA2ATaskUpdate = []string{"a2a_task", "update"} // new
 ```go
 package agentmcp // github.com/gritzapp/gritz/internal/runner/agentmcp
 
-// NewServer returns the task's gritz MCP server. a2a is whether the task's agent has A2A on, from the run spec; with it, AddTools registers update_a2a_task.
-func NewServer(client gritzclient.Client, task *model.Task, capabilities []string, a2a bool) *Server // changed
+// AddTools registers update_a2a_task when the token's capabilities, from the run spec, include a2a.
+func (s *Server) AddTools(server *mcp.Server) // changed
 ```
 
 **How it fits:** the work is split between two packages, as `agentservice`
@@ -1084,16 +1092,17 @@ status message on the wire.
    agent's `a2a` setting and the migration converting existing agents;
    `a2aservice` routing through `a2a_tasks` under the agent and context's
    lock; client messages as `message` events from the `a2a` actor, with their
-   details in the prompt; the run-spec flag replacing the `a2a` capability;
-   and the removal of the `a2a.context` link type, the context URN, the
-   registered event types and the takeover. Steps 1–7 above describe what
+   details in the prompt; the `a2a` capability granted by the setting
+   instead of the workspace; and the removal of the `a2a.context` link type,
+   the context URN, the registered event types and the takeover. Steps 1–7 above describe what
    they delivered at the time; this section's design supersedes them where
    they differ. Depends on: (7). Verifiable by: e2e tests that a second
    a2atask in a context wakes the same gritz task, another agent's context
    of the same ID gets its own, an archived task's context gets a new one,
    and concurrent first messages in a context end on one gritz task; a store
    test that the context's task is locked and skips archived tasks;
-   `GetRunSpecInputs` returning the flag and a token that can update; the
+   `GetRunSpecInputs` returning the `a2a` capability and a token that can
+   update, and refusing a request for it; the
    migration run on agents with the old setup. The user docs follow in a
    separate change.
 

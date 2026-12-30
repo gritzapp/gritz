@@ -26,8 +26,8 @@ type specInput struct {
 	Token string
 	// Variables are the task's variables, from GetRunSpecInputs.
 	Variables map[string]string
-	// A2A is whether the task's agent has A2A on, from GetRunSpecInputs.
-	A2A bool
+	// Capabilities are the token's capabilities, from GetRunSpecInputs.
+	Capabilities []string
 	// BinaryPath is the gritz binary in the sandbox; see
 	// backend.Backend.BinaryPath.
 	BinaryPath string
@@ -55,11 +55,8 @@ func buildSpecs(in specInput) (*backend.Spec, *driverv1.RunSpec, error) {
 		"--workspace", c.Workspace,
 		"--token", in.Token,
 	}
-	for _, capability := range ws.Capabilities {
+	for _, capability := range in.Capabilities {
 		mcpArgs = append(mcpArgs, "--capability", capability)
-	}
-	if in.A2A {
-		mcpArgs = append(mcpArgs, "--a2a")
 	}
 	cfg.McpServers["gritz"] = agent.McpServer{
 		Type:    "stdio",

@@ -18,17 +18,15 @@ type Server struct {
 	client       gritzclient.Client
 	task         *model.Task
 	capabilities []string
-	a2a          bool
 }
 
-// NewServer returns the task's gritz MCP server. capabilities are the
-// workspace's, and a2a is whether the task's agent has A2A on.
-func NewServer(client gritzclient.Client, task *model.Task, capabilities []string, a2a bool) *Server {
+// NewServer returns the task's gritz MCP server. capabilities are its task
+// token's.
+func NewServer(client gritzclient.Client, task *model.Task, capabilities []string) *Server {
 	return &Server{
 		client:       client,
 		task:         task,
 		capabilities: capabilities,
-		a2a:          a2a,
 	}
 }
 
@@ -64,7 +62,7 @@ func (s *Server) AddTools(server *mcp.Server) {
 		}, s.getGitHubToken)
 	}
 
-	if s.a2a {
+	if s.hasCapability(agentauth.CapabilityA2A) {
 		mcp.AddTool(server, &mcp.Tool{
 			Name:        "update_a2a_task",
 			Description: updateA2ATaskDescription,

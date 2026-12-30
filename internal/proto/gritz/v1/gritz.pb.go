@@ -4829,10 +4829,10 @@ type GetRunSpecInputsResponse struct {
 	// The task's features, by name. The runner merges them onto the workspace
 	// in this order.
 	Features []string `protobuf:"bytes,3,rep,name=features,proto3" json:"features,omitempty"`
-	// Whether the task's agent has A2A on. The token then carries
-	// a2a_task.update, and the runner gives the injected gritz MCP server the
-	// update_a2a_task tool.
-	A2A           bool `protobuf:"varint,4,opt,name=a2a,proto3" json:"a2a,omitempty"`
+	// The capabilities the token was minted with: the requested ones, and
+	// "a2a" when the task's agent has A2A on. The runner gives them to the
+	// injected gritz MCP server.
+	Capabilities  []string `protobuf:"bytes,4,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4888,11 +4888,11 @@ func (x *GetRunSpecInputsResponse) GetFeatures() []string {
 	return nil
 }
 
-func (x *GetRunSpecInputsResponse) GetA2A() bool {
+func (x *GetRunSpecInputsResponse) GetCapabilities() []string {
 	if x != nil {
-		return x.A2A
+		return x.Capabilities
 	}
-	return false
+	return nil
 }
 
 // VariableDecl is a variable a workspace declares; see workspaces.yaml variables:.
@@ -9560,12 +9560,12 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x05token\x18\x01 \x01(\tR\x05token\"V\n" +
 	"\x17GetRunSpecInputsRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\"\n" +
-	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"\xed\x01\n" +
+	"\fcapabilities\x18\x02 \x03(\tR\fcapabilities\"\xff\x01\n" +
 	"\x18GetRunSpecInputsResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12O\n" +
 	"\tvariables\x18\x02 \x03(\v21.gritz.v1.GetRunSpecInputsResponse.VariablesEntryR\tvariables\x12\x1a\n" +
-	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x12\x10\n" +
-	"\x03a2a\x18\x04 \x01(\bR\x03a2a\x1a<\n" +
+	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x12\"\n" +
+	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"z\n" +

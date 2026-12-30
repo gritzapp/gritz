@@ -42,13 +42,14 @@ func TestGetRunSpecInputs(t *testing.T) {
 		Capabilities: []string{agentauth.CapabilityGitHubToken},
 	})
 
-	// Assert - the task's stored variables and features, its agent's A2A
-	// setting, and a token the task can call the API with, A2A tasks
-	// included: an unknown one is not found rather than denied.
+	// Assert - the task's stored variables and features, the requested
+	// capabilities with "a2a" for its agent's A2A setting, and a token the
+	// task can call the API with, A2A tasks included: an unknown one is not
+	// found rather than denied.
 	assert.NilError(t, err)
 	assert.DeepEqual(t, resp.Variables, map[string]string{"JIRA_ISSUE": "APP-142", "BRANCH": "main"})
 	assert.DeepEqual(t, resp.Features, []string{"jira", "github"})
-	assert.Assert(t, resp.A2A)
+	assert.DeepEqual(t, resp.Capabilities, []string{agentauth.CapabilityGitHubToken, agentauth.CapabilityA2A})
 	client := h.Server.Client(resp.Token)
 	_, err = client.GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: task.ID})
 	assert.NilError(t, err)
@@ -61,20 +62,33 @@ func TestGetRunSpecInputs(t *testing.T) {
 	assert.Equal(t, connect.CodeOf(err), connect.CodeNotFound, "err: %v", err)
 }
 
+// TestGetRunSpecInputs_InvalidCapability asserts an unknown capability is refused, and so is
+// "a2a", which only the task's agent's A2A setting grants.
 func TestGetRunSpecInputs_InvalidCapability(t *testing.T) {
 	t.Parallel()
-	// Arrange
 	h := harness.New(t, nil)
-	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Draft: true})
+	for _, capability := range []string{"bogus", agentauth.CapabilityA2A} {
+		t.Run(capability, func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+				Name:      "fixer",
+				Workspace: harness.DefaultWorkspace,
+				Runner:    harness.DefaultRunner,
+				A2A:       true,
+			}})
+			task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
 
-	// Act
-	_, err := h.Org.Client.GetRunSpecInputs(t.Context(), &gritzv1.GetRunSpecInputsRequest{
-		TaskId:       task.ID,
-		Capabilities: []string{"bogus"},
-	})
+			// Act
+			_, err := h.Org.Client.GetRunSpecInputs(t.Context(), &gritzv1.GetRunSpecInputsRequest{
+				TaskId:       task.ID,
+				Capabilities: []string{capability},
+			})
 
-	// Assert
-	assert.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+			// Assert
+			assert.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+		})
+	}
 }
 
 func TestGetRunSpecInputs_Denied(t *testing.T) {

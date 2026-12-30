@@ -92,9 +92,10 @@ func formatEventTime(ts *timestamppb.Timestamp) string {
 }
 
 // renderDetails marshals the opaque details map of an external event or a
-// message, such as an A2A client's, as one indented-JSON block. The map is source-defined and opaque, so it is rendered
-// untouched — json.MarshalIndent sorts the keys and the renderer promotes none
-// of them. map[string]string never fails to marshal.
+// message, such as an A2A client's, as one indented-JSON block. The map is
+// source-defined and opaque, so it is rendered untouched — json.MarshalIndent
+// sorts the keys and the renderer promotes none of them. map[string]string
+// never fails to marshal.
 func renderDetails(details map[string]string) string {
 	out, err := json.MarshalIndent(details, "", "  ")
 	if err != nil {

@@ -52,20 +52,33 @@ func TestCreateTaskToken(t *testing.T) {
 	)
 }
 
+// TestCreateTaskToken_InvalidCapability asserts an unknown capability is refused, and so is
+// "a2a", which only the task's agent's A2A setting grants.
 func TestCreateTaskToken_InvalidCapability(t *testing.T) {
 	t.Parallel()
-	// Arrange
 	h := harness.New(t, nil)
-	task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Draft: true})
+	for _, capability := range []string{"bogus", agentauth.CapabilityA2A} {
+		t.Run(capability, func(t *testing.T) {
+			t.Parallel()
+			// Arrange
+			agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+				Name:      "fixer",
+				Workspace: harness.DefaultWorkspace,
+				Runner:    harness.DefaultRunner,
+				A2A:       true,
+			}})
+			task := h.Org.CreateTask(&gritzv1.CreateTaskRequest{AgentId: agent.Id, Draft: true})
 
-	// Act
-	_, err := h.Org.Client.CreateTaskToken(t.Context(), &gritzv1.CreateTaskTokenRequest{
-		TaskId:       task.ID,
-		Capabilities: []string{"bogus"},
-	})
+			// Act
+			_, err := h.Org.Client.CreateTaskToken(t.Context(), &gritzv1.CreateTaskTokenRequest{
+				TaskId:       task.ID,
+				Capabilities: []string{capability},
+			})
 
-	// Assert
-	assert.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+			// Assert
+			assert.Equal(t, connect.CodeOf(err), connect.CodeInvalidArgument)
+		})
+	}
 }
 
 func TestCreateTaskToken_Denied(t *testing.T) {

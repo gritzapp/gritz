@@ -178,8 +178,8 @@ func TestA2ASendMessage(t *testing.T) {
 	}})
 
 	// Assert - a working a2atask, and one gritz task of the path's agent,
-	// with no links, whose messages are the agent's prompt and the client's
-	// message, both from the A2A client.
+	// with no links, whose messages are the agent's prompt, from the router,
+	// and the client's message, from the A2A client.
 	assert.NilError(t, err)
 	got, ok := res.(*a2a.Task)
 	assert.Assert(t, ok, "result: %#v", res)
@@ -200,7 +200,7 @@ func TestA2ASendMessage(t *testing.T) {
 		[]*gritzv1.Event{
 			{TaskId: task, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:  "Fix what the client asks for.",
-				Actor: &gritzv1.Actor{Kind: "a2a"},
+				Actor: &gritzv1.Actor{Kind: "router"},
 			}}},
 			{TaskId: task, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Fix the bug.\n\nIt is in main.go.",

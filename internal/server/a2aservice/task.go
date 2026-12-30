@@ -92,11 +92,15 @@ func (s *Service) start(ctx context.Context, agent *model.Agent, m Message) (*mo
 				return fmt.Errorf("message task %d: %w", taskID, err)
 			}
 		case errors.Is(err, pgx.ErrNoRows):
+			// The task is created, and the agent's prompt written, by the
+			// router, as for other tasks created automatically; only the
+			// client's message is the client's.
 			var messages []taskservice.Message
 			if agent.Prompt != "" {
 				messages = append(messages, taskservice.Message{Text: agent.Prompt})
 			}
-			task, err := tx.Create(ctx, actor, taskservice.CreateParams{
+			message.Actor = new(model.A2AActor)
+			task, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 				Agent:    agent,
 				Messages: append(messages, message),
 				ChannelMessage: func(task *model.Task) string {

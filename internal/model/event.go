@@ -145,8 +145,7 @@ var (
 // TaskActor is the actor of the task's own coding agent.
 var TaskActor = Actor{Kind: ActorKindTask}
 
-// A2AActor is the actor of an A2A client's messages, and of the tasks they
-// create.
+// A2AActor is the actor of an A2A client's messages.
 var A2AActor = Actor{Kind: ActorKindA2A}
 
 // Label names the actor for a timeline or prompt line, such as a user's name
