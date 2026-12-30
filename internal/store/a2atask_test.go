@@ -313,7 +313,7 @@ func TestListOpenA2ATasksForUpdate_None(t *testing.T) {
 	assert.NilError(t, err)
 }
 
-func TestLockA2AContextTask(t *testing.T) {
+func TestGetA2AContextTaskForUpdate(t *testing.T) {
 	t.Parallel()
 	// Arrange - the agent's context c-1 had an a2atask on a task since
 	// archived, then one on a second task; another agent's task has an
@@ -349,7 +349,7 @@ func TestLockA2AContextTask(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
 				// Act
-				got, err := s.LockA2AContextTask(t.Context(), tx, tt.agentID, tt.contextID)
+				got, err := s.GetA2AContextTaskForUpdate(t.Context(), tx, tt.agentID, tt.contextID)
 
 				// Assert - the task, locked; none for a context with no
 				// unarchived task.

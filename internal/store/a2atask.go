@@ -112,14 +112,14 @@ func (s *Store) LockA2AContext(ctx context.Context, tx pgx.Tx, agentID int64, co
 	return s.q(tx).LockA2AContext(ctx, sqlc.LockA2AContextParams{AgentID: agentID, ContextID: contextID})
 }
 
-// LockA2AContextTask returns the unarchived gritz task that handles the
+// GetA2AContextTaskForUpdate returns the unarchived gritz task that handles the
 // agent's context, the task of its newest a2atask, and locks its row. It
 // returns pgx.ErrNoRows when there is none.
-func (s *Store) LockA2AContextTask(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) (int64, error) {
+func (s *Store) GetA2AContextTaskForUpdate(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) (int64, error) {
 	if tx == nil {
-		panic("store: LockA2AContextTask outside a transaction")
+		panic("store: GetA2AContextTaskForUpdate outside a transaction")
 	}
-	return s.q(tx).LockA2AContextTask(ctx, sqlc.LockA2AContextTaskParams{AgentID: agentID, ContextID: contextID})
+	return s.q(tx).GetA2AContextTaskForUpdate(ctx, sqlc.GetA2AContextTaskForUpdateParams{AgentID: agentID, ContextID: contextID})
 }
 
 // A2ATaskEntry is an a2atask read with the version of its responsible task,

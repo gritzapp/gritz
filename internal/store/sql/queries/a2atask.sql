@@ -29,7 +29,7 @@ FOR UPDATE;
 -- orders the first messages of its new a2atasks.
 SELECT pg_advisory_xact_lock(hashtextextended('a2a ' || sqlc.arg(agent_id)::BIGINT::TEXT || ' ' || sqlc.arg(context_id)::TEXT, 0));
 
--- name: LockA2AContextTask :one
+-- name: GetA2AContextTaskForUpdate :one
 -- Locks the unarchived gritz task that handles the agent's context: the
 -- task of its newest a2atask. A task archived while this waits for its lock
 -- no longer matches, and none is returned.

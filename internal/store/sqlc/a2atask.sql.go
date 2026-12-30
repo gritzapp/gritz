@@ -54,6 +54,30 @@ func (q *Queries) CreateA2ATask(ctx context.Context, arg CreateA2ATaskParams) (C
 	return i, err
 }
 
+const getA2AContextTaskForUpdate = `-- name: GetA2AContextTaskForUpdate :one
+SELECT tasks.id FROM a2a_tasks
+JOIN tasks ON tasks.id = a2a_tasks.task_id
+WHERE a2a_tasks.agent_id = $1 AND a2a_tasks.context_id = $2 AND NOT tasks.archived
+ORDER BY a2a_tasks.created_at DESC
+LIMIT 1
+FOR UPDATE OF tasks
+`
+
+type GetA2AContextTaskForUpdateParams struct {
+	AgentID   int64  `json:"agent_id"`
+	ContextID string `json:"context_id"`
+}
+
+// Locks the unarchived gritz task that handles the agent's context: the
+// task of its newest a2atask. A task archived while this waits for its lock
+// no longer matches, and none is returned.
+func (q *Queries) GetA2AContextTaskForUpdate(ctx context.Context, arg GetA2AContextTaskForUpdateParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getA2AContextTaskForUpdate, arg.AgentID, arg.ContextID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getA2ATask = `-- name: GetA2ATask :one
 SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at FROM a2a_tasks WHERE id = $1 AND org_id = $2
 `
@@ -281,30 +305,6 @@ type LockA2AContextParams struct {
 func (q *Queries) LockA2AContext(ctx context.Context, arg LockA2AContextParams) error {
 	_, err := q.db.Exec(ctx, lockA2AContext, arg.AgentID, arg.ContextID)
 	return err
-}
-
-const lockA2AContextTask = `-- name: LockA2AContextTask :one
-SELECT tasks.id FROM a2a_tasks
-JOIN tasks ON tasks.id = a2a_tasks.task_id
-WHERE a2a_tasks.agent_id = $1 AND a2a_tasks.context_id = $2 AND NOT tasks.archived
-ORDER BY a2a_tasks.created_at DESC
-LIMIT 1
-FOR UPDATE OF tasks
-`
-
-type LockA2AContextTaskParams struct {
-	AgentID   int64  `json:"agent_id"`
-	ContextID string `json:"context_id"`
-}
-
-// Locks the unarchived gritz task that handles the agent's context: the
-// task of its newest a2atask. A task archived while this waits for its lock
-// no longer matches, and none is returned.
-func (q *Queries) LockA2AContextTask(ctx context.Context, arg LockA2AContextTaskParams) (int64, error) {
-	row := q.db.QueryRow(ctx, lockA2AContextTask, arg.AgentID, arg.ContextID)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
 }
 
 const updateA2ATask = `-- name: UpdateA2ATask :one

@@ -614,7 +614,7 @@ stops where it needs no more:
 
 | Transaction | Locks |
 | --- | --- |
-| `SendMessage`, no `taskId` | 1, then the context's gritz task (2, `store.LockA2AContextTask`), or the agent (3) when it creates one; the new a2atask's row is inserted |
+| `SendMessage`, no `taskId` | 1, then the context's gritz task (2, `store.GetA2AContextTaskForUpdate`), or the agent (3) when it creates one; the new a2atask's row is inserted |
 | `SendMessage` with a `taskId`, `CancelTask` | the a2atask's gritz task (2, in `Tx.Update` or `Tx.Attach`), then the a2atask's row (4) |
 | `UpdateA2ATask` | the calling task's row (2), then the a2atask's row (4) |
 | `ApplyRunnerEvent`, `Archive`, `AutoArchive` with the hook | the task's row (2), then its a2atasks (4) |
@@ -628,7 +628,7 @@ then finds the first's a2atask and goes to its gritz task. Without the lock
 both would find no a2atask in the context and each create a gritz task. The
 lock is per agent: the same context ID at two agents names two contexts.
 
-**A new a2atask racing an archive.** `LockA2AContextTask` picks the context's
+**A new a2atask racing an archive.** `GetA2AContextTaskForUpdate` picks the context's
 gritz task with `FOR UPDATE OF tasks`. If an archive holds the row, the lookup
 waits, and Postgres re-checks `NOT archived` on the row it then reads: an
 archived task is skipped, and the message creates a new task instead of
@@ -785,8 +785,8 @@ func (s *Store) ListOpenA2ATasksForUpdate(ctx context.Context, tx pgx.Tx, taskID
 // LockA2AContext takes the lock of the agent's context, held until tx ends. Whoever holds it decides which gritz task handles the context.
 func (s *Store) LockA2AContext(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) error // new
 
-// LockA2AContextTask returns the unarchived gritz task that handles the agent's context, the task of its newest a2atask, and locks its row. It returns pgx.ErrNoRows when there is none.
-func (s *Store) LockA2AContextTask(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) (int64, error) // new
+// GetA2AContextTaskForUpdate returns the unarchived gritz task that handles the agent's context, the task of its newest a2atask, and locks its row. It returns pgx.ErrNoRows when there is none.
+func (s *Store) GetA2AContextTaskForUpdate(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) (int64, error) // new
 ```
 
 ```go

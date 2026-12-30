@@ -82,7 +82,7 @@ func (s *Service) start(ctx context.Context, agent *model.Agent, m Message) (*mo
 			"a2a_task_id": t.ID.String(),
 			"context_id":  t.ContextID,
 		}}
-		taskID, err := s.store.LockA2AContextTask(ctx, tx.SQL(), agent.ID, t.ContextID)
+		taskID, err := s.store.GetA2AContextTaskForUpdate(ctx, tx.SQL(), agent.ID, t.ContextID)
 		switch {
 		case err == nil:
 			if _, err := tx.Update(ctx, actor, taskservice.Ref{ID: taskID, OrgID: agent.OrgID}, taskservice.UpdateParams{
