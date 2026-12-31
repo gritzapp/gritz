@@ -192,7 +192,7 @@ func (s *Server) ListA2AAgents(ctx context.Context, req *gritzv1.ListA2AAgentsRe
 	}
 	resp := &gritzv1.ListA2AAgentsResponse{}
 	for _, a := range agents {
-		resp.Agents = append(resp.Agents, &gritzv1.A2AAgent{Id: a.ID, Name: a.Name})
+		resp.Agents = append(resp.Agents, &gritzv1.A2AAgent{Id: a.ID, Name: a.Name, Description: a.Description})
 	}
 	return resp, nil
 }

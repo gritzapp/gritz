@@ -336,7 +336,7 @@ func TestListA2AAgents(t *testing.T) {
 	// Arrange
 	client := &gritzclient.ClientMock{
 		ListA2AAgentsFunc: func(ctx context.Context, req *gritzv1.ListA2AAgentsRequest) (*gritzv1.ListA2AAgentsResponse, error) {
-			return &gritzv1.ListA2AAgentsResponse{Agents: []*gritzv1.A2AAgent{{Id: 7, Name: "fixer"}}}, nil
+			return &gritzv1.ListA2AAgentsResponse{Agents: []*gritzv1.A2AAgent{{Id: 7, Name: "fixer", Description: "Fixes failing CI."}}}, nil
 		},
 	}
 	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
@@ -344,14 +344,14 @@ func TestListA2AAgents(t *testing.T) {
 	// Act
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "list_a2a_agents"})
 
-	// Assert - the result carries each agent's id and name.
+	// Assert - the result carries each agent's id, name and description.
 	assert.NilError(t, err)
 	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
 	var got gritzv1.ListA2AAgentsResponse
 	assert.NilError(t, protojson.Unmarshal([]byte(mcptest.CallToolResultText(t, result)), &got))
 	assert.DeepEqual(t,
 		&got,
-		&gritzv1.ListA2AAgentsResponse{Agents: []*gritzv1.A2AAgent{{Id: 7, Name: "fixer"}}},
+		&gritzv1.ListA2AAgentsResponse{Agents: []*gritzv1.A2AAgent{{Id: 7, Name: "fixer", Description: "Fixes failing CI."}}},
 		protocmp.Transform(),
 	)
 	assert.DeepEqual(t,

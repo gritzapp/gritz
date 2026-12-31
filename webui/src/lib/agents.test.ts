@@ -15,6 +15,7 @@ import {
 const agent = create(AgentSchema, {
   id: 42n,
   name: 'implementer',
+  description: 'Implements a change and opens a PR.',
   runner: 'local',
   workspace: 'gritz',
   prompt: 'Do the thing.',
@@ -119,6 +120,7 @@ describe('agentCloneValues', () => {
     expect(built.autoArchive?.seconds).toBe(3600n)
     expect(built.monogramHue).toBe(205)
     expect(built.monogramText).toBe('🦊')
+    expect(built.description).toBe('Implements a change and opens a PR.')
   })
 })
 

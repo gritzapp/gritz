@@ -31,10 +31,11 @@ func TestA2ACall(t *testing.T) {
 	// Arrange
 	h := harness.New(t, nil)
 	worker := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
-		Name:      "worker",
-		Workspace: harness.DefaultWorkspace,
-		Runner:    harness.DefaultRunner,
-		Prompt:    "You are the worker.",
+		Name:        "worker",
+		Description: "Reviews pull requests.",
+		Workspace:   harness.DefaultWorkspace,
+		Runner:      harness.DefaultRunner,
+		Prompt:      "You are the worker.",
 	}})
 	orchestrator := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
 		Name:      "orchestrator",
@@ -50,7 +51,7 @@ func TestA2ACall(t *testing.T) {
 
 	// Assert
 	assert.NilError(t, err)
-	assert.DeepEqual(t, agents.Agents, []*gritzv1.A2AAgent{{Id: worker.Id, Name: "worker"}}, protocmp.Transform())
+	assert.DeepEqual(t, agents.Agents, []*gritzv1.A2AAgent{{Id: worker.Id, Name: "worker", Description: "Reviews pull requests."}}, protocmp.Transform())
 
 	// Act - the caller hands the worker work, while its own run goes on.
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{{TaskId: caller.ID, Event: "started", Version: 1}}})

@@ -31,7 +31,7 @@ func (h *handlers) addAgentTools(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "put_agent",
 		Description: "Create an agent, or replace the agent with the given id, in the shape get_agent returns. " +
-			"Fields: name; workspace and runner its tasks run in (see list_workspaces); prompt, the first message of the tasks its triggers create; " +
+			"Fields: name; description, optional free text saying what the agent does, which is what the tasks of agents that list it in a2a_agents choose it by and, with a2a on, the description on its agent card, which anyone with the card's URL can read without authentication; workspace and runner its tasks run in (see list_workspaces); prompt, the first message of the tasks its triggers create; " +
 			"auto_archive, a duration in seconds such as \"86400s\" (0 never archives); variables, declared by the workspace; " +
 			"features, names of features the workspace declares (see list_workspaces), merged onto the workspace in list order: where two set the same environment variable, secret or MCP server, or both have their own agent config, the later one wins. " +
 			"triggers create a task when an event matches: source and type (see list_event_types), conditions [{attr, op, value, negate}] that must all hold (op is equals, prefix, contains or glob; negate inverts the condition, so it holds exactly when it would not without negate, including when the event lacks the attr), " +
