@@ -1,0 +1,7 @@
+workspaces:
+  ws:
+    agent:
+      type: gritzrpc
+      gritzrpc:
+        command: node
+        protocol: 1
