@@ -95,6 +95,20 @@ func Check(h http.Header) error {
 	return c.Check()
 }
 
+// Middleware answers 400 with Check's message to a request that fails Check.
+// It guards the server's routes outside the Connect API that gritz binaries
+// call, and must run before any SSE stream or WebSocket upgrade starts so the
+// client can read the response.
+func Middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := Check(r.Header); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // ServerInterceptor rejects Connect requests that fail Check with a
 // FailedPrecondition carrying Check's message.
 func ServerInterceptor() connect.Interceptor {

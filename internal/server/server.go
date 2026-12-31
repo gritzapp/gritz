@@ -194,7 +194,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(path, alice.New(s.auth.CheckAuth()).Then(handler))
 	// SSE endpoint (protected)
 	if s.notify != nil {
-		mux.Handle("/events", alice.New(checkCompat, s.auth.CheckAuth()).Then(s.notify.Handler()))
+		mux.Handle("/events", alice.New(compat.Middleware, s.auth.CheckAuth()).Then(s.notify.Handler()))
 	}
 	// GitHub App routes (conditionally registered)
 	if s.github != nil {
@@ -234,8 +234,8 @@ func (s *Server) Handler() http.Handler {
 	// So the attach route mirrors the /events SSE wiring — CheckAuth() populates
 	// the caller but does not redirect, so an unauthenticated WebSocket gets a
 	// clean pre-upgrade 401 rather than a 302 to the login page.
-	mux.Handle(shell.DriverRoute, alice.New(checkCompat, s.auth.RequireAuth()).Then(s.shell.DriverHandler()))
-	mux.Handle(shell.AttachRoute, alice.New(checkCompat, s.auth.CheckAuth()).Then(s.shell.AttachHandler()))
+	mux.Handle(shell.DriverRoute, alice.New(compat.Middleware, s.auth.RequireAuth()).Then(s.shell.DriverHandler()))
+	mux.Handle(shell.AttachRoute, alice.New(compat.Middleware, s.auth.CheckAuth()).Then(s.shell.AttachHandler()))
 	// MCP endpoint: an OAuth protected resource, so a request without a valid
 	// Bearer token gets a 401 whose WWW-Authenticate challenge points the MCP
 	// client at the protected resource metadata, not a login redirect.
@@ -262,20 +262,6 @@ func (s *Server) handleCORS(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, MCP-Protocol-Version, A2A-Version")
 		w.Header().Set("Access-Control-Expose-Headers", "Traceresponse")
 		if r.Method == http.MethodOptions {
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// checkCompat answers 400 with compat.Check's message to a request from a
-// gritz client the server no longer accepts. It guards the routes outside the
-// Connect API that gritz binaries call, and runs before any SSE stream or
-// WebSocket upgrade starts so the client can read the response.
-func checkCompat(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := compat.Check(r.Header); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		next.ServeHTTP(w, r)
