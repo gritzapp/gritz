@@ -18,8 +18,7 @@ calling the server:
 - a runner that hasn't been redeployed yet,
 - the driver inside a sandbox created before the upgrade, reporting with its
   per-task token, together with the in-sandbox tools that share its binary
-  (`gritz tool agent-mcp`, `git-credential`, `github-mcp`),
-- a web UI tab loaded before the deploy.
+  (`gritz tool agent-mcp`, `git-credential`, `github-mcp`).
 
 None of them says which version it is, so a mismatch shows up as whatever the
 changed RPC happens to do with an old request: an unknown field silently
@@ -114,7 +113,7 @@ Every gritz client sends two headers on every request to the server:
 - `Gritz-API-Level: 3` — the decimal `compat.APILevel`. The only value the
   server compares.
 - `User-Agent: gritz/v5.6.0 (runner)` — `version.String()` and the component:
-  `cli`, `mcp`, `notify`, `runner`, `driver`, `tool`, `webui`. A dev build
+  `cli`, `mcp`, `notify`, `runner`, `driver`, `tool`. A dev build
   reads `gritz/9d1009ac-dirty (cli)`. The server logs it with a rejection and
   records it as a span attribute; it is never compared, so its format is free
   to change.
@@ -125,12 +124,9 @@ token) sets both headers. Every `gritzclient.New` call site passes its
 component. The in-sandbox tools pass `tool`; they share the driver's binary,
 so they share its level.
 
-The web UI sends `Gritz-API-Level` from its fetch wrapper in
-`webui/src/lib/transport.ts`. Its level is generated from the Go constant by
-`mise run generate` into `webui/src/gen/compat.ts`, so the two can't drift.
-`EventSource` can't set headers, so the web UI's `/events` stream goes
-unchecked (see below); its Connect calls are checked, and a stale tab makes
-one within seconds of loading or acting.
+The web UI doesn't send `Gritz-API-Level`. It is served by the server itself, so it
+speaks the server's API by construction, and its requests pass under the rule
+for requests without the header (below).
 
 ### Which requests are checked
 
@@ -150,6 +146,9 @@ Not checked:
 - **`/mcp`**: its callers are third-party MCP clients that know nothing of
   gritz versions. The tools they see are generated from the server's own API,
   so they can't be outdated in the way a gritz binary can.
+- **The web UI**: it is served by the server itself and sends no
+  `Gritz-API-Level`, so its Connect calls and its `/events` stream pass as
+  requests without the header.
 - **Webhooks**: GitHub, Atlassian and custom senders can't carry the header,
   and their payloads are versioned by their senders.
 - **Auth, OAuth, health, badges, the static web UI**: browser and protocol
@@ -161,9 +160,9 @@ Not checked:
 A request without `Gritz-API-Level` is let through, with one exception.
 
 The Connect API is public: the n8n node and scripts call it with API keys and
-plain HTTP, and the web UI's `EventSource` can't send headers. Requiring the
-header would break all of them for no gain: they track the API's published
-proto, not a gritz build.
+plain HTTP, and the web UI doesn't send it. Requiring the header would break
+all of them for no gain: the scripts track the API's published proto, not a
+gritz build, and the web UI ships with the server it calls.
 
 The exception is gritz binaries released before this change, which send no
 header either. They are recognisable: every gritz Go client uses connect-go,
@@ -254,10 +253,6 @@ and whose `Error()` is the message above. Callers test for it with
   message tells the user to reset the task's sandbox, which replaces the
   driver. See the `Run` stream section below for how the runner catches this
   before the run starts.
-- **Web UI**: on a `FailedPrecondition` carrying `ClientTooOld`, the transport
-  shows a persistent banner, "gritz has been updated. Reload to continue.",
-  with a reload button. A stale tab is the only way the web UI can be too old,
-  since the server embeds it.
 
 ### Relation to #1927: the `Run` stream
 
@@ -411,21 +406,16 @@ is to make it additive first, which is a code decision reviewed in a PR.
    use already send the header. Depends on: (2). Verifiable by: interceptor
    tests for a header-less request with and without a `connect-go/`
    `User-Agent`; a raw `curl` to the Connect API still succeeding.
-5. **Web UI** — Delivers: `webui/src/gen/compat.ts` generated from the Go
-   constant, the header from `transport.ts`, and the reload banner on
-   `ClientTooOld`. Depends on: (1). Verifiable by: a transport unit test for
-   the header and the banner; in the dev stack, raising `MinAPILevel` and
-   restarting the server shows the banner in an open tab.
-6. **`Run` stream levels (#1927)** — Delivers: `DriverLevel` and
+5. **`Run` stream levels (#1927)** — Delivers: `DriverLevel` and
    `MinDriverLevel`; `driver_level` in the first `RunRequest` and in `Hello`,
    plus `api_level` and `version` in `Hello`; the driver rejecting an old
    runner and the runner failing a run whose driver is too old with the reset
    message. Depends on: (1). Verifiable by: driverserver and taskrunner tests
    with mismatched levels; an e2e test with a fake driver reporting a low
    level.
-7. **Docs** — Delivers: the upgrade error in `using/cli` and
+6. **Docs** — Delivers: the upgrade error in `using/cli` and
    `operators/runner` (what a rejected runner logs and does), and the bump
-   rule in `CLAUDE.md`. Depends on: (3), (6). Verifiable by: `pnpm build` in
+   rule in `CLAUDE.md`. Depends on: (3), (5). Verifiable by: `pnpm build` in
    `docs/`.
 
 ## Trade-offs
@@ -448,8 +438,8 @@ remaining over-rejection (a CLI that would have worked) costs one upgrade.
 Not worth a per-RPC table.
 
 **Requiring the header everywhere.** Simpler rule, but it breaks the public
-API for the n8n node and scripts, and the web UI's `EventSource`. Header-less
-requests from non-gritz callers are not the problem being solved.
+API for the n8n node and scripts, and the web UI. Header-less requests from
+non-gritz callers are not the problem being solved.
 
 **A flag for the minimum.** Gives an operator a way to let old clients in
 during an incident, at the cost of the confusing errors returning. One
