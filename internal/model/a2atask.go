@@ -77,20 +77,37 @@ func (t *A2ATask) Worker() Actor {
 	return A2ATaskActor(t.AgentID, t.TaskID)
 }
 
-// Details returns the details of a message or an event about the a2atask:
-// its ID and its context ID, which the tools that act on it take.
+// Details returns the details of a message or an event about the a2atask
+// on its responsible task: its ID, which update_a2a_task takes. Its context
+// ID isn't among them: it is the responsible task's own.
 func (t *A2ATask) Details() map[string]string {
+	return map[string]string{"a2a_task_id": t.ID.String()}
+}
+
+// CallerDetails returns the details of a message or an event about the
+// a2atask on its caller task: its ID and its context ID, the address of the
+// responsible task, which the caller sends more work to.
+func (t *A2ATask) CallerDetails() map[string]string {
 	return map[string]string{
 		"a2a_task_id": t.ID.String(),
 		"context_id":  t.ContextID,
 	}
 }
 
-// ReportDetails returns the details of a report on the a2atask: Details and
-// the state the report is of, which is waiting for an a2atask with a wait
-// declared and its State otherwise.
+// ReportDetails returns the details of a report on the a2atask on its
+// responsible task: Details and the state the report is of, which is
+// waiting for an a2atask with a wait declared and its State otherwise.
 func (t *A2ATask) ReportDetails() map[string]string {
-	details := t.Details()
+	return t.withState(t.Details())
+}
+
+// CallerReportDetails returns the details of a report on the a2atask on its
+// caller task: CallerDetails and the state, as in ReportDetails.
+func (t *A2ATask) CallerReportDetails() map[string]string {
+	return t.withState(t.CallerDetails())
+}
+
+func (t *A2ATask) withState(details map[string]string) map[string]string {
 	details["state"] = string(t.State)
 	if t.WaitingRun != 0 {
 		details["state"] = "waiting"

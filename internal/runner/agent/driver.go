@@ -92,7 +92,7 @@ func (d *Driver) Run(ctx context.Context) error {
 		return err
 	}
 
-	err = d.run(ctx, task)
+	err = d.run(ctx, task, resp.GetA2AUrl())
 	if err != nil && context.Cause(ctx) == ErrStop {
 		d.Log.Info("agent stopped gracefully")
 		err = nil
@@ -157,7 +157,7 @@ func (d *Driver) submit(ctx context.Context, event model.RunnerEvent) error {
 // fork lives inside run so a shell run emits the same started/stopped/failed
 // lifecycle events as an agent run. The task is fetched once by Run and passed
 // in, so this reuses that single read rather than fetching again.
-func (d *Driver) run(ctx context.Context, task *gritzv1.Task) error {
+func (d *Driver) run(ctx context.Context, task *gritzv1.Task, a2aURL string) error {
 	if session := task.GetShellSession(); session != "" {
 		return shell.Serve(ctx, shell.ServeOptions{
 			ServerURL: d.ServerURL,
@@ -167,13 +167,14 @@ func (d *Driver) run(ctx context.Context, task *gritzv1.Task) error {
 			Log:       &d.Log.Logger,
 		})
 	}
-	return d.runAgent(ctx, task)
+	return d.runAgent(ctx, task, a2aURL)
 }
 
 // runAgent executes the setup commands and the agent prompt. This is the normal
 // (non-shell) sandbox run. task is the one Run fetched at the top of the run; it
-// carries the id/name rendered into the wake header line.
-func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
+// carries the id/name rendered into the wake header line, and a2aURL is the
+// A2A endpoint of its agent that came with it, for the first-run header.
+func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task, a2aURL string) error {
 	// Load config
 	cfg, err := d.Config.Load(d.TaskID)
 	if err != nil {
@@ -261,6 +262,7 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 		Started:   cfg.Started,
 		Prompt:    cfg.Prompt,
 		Task:      task, // header line, and gates the first-run brief
+		A2AURL:    a2aURL,
 		Events:    events,
 		Links:     promptLinks,
 		LinkKinds: promptLinkKinds,

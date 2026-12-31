@@ -52,7 +52,7 @@ func TestRun_ForksIntoShell(t *testing.T) {
 
 	task := &gritzv1.Task{Id: 1, ShellSession: "s1"}
 	runErr := make(chan error, 1)
-	go func() { runErr <- d.run(t.Context(), task) }()
+	go func() { runErr <- d.run(t.Context(), task, "") }()
 
 	// Connect the operator leg and exercise the shell the fork spawned.
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

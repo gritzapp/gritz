@@ -235,11 +235,14 @@ func toError(err error) error {
 	switch {
 	case errors.Is(err, a2aservice.ErrNotFound):
 		return a2a.ErrTaskNotFound
+	// A2A has no error for a context a message can't go to: each is an
+	// invalid parameter that says why.
 	case errors.Is(err, a2aservice.ErrContextNotFound):
-		// One answer for every context the client can't send to. A2A has no
-		// error for an unknown context, and the agent doesn't take contexts
-		// of the client's choosing.
-		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId is not a context of this agent: leave it out to start a new one")
+		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId is not a known context: leave it out to start a new one")
+	case errors.Is(err, a2aservice.ErrContextArchived):
+		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId is the context of an archived task, which takes no more messages")
+	case errors.Is(err, a2aservice.ErrContextAgent):
+		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId is a context of another agent: send the message to that agent's endpoint")
 	case errors.Is(err, a2aservice.ErrContextMismatch):
 		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId is not the task's context")
 	}

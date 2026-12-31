@@ -88,9 +88,6 @@ var _ Client = &ClientMock{}
 //			GenerateAtlassianWebhookSecretFunc: func(contextMoqParam context.Context, generateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest) (*gritzv1.GenerateAtlassianWebhookSecretResponse, error) {
 //				panic("mock out the GenerateAtlassianWebhookSecret method")
 //			},
-//			GetA2AAddressFunc: func(contextMoqParam context.Context, getA2AAddressRequest *gritzv1.GetA2AAddressRequest) (*gritzv1.GetA2AAddressResponse, error) {
-//				panic("mock out the GetA2AAddress method")
-//			},
 //			GetA2ATaskFunc: func(contextMoqParam context.Context, getA2ATaskRequest *gritzv1.GetA2ATaskRequest) (*gritzv1.GetA2ATaskResponse, error) {
 //				panic("mock out the GetA2ATask method")
 //			},
@@ -289,9 +286,6 @@ type ClientMock struct {
 
 	// GenerateAtlassianWebhookSecretFunc mocks the GenerateAtlassianWebhookSecret method.
 	GenerateAtlassianWebhookSecretFunc func(contextMoqParam context.Context, generateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest) (*gritzv1.GenerateAtlassianWebhookSecretResponse, error)
-
-	// GetA2AAddressFunc mocks the GetA2AAddress method.
-	GetA2AAddressFunc func(contextMoqParam context.Context, getA2AAddressRequest *gritzv1.GetA2AAddressRequest) (*gritzv1.GetA2AAddressResponse, error)
 
 	// GetA2ATaskFunc mocks the GetA2ATask method.
 	GetA2ATaskFunc func(contextMoqParam context.Context, getA2ATaskRequest *gritzv1.GetA2ATaskRequest) (*gritzv1.GetA2ATaskResponse, error)
@@ -578,13 +572,6 @@ type ClientMock struct {
 			ContextMoqParam context.Context
 			// GenerateAtlassianWebhookSecretRequest is the generateAtlassianWebhookSecretRequest argument value.
 			GenerateAtlassianWebhookSecretRequest *gritzv1.GenerateAtlassianWebhookSecretRequest
-		}
-		// GetA2AAddress holds details about calls to the GetA2AAddress method.
-		GetA2AAddress []struct {
-			// ContextMoqParam is the contextMoqParam argument value.
-			ContextMoqParam context.Context
-			// GetA2AAddressRequest is the getA2AAddressRequest argument value.
-			GetA2AAddressRequest *gritzv1.GetA2AAddressRequest
 		}
 		// GetA2ATask holds details about calls to the GetA2ATask method.
 		GetA2ATask []struct {
@@ -897,7 +884,6 @@ type ClientMock struct {
 	lockDisableLink                    sync.RWMutex
 	lockFireSchedule                   sync.RWMutex
 	lockGenerateAtlassianWebhookSecret sync.RWMutex
-	lockGetA2AAddress                  sync.RWMutex
 	lockGetA2ATask                     sync.RWMutex
 	lockGetAgent                       sync.RWMutex
 	lockGetCaller                      sync.RWMutex
@@ -1766,42 +1752,6 @@ func (mock *ClientMock) GenerateAtlassianWebhookSecretCalls() []struct {
 	mock.lockGenerateAtlassianWebhookSecret.RLock()
 	calls = mock.calls.GenerateAtlassianWebhookSecret
 	mock.lockGenerateAtlassianWebhookSecret.RUnlock()
-	return calls
-}
-
-// GetA2AAddress calls GetA2AAddressFunc.
-func (mock *ClientMock) GetA2AAddress(contextMoqParam context.Context, getA2AAddressRequest *gritzv1.GetA2AAddressRequest) (*gritzv1.GetA2AAddressResponse, error) {
-	if mock.GetA2AAddressFunc == nil {
-		panic("ClientMock.GetA2AAddressFunc: method is nil but Client.GetA2AAddress was just called")
-	}
-	callInfo := struct {
-		ContextMoqParam      context.Context
-		GetA2AAddressRequest *gritzv1.GetA2AAddressRequest
-	}{
-		ContextMoqParam:      contextMoqParam,
-		GetA2AAddressRequest: getA2AAddressRequest,
-	}
-	mock.lockGetA2AAddress.Lock()
-	mock.calls.GetA2AAddress = append(mock.calls.GetA2AAddress, callInfo)
-	mock.lockGetA2AAddress.Unlock()
-	return mock.GetA2AAddressFunc(contextMoqParam, getA2AAddressRequest)
-}
-
-// GetA2AAddressCalls gets all the calls that were made to GetA2AAddress.
-// Check the length with:
-//
-//	len(mockedClient.GetA2AAddressCalls())
-func (mock *ClientMock) GetA2AAddressCalls() []struct {
-	ContextMoqParam      context.Context
-	GetA2AAddressRequest *gritzv1.GetA2AAddressRequest
-} {
-	var calls []struct {
-		ContextMoqParam      context.Context
-		GetA2AAddressRequest *gritzv1.GetA2AAddressRequest
-	}
-	mock.lockGetA2AAddress.RLock()
-	calls = mock.calls.GetA2AAddress
-	mock.lockGetA2AAddress.RUnlock()
 	return calls
 }
 

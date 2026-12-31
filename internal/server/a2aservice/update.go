@@ -85,7 +85,7 @@ func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 			if err := s.jobs.DeliverTx(ctx, tx.SQL(), jobqueue.DeliverArgs{
 				OrgID:   t.OrgID,
 				TaskID:  t.CallerTaskID,
-				Message: &model.MessagePayload{Actor: t.Worker(), Text: t.StatusMessage, Details: t.ReportDetails()},
+				Message: &model.MessagePayload{Actor: t.Worker(), Text: t.StatusMessage, Details: t.CallerReportDetails()},
 				Wake:    true,
 			}); err != nil {
 				return fmt.Errorf("deliver report on a2a task %s to task %d: %w", t.ID, t.CallerTaskID, err)

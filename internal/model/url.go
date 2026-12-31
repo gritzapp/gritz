@@ -25,8 +25,3 @@ func TaskBadgeURL(baseURL string, taskID int64) string {
 func A2AURL(baseURL string, orgID, agentID int64) string {
 	return fmt.Sprintf("%s/a2a/%d/%d", baseURL, orgID, agentID)
 }
-
-// A2ACardURL returns the URL of the A2A agent card of the org's agent.
-func A2ACardURL(baseURL string, orgID, agentID int64) string {
-	return A2AURL(baseURL, orgID, agentID) + "/.well-known/agent-card.json"
-}

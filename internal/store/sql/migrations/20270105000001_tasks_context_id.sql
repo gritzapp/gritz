@@ -20,17 +20,11 @@ WHERE tasks.id = a2a_tasks.task_id;
 ALTER TABLE a2a_tasks ALTER COLUMN context_id TYPE uuid USING context_id::uuid;
 
 -- a2a_tasks.context_id stays as a copy of tasks.context_id, so that reading
--- an a2atask needs no join. The foreign key keeps the copy honest: an
--- a2atask can't name a context that isn't its task's, and a task that has
--- a2atasks can't change its context ID.
-ALTER TABLE tasks ADD CONSTRAINT tasks_id_context_id_key UNIQUE (id, context_id);
-ALTER TABLE a2a_tasks ADD CONSTRAINT a2a_tasks_task_context_fkey
-    FOREIGN KEY (task_id, context_id) REFERENCES tasks(id, context_id);
+-- an a2atask needs no join. It is set from the task when the a2atask is
+-- created, and neither changes afterwards.
 
 -- migrate:down
 
-ALTER TABLE a2a_tasks DROP CONSTRAINT IF EXISTS a2a_tasks_task_context_fkey;
-ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_id_context_id_key;
 ALTER TABLE a2a_tasks ALTER COLUMN context_id TYPE text USING context_id::text;
 DROP INDEX IF EXISTS idx_tasks_context_id;
 ALTER TABLE tasks DROP COLUMN IF EXISTS context_id;

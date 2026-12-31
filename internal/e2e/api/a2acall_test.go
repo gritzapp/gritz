@@ -84,7 +84,10 @@ func TestA2ACall(t *testing.T) {
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "agent_id", "status", "version"),
 	)
+	// The caller's entries carry the worker task's context ID; the worker
+	// task's own don't.
 	details := map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId}
+	received := map[string]string{"a2a_task_id": sent.Id}
 	orchestratorActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: orchestrator.Id, TaskId: caller.ID}
 	workerActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: callee}
 	self := &gritzv1.Actor{Kind: model.ActorKindTask}
@@ -96,7 +99,7 @@ func TestA2ACall(t *testing.T) {
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: callee, Types: []string{model.EventTypeMessage}, PageSize: 200}),
 		[]*gritzv1.Event{
 			message(callee, true, &gritzv1.MessagePayload{Text: "You are the worker.", Actor: &gritzv1.Actor{Kind: model.ActorKindRouter}}),
-			message(callee, true, &gritzv1.MessagePayload{Text: "Review PR 7.", Actor: orchestratorActor, Details: details}),
+			message(callee, true, &gritzv1.MessagePayload{Text: "Review PR 7.", Actor: orchestratorActor, Details: received}),
 		},
 		protocmp.Transform(),
 		ignoreEventIDs,
@@ -212,10 +215,10 @@ func TestA2ACall(t *testing.T) {
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: callee, Types: []string{model.EventTypeMessage}, PageSize: 200}),
 		[]*gritzv1.Event{
 			message(callee, true, &gritzv1.MessagePayload{Text: "You are the worker.", Actor: &gritzv1.Actor{Kind: model.ActorKindRouter}}),
-			message(callee, true, &gritzv1.MessagePayload{Text: "Review PR 7.", Actor: orchestratorActor, Details: details}),
-			message(callee, false, &gritzv1.MessagePayload{Text: "Which repo?", Actor: self, To: orchestratorActor, Details: asked}),
-			message(callee, true, &gritzv1.MessagePayload{Text: "gritzapp/gritz.", Actor: orchestratorActor, Details: details}),
-			message(callee, false, &gritzv1.MessagePayload{Text: "Looks good.", Actor: self, To: orchestratorActor, Details: completed}),
+			message(callee, true, &gritzv1.MessagePayload{Text: "Review PR 7.", Actor: orchestratorActor, Details: received}),
+			message(callee, false, &gritzv1.MessagePayload{Text: "Which repo?", Actor: self, To: orchestratorActor, Details: map[string]string{"a2a_task_id": sent.Id, "state": "input-required"}}),
+			message(callee, true, &gritzv1.MessagePayload{Text: "gritzapp/gritz.", Actor: orchestratorActor, Details: received}),
+			message(callee, false, &gritzv1.MessagePayload{Text: "Looks good.", Actor: self, To: orchestratorActor, Details: map[string]string{"a2a_task_id": sent.Id, "state": "completed"}}),
 		},
 		protocmp.Transform(),
 		ignoreEventIDs,
@@ -973,7 +976,7 @@ func TestA2ACall_Cancel(t *testing.T) {
 			Type:        "cancel",
 			Description: "A2A cancel",
 			Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
-			Details:     map[string]string{"a2a_task_id": own.Id, "context_id": own.ContextId},
+			Details:     map[string]string{"a2a_task_id": own.Id},
 		}}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
@@ -1047,7 +1050,7 @@ func TestA2ACall_Cancel(t *testing.T) {
 			Type:        "cancel",
 			Description: "A2A cancel",
 			Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
-			Details:     map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId},
+			Details:     map[string]string{"a2a_task_id": sent.Id},
 		}}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
@@ -1176,7 +1179,7 @@ func TestA2ACall_CallerArchived(t *testing.T) {
 			Type:        "cancel",
 			Description: "A2A cancel",
 			Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
-			Details:     map[string]string{"a2a_task_id": working.Id, "context_id": working.ContextId},
+			Details:     map[string]string{"a2a_task_id": working.Id},
 		}}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
@@ -1191,7 +1194,7 @@ func TestA2ACall_CallerArchived(t *testing.T) {
 			Type:        "cancel",
 			Description: "A2A cancel",
 			Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
-			Details:     map[string]string{"a2a_task_id": asking.Id, "context_id": asking.ContextId},
+			Details:     map[string]string{"a2a_task_id": asking.Id},
 		}}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
@@ -1332,7 +1335,7 @@ func TestA2ACall_Waiting(t *testing.T) {
 			Text:    "Waiting for CI.",
 			Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
 			To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: orchestrator.Id, TaskId: caller.ID},
-			Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId, "state": "waiting"},
+			Details: map[string]string{"a2a_task_id": sent.Id, "state": "waiting"},
 		}}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
@@ -1456,7 +1459,7 @@ func TestA2ACall_Self(t *testing.T) {
 			{TaskId: callee, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Compute 1 + 1.",
 				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: solo.Id, TaskId: caller.ID},
-				Details: details,
+				Details: map[string]string{"a2a_task_id": sent.Id},
 			}}},
 		},
 		protocmp.Transform(),
@@ -1594,13 +1597,15 @@ func TestA2ACall_Mutual(t *testing.T) {
 				self := &gritzv1.Actor{Kind: model.ActorKindTask}
 				sideActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: s.agent.Id, TaskId: s.task}
 				calleeActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: s.peer.Id, TaskId: callee}
+				// The side's entries carry the context ID of the task it sent
+				// to; that task's own entries don't.
 				details := map[string]string{"a2a_task_id": sent.Id, "context_id": s.context}
 				mu.Lock()
 				want[s.task] = append(want[s.task], &gritzv1.Event{TaskId: s.task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 					Text: fmt.Sprintf("Round %d.", round), Actor: self, To: calleeActor, Details: details,
 				}}})
 				want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-					Text: fmt.Sprintf("Round %d.", round), Actor: sideActor, Details: details,
+					Text: fmt.Sprintf("Round %d.", round), Actor: sideActor, Details: map[string]string{"a2a_task_id": sent.Id},
 				}}})
 				mu.Unlock()
 				calleeToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: callee})
@@ -1647,7 +1652,7 @@ func TestA2ACall_Mutual(t *testing.T) {
 					asked := map[string]string{"a2a_task_id": sent.Id, "context_id": s.context, "state": "input-required"}
 					mu.Lock()
 					want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-						Text: "Why?", Actor: self, To: sideActor, Details: asked,
+						Text: "Why?", Actor: self, To: sideActor, Details: map[string]string{"a2a_task_id": sent.Id, "state": "input-required"},
 					}}})
 					want[s.task] = append(want[s.task], &gritzv1.Event{TaskId: s.task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 						Text: "Why?", Actor: calleeActor, Details: asked,
@@ -1667,7 +1672,7 @@ func TestA2ACall_Mutual(t *testing.T) {
 						Text: "Because.", Actor: self, To: calleeActor, Details: details,
 					}}})
 					want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-						Text: "Because.", Actor: sideActor, Details: details,
+						Text: "Because.", Actor: sideActor, Details: map[string]string{"a2a_task_id": sent.Id},
 					}}})
 					mu.Unlock()
 				})
@@ -1682,7 +1687,7 @@ func TestA2ACall_Mutual(t *testing.T) {
 				completed := map[string]string{"a2a_task_id": sent.Id, "context_id": s.context, "state": "completed"}
 				mu.Lock()
 				want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
-					Text: fmt.Sprintf("Done %d.", round), Actor: self, To: sideActor, Details: completed,
+					Text: fmt.Sprintf("Done %d.", round), Actor: self, To: sideActor, Details: map[string]string{"a2a_task_id": sent.Id, "state": "completed"},
 				}}})
 				want[s.task] = append(want[s.task], &gritzv1.Event{TaskId: s.task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 					Text: fmt.Sprintf("Done %d.", round), Actor: calleeActor, Details: completed,
@@ -1841,7 +1846,7 @@ func TestA2ACall_MutualArchive(t *testing.T) {
 					Type:        "cancel",
 					Description: "A2A cancel",
 					Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
-					Details:     map[string]string{"a2a_task_id": a.Id, "context_id": a.ContextId},
+					Details:     map[string]string{"a2a_task_id": a.Id},
 				}}},
 				protocmp.Transform(),
 				protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),

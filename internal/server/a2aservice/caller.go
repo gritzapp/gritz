@@ -22,7 +22,7 @@ func statusEvent(t *model.A2ATask) *model.ExternalPayload {
 	default:
 		panic("a2aservice: a status event of a " + string(t.State) + " a2atask")
 	}
-	details := t.ReportDetails()
+	details := t.CallerReportDetails()
 	details["agent_id"] = strconv.FormatInt(t.AgentID, 10)
 	details["task_id"] = strconv.FormatInt(t.TaskID, 10)
 	return &model.ExternalPayload{

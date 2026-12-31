@@ -55,10 +55,6 @@ service GritzService {
   // agent's report, as a message from the agent's task, and otherwise by an
   // `a2a` `status` event.
   rpc SendA2AMessage(SendA2AMessageRequest) returns (SendA2AMessageResponse);
-  // GetA2AAddress returns what others need to send A2A work to the calling
-  // task: its context ID, and its agent's A2A endpoint when the agent is
-  // published over A2A. Called by the `get_a2a_address` tool.
-  rpc GetA2AAddress(GetA2AAddressRequest) returns (GetA2AAddressResponse);
   // CancelA2ACall cancels an A2A task the calling task started: the A2A task
   // becomes CANCELED, and a cancel event is added to the gritz task working
   // on it, which the agent reads when its next run starts. That task carries
@@ -239,7 +235,9 @@ message Task {
   // the server generates when the task is created. It never changes and
   // never names another task. A gritz task of the org sends work to the
   // task with it (SendA2AMessage), and so does an outside A2A client through
-  // the endpoint of the task's agent, if the agent is published over A2A.
+  // the endpoint of the task's agent, if the agent is published over A2A
+  // (GetTaskResponse.a2a_url). The task's agent reads both in the header of
+  // its first prompt.
   string context_id = 22;
 }
 
@@ -328,6 +326,10 @@ message GetTaskRequest {
 
 message GetTaskResponse {
   Task task = 1;
+  // The A2A JSON-RPC endpoint of the task's agent, when the agent is
+  // published over A2A, and empty otherwise. An outside A2A client reaches
+  // the task with a message to it whose contextId is the task's context_id.
+  string a2a_url = 2;
 }
 
 message UpdateTaskRequest {
@@ -632,27 +634,6 @@ message SendA2AMessageRequest {
   // allowed with agent_id. With a2a_task_id, empty or the A2A task's own.
   string context_id = 4;
   string text = 5;
-}
-
-message GetA2AAddressRequest {
-  // The calling task.
-  int64 task_id = 1;
-}
-
-// GetA2AAddressResponse is what a sender needs to reach the task over A2A.
-message GetA2AAddressResponse {
-  // The task's context ID (Task.context_id). A task of the org needs
-  // nothing else: it passes it to SendA2AMessage.
-  string context_id = 1;
-  // Whether the task's agent is published over A2A. When it isn't, no
-  // outside A2A client can reach the task, and url and card_url are empty.
-  bool a2a = 2;
-  // The A2A JSON-RPC endpoint of the task's agent. An outside client reaches
-  // the task with a message to it whose contextId is context_id,
-  // authenticated as an A2A client of the org.
-  string url = 3;
-  // The agent card of the task's agent.
-  string card_url = 4;
 }
 
 message SendA2AMessageResponse {

@@ -73,12 +73,13 @@ func TestTaskContextID(t *testing.T) {
 	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: byUser.ID}).ContextId, before)
 }
 
-// TestGetA2AAddress asserts a task learns its own context ID and what an
-// outside client needs to reach it, with its own token.
-func TestGetA2AAddress(t *testing.T) {
+// TestGetTask_A2AURL asserts a task is read with the A2A endpoint of its
+// agent, which the driver puts in the task's first prompt, only while the
+// agent is published over A2A.
+func TestGetTask_A2AURL(t *testing.T) {
 	t.Parallel()
 	// Arrange - a task of a published agent, and one of an agent that
-	// isn't.
+	// isn't, each read with its own token, as its driver reads it.
 	h := harness.New(t, nil)
 	published := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
 		Name: "published", Workspace: harness.DefaultWorkspace, Runner: harness.DefaultRunner, A2A: true,
@@ -89,40 +90,21 @@ func TestGetA2AAddress(t *testing.T) {
 	internalToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: internal.ID})
 
 	// Act
-	got, err := reachableToken.Client.GetA2AAddress(t.Context(), &gritzv1.GetA2AAddressRequest{TaskId: reachable.ID})
+	got, err := reachableToken.Client.GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: reachable.ID})
 
-	// Assert - its context ID, and its agent's endpoint and card, which are
-	// the ones the agent is served at.
+	// Assert - the endpoint the agent is served at.
 	assert.NilError(t, err)
 	endpoint := h.Org.A2AAgent(published.Id, "")
-	assert.DeepEqual(t,
-		got,
-		&gritzv1.GetA2AAddressResponse{
-			ContextId: h.Org.GetTask(&gritzv1.GetTaskRequest{Id: reachable.ID}).ContextId,
-			A2A:       true,
-			Url:       endpoint.URL,
-			CardUrl:   endpoint.CardURL,
-		},
-		protocmp.Transform(),
-	)
+	assert.Equal(t, got.A2AUrl, endpoint.URL)
 	assert.Equal(t, endpoint.Card().StatusCode, http.StatusOK)
 
 	// Act - the task of the agent with A2A off.
-	got, err = internalToken.Client.GetA2AAddress(t.Context(), &gritzv1.GetA2AAddressRequest{TaskId: internal.ID})
+	got, err = internalToken.Client.GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: internal.ID})
 
-	// Assert - a context ID, and nothing for an outside client.
+	// Assert - a context ID, and no endpoint.
 	assert.NilError(t, err)
-	assert.DeepEqual(t,
-		got,
-		&gritzv1.GetA2AAddressResponse{ContextId: h.Org.GetTask(&gritzv1.GetTaskRequest{Id: internal.ID}).ContextId},
-		protocmp.Transform(),
-	)
-
-	// Act - a task asks for another task's address.
-	_, err = internalToken.Client.GetA2AAddress(t.Context(), &gritzv1.GetA2AAddressRequest{TaskId: reachable.ID})
-
-	// Assert
-	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
+	assert.Assert(t, got.Task.ContextId != "")
+	assert.Equal(t, got.A2AUrl, "")
 }
 
 // TestA2ASendMessage_TaskContext asserts an outside client's message with
@@ -148,8 +130,8 @@ func TestA2ASendMessage_TaskContext(t *testing.T) {
 	}})
 
 	// Assert - two a2atasks in the task's context, on the task, and no other
-	// task. The task has the client's messages, and not the agent's prompt
-	// again.
+	// task. The task has the client's messages, without its own context ID,
+	// and not the agent's prompt again.
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}), 1))
 	a2aTasks, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{ContextId: contextID})
@@ -169,11 +151,11 @@ func TestA2ASendMessage_TaskContext(t *testing.T) {
 		[]*gritzv1.Event{
 			{TaskId: task.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text: "Fix the bug.", Actor: &gritzv1.Actor{Kind: model.ActorKindA2A},
-				Details: map[string]string{"a2a_task_id": firstID, "context_id": contextID},
+				Details: map[string]string{"a2a_task_id": firstID},
 			}}},
 			{TaskId: task.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text: "Fix the tests too.", Actor: &gritzv1.Actor{Kind: model.ActorKindA2A},
-				Details: map[string]string{"a2a_task_id": secondID, "context_id": contextID},
+				Details: map[string]string{"a2a_task_id": secondID},
 			}}},
 		},
 		protocmp.Transform(),
@@ -181,10 +163,11 @@ func TestA2ASendMessage_TaskContext(t *testing.T) {
 	)
 }
 
-// TestA2ASendMessage_ContextNotFound asserts an outside client's message
-// with a context ID that isn't an unarchived task of the agent is rejected,
-// with one answer for every reason, and creates nothing.
-func TestA2ASendMessage_ContextNotFound(t *testing.T) {
+// TestA2ASendMessage_ContextRejected asserts an outside client's message
+// with a context ID that isn't an unarchived task of the agent is rejected
+// with an error that says why, and creates nothing. An unknown ID and
+// another org's task get the same error.
+func TestA2ASendMessage_ContextRejected(t *testing.T) {
 	t.Parallel()
 	// Arrange - a published agent with an archived task, a task of another
 	// published agent of the org, and a task of another org's published
@@ -206,15 +189,17 @@ func TestA2ASendMessage_ContextNotFound(t *testing.T) {
 	}})
 	otherOrgs := otherOrg.CreateTask(&gritzv1.CreateTaskRequest{Name: "Another org's", AgentId: theirAgent.Id})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
+	const unknown = "message.contextId is not a known context: leave it out to start a new one"
 	tests := []struct {
 		name      string
 		contextID string
+		message   string
 	}{
-		{"unknown", uuid.NewString()},
-		{"not a UUID", "c-1"},
-		{"another agent's task", h.Org.GetTask(&gritzv1.GetTaskRequest{Id: otherAgents.ID}).ContextId},
-		{"another org's task", otherOrg.GetTask(&gritzv1.GetTaskRequest{Id: otherOrgs.ID}).ContextId},
-		{"an archived task", h.Org.GetTask(&gritzv1.GetTaskRequest{Id: archived.ID}).ContextId},
+		{"unknown", uuid.NewString(), unknown},
+		{"not a UUID", "c-1", unknown},
+		{"another org's task", otherOrg.GetTask(&gritzv1.GetTaskRequest{Id: otherOrgs.ID}).ContextId, unknown},
+		{"another agent's task", h.Org.GetTask(&gritzv1.GetTaskRequest{Id: otherAgents.ID}).ContextId, "message.contextId is a context of another agent: send the message to that agent's endpoint"},
+		{"an archived task", h.Org.GetTask(&gritzv1.GetTaskRequest{Id: archived.ID}).ContextId, "message.contextId is the context of an archived task, which takes no more messages"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -223,9 +208,9 @@ func TestA2ASendMessage_ContextNotFound(t *testing.T) {
 				ID: "m-1", ContextID: tt.contextID, Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
 			}})
 
-			// Assert - the same error, whatever the reason.
+			// Assert
 			assert.Assert(t, errors.Is(err, a2a.ErrInvalidParams), "%v", err)
-			assert.ErrorContains(t, err, "message.contextId is not a context of this agent: leave it out to start a new one")
+			assert.ErrorContains(t, err, tt.message)
 		})
 	}
 
@@ -277,9 +262,10 @@ func TestA2ASendMessage_A2AOff(t *testing.T) {
 		ID: "m-3", ContextID: contextID, Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the tests too.")},
 	}})
 
-	// Assert - the context is no context of that agent, and the task has
-	// only the a2atask from before.
+	// Assert - the context is another agent's, and the task has only the
+	// a2atask from before.
 	assert.Assert(t, errors.Is(err, a2a.ErrInvalidParams), "%v", err)
+	assert.ErrorContains(t, err, "message.contextId is a context of another agent")
 	got, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{})
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
@@ -313,7 +299,8 @@ func TestSendA2AMessage_Context(t *testing.T) {
 	})
 
 	// Assert - an a2atask of the caller's on the target, a message on each
-	// timeline that names the other task, and no new task.
+	// timeline that names the other task, and no new task. Only the
+	// caller's entry has the context ID: it is the target's own.
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
 		resp.A2ATask,
@@ -331,13 +318,12 @@ func TestSendA2AMessage_Context(t *testing.T) {
 		protocmp.IgnoreFields(&gritzv1.A2ATask{}, "created_at", "updated_at"),
 	)
 	assert.Assert(t, cmp.Len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}), 2))
-	details := map[string]string{"a2a_task_id": resp.A2ATask.Id, "context_id": contextID}
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: target.ID, Types: []string{model.EventTypeMessage}, PageSize: 200}),
 		[]*gritzv1.Event{{TaskId: target.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 			Text:    "Review PR 7.",
 			Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: h.Org.DefaultAgent.Id, TaskId: caller.ID},
-			Details: details,
+			Details: map[string]string{"a2a_task_id": resp.A2ATask.Id},
 		}}}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at", "wake"),
@@ -348,7 +334,7 @@ func TestSendA2AMessage_Context(t *testing.T) {
 			Text:    "Review PR 7.",
 			Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
 			To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: target.ID},
-			Details: details,
+			Details: map[string]string{"a2a_task_id": resp.A2ATask.Id, "context_id": contextID},
 		}}}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
@@ -363,10 +349,11 @@ func TestSendA2AMessage_Context(t *testing.T) {
 	assert.Equal(t, connect.CodeOf(err), connect.CodePermissionDenied)
 }
 
-// TestSendA2AMessage_ContextNotFound asserts a task's message with a
-// context ID that isn't an unarchived task of its org is rejected, with one
-// answer for every reason, and that a task can't send to itself.
-func TestSendA2AMessage_ContextNotFound(t *testing.T) {
+// TestSendA2AMessage_ContextRejected asserts a task's message with a
+// context ID that isn't another unarchived task of its org is rejected with
+// an error that says why: unknown, which another org's task is too,
+// archived, or its own.
+func TestSendA2AMessage_ContextRejected(t *testing.T) {
 	t.Parallel()
 	// Arrange - a caller, an archived task of its org, and another org's
 	// task.
@@ -384,10 +371,10 @@ func TestSendA2AMessage_ContextNotFound(t *testing.T) {
 		code      connect.Code
 		message   string
 	}{
-		{"unknown", uuid.NewString(), connect.CodeNotFound, "no task that can be sent to has this context ID"},
-		{"not a UUID", "c-1", connect.CodeNotFound, "no task that can be sent to has this context ID"},
-		{"another org's task", otherOrg.GetTask(&gritzv1.GetTaskRequest{Id: otherOrgs.ID}).ContextId, connect.CodeNotFound, "no task that can be sent to has this context ID"},
-		{"an archived task", h.Org.GetTask(&gritzv1.GetTaskRequest{Id: archived.ID}).ContextId, connect.CodeNotFound, "no task that can be sent to has this context ID"},
+		{"unknown", uuid.NewString(), connect.CodeNotFound, "no task has this context ID"},
+		{"not a UUID", "c-1", connect.CodeNotFound, "no task has this context ID"},
+		{"another org's task", otherOrg.GetTask(&gritzv1.GetTaskRequest{Id: otherOrgs.ID}).ContextId, connect.CodeNotFound, "no task has this context ID"},
+		{"an archived task", h.Org.GetTask(&gritzv1.GetTaskRequest{Id: archived.ID}).ContextId, connect.CodeFailedPrecondition, "the task with this context ID is archived"},
 		{"its own", h.Org.GetTask(&gritzv1.GetTaskRequest{Id: caller.ID}).ContextId, connect.CodeInvalidArgument, "a task cannot send an A2A message to itself"},
 	}
 	for _, tt := range tests {
@@ -645,12 +632,12 @@ func TestA2AContext_ArchiveRace(t *testing.T) {
 		assert.NilError(t, err)
 		archived := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: tg.task}).Archived
 		if tg.sendErr != nil {
-			// Rejected: the archive came first, the error is the one for a
-			// context that names no task, and nothing was written.
+			// Rejected: the archive came first, the error says the task is
+			// archived, and nothing was written.
 			if i%2 == 0 {
-				assert.Assert(t, errors.Is(tg.sendErr, a2a.ErrInvalidParams), "target %d: %v", i, tg.sendErr)
+				assert.ErrorContains(t, tg.sendErr, "message.contextId is the context of an archived task", "target %d", i)
 			} else {
-				assert.Equal(t, connect.CodeOf(tg.sendErr), connect.CodeNotFound, "target %d: %v", i, tg.sendErr)
+				assert.Equal(t, connect.CodeOf(tg.sendErr), connect.CodeFailedPrecondition, "target %d: %v", i, tg.sendErr)
 			}
 			assert.NilError(t, tg.archive)
 			assert.Assert(t, archived)

@@ -15,8 +15,12 @@
 // the task is unarchived. An outside client can through the endpoint of the
 // task's agent, while the agent has A2A on; a gritz task of the org can
 // whatever the agents' settings are. No client chooses a context ID, and one
-// that names no unarchived task the sender can reach is an error, never a
-// new task.
+// the sender can't deliver to is an error that says why, never a new task.
+//
+// A task's agent reads its own context ID in the header of its first
+// prompt. The messages and events an a2atask puts on its responsible task
+// don't repeat it (model.A2ATask.Details); those on the caller task carry
+// it, as the address the caller sends more work to (CallerDetails).
 //
 // Knowing a context ID gives nothing but that. An a2atask still belongs to
 // who started it: the agent's outside clients (Get, and Send and Cancel
@@ -124,11 +128,17 @@ var (
 	// ErrTerminal reports that the a2atask is in a terminal state, and takes
 	// no more messages or cancels.
 	ErrTerminal = errors.New("a2a task is in a terminal state")
-	// ErrContextNotFound reports a context ID that names no task the sender
-	// can send to. It is one error, with one text, for every reason: the ID
-	// isn't one, no task has it, its task is another org's or, for an outside
-	// client, another agent's, or its task is archived.
-	ErrContextNotFound = errors.New("no task that can be sent to has this context ID")
+	// ErrContextNotFound reports a context ID that names no task of the
+	// sender's org: the ID isn't one, no task has it, or its task is another
+	// org's. It is one error for all three, so that it doesn't confirm that
+	// another org's context exists.
+	ErrContextNotFound = errors.New("no task has this context ID")
+	// ErrContextArchived reports the context ID of an archived task, which
+	// takes no work.
+	ErrContextArchived = errors.New("the task with this context ID is archived")
+	// ErrContextAgent reports an outside client's context ID that is a task
+	// of another agent of the org than the one whose endpoint it called.
+	ErrContextAgent = errors.New("the task with this context ID belongs to another agent")
 	// ErrSelf reports a task sending to its own context ID.
 	ErrSelf = errors.New("a task cannot send an A2A message to itself")
 	// ErrContextMismatch reports a message whose context isn't its a2atask's.

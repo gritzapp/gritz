@@ -602,14 +602,6 @@ ALTER TABLE ONLY public.task_links
 
 
 --
--- Name: tasks tasks_id_context_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tasks
-    ADD CONSTRAINT tasks_id_context_id_key UNIQUE (id, context_id);
-
-
---
 -- Name: tasks tasks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -908,14 +900,6 @@ ALTER TABLE ONLY public.a2a_tasks
 
 ALTER TABLE ONLY public.a2a_tasks
     ADD CONSTRAINT a2a_tasks_org_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
-
-
---
--- Name: a2a_tasks a2a_tasks_task_context_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.a2a_tasks
-    ADD CONSTRAINT a2a_tasks_task_context_fkey FOREIGN KEY (task_id, context_id) REFERENCES public.tasks(id, context_id);
 
 
 --

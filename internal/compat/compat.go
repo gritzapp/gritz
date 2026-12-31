@@ -35,7 +35,7 @@ type Level struct {
 var Levels = map[Component]Level{
 	CLI:    {Current: 1, Min: 1},
 	Runner: {Current: 1, Min: 1},
-	Driver: {Current: 2, Min: 2},
+	Driver: {Current: 1, Min: 1},
 }
 
 // Compat is a component and its compat number, written "driver/3".

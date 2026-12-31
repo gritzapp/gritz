@@ -199,36 +199,6 @@ func (s *Server) ListA2AAgents(ctx context.Context, req *gritzv1.ListA2AAgentsRe
 	return resp, nil
 }
 
-// GetA2AAddress returns what others need to send A2A work to the calling
-// task: its context ID, and its agent's endpoint and card while the agent is
-// published over A2A.
-func (s *Server) GetA2AAddress(ctx context.Context, req *gritzv1.GetA2AAddressRequest) (*gritzv1.GetA2AAddressResponse, error) {
-	caller, err := s.callingTask(ctx, req.TaskId)
-	if err != nil {
-		return nil, err
-	}
-	task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	resp := &gritzv1.GetA2AAddressResponse{ContextId: task.ContextID}
-	// Only an archived task's agent can be deleted, and it is published
-	// nowhere.
-	agent, err := s.store.GetAgent(ctx, nil, caller.OrgID, task.AgentID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return resp, nil
-	}
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if agent.A2A {
-		resp.A2A = true
-		resp.Url = model.A2AURL(s.baseURL, agent.OrgID, agent.ID)
-		resp.CardUrl = model.A2ACardURL(s.baseURL, agent.OrgID, agent.ID)
-	}
-	return resp, nil
-}
-
 // SendA2AMessage checks a2a_task.call on the calling task and hands its
 // message to the a2a service, which checks what the task may send to.
 func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
@@ -265,6 +235,8 @@ func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessage
 	switch {
 	case errors.Is(err, a2aservice.ErrNotFound), errors.Is(err, a2aservice.ErrContextNotFound):
 		return nil, connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, a2aservice.ErrContextArchived):
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, a2aservice.ErrNotCallable):
 		return nil, connect.NewError(connect.CodePermissionDenied, err)
 	case errors.Is(err, a2aservice.ErrTerminal):

@@ -81,11 +81,6 @@ func (s *Server) AddTools(server *mcp.Server) {
 	}, s.sendA2AMessage)
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_a2a_address",
-		Description: "Get your own A2A address: the context_id of the task you are running in, which never changes. Give it to whoever should send work to this task rather than to a new one. Another task in your org passes it to send_a2a_message as context_id. The result also says whether clients outside gritz can reach you, and the endpoint URL and agent card they need. Work sent to your address arrives as an A2A message with an a2a_task_id, which you report on with update_a2a_task.",
-	}, s.getA2AAddress)
-
-	mcp.AddTool(server, &mcp.Tool{
 		Name:        "cancel_a2a_task",
 		Description: "Cancel an A2A task you started with send_a2a_message, when you no longer need its result. The agent working on it is told to stop, and you are not notified about it again. It works only for an A2A task you started that is still open.",
 	}, s.cancelA2ATask)
@@ -229,7 +224,7 @@ const sendA2AMessageDescription = `Hand work to another agent's task, as an A2A 
 Pass message and exactly one of agent_id, context_id and a2a_task_id:
 
 - agent_id starts work in a new task of that agent. You can start tasks only of the agents list_a2a_agents returns. The result names the new A2A task and the context_id of the task that has it: keep both.
-- context_id sends new work to the existing task that has that context_id: one you were given (a task shares its own, from get_a2a_address), or one from an earlier result, to follow up with the task that did earlier work and still has its context. It can be any task in your org that is not archived, of any agent, whether or not list_a2a_agents lists the agent. You cannot send to your own context_id.
+- context_id sends new work to the existing task that has that context_id: one you were given (every task has its own, in the header of its first prompt, and can share it), or one from an earlier result, to follow up with the task that did earlier work and still has its context. It can be any task in your org that is not archived, of any agent, whether or not list_a2a_agents lists the agent. You cannot send to your own context_id.
 - a2a_task_id answers the agent's question, or adds to work that is still open. It must be an A2A task you started: you cannot send to one you are serving, which you answer with update_a2a_task.
 
 The agent only knows what your messages say. If you are yourself serving an A2A task (update_a2a_task), report waiting on it before you stop to wait for the agent.`
@@ -267,23 +262,6 @@ func (s *Server) sendA2AMessage(ctx context.Context, _ *mcp.CallToolRequest, inp
 	}
 	t := resp.GetA2ATask()
 	return textResult("Message sent. a2a_task_id: %s, context_id: %s. You will be woken with the agent's message when it needs your input or finishes, or with an a2a status event if the A2A task ends without one.", t.GetId(), t.GetContextId()), nil, nil
-}
-
-type getA2AAddressInput struct{}
-
-func (s *Server) getA2AAddress(ctx context.Context, _ *mcp.CallToolRequest, _ getA2AAddressInput) (*mcp.CallToolResult, any, error) {
-	resp, err := s.client.GetA2AAddress(ctx, &gritzv1.GetA2AAddressRequest{TaskId: s.task.ID})
-	if err != nil {
-		return mcpx.ErrorResult("failed to get a2a address: %v", err), nil, nil
-	}
-	text := fmt.Sprintf("Your context_id is %s. It names this task for as long as the task exists, and stops taking work when the task is archived.\n\n"+
-		"A task in your org sends you work with send_a2a_message and this context_id; it needs nothing else.\n\n", resp.GetContextId())
-	if resp.GetA2A() {
-		text += fmt.Sprintf("A client outside gritz sends an A2A SendMessage to %s with this context_id as the message's contextId. It authenticates as the agent card says: %s. A message without a contextId goes to a new task instead of this one.", resp.GetUrl(), resp.GetCardUrl())
-	} else {
-		text += "Clients outside gritz cannot reach you: your agent is not published over A2A."
-	}
-	return textResult("%s", text), nil, nil
 }
 
 type cancelA2ATaskInput struct {

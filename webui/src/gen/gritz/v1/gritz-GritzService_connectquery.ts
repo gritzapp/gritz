@@ -148,15 +148,6 @@ export const listA2AAgents = GritzService.method.listA2AAgents;
 export const sendA2AMessage = GritzService.method.sendA2AMessage;
 
 /**
- * GetA2AAddress returns what others need to send A2A work to the calling
- * task: its context ID, and its agent's A2A endpoint when the agent is
- * published over A2A. Called by the `get_a2a_address` tool.
- *
- * @generated from rpc gritz.v1.GritzService.GetA2AAddress
- */
-export const getA2AAddress = GritzService.method.getA2AAddress;
-
-/**
  * CancelA2ACall cancels an A2A task the calling task started: the A2A task
  * becomes CANCELED, and a cancel event is added to the gritz task working
  * on it, which the agent reads when its next run starts. That task carries

@@ -225,7 +225,7 @@ func TestA2ASendMessage(t *testing.T) {
 			{TaskId: task, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Fix the bug.\n\nIt is in main.go.",
 				Actor:   &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(got.ID), "context_id": got.ContextID},
+				Details: map[string]string{"a2a_task_id": string(got.ID)},
 			}}},
 		},
 		protocmp.Transform(),
@@ -277,7 +277,7 @@ func TestA2ASendMessage(t *testing.T) {
 		&gritzv1.Event{TaskId: task, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 			Text:    "Also fix the tests.",
 			Actor:   &gritzv1.Actor{Kind: "a2a"},
-			Details: map[string]string{"a2a_task_id": string(next.ID), "context_id": got.ContextID},
+			Details: map[string]string{"a2a_task_id": string(next.ID)},
 		}}},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
@@ -321,7 +321,7 @@ func TestA2ASendMessage_NewContext(t *testing.T) {
 	assert.Equal(t, got.ContextID, tasks[0].ContextId)
 	messages := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: tasks[0].Id, Types: []string{model.EventTypeMessage}})
 	assert.Assert(t, cmp.Len(messages, 1))
-	assert.DeepEqual(t, messages[0].GetMessage().Details, map[string]string{"a2a_task_id": string(got.ID), "context_id": got.ContextID})
+	assert.DeepEqual(t, messages[0].GetMessage().Details, map[string]string{"a2a_task_id": string(got.ID)})
 }
 
 // TestA2ASendMessage_TaskID sends a follow-up message to an a2atask: it is
@@ -462,7 +462,7 @@ func TestA2ACancelTask(t *testing.T) {
 			Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 				Description: "A2A cancel",
 				Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
-				Details:     map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID},
+				Details:     map[string]string{"a2a_task_id": string(created.ID)},
 				Source:      "a2a",
 				Type:        "cancel",
 			}},
@@ -1027,35 +1027,35 @@ func TestA2ATaskFailed(t *testing.T) {
 			{TaskId: task, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Fix the bug.",
 				Actor:   &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(waiting.ID), "context_id": waiting.ContextID},
+				Details: map[string]string{"a2a_task_id": string(waiting.ID)},
 			}}},
 			{TaskId: task, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Also fix the tests.",
 				Actor:   &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(question.ID), "context_id": question.ContextID},
+				Details: map[string]string{"a2a_task_id": string(question.ID)},
 			}}},
 			{TaskId: task, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "And the docs.",
 				Actor:   &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(done.ID), "context_id": done.ContextID},
+				Details: map[string]string{"a2a_task_id": string(done.ID)},
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Waiting for CI.",
 				Actor:   &gritzv1.Actor{Kind: "task"},
 				To:      &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(waiting.ID), "context_id": waiting.ContextID, "state": "waiting"},
+				Details: map[string]string{"a2a_task_id": string(waiting.ID), "state": "waiting"},
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Which tests?",
 				Actor:   &gritzv1.Actor{Kind: "task"},
 				To:      &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(question.ID), "context_id": question.ContextID, "state": "input-required"},
+				Details: map[string]string{"a2a_task_id": string(question.ID), "state": "input-required"},
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Docs fixed.",
 				Actor:   &gritzv1.Actor{Kind: "task"},
 				To:      &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(done.ID), "context_id": done.ContextID, "state": "completed"},
+				Details: map[string]string{"a2a_task_id": string(done.ID), "state": "completed"},
 			}}},
 		},
 		protocmp.Transform(),
@@ -1065,12 +1065,12 @@ func TestA2ATaskFailed(t *testing.T) {
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}}),
 		[]*gritzv1.Event{
 			{TaskId: task, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
-				Details: map[string]string{"a2a_task_id": string(waiting.ID), "context_id": waiting.ContextID, "state": "failed"},
+				Details: map[string]string{"a2a_task_id": string(waiting.ID), "state": "failed"},
 				Source:  "a2a",
 				Type:    "failed",
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
-				Details: map[string]string{"a2a_task_id": string(question.ID), "context_id": question.ContextID, "state": "failed"},
+				Details: map[string]string{"a2a_task_id": string(question.ID), "state": "failed"},
 				Source:  "a2a",
 				Type:    "failed",
 			}}},
@@ -1133,7 +1133,7 @@ func TestA2ATaskArchived(t *testing.T) {
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeExternal}}),
 		[]*gritzv1.Event{{TaskId: task, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
-			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID, "state": "failed"},
+			Details: map[string]string{"a2a_task_id": string(created.ID), "state": "failed"},
 			Source:  "a2a",
 			Type:    "failed",
 		}}}},
@@ -1283,7 +1283,7 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 		&gritzv1.ExternalPayload{
 			Source:  "a2a",
 			Type:    "unreported",
-			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID},
+			Details: map[string]string{"a2a_task_id": string(created.ID)},
 		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
@@ -1331,7 +1331,7 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 		&gritzv1.ExternalPayload{
 			Source:  "a2a",
 			Type:    "unreported",
-			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID},
+			Details: map[string]string{"a2a_task_id": string(created.ID)},
 		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
@@ -1356,7 +1356,7 @@ func TestA2AStopCheck_Silent(t *testing.T) {
 	assert.DeepEqual(t,
 		events[2],
 		&gritzv1.Event{TaskId: task, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
-			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID, "state": "failed"},
+			Details: map[string]string{"a2a_task_id": string(created.ID), "state": "failed"},
 			Source:  "a2a",
 			Type:    "failed",
 		}}},
@@ -1442,7 +1442,7 @@ func TestA2AStopCheck_Waiting(t *testing.T) {
 		&gritzv1.ExternalPayload{
 			Source:  "a2a",
 			Type:    "unreported",
-			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID},
+			Details: map[string]string{"a2a_task_id": string(created.ID)},
 		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),
@@ -1508,7 +1508,7 @@ func TestA2AStopCheck_Shell(t *testing.T) {
 		&gritzv1.ExternalPayload{
 			Source:  "a2a",
 			Type:    "unreported",
-			Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID},
+			Details: map[string]string{"a2a_task_id": string(created.ID)},
 		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.ExternalPayload{}, "description", "data"),

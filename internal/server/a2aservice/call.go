@@ -51,8 +51,9 @@ func (s *Service) Callable(ctx context.Context, orgID, taskID int64) ([]*model.A
 //     it.
 //
 // Call returns ErrNotCallable for an archived caller and for an agent the
-// caller may not call, ErrContextNotFound for a context ID that isn't an
-// unarchived task of the org, ErrSelf for the caller's own context ID,
+// caller may not call, ErrContextNotFound for a context ID that isn't a task
+// of the org, ErrContextArchived for one of an archived task, ErrSelf for
+// the caller's own context ID,
 // ErrNotFound for an a2atask the caller didn't start, and Send's ErrTerminal
 // and ErrContextMismatch.
 func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
@@ -195,7 +196,7 @@ func (s *Service) sent(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask
 	if err := tx.Reply(ctx, taskservice.Actor{Actor: model.TaskActor}, ref, taskservice.Message{
 		Text:    text,
 		To:      t.Worker(),
-		Details: t.Details(),
+		Details: t.CallerDetails(),
 	}); err != nil {
 		return fmt.Errorf("record message of a2a task %s on task %d: %w", t.ID, t.CallerTaskID, err)
 	}
