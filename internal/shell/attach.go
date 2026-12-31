@@ -118,7 +118,7 @@ func Dial(ctx context.Context, opts DialOptions) (*websocket.Conn, error) {
 		return nil, err
 	}
 	header := http.Header{"Authorization": {"Bearer " + opts.Token}}
-	compat.SetHeader(header, compat.CLI)
+	compat.SetHeaders(header, compat.CLI)
 	conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
 		Subprotocols: []string{shellwire.Subprotocol},
 		HTTPHeader:   header,

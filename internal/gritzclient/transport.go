@@ -12,7 +12,8 @@ import (
 // When Source is non-nil, it is asked for a Bearer token on every request.
 // When ClientID is non-empty, it is sent as X-Client-ID so the server can tag
 // the resulting notifications with the originator's id and the originator can
-// filter them back out. Component is sent as Gritz-Compat.
+// filter them back out. Component is sent as Gritz-Compat and in the
+// User-Agent.
 type Transport struct {
 	Transport http.RoundTripper
 	Source    oauth2.TokenSource
@@ -22,7 +23,7 @@ type Transport struct {
 
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
-	compat.SetHeader(req.Header, t.Component)
+	compat.SetHeaders(req.Header, t.Component)
 	if t.Source != nil {
 		tok, err := t.Source.Token()
 		if err != nil {

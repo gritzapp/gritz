@@ -108,7 +108,7 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 		return err
 	}
 	header := http.Header{"Authorization": {"Bearer " + opts.Token}}
-	compat.SetHeader(header, compat.Driver)
+	compat.SetHeaders(header, compat.Driver)
 	conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
 		Subprotocols: []string{shellwire.Subprotocol},
 		HTTPHeader:   header,

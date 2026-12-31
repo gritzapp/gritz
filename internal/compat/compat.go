@@ -85,9 +85,16 @@ func (c Compat) Check() error {
 // Header is the request header carrying the client's Compat.
 const Header = "Gritz-Compat"
 
-// SetHeader sets Gritz-Compat on h to c's current compat value.
-func SetHeader(h http.Header, c Component) {
+// UserAgent returns the User-Agent for c, e.g. "gritz/v5.6.0 (cli)".
+func UserAgent(c Component) string {
+	return fmt.Sprintf("gritz/%s (%s)", version.String(), c)
+}
+
+// SetHeaders sets Gritz-Compat and User-Agent on h for a client of
+// component c.
+func SetHeaders(h http.Header, c Component) {
 	h.Set(Header, Current(c).String())
+	h.Set("User-Agent", UserAgent(c))
 }
 
 // Check applies the server's rule to a request's headers: it returns an
