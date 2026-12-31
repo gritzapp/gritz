@@ -40,3 +40,16 @@ export function a2aTaskTitle(task: A2ATask): string {
       .trimEnd() + '…'
   )
 }
+
+// A2ARelation is what the other side of an A2A task is to a gritz task on one
+// side of it: its child, which does work the task sent; its parent, which sent
+// the work the task is serving; or an outside A2A client, which is no gritz
+// task.
+export type A2ARelation = 'child' | 'parent' | 'client'
+
+// a2aRelation is the relation of the other side of a2aTask to the gritz task
+// taskId, which started it or is responsible for it.
+export function a2aRelation(a2aTask: A2ATask, taskId: bigint): A2ARelation {
+  if (a2aTask.callerTaskId === taskId) return 'child'
+  return a2aTask.callerTaskId !== 0n ? 'parent' : 'client'
+}

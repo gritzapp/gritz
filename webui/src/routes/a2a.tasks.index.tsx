@@ -6,7 +6,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt'
 import { listA2ATasks } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
 import type { A2ATask } from '@/gen/gritz/v1/gritz_pb'
 import { A2AStateBadge } from '@/components/a2a-state-badge'
-import { AgentBadge } from '@/components/agent-select'
+import { AgentBadge, useAgent } from '@/components/agent-select'
 import { ListHead, ListTable } from '@/components/list-table'
 import { RelativeTime } from '@/components/relative-time'
 import { Button } from '@/components/ui/button'
@@ -170,16 +170,19 @@ function A2ATaskRow({ a2aTask }: { a2aTask: A2ATask }) {
       <TableCell className="py-2.5">
         <A2AStateBadge task={a2aTask} />
       </TableCell>
-      <TableCell className="hidden py-2.5 md:table-cell">
+      <TableCell className="hidden max-w-56 py-2.5 md:table-cell">
         {a2aTask.callerTaskId !== 0n ? (
-          <Link
-            to="/tasks/$id"
-            params={{ id: String(a2aTask.callerTaskId) }}
-            search={{ org: orgId }}
-            className="text-muted-foreground relative z-10 font-mono text-xs hover:underline"
-          >
-            #{String(a2aTask.callerTaskId)}
-          </Link>
+          <span className="flex min-w-0 items-center gap-2">
+            <CallerAgent agentId={a2aTask.callerAgentId} />
+            <Link
+              to="/tasks/$id"
+              params={{ id: String(a2aTask.callerTaskId) }}
+              search={{ org: orgId }}
+              className="text-muted-foreground relative z-10 shrink-0 font-mono text-xs hover:underline"
+            >
+              #{String(a2aTask.callerTaskId)}
+            </Link>
+          </span>
         ) : (
           <span className="text-muted-foreground text-xs whitespace-nowrap">A2A client</span>
         )}
@@ -212,4 +215,15 @@ function A2ATaskRow({ a2aTask }: { a2aTask: A2ATask }) {
       </TableCell>
     </TableRow>
   )
+}
+
+// CallerAgent is the agent of the task that sent an A2A task: its badge, or
+// "Agent #7" for an agent that isn't found, so the ID doesn't read as the
+// task's beside it.
+function CallerAgent({ agentId }: { agentId: bigint }) {
+  const agent = useAgent(agentId)
+  if (!agent) {
+    return <span className="text-muted-foreground truncate text-xs">Agent #{String(agentId)}</span>
+  }
+  return <AgentBadge agentId={agentId} className="relative z-10" />
 }

@@ -10,6 +10,7 @@ import {
 } from '@/gen/gritz/v1/gritz_pb'
 import {
   a2aEventTitle,
+  a2aStatus,
   eventsToTimeline,
   linkTypeFromUrl,
   scheduleIdFromUrl,
@@ -147,9 +148,36 @@ describe('eventsToTimeline', () => {
         },
       })
 
-    it("names the A2A client as a message's author", () => {
-      const [item] = eventsToTimeline([message('a2a', { a2a_task_id: id, context_id: 'abc' })])
-      expect(item).toMatchObject({ kind: 'message', inbound: true, author: 'A2A client' })
+    it('reads the other side of an A2A task from who wrote or is sent a message', () => {
+      const other = { kind: 'a2a', agentId: 7n, taskId: 42n }
+      const own = (to?: { kind: string }) =>
+        create(EventSchema, {
+          payload: {
+            case: 'message',
+            value: create(MessagePayloadSchema, { text: 'hi', actor: { kind: 'task' }, to }),
+          },
+        })
+      const items = eventsToTimeline([
+        create(EventSchema, {
+          payload: {
+            case: 'message',
+            value: create(MessagePayloadSchema, { text: 'hi', actor: other }),
+          },
+        }),
+        own(other),
+        message('a2a', { a2a_task_id: id }),
+        own({ kind: 'a2a' }),
+        message('user', {}),
+        own(),
+      ])
+      expect(items.map((i) => i.kind === 'message' && [i.inbound, i.peer])).toEqual([
+        [true, { agentId: 7n, taskId: 42n }],
+        [false, { agentId: 7n, taskId: 42n }],
+        [true, { agentId: 0n, taskId: 0n }],
+        [false, { agentId: 0n, taskId: 0n }],
+        [true, undefined],
+        [false, undefined],
+      ])
     })
 
     it("keeps a message's details as they are", () => {
@@ -184,6 +212,30 @@ describe('eventsToTimeline', () => {
       expect(a2aEventTitle('unreported', 'Your run ended')).toBe('Agent reminded to report')
       expect(a2aEventTitle('failed', 'A2A task failed')).toBe('A2A task failed')
       expect(a2aEventTitle('', 'Something new')).toBe('Something new')
+    })
+
+    it('reads a status event as the agent and task whose work ended, and why', () => {
+      expect(
+        a2aStatus(
+          { a2a_task_id: id, agent_id: '7', task_id: '42', state: 'failed' },
+          'the gritz task working on this failed',
+        ),
+      ).toEqual({
+        peer: { agentId: 7n, taskId: 42n },
+        state: 'failed',
+        reason: 'the gritz task working on this failed',
+        a2aTaskId: id,
+      })
+    })
+
+    it('reads a status event with missing or malformed details as far as it can', () => {
+      expect(a2aStatus({ agent_id: '7', task_id: 'seven', state: 'canceled' }, '')).toEqual({
+        peer: undefined,
+        state: 'canceled',
+        reason: undefined,
+        a2aTaskId: undefined,
+      })
+      expect(a2aStatus(undefined, undefined).state).toBe('ended')
     })
   })
 })

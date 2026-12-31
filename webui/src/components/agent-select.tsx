@@ -62,6 +62,12 @@ export function useAgent(agentId: bigint): Agent | undefined {
   return data?.agents.find((a) => a.id === agentId)
 }
 
+// useAgentName returns the agent's current name, or "Agent #7" while the
+// agents load and for a deleted agent.
+export function useAgentName(agentId: bigint): string {
+  return useAgent(agentId)?.name ?? `Agent #${agentId}`
+}
+
 // AgentRef links to an agent's page by name. A deleted agent, which only
 // archived tasks can still belong to, renders as its ID.
 export function AgentRef({ agentId, className }: { agentId: bigint; className?: string }) {

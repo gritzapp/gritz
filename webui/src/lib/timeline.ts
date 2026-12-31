@@ -6,7 +6,7 @@
 // Every event is a typed union over the `payload` oneof — the set arm IS the
 // event type. The lane mapping is:
 //   message     -> Messages (inbound to the agent, or outbound from it)
-//   external    -> Events
+//   external    -> Events (an A2A "status" event is a line, like System)
 //   lifecycle   -> System
 //   link        -> Links
 import { LifecycleKind } from '@/gen/gritz/v1/gritz_pb'
@@ -26,6 +26,10 @@ export type LifecycleCategory =
   | 'reset'
   | 'updated'
 
+// A2APeer is the other side of an A2A task: a task of an agent of the org, or
+// an outside A2A client, which has agent 0 and task 0.
+export type A2APeer = { agentId: bigint; taskId: bigint }
+
 // A single entry in the unified task timeline. The discriminated `kind` decides
 // the visual treatment.
 export type TimelineItem =
@@ -37,11 +41,15 @@ export type TimelineItem =
       // False for the task's own messages (actor kind "task"), which render
       // under the agent's name.
       inbound: boolean
-      // Who wrote an inbound message: the user's name or "Trigger", or empty
-      // for the unspecified actor.
+      // Who wrote an inbound message: the user's name or "Trigger"; empty for
+      // the unspecified actor, and for the other side of an A2A task, which
+      // peer names.
       author: string
+      // The other side of the A2A task the message belongs to: who wrote an
+      // inbound one, or who the task's own is addressed to.
+      peer?: A2APeer
       // Writer-defined key/value context copied from MessagePayload.details,
-      // e.g. the a2a_task_id of an A2A client's message.
+      // e.g. the a2a_task_id of a message of an A2A task.
       details?: Record<string, string>
       wakes?: boolean
     }
@@ -90,7 +98,8 @@ export type TimelineItem =
 
 // a2aEventTitle is the short title, for people, of an external event of source
 // "a2a" with the given type: the server writes their descriptions for the
-// agent. Unknown types keep their description.
+// agent. Unknown types keep their description. A "status" event has no title:
+// it is a line (see a2aStatus).
 export function a2aEventTitle(type: string, description: string): string {
   switch (type) {
     case 'cancel':
@@ -101,6 +110,29 @@ export function a2aEventTitle(type: string, description: string): string {
       return 'A2A task failed'
     default:
       return description
+  }
+}
+
+// a2aStatus reads an A2A "status" event: an A2A task the task started ended
+// with nobody's message, because the server failed it or a user canceled it.
+// The details name the agent and task that had the work and the state it
+// ended in, and the data is the server's reason, if it has one. Details are
+// free-form strings, so a missing or malformed one is left out.
+export function a2aStatus(
+  details: Record<string, string> | undefined,
+  data: string | undefined,
+): { peer?: A2APeer; state: string; reason?: string; a2aTaskId?: string } {
+  const id = /^[1-9]\d*$/
+  const agentId = details?.agent_id ?? ''
+  const taskId = details?.task_id ?? ''
+  return {
+    peer:
+      id.test(agentId) && id.test(taskId)
+        ? { agentId: BigInt(agentId), taskId: BigInt(taskId) }
+        : undefined,
+    state: details?.state || 'ended',
+    reason: data || undefined,
+    a2aTaskId: details?.a2a_task_id || undefined,
   }
 }
 
@@ -237,18 +269,23 @@ export function lifecycleSummary(p: LifecyclePayload): string {
 }
 
 // messageAuthor names the writer of an inbound message for its timeline
-// header: the user's name, "Trigger", "A2A client", or empty for the unspecified actor.
+// header: the user's name or "Trigger"; empty for the unspecified actor, and
+// for an a2a actor, which a2aPeer reads.
 function messageAuthor(actor: Actor | undefined): string {
   switch (actor?.kind) {
     case 'user':
       return actor.name
     case 'router':
       return 'Trigger'
-    case 'a2a':
-      return 'A2A client'
     default:
       return ''
   }
+}
+
+// a2aPeer is the other side of an A2A task an a2a actor names; undefined for
+// any other actor.
+function a2aPeer(actor: Actor | undefined): A2APeer | undefined {
+  return actor?.kind === 'a2a' ? { agentId: actor.agentId, taskId: actor.taskId } : undefined
 }
 
 // Pick a coarse category for icon/tone selection.
@@ -289,13 +326,15 @@ export function eventsToTimeline(events: Event[]): TimelineItem[] {
     switch (e.payload.case) {
       case 'message': {
         const v = e.payload.value
+        const inbound = v.actor?.kind !== 'task'
         items.push({
           kind: 'message',
           id,
           at,
           text: v.text,
-          inbound: v.actor?.kind !== 'task',
+          inbound,
           author: messageAuthor(v.actor),
+          peer: a2aPeer(inbound ? v.actor : v.to),
           details: Object.keys(v.details).length > 0 ? v.details : undefined,
           wakes: e.wake,
         })
