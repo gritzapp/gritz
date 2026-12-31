@@ -535,8 +535,8 @@ func (tr *TaskRunner) busy(ctx context.Context, h *handled, spec *driverv1.RunSp
 // On shutdown drive returns ctx's cause. Any other error is a fatalError.
 func (tr *TaskRunner) drive(ctx context.Context, spec *driverv1.RunSpec) (int64, error) {
 	idle, err := tr.run(ctx, tr.sbx, spec)
-	if lost, ok := errors.AsType[*lostError](err); ok {
-		return tr.lost(ctx, lost.why)
+	if lost, ok := errors.AsType[*LostError](err); ok {
+		return tr.lost(ctx, lost.Error())
 	}
 	if err != nil {
 		return 0, err
@@ -558,11 +558,22 @@ func (tr *TaskRunner) drive(ctx context.Context, spec *driverv1.RunSpec) (int64,
 	return version, nil
 }
 
-// lostError is how run, ready and attach give up on the driver: its message,
-// why, is what drive reports on the task's latest run.
-type lostError struct{ why string }
+// LostError is how run, ready and attach give up on the driver: Reason is why,
+// and Err, if not nil, the driver's error behind it. Its message is what drive
+// reports on the task's latest run.
+type LostError struct {
+	Reason string
+	Err    error
+}
 
-func (e *lostError) Error() string { return e.why }
+func (e *LostError) Error() string {
+	if e.Err == nil {
+		return e.Reason
+	}
+	return e.Reason + ": " + e.Err.Error()
+}
+
+func (e *LostError) Unwrap() error { return e.Err }
 
 // lost reports the task's latest run failed for why, as drive gave up on its
 // driver, and returns its version: the latest report's, or the record's if
@@ -589,7 +600,7 @@ func (tr *TaskRunner) gone(ctx context.Context, sbx backend.Sandbox) bool {
 // run holds one busy period's stream on sbx until the driver's Idle, which it
 // returns: it opens it with spec, waiting for the driver to be ready, unless
 // spec is nil, and reopens a dropped stream. A driver that could not be
-// reached is a *lostError; any other error is ctx's cause.
+// reached is a *LostError; any other error is ctx's cause.
 func (tr *TaskRunner) run(ctx context.Context, sbx backend.Sandbox, spec *driverv1.RunSpec) (*driverv1.Idle, error) {
 	if spec != nil {
 		idle, err := tr.ready(ctx, sbx, spec)
@@ -605,7 +616,7 @@ func (tr *TaskRunner) run(ctx context.Context, sbx backend.Sandbox, spec *driver
 // driver has the runner's readyTimeout for it. If the driver went idle on
 // that stream, ready returns its Idle; if the stream dropped after the Hello,
 // it returns neither Idle nor an error, and the caller reattaches. A sandbox
-// that is gone, or a driver that is not ready in time, is a *lostError; any
+// that is gone, or a driver that is not ready in time, is a *LostError; any
 // other error is ctx's cause.
 func (tr *TaskRunner) ready(ctx context.Context, sbx backend.Sandbox, spec *driverv1.RunSpec) (*driverv1.Idle, error) {
 	opts := tr.opts
@@ -621,20 +632,20 @@ func (tr *TaskRunner) ready(ctx context.Context, sbx backend.Sandbox, spec *driv
 			return nil, context.Cause(ctx)
 		}
 		if tr.gone(ctx, sbx) {
-			return nil, &lostError{"sandbox gone"}
+			return nil, &LostError{Reason: "sandbox gone"}
 		}
 		if !common.SleepContext(rctx, bo.NextBackOff()) {
 			if ctx.Err() != nil {
 				return nil, context.Cause(ctx)
 			}
 			opts.Log.Error("driver not ready", "task", opts.TaskID, "err", err)
-			return nil, &lostError{fmt.Sprintf("driver server did not become ready: %v", err)}
+			return nil, &LostError{Reason: "driver server did not become ready", Err: err}
 		}
 	}
 }
 
 // attach reopens Run streams on sbx until the driver's Idle, which it
-// returns. A driver it gives up on is a *lostError; any other error is ctx's
+// returns. A driver it gives up on is a *LostError; any other error is ctx's
 // cause. spec, if not nil, goes on every stream it opens, as on the first.
 //
 // A dropped stream is reopened, backing off exponentially. A sandbox that is
@@ -667,7 +678,7 @@ func (tr *TaskRunner) attach(ctx context.Context, sbx backend.Sandbox, spec *dri
 			lastErr = ""
 		} else if tr.gone(ctx, sbx) {
 			opts.Log.Error("sandbox gone under its driver", "task", taskID, "err", err)
-			return nil, &lostError{"sandbox gone"}
+			return nil, &LostError{Reason: "sandbox gone"}
 		}
 		if time.Since(lastGood) >= opts.LostTimeout {
 			// Give up on the driver; suspend the sandbox instead. While that
@@ -675,7 +686,7 @@ func (tr *TaskRunner) attach(ctx context.Context, sbx backend.Sandbox, spec *dri
 			suspendErr := sbx.Suspend(ctx)
 			if suspendErr == nil || errors.Is(suspendErr, backend.ErrGone) {
 				opts.Log.Error("driver unreachable, sandbox suspended", "task", taskID, "err", err)
-				return nil, &lostError{"driver unreachable"}
+				return nil, &LostError{Reason: "driver unreachable"}
 			}
 			err = fmt.Errorf("failed to suspend sandbox of lost run: %w (driver: %w)", suspendErr, err)
 		}
