@@ -221,11 +221,15 @@ func (s *Service) cancelOpen(ctx context.Context, t *model.A2ATask, tell bool) (
 		if err := s.cancel(ctx, tx, t); err != nil {
 			return nil, err
 		}
-		if !tell {
-			return t, nil
-		}
-		if err := s.tellCaller(ctx, tx, t, false); err != nil {
-			return nil, err
+		if tell && t.CallerTaskID != 0 {
+			if err := s.jobs.DeliverTx(ctx, tx.SQL(), jobqueue.DeliverArgs{
+				OrgID:  t.OrgID,
+				TaskID: t.CallerTaskID,
+				Event:  statusEvent(t),
+				Wake:   true,
+			}); err != nil {
+				return nil, fmt.Errorf("deliver cancel of a2a task %s to task %d: %w", t.ID, t.CallerTaskID, err)
+			}
 		}
 		return t, nil
 	})

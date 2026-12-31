@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/jackc/pgx/v5"
 )
@@ -80,6 +81,16 @@ func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 			// waiting
 			return nil
 		}
-		return s.tellCaller(ctx, tx, t, true)
+		if t.CallerTaskID != 0 {
+			if err := s.jobs.DeliverTx(ctx, tx.SQL(), jobqueue.DeliverArgs{
+				OrgID:   t.OrgID,
+				TaskID:  t.CallerTaskID,
+				Message: &model.MessagePayload{Actor: t.Worker(), Text: t.StatusMessage, Details: t.ReportDetails()},
+				Wake:    true,
+			}); err != nil {
+				return fmt.Errorf("deliver report on a2a task %s to task %d: %w", t.ID, t.CallerTaskID, err)
+			}
+		}
+		return nil
 	})
 }
