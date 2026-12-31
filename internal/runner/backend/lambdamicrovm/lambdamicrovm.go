@@ -122,12 +122,6 @@ func New(opts Options) (*Backend, error) {
 	}, nil
 }
 
-// call returns a context for one control-plane call, bounded by the backend's
-// callTimeout.
-func (b *Backend) call(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, b.callTimeout)
-}
-
 func (b *Backend) Close() error { return nil }
 
 // BinaryPath returns backend.BinaryPath, where the MicroVM image has the binary.
@@ -164,7 +158,7 @@ func (b *Backend) ValidateWorkspace(ws *workspace.Workspace) error {
 func (b *Backend) runVM(ctx context.Context, spec *backend.Spec) (*lambdamicrovms.RunMicrovmOutput, error) {
 	cfg := spec.Workspace.LambdaMicroVM
 	b.log.Info("running microvm", "task", spec.TaskID, "image", cfg.ImageIdentifier)
-	ctx, cancel := b.call(ctx)
+	ctx, cancel := context.WithTimeout(ctx, b.callTimeout)
 	defer cancel()
 	out, err := b.cloud.RunMicrovm(ctx, &lambdamicrovms.RunMicrovmInput{
 		// One token per launch, so a retried request cannot run a second VM.
@@ -205,7 +199,7 @@ func (b *Backend) boot(ctx context.Context, id string) (*lambdamicrovms.GetMicro
 		return out, nil
 	case state == types.MicrovmStateSuspended:
 		b.log.Info("resuming microvm", "microvm", id)
-		callCtx, cancel := b.call(ctx)
+		callCtx, cancel := context.WithTimeout(ctx, b.callTimeout)
 		_, err := b.cloud.ResumeMicrovm(callCtx, &lambdamicrovms.ResumeMicrovmInput{
 			MicrovmIdentifier: aws.String(id),
 		})
@@ -265,7 +259,7 @@ func (b *Backend) newTokenTransport(id string) *tokenTransport {
 	return &tokenTransport{
 		base: b.transport,
 		mint: func(ctx context.Context) (string, error) {
-			ctx, cancel := b.call(ctx)
+			ctx, cancel := context.WithTimeout(ctx, b.callTimeout)
 			defer cancel()
 			out, err := b.cloud.CreateMicrovmAuthToken(ctx, &lambdamicrovms.CreateMicrovmAuthTokenInput{
 				MicrovmIdentifier:   aws.String(id),
@@ -325,7 +319,7 @@ func (t *tokenTransport) get(ctx context.Context) (string, error) {
 
 // get returns the VM, or nil if it is not found.
 func (b *Backend) get(ctx context.Context, id string) (*lambdamicrovms.GetMicrovmOutput, error) {
-	ctx, cancel := b.call(ctx)
+	ctx, cancel := context.WithTimeout(ctx, b.callTimeout)
 	defer cancel()
 	out, err := b.cloud.GetMicrovm(ctx, &lambdamicrovms.GetMicrovmInput{
 		MicrovmIdentifier: aws.String(id),

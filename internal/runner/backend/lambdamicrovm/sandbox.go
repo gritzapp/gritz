@@ -190,7 +190,7 @@ func (s *sandbox) Suspend(ctx context.Context) error {
 		}
 	}
 	s.b.log.Info("suspending microvm", "microvm", id)
-	callCtx, cancel := s.b.call(ctx)
+	callCtx, cancel := context.WithTimeout(ctx, s.b.callTimeout)
 	_, err = s.b.cloud.SuspendMicrovm(callCtx, &lambdamicrovms.SuspendMicrovmInput{
 		MicrovmIdentifier: aws.String(id),
 	})
@@ -210,7 +210,7 @@ func (s *sandbox) Suspend(ctx context.Context) error {
 func (s *sandbox) Destroy(ctx context.Context) error {
 	id := s.id()
 	s.b.log.Info("terminating microvm", "microvm", id)
-	callCtx, cancel := s.b.call(ctx)
+	callCtx, cancel := context.WithTimeout(ctx, s.b.callTimeout)
 	_, err := s.b.cloud.TerminateMicrovm(callCtx, &lambdamicrovms.TerminateMicrovmInput{
 		MicrovmIdentifier: aws.String(id),
 	})
