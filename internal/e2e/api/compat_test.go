@@ -11,15 +11,12 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-// outdatedCompat is below the cli minimum.
-const outdatedCompat = "cli/0"
-
 func TestPingRejectsOutdatedCompat(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	h := harness.New(t, nil)
 	ctx, call := connect.NewClientContext(t.Context())
-	call.RequestHeader().Set(compat.Header, outdatedCompat)
+	call.RequestHeader().Set(compat.Header, "cli/0")
 
 	// Act
 	_, err := h.Org.Client.Ping(ctx, &gritzv1.PingRequest{})
@@ -36,7 +33,7 @@ func TestEventsRejectsOutdatedCompat(t *testing.T) {
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, h.Server.URL+"/events", nil)
 	assert.NilError(t, err)
 	req.Header.Set("Authorization", "Bearer "+key.Token)
-	req.Header.Set(compat.Header, outdatedCompat)
+	req.Header.Set(compat.Header, "cli/0")
 
 	// Act
 	resp, err := http.DefaultClient.Do(req)
