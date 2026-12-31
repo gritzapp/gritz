@@ -65,43 +65,58 @@ split into three groups by who calls them:
 
 ## Design
 
-### Compare an API level, not the release version
+### Compare a compat number per component, not the release version
 
-Each binary is compiled with an **API level**: a small integer that names the
-revision of the gritz.v1 API it speaks. The server is compiled with the
-minimum level it accepts. Both live in one file and are bumped by hand, in the
-PR that makes an incompatible change:
+gritz has three kinds of client, called **components**:
+
+- `cli`: the CLI commands (`gritz task`, `logs`, `shell`, `login`,
+  `workspaces`), `gritz mcp` and `gritz notify`,
+- `runner`: `gritz runner`,
+- `driver`: `gritz driver` and the in-sandbox tools (`gritz tool agent-mcp`,
+  `git-credential`, `github-mcp`), which share its binary.
+
+Each component has a **compat number**: a small integer that names the
+revision of the protocols that component speaks. The `compat` package holds,
+for every component, the current number this build speaks and the minimum the
+server accepts. They live in one file and are bumped by hand, in the PR that
+makes an incompatible change:
 
 ```go
 package compat // github.com/gritzapp/gritz/internal/compat
 
-// APILevel is the gritz.v1 API revision this build speaks.
-const APILevel = 1
-
-// MinAPILevel is the oldest APILevel the server accepts.
-const MinAPILevel = 1
+// Levels holds every component's current compat number and the oldest one
+// accepted.
+var Levels = map[Component]Level{
+	CLI:    {Current: 1, Min: 1},
+	Runner: {Current: 1, Min: 1},
+	Driver: {Current: 1, Min: 1},
+}
 ```
 
-A breaking PR bumps `APILevel` and sets `MinAPILevel` to the same value; a PR
-that only adds to the API bumps nothing. `MinAPILevel` may lag `APILevel` when
-a change is additive in practice but someone wants to record it; nothing
-requires that, and it should be rare.
+A component and its number are written together as one string,
+`<component>/<number>`, e.g. `driver/3`. The same string, parsed by the same
+code, is used in the HTTP header and on the `Run` stream (below).
 
-Why a level rather than the semver release version (see Trade-offs for the
-long form):
+A breaking PR bumps only the components that use what it breaks (see Raising
+the minimum), so a break in an RPC only the CLI calls doesn't invalidate
+existing sandboxes. The driver's number covers both the gritz.v1 RPCs it calls
+and the `Run` stream.
+
+Why a compat number rather than the semver release version (see Trade-offs
+for the long form):
 
 - **Dev builds need no special case.** A dev build has no release version,
   only a commit hash, so a semver comparison would have to either exempt it
   (and miss the stale `prebuilt/` binary #1927 was filed for) or reject it
-  (and break `mise run dev`). A level is compiled in from the source tree, so a
-  dev build carries exactly the level of the code it was built from and is
-  checked like any release.
+  (and break `mise run dev`). A compat number is compiled in from the source
+  tree, so a dev build carries exactly the numbers of the code it was built
+  from and is checked like any release.
 - **No release coordination.** A semver minimum must name the release the
   breaking change ships in, which release-please only decides when the release
   PR merges. Setting it in a follow-up after the release leaves the window the
   check exists to cover; setting it in the breaking PR means guessing the
-  number. The level is decided in the PR that makes the change and reviewed
-  with it.
+  number. The compat number is decided in the PR that makes the change and
+  reviewed with it.
 
 The release version still travels with every request, for logs and for the
 error message (below).
@@ -110,32 +125,33 @@ error message (below).
 
 Every gritz client sends two headers on every request to the server:
 
-- `Gritz-API-Level: 3` — the decimal `compat.APILevel`. The only value the
-  server compares.
-- `User-Agent: gritz/v5.6.0 (runner)` — `version.String()` and the component:
-  `cli`, `mcp`, `notify`, `runner`, `driver`, `tool`. A dev build
-  reads `gritz/9d1009ac-dirty (cli)`. The server logs it with a rejection and
+- `Gritz-Compat: runner/3` — the client's component and its current compat
+  number. The only value the server compares.
+- `User-Agent: gritz/v5.6.0 (runner)` — `version.String()` and the same
+  component: `cli`, `runner` or `driver`. A dev build reads
+  `gritz/9d1009ac-dirty (cli)`. The server logs it with a rejection and
   records it as a span attribute; it is never compared, so its format is free
   to change.
 
 `gritzclient.Options` and `NotificationClientOptions` gain a `Component`
 field; `AuthTransport` (renamed `Transport`, since it now also runs without a
 token) sets both headers. Every `gritzclient.New` call site passes its
-component. The in-sandbox tools pass `tool`; they share the driver's binary,
-so they share its level.
+component. The in-sandbox tools pass `driver`, since they share the driver's
+binary; `gritz mcp` and `gritz notify` pass `cli`.
 
-The web UI doesn't send `Gritz-API-Level`. It is served by the server
-itself, so a freshly loaded tab speaks the server's API, and its requests pass
-under the rule for requests without the header (below). A tab left open across
-a deploy still runs the old code; it goes unchecked, and reloading it fixes
-it.
+The web UI doesn't send `Gritz-Compat`. It is served by the server itself, so
+a freshly loaded tab speaks the server's API, and its requests pass under the
+rule for requests without the header (below). A tab left open across a deploy
+still runs the old code; it goes unchecked, and reloading it fixes it.
 
 ### Which requests are checked
 
 The whole server-side rule lives in one function, `compat.Check(h
-http.Header) error`: a level below `MinAPILevel` is rejected, a malformed
-header is rejected, and a missing header is let through (below). It is
-applied to the routes gritz binaries call:
+http.Header) error`. It parses `Gritz-Compat` and compares the number with the
+minimum of the component named in the header: a number below that minimum is
+rejected, a malformed header (an unknown component, or a number that is not a
+decimal integer) is rejected, and a missing header is let through (below). It
+is applied to the routes gritz binaries call:
 
 - **Connect API**: a Connect interceptor, `compat.ServerInterceptor()`,
   installed in `server.Handler` next to `RequestContextInterceptor`, calls
@@ -154,7 +170,7 @@ Not checked:
 - **`/mcp`**: its callers are third-party MCP clients that know nothing of
   gritz versions. The tools they see are generated from the server's own API,
   so they can't be outdated in the way a gritz binary can.
-- **The web UI**: it sends no `Gritz-API-Level`, so its Connect calls and its
+- **The web UI**: it sends no `Gritz-Compat`, so its Connect calls and its
   `/events` stream pass as requests without the header. A stale tab is not
   caught; a reload fixes it.
 - **Webhooks**: GitHub, Atlassian and custom senders can't carry the header,
@@ -165,7 +181,7 @@ Not checked:
 
 ### Requests without the header
 
-A request without `Gritz-API-Level` is let through, with no exceptions.
+A request without `Gritz-Compat` is let through, with no exceptions.
 
 The Connect API is public: the n8n node and scripts call it with API keys and
 plain HTTP, and the web UI doesn't send it. Requiring the header would break
@@ -173,10 +189,9 @@ all of them for no gain: the scripts track the API's published proto, not a
 gritz build, and a reload brings the web UI up to date with the server.
 
 This includes gritz binaries released before this change: they send no
-header, so they are never rejected. The server makes no attempt to recognise
-them. The check covers clients from this change onwards.
-
-A malformed header (not a decimal integer) is rejected as `InvalidArgument`.
+header, so the server never rejects them. The server makes no attempt to
+recognise them. The check covers clients from this change onwards. (The `Run`
+stream is stricter; see below.)
 
 ### The error
 
@@ -185,12 +200,13 @@ The server rejects with Connect code **`FailedPrecondition`** and a
 
 ```proto
 // ClientTooOld is the detail of the FailedPrecondition error the server
-// returns to a client whose Gritz-API-Level is below the server's minimum.
+// returns to a client whose Gritz-Compat number is below the minimum for its
+// component.
 message ClientTooOld {
-  // The level the client sent.
-  int32 client_api_level = 1;
-  // The oldest level the server accepts.
-  int32 min_api_level = 2;
+  // The Gritz-Compat value the client sent, e.g. "cli/2".
+  string client_compat = 1;
+  // The oldest value the server accepts for that component, e.g. "cli/3".
+  string min_compat = 2;
   // The server's version.String(), e.g. "v5.7.0".
   string server_version = 3;
 }
@@ -199,13 +215,13 @@ message ClientTooOld {
 The message reads, for example:
 
 ```
-this gritz client (API level 2) is too old for the server at https://gritz.dev (v5.7.0, requires API level 3): upgrade gritz to v5.7.0 or later
+this gritz client (cli/2) is too old for the server at https://gritz.dev (v5.7.0, requires cli/3): upgrade gritz to v5.7.0 or later
 ```
 
 The server's own version is always a safe upgrade target, so the server needs
-no table mapping levels to releases. On the plain-HTTP routes the handler
-answers `400 Bad Request` with the same message as `text/plain` and a
-`Gritz-Min-API-Level: 3` response header, which is what Go clients detect.
+no table mapping compat numbers to releases. On the plain-HTTP routes the
+handler answers `400 Bad Request` with the same message as `text/plain` and a
+`Gritz-Min-Compat: cli/3` response header, which is what Go clients detect.
 
 `FailedPrecondition` rather than `Unimplemented` or a custom code: the request
 is well-formed but the system is not in a state to serve it, and the client
@@ -217,7 +233,7 @@ retried.
 
 `gritzclient` turns the rejection into a typed error in one place: a client
 interceptor (and the `NotificationClient`, on a `400` carrying
-`Gritz-Min-API-Level`) returns `*compat.TooOldError`, which wraps the detail
+`Gritz-Min-Compat`) returns `*compat.TooOldError`, which wraps the detail
 and whose `Error()` is the message above. Callers test for it with
 `errors.AsType[*compat.TooOldError]`.
 
@@ -226,7 +242,7 @@ and whose `Error()` is the message above. Callers test for it with
   `ERROR: <err>` and adds how to upgrade, then exits 1:
 
   ```
-  ERROR: this gritz client (API level 2) is too old for the server at https://gritz.dev (v5.7.0, requires API level 3): upgrade gritz to v5.7.0 or later
+  ERROR: this gritz client (cli/2) is too old for the server at https://gritz.dev (v5.7.0, requires cli/3): upgrade gritz to v5.7.0 or later
   To upgrade: curl -fsSL https://docs.gritz.dev/install.sh | sh   (or: mise upgrade github:gritzapp/gritz)
   ```
 
@@ -247,88 +263,110 @@ and whose `Error()` is the message above. Callers test for it with
   container's restart policy restarts it into the same rejection, with the
   message in each attempt's log, until it is redeployed. It does not tear down
   sandboxes on the way out: a newer runner adopts them as today.
-- **Driver**: a driver in a sandbox that outlived an upgrade is rejected when
-  it ships logs or submits events. It can't upgrade itself and can't report
-  the error to the server, so it ends the run with the error and reports it to
-  the runner over the `Run` stream like any other run failure; the runner
-  submits that to the server, which shows it on the task as a failed run. The
-  message tells the user to reset the task's sandbox, which replaces the
-  driver. See the `Run` stream section below for how the runner catches this
-  before the run starts.
+- **Driver**: the runner normally catches a too-old driver on the `Run` stream
+  before the run starts (below). If the server rejects a driver anyway, when
+  it ships logs or submits events, the driver can't upgrade itself and can't
+  report the error to the server, so it ends the run with the error and
+  reports it to the runner over the `Run` stream like any other run failure;
+  the runner submits that to the server, which shows it on the task as a
+  failed run. The message tells the user to reset the task's sandbox, which
+  replaces the driver.
 
 ### Relation to #1927: the `Run` stream
 
 #1927 asks the same question of the runner-to-driver `Run` stream: a sandbox
-can run a driver older than the runner talking to it. The two checks share
-the mechanism but keep **separate counters**:
+can run a driver older than the runner talking to it. It uses the same
+compat strings, parsed by the same code as the header:
 
-```go
-package compat
-
-// DriverLevel is the driver.v1 Run stream revision this build speaks.
-const DriverLevel = 1
-
-// MinDriverLevel is the oldest DriverLevel the runner and driver accept from
-// each other.
-const MinDriverLevel = 1
-```
-
-One counter for both would mean that every breaking change to the gritz.v1
-API, even one only the CLI calls, also declares every existing sandbox
-incompatible. Upgrading a CLI or a runner is cheap; replacing a sandbox's
-driver means resetting the sandbox and losing its workspace. The counters
-should move only when their own protocol breaks.
-
-What is shared: the `compat` package, the `TooOldError` type and message
-shape, and the rule that levels are bumped by hand in the breaking PR. #1927
-then adds, as its own slice:
-
+- `Hello` gains `string compat` (e.g. `driver/3`) and `string version` (the
+  driver's `version.String()`, for the error message). The runner checks the
+  number against its own `driver` minimum. A driver below it fails the run
+  before it starts, with "this sandbox's driver (v5.4.0, driver/2) is too old
+  for this runner (requires driver/3): reset the task's sandbox", instead of
+  the run failing on its first log shipment.
 - `RunRequest`'s first message (the one carrying `spec`) gains
-  `int32 driver_level`; the driver rejects a runner below `MinDriverLevel`
-  with `FailedPrecondition`, as #1927 proposes.
-- `Hello` gains `int32 driver_level` and `int32 api_level`. The runner checks
-  both against its own `MinDriverLevel` and `MinAPILevel`: since runner and
-  server ship together, the runner's `MinAPILevel` is the server's. A driver
-  below either fails the run before it starts, with "this sandbox's driver
-  (v5.4.0) is too old for this runner: reset the task's sandbox", instead of
-  the run failing on its first log shipment. `Hello` also gains
-  `string version` for that message.
+  `string compat` (e.g. `runner/3`). The driver checks it against its own
+  `runner` minimum and rejects a runner below it with `FailedPrecondition`,
+  as #1927 proposes.
 
-The `Run` stream carries levels in its messages rather than in
-`Gritz-API-Level`-style headers because the check runs in both directions, and
-`Hello` is the only place the driver can tell the runner anything.
+Since the driver's number covers both the gritz.v1 RPCs it calls and the
+`Run` stream, the runner's check on `Hello` catches a driver the server would
+reject too: runner and server ship together, so they share their minimums.
+
+Unlike the header, an **empty `compat` on the `Run` stream counts as too
+old**. Every driver built before this change sends a `Hello` without it, so
+when this ships, every existing sandbox fails its next run with the reset
+message, and its task needs a sandbox reset to continue. That is accepted: it
+happens once, and the message says what to do.
+
+The `Run` stream carries the compat string in its messages rather than in a
+header because the check runs in both directions, and `Hello` is the only
+place the driver can tell the runner anything.
 
 ### API
 
 ```go
 package compat // github.com/gritzapp/gritz/internal/compat (new)
 
-// APILevel is the gritz.v1 API revision this build speaks.
-const APILevel = 1
+// Component names a kind of gritz client.
+type Component string
 
-// MinAPILevel is the oldest APILevel the server accepts.
-const MinAPILevel = 1
+const (
+	CLI    Component = "cli"    // the CLI commands, gritz mcp, gritz notify
+	Runner Component = "runner" // gritz runner
+	Driver Component = "driver" // gritz driver and the in-sandbox tools
+)
 
-// DriverLevel and MinDriverLevel are added by the #1927 slice.
+// Level is a component's compat numbers.
+type Level struct {
+	// Current is the number this build speaks.
+	Current int
+	// Min is the oldest number accepted from that component.
+	Min int
+}
 
-// Header is the request header carrying the client's APILevel.
-const Header = "Gritz-API-Level"
+// Levels holds every component's numbers. Bumped by hand in the breaking PR.
+var Levels = map[Component]Level{ ... }
 
-// MinHeader is the response header a plain-HTTP rejection carries.
-const MinHeader = "Gritz-Min-API-Level"
+// Compat is a component and its compat number, written "driver/3".
+type Compat struct {
+	Component Component
+	Number    int
+}
 
-// TooOldError reports that the server rejected this client's API level.
+// Current returns c's current compat value, e.g. driver/3.
+func Current(c Component) Compat
+
+// Parse parses "<component>/<number>"; an unknown component or a number that
+// is not a decimal integer is an error.
+func Parse(s string) (Compat, error)
+
+// String returns "<component>/<number>".
+func (c Compat) String() string
+
+// Check returns a *TooOldError when c is below its component's minimum.
+func (c Compat) Check() error
+
+// Header is the request header carrying the client's Compat.
+const Header = "Gritz-Compat"
+
+// MinHeader is the response header a plain-HTTP rejection carries, holding
+// the minimum Compat for the client's component.
+const MinHeader = "Gritz-Min-Compat"
+
+// TooOldError reports that the server rejected this client's compat number.
 type TooOldError struct{ Detail *gritzv1.ClientTooOld; Server string }
 
 // Error returns the upgrade message.
 func (e *TooOldError) Error() string
 
-// UserAgent returns the User-Agent for component, e.g. "gritz/v5.6.0 (cli)".
-func UserAgent(component string) string
+// UserAgent returns the User-Agent for c, e.g. "gritz/v5.6.0 (cli)".
+func UserAgent(c Component) string
 
 // Check applies the server's rule to a request's headers: it returns a
-// *TooOldError for a level below MinAPILevel, an error for a malformed
-// header, and nil otherwise, including for a request without the header.
+// *TooOldError for a Gritz-Compat below its component's minimum, an error for
+// a malformed header, and nil otherwise, including for a request without the
+// header.
 func Check(h http.Header) error
 
 // ServerInterceptor rejects Connect requests that fail Check, with
@@ -342,8 +380,8 @@ package gritzclient // github.com/gritzapp/gritz/internal/gritzclient
 // Options configures the gritz client.
 type Options struct {
 	// ...
-	// Component names the client in the User-Agent. // new
-	Component string
+	// Component names the client in Gritz-Compat and the User-Agent. // new
+	Component compat.Component
 	// OnTooOld is called with every TooOldError the client returns. // new
 	OnTooOld func(error)
 }
@@ -351,32 +389,60 @@ type Options struct {
 // NotificationClientOptions configures the notification stream.
 type NotificationClientOptions struct {
 	// ...
-	// Component names the client in the User-Agent. // new
-	Component string
+	// Component names the client in Gritz-Compat and the User-Agent. // new
+	Component compat.Component
 }
 
-// Transport sets the auth, client-id and version headers on every request.
+// Transport sets the auth, client-id and compat headers on every request.
 type Transport struct{ ... } // renamed from AuthTransport; Source may be nil
+```
+
+```proto
+// driver.v1
+message Hello {
+  // ...
+  // The driver's compat value, e.g. "driver/3". Empty counts as too old. // new
+  string compat = N;
+  // The driver's version.String(), for the error message. // new
+  string version = N;
+}
+
+message RunRequest {
+  // ...
+  // On the first message: the runner's compat value, e.g. "runner/3". // new
+  string compat = N;
+}
 ```
 
 **How it fits:** `server.Handler` installs `compat.ServerInterceptor()` on the
 Connect handler; the `/events` and shell leg handlers call `compat.Check` and
-answer `400` when it fails.
-Every `gritzclient.New` and `NewNotificationClient` call site passes its
-`Component`; `gritzclient` sets the headers and maps rejections to
-`*compat.TooOldError`. `cmd/gritz/main.go` prints it with upgrade
-instructions; `gritz runner` passes an `OnTooOld` that cancels its context.
+answer `400` when it fails. Every `gritzclient.New` and
+`NewNotificationClient` call site passes its `Component`; `gritzclient` sets
+the headers and maps rejections to `*compat.TooOldError`. `cmd/gritz/main.go`
+prints it with upgrade instructions; `gritz runner` passes an `OnTooOld` that
+cancels its context. On the `Run` stream, the runner parses `Hello.compat`
+and the driver parses the first `RunRequest.compat` with `compat.Parse`, and
+both call `Compat.Check`.
 
 ### Raising the minimum
 
-The PR that breaks the gritz.v1 API bumps `APILevel` and `MinAPILevel` in
-`internal/compat`, and says so in its description. What counts as breaking:
-removing or renaming an RPC or field, changing a field's meaning, or newly
-requiring a field. Adding RPCs or optional fields does not.
+The PR that makes an incompatible change bumps, in `internal/compat`, the
+`Current` and `Min` of every component that uses what it breaks, and says so
+in its description:
 
-The release does nothing extra. Once it is deployed, every client with an
-older level is rejected; the server, runners (redeployed with it) and new sandboxes are on
-the new level.
+- a gritz.v1 RPC or field: each component that calls the RPC (`cli`,
+  `runner`, `driver`; one RPC can be called by several),
+- the driver.v1 `Run` stream: `runner` and `driver`, since each checks the
+  other on it.
+
+What counts as breaking: removing or renaming an RPC or field, changing a
+field's meaning, or newly requiring a field. Adding RPCs or optional fields
+does not. A break in an RPC only the CLI calls bumps only `cli`, so existing
+sandboxes keep working.
+
+The release does nothing extra. Once it is deployed, every client below its
+component's new minimum is rejected; the server, runners (redeployed with it)
+and new sandboxes are on the new numbers.
 
 There is no flag. An operator lowering the minimum would only trade the clear
 error for the confusing one this proposal removes, and there is one
@@ -386,42 +452,44 @@ is to make it additive first, which is a code decision reviewed in a PR.
 ## Implementation Plan
 
 1. **`compat` package and server check** — Delivers: `internal/compat` with
-   `APILevel = 1`, `MinAPILevel = 1`, the header names, `ClientTooOld` in
-   `gritz.proto`, `Check`, and `ServerInterceptor` installed in
-   `server.Handler`, with the `/events` and shell leg handlers calling
-   `Check`. No client sends the header yet, so nothing is rejected yet.
-   Depends on: nothing.
+   `Component`, `Levels` (every component at `{Current: 1, Min: 1}`),
+   `Compat`, `Parse`, the header names, `ClientTooOld` in `gritz.proto`,
+   `Check`, and `ServerInterceptor` installed in `server.Handler`, with the
+   `/events` and shell leg handlers calling `Check`. No client sends the
+   header yet, so nothing is rejected yet. Depends on: nothing.
    Verifiable by: two tests against a test server, each sending an outdated
-   `Gritz-API-Level` (`0`, below `MinAPILevel = 1`): a request to `/events`
-   is rejected with `400`, and a `Ping` call is rejected with
+   `Gritz-Compat` (`cli/0`, below the `cli` minimum of 1): a request to
+   `/events` is rejected with `400`, and a `Ping` call is rejected with
    `FailedPrecondition`. These are the proposal's only new tests.
 2. **Go clients send the headers** — Delivers: `gritzclient.Transport` with
-   `Component`, setting `Gritz-API-Level` and `User-Agent`; every call site
-   (CLI, `gritz mcp`, `gritz notify`, runner, driver, in-sandbox tools) passes
-   its component; the server logs the `User-Agent` on requests it rejects.
-   Depends on: (1). Verifiable by: the existing suite and a manual check.
+   `Component`, setting `Gritz-Compat` and `User-Agent`; every call site
+   passes its component (`cli` for the CLI, `gritz mcp` and `gritz notify`;
+   `runner`; `driver` for the driver and the in-sandbox tools); the server
+   logs the `User-Agent` on requests it rejects. Depends on: (1). Verifiable
+   by: the existing suite and a manual check.
 3. **Clients surface the rejection** — Delivers: `TooOldError` mapping in
    `gritzclient` and `NotificationClient`; the CLI's upgrade message in
    `main`; `gritz notify` and `gritz mcp`'s stream stopping instead of
    retrying; the runner's `OnTooOld` exit. Depends on: (2). Verifiable by: the
    existing suite and a manual check against the dev stack with a raised
-   `MinAPILevel`.
-4. **`Run` stream levels (#1927)** — Delivers: `DriverLevel` and
-   `MinDriverLevel`; `driver_level` in the first `RunRequest` and in `Hello`,
-   plus `api_level` and `version` in `Hello`; the driver rejecting an old
-   runner and the runner failing a run whose driver is too old with the reset
-   message. Depends on: (1). Verifiable by: the existing suite and a manual
+   minimum.
+4. **`Run` stream compat (#1927)** — Delivers: `compat` and `version` in
+   `Hello`, `compat` in the first `RunRequest`; the driver rejecting a runner
+   below its `runner` minimum, and the runner failing a run whose driver is
+   below its `driver` minimum, or sends no `compat`, with the reset message.
+   When this ships, every existing sandbox fails its next run and needs a
+   reset. Depends on: (1). Verifiable by: the existing suite and a manual
    check.
-5. **Docs** — Delivers: the upgrade error in `using/cli` and
-   `operators/runner` (what a rejected runner logs and does), and the bump
-   rule in `CLAUDE.md`. Depends on: (3), (4). Verifiable by: `pnpm build` in
-   `docs/`.
+5. **Docs** — Delivers: the upgrade error in `using/cli`,
+   `operators/runner` (what a rejected runner logs and does) and the reset
+   message for a too-old sandbox driver, and the bump rule in `CLAUDE.md`.
+   Depends on: (3), (4). Verifiable by: `pnpm build` in `docs/`.
 
 ## Trade-offs
 
-**Release version instead of a level.** The original idea: clients send
-`version.String()` and the server compares it with a minimum semver. It reads
-naturally in an error ("v5.4.0 is older than v5.7.0"), and the level design
+**Release version instead of a compat number.** The original idea: clients
+send `version.String()` and the server compares it with a minimum semver. It
+reads naturally in an error ("v5.4.0 is older than v5.7.0"), and this design
 keeps that by putting both versions in the message. It loses on dev builds,
 which carry a commit hash, not a version: they would need an exemption, and
 an exempt dev build is exactly the stale-binary case #1927 came from. It also
@@ -429,16 +497,29 @@ loses on release-please: the breaking PR can't know which version it ships
 in, so the minimum would be set either by guess or after the release, when
 the window has already passed.
 
-**A protocol-wide check per RPC.** The server could record the level each RPC
-last broke at and reject only calls to those RPCs. This avoids rejecting a
-driver for a break in an RPC only the CLI calls. The separate driver counter
-already covers the case where over-rejection is costly (sandboxes), and the
-remaining over-rejection (a CLI that would have worked) costs one upgrade.
-Not worth a per-RPC table.
+**One number for every client.** Simpler to bump, but every breaking change to
+the gritz.v1 API, even one only the CLI calls, would declare every existing
+sandbox incompatible. Upgrading a CLI or a runner is cheap; replacing a
+sandbox's driver means resetting the sandbox and losing its workspace. A
+number per component lets each move only when something it uses breaks.
+
+**Separate numbers for the driver's API and its `Run` stream.** The driver
+could carry one number for the gritz.v1 RPCs it calls and another for the
+`Run` stream. Either break needs the same remedy (a sandbox reset), so a
+second number would only add a second string to send and check. One `driver`
+number covers both.
+
+**A check per RPC.** The server could record the number each RPC last broke
+at and reject only calls to those RPCs. This avoids rejecting a client for a
+break in an RPC it never calls. Per-component numbers already cover the case
+where over-rejection is costly (sandboxes), and the remaining over-rejection
+(a CLI command that would have worked) costs one upgrade. Not worth a per-RPC
+table.
 
 **Requiring the header everywhere.** Simpler rule, but it breaks the public
 API for the n8n node and scripts, and the web UI. Header-less requests from
-non-gritz callers are not the problem being solved.
+non-gritz callers are not the problem being solved. The `Run` stream has no
+such callers, which is why it does require `compat`.
 
 **A flag for the minimum.** Gives an operator a way to let old clients in
 during an incident, at the cost of the confusing errors returning. One
