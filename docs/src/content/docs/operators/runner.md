@@ -120,8 +120,10 @@ driver, picking the one that matches the image's architecture:
 `gritz download` fetches both binaries from the latest GitHub release into that
 directory. You need it when the runner runs on macOS, or on a different
 architecture from your images. The driver has to match the runner's release, so
-download again after upgrading. The `ghcr.io/gritzapp/runner` image already
-contains both.
+download again after upgrading: a driver too old for the runner fails every run
+with "this sandbox's driver is too old for this runner (…): reset the task's
+sandbox", and a reset gives the task the same old binary until you do. The
+`ghcr.io/gritzapp/runner` image already contains both.
 
 The Lambda MicroVMs backend doesn't copy anything: the driver is built into the
 MicroVM image (see [Backends](/operators/backends/#lambda-microvms)).

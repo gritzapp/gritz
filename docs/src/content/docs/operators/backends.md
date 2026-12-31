@@ -134,4 +134,6 @@ has the full recipe: the example `microvm.Dockerfile`, the
 image with `--aws-lambda-validate` so cold VMs start their tools quickly.
 
 Unlike Docker, the driver is part of the image, so rebuild the image with the
-new binary whenever you upgrade the runner.
+new binary whenever you upgrade the runner. Until you do, a driver too old for
+the runner fails every run, even in a new sandbox, with "this sandbox's driver
+is too old for this runner (…): reset the task's sandbox".

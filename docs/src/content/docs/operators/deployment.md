@@ -111,7 +111,10 @@ driver. Upgrade them as one:
 1. Upgrade the server. It applies its database migrations when it starts.
 2. Upgrade every runner to the same release. A runner that installed driver
    binaries with `gritz download` needs to download them again; the runner
-   image already has the matching ones.
+   image already has the matching ones. The server turns away a
+   runner too old for it, which logs
+   `this gritz client (runner/1) is too old for the server (v5.7.0, requires runner/2): upgrade gritz`
+   and keeps retrying until it is upgraded.
 3. For the Lambda MicroVMs backend, rebuild the MicroVM image with the new
    `gritz` binary and update the workspaces' `image_identifier`.
 
@@ -119,4 +122,7 @@ A sandbox keeps the driver it was created with: the Docker backend copies the
 binary in when it creates the container, and a MicroVM runs the one in its
 image. Tasks that were created before an upgrade keep their old driver until
 they are archived or their sandbox is
-[reset](/concepts/tasks/#resetting-the-sandbox).
+[reset](/concepts/tasks/#resetting-the-sandbox). When a release leaves that
+driver too old for the runner, the task's runs fail with "this sandbox's driver
+is too old for this runner (requires driver/2): reset the task's sandbox" until
+its sandbox is reset.

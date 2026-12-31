@@ -61,9 +61,12 @@ Two consequences for networking:
 ## Versions
 
 The server, runner and driver ship together, as one `gritz` binary and one
-release. The runner puts its own binary into each sandbox, so the driver always
-matches the runner. Upgrade the server and the runners to the same release; see
-[Deployment](/operators/deployment/#upgrades).
+release. A new sandbox gets the driver that matches its runner, and keeps it
+until the sandbox is reset or the task archived. Upgrade the server and the
+runners to the same release; see [Deployment](/operators/deployment/#upgrades).
+The server turns away a runner or CLI too old to talk to it, and a runner fails
+the runs of a sandbox whose driver is too old for it, each with an error that
+says what to upgrade or reset.
 
 Animated walkthroughs of how these parts interact, such as creating a task, are
 on the [diagrams site](/diagrams/).
