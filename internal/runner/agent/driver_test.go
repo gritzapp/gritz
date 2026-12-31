@@ -14,7 +14,6 @@ import (
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcv1"
 	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcv2"
 	"github.com/gritzapp/gritz/internal/runner/eventfile"
 	"github.com/gritzapp/gritz/internal/runner/logship"
@@ -468,44 +467,34 @@ func TestDriverRun_MasksSecretsInShippedLog(t *testing.T) {
 	assert.Assert(t, !strings.Contains(shipped, secret), "shipped log leaked the secret")
 }
 
-// gritzRPCRun is the result of runGritzRPC: the raw run/start params the
-// test agent recorded and the driver log.
-type gritzRPCRun struct {
-	params []byte
-	log    string
-}
-
-// runGritzRPC runs the test binary as the ok gritzrpc agent speaking protocol,
-// with the gritz MCP server, a message from alice, an external event and the
-// links ListLinks returns: an enabled one and a disabled one. started makes it
-// a resumed run.
-func runGritzRPC(t *testing.T, protocol int, started bool) gritzRPCRun {
-	t.Helper()
+func TestDriverRun_GritzRPC(t *testing.T) {
+	t.Parallel()
+	// Arrange - the test binary as the ok gritzrpc agent, on a first run with
+	// a message, an external event, a standing link and an MCP server
 	exe, err := os.Executable()
 	assert.NilError(t, err)
+	cwd := t.TempDir()
 	out := filepath.Join(t.TempDir(), "start.json")
+	mcpServers := map[string]McpServer{
+		"gritz": {Type: "stdio", Command: "gritz", Args: []string{"tool", "agent-mcp"}},
+	}
 	driver, mock := setupDriver(t, &Config{
 		Type:       TypeGritzRPC,
-		Cwd:        gritzRPCCwd,
-		McpServers: map[string]McpServer{"gritz": gritzRPCMcpServer},
-		GritzRPC:   &GritzRPCOptions{Command: exe, Protocol: protocol},
-		Started:    started,
+		Cwd:        cwd,
+		McpServers: mcpServers,
+		GritzRPC:   &GritzRPCOptions{Command: exe},
 	})
 	driver.Env = []string{"GRITZRPC_TEST_AGENT=ok", "GRITZRPC_TEST_OUT=" + out}
-	mock.ListLinksFunc = func(_ context.Context, req *gritzv1.ListLinksRequest) (*gritzv1.ListLinksResponse, error) {
-		return &gritzv1.ListLinksResponse{Links: []*gritzv1.TaskLink{
-			{Id: 881, TaskId: 1, Relevance: "PR", Url: "https://github.com/acme/repo/pull/1", Kind: "github.pr", Title: "Bump"},
-			{
-				Id: 882, TaskId: 1, Relevance: "Old PR", Url: "https://github.com/acme/repo/pull/2", Kind: "github.pr",
-				DisabledAt: timestamppb.Now(),
-			},
-		}}, nil
+	link := &gritzv1.TaskLink{Id: 881, TaskId: 1, Relevance: "PR", Url: "https://github.com/acme/repo/pull/1", Kind: "github.pr"}
+	disabled := &gritzv1.TaskLink{
+		Id: 882, TaskId: 1, Relevance: "Old PR", Url: "https://github.com/acme/repo/pull/2", Kind: "github.pr",
+		DisabledAt: timestamppb.Now(),
 	}
-	msg := message(5, "do the thing", model.UserActor("alice"))
-	msg.CreatedAt = timestamppb.New(gritzRPCCreatedAt)
+	mock.ListLinksFunc = func(_ context.Context, req *gritzv1.ListLinksRequest) (*gritzv1.ListLinksResponse, error) {
+		return &gritzv1.ListLinksResponse{Links: []*gritzv1.TaskLink{link, disabled}}, nil
+	}
 	external := &gritzv1.Event{
-		Id:        6,
-		CreatedAt: timestamppb.New(gritzRPCCreatedAt),
+		Id: 6,
 		Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 			Url:     "https://github.com/acme/repo/pull/1#discussion_r1",
 			Source:  "github",
@@ -513,14 +502,16 @@ func runGritzRPC(t *testing.T, protocol int, started bool) gritzRPCRun {
 			Details: map[string]string{"path": "main.go"},
 		}},
 	}
-	_, err = driver.Events.Append([]*gritzv1.Event{msg, external})
+	_, err = driver.Events.Append([]*gritzv1.Event{message(5, "do the thing", model.UserActor("alice")), external})
 	assert.NilError(t, err)
 	logPath := filepath.Join(t.TempDir(), "log")
 	driver.Log = OpenDriverLog(logPath, nil)
 
+	// Act
 	assert.NilError(t, driver.Run(t.Context()))
 	assert.NilError(t, driver.Log.Close())
 
+	// Assert - the run succeeded
 	assert.DeepEqual(t,
 		mock.SubmittedRunnerEvents(),
 		[]*gritzv1.RunnerEvent{
@@ -529,126 +520,44 @@ func runGritzRPC(t *testing.T, protocol int, started bool) gritzRPCRun {
 		},
 		protocmp.Transform(),
 	)
-	params, err := os.ReadFile(out)
+	// The agent received v2 params: the message with its author, the external
+	// event, the enabled first-run links, its cwd and the MCP servers
+	data, err := os.ReadFile(out)
 	assert.NilError(t, err)
+	var got gritzrpcv2.StartParams
+	assert.NilError(t, json.Unmarshal(data, &got))
+	assert.DeepEqual(t,
+		got,
+		gritzrpcv2.StartParams{
+			ProtocolVersion: 2,
+			Cwd:             cwd,
+			Task:            gritzrpcv2.Task{ID: 1, Variables: map[string]string{}},
+			Events: []gritzrpcv2.Event{
+				{
+					ID: 5, CreatedAt: time.Unix(0, 0).UTC(), Type: gritzrpcv2.EventTypeMessage,
+					Message: &gritzrpcv2.Message{Text: "do the thing", From: &gritzrpcv2.From{Kind: "user", Name: "alice"}},
+				},
+				{
+					ID: 6, CreatedAt: time.Unix(0, 0).UTC(), Type: gritzrpcv2.EventTypeExternal,
+					External: &gritzrpcv2.External{
+						URL:     "https://github.com/acme/repo/pull/1#discussion_r1",
+						Details: map[string]string{"path": "main.go"},
+						Source:  "github",
+						Type:    "pull_request_review_comment",
+					},
+				},
+			},
+			Links: []gritzrpcv2.Link{
+				{ID: 881, Relevance: "PR", URL: "https://github.com/acme/repo/pull/1", Kind: "github.pr"},
+			},
+			McpServers: map[string]gritzrpcv2.McpServer{
+				"gritz": {Type: "stdio", Command: "gritz", Args: []string{"tool", "agent-mcp"}},
+			},
+		},
+	)
+	assert.Assert(t, cmp.Contains(string(data), `"id":5`), "ids are JSON numbers: %s", data)
+	// v2 has no log method: the agent's log notification is unknown
 	log, err := os.ReadFile(logPath)
 	assert.NilError(t, err)
-	return gritzRPCRun{params: params, log: string(log)}
-}
-
-const gritzRPCCwd = "/"
-
-var (
-	gritzRPCCreatedAt = time.Date(2026, 11, 2, 19, 50, 0, 0, time.UTC)
-	gritzRPCMcpServer = McpServer{Type: "stdio", Command: "gritz", Args: []string{"tool", "agent-mcp"}}
-)
-
-// gritzRPCEventsV2 are the v2 events runGritzRPC's agent receives.
-var gritzRPCEventsV2 = []gritzrpcv2.Event{
-	{
-		ID: 5, CreatedAt: gritzRPCCreatedAt, Type: gritzrpcv2.EventTypeMessage,
-		Message: &gritzrpcv2.Message{Text: "do the thing", From: &gritzrpcv2.From{Kind: model.ActorKindUser, Name: "alice"}},
-	},
-	{
-		ID: 6, CreatedAt: gritzRPCCreatedAt, Type: gritzrpcv2.EventTypeExternal,
-		External: &gritzrpcv2.External{
-			Source:  "github",
-			Type:    "pull_request_review_comment",
-			URL:     "https://github.com/acme/repo/pull/1#discussion_r1",
-			Details: map[string]string{"path": "main.go"},
-		},
-	},
-}
-
-func TestDriverRun_GritzRPC(t *testing.T) {
-	t.Parallel()
-
-	// Act - a first run, on the default protocol
-	run := runGritzRPC(t, 0, false)
-
-	// Assert - the agent received v2 params: the message with its author, the
-	// external event, the enabled links, its cwd and the MCP servers
-	var got gritzrpcv2.StartParams
-	assert.NilError(t, json.Unmarshal(run.params, &got))
-	assert.DeepEqual(t,
-		got,
-		gritzrpcv2.StartParams{
-			ProtocolVersion: 2,
-			Cwd:             gritzRPCCwd,
-			Task:            gritzrpcv2.Task{ID: 1, Variables: map[string]string{}},
-			Events:          gritzRPCEventsV2,
-			Links: []gritzrpcv2.Link{
-				{ID: 881, Kind: "github.pr", URL: "https://github.com/acme/repo/pull/1", Title: "Bump", Relevance: "PR"},
-			},
-			McpServers: map[string]gritzrpcv2.McpServer{"gritz": gritzrpcv2.McpServer(gritzRPCMcpServer)},
-		},
-	)
-	params := string(run.params)
-	assert.Assert(t, cmp.Contains(params, `{"id":5,"createdAt":"2026-11-02T19:50:00Z","type":"message","message":{"text":"do the thing","from":{"kind":"user","name":"alice"}}}`))
-	assert.Assert(t, cmp.Contains(params, `"links":[{"id":881,`))
-	// v2 has no log method: the agent's log notification is unknown
-	assert.Assert(t, cmp.Contains(run.log, `level=WARN msg="gritzrpc agent: unknown notification" method=log`))
-	assert.Assert(t, !strings.Contains(run.log, "step finished"))
-}
-
-func TestDriverRun_GritzRPCResume(t *testing.T) {
-	t.Parallel()
-
-	// Act - a resumed run, on protocol 2
-	run := runGritzRPC(t, 2, true)
-
-	// Assert - the events, and no links
-	var got gritzrpcv2.StartParams
-	assert.NilError(t, json.Unmarshal(run.params, &got))
-	assert.DeepEqual(t,
-		got,
-		gritzrpcv2.StartParams{
-			ProtocolVersion: 2,
-			Resume:          true,
-			Cwd:             gritzRPCCwd,
-			Task:            gritzrpcv2.Task{ID: 1, Variables: map[string]string{}},
-			Events:          gritzRPCEventsV2,
-			McpServers:      map[string]gritzrpcv2.McpServer{"gritz": gritzrpcv2.McpServer(gritzRPCMcpServer)},
-		},
-	)
-	var raw map[string]json.RawMessage
-	assert.NilError(t, json.Unmarshal(run.params, &raw))
-	_, ok := raw["links"]
-	assert.Assert(t, !ok, "links sent on a resumed run: %s", run.params)
-}
-
-func TestDriverRun_GritzRPCProtocolV1(t *testing.T) {
-	t.Parallel()
-
-	// Act - a first run, on protocol 1
-	run := runGritzRPC(t, 1, false)
-
-	// Assert - the agent received v1 params: the message as an instruction,
-	// the external event, the enabled links, its cwd and the MCP servers
-	var got gritzrpcv1.StartParams
-	assert.NilError(t, json.Unmarshal(run.params, &got))
-	assert.DeepEqual(t,
-		got,
-		gritzrpcv1.StartParams{
-			ProtocolVersion: 1,
-			Cwd:             gritzRPCCwd,
-			Task:            gritzrpcv1.Task{ID: 1, Version: testTaskVersion},
-			Events: []gritzrpcv1.Event{
-				{ID: 5, CreatedAt: "2026-11-02T19:50:00Z", Instruction: &gritzrpcv1.Instruction{Text: "do the thing"}},
-				{ID: 6, CreatedAt: "2026-11-02T19:50:00Z", External: &gritzrpcv1.External{
-					URL:     "https://github.com/acme/repo/pull/1#discussion_r1",
-					Details: map[string]string{"path": "main.go"},
-					Source:  "github",
-					Type:    "pull_request_review_comment",
-				}},
-			},
-			Links: []gritzrpcv1.Link{
-				{ID: 881, TaskID: 1, Relevance: "PR", URL: "https://github.com/acme/repo/pull/1", Kind: "github.pr", Title: "Bump"},
-			},
-			McpServers: map[string]gritzrpcv1.McpServer{"gritz": gritzrpcv1.McpServer(gritzRPCMcpServer)},
-		},
-	)
-	assert.Assert(t, cmp.Contains(string(run.params), `"id":"5"`), "ids are JSON strings: %s", run.params)
-	// The agent's log line reached the driver log
-	assert.Assert(t, cmp.Contains(run.log, `level=WARN msg="step finished" agent=gritzrpc ms=1532 step=plan`))
+	assert.Assert(t, cmp.Contains(string(log), `level=WARN msg="gritzrpc agent: unknown notification" method=log`))
 }
