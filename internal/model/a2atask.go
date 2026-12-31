@@ -78,12 +78,9 @@ func (t *A2ATask) Worker() Actor {
 }
 
 // Details returns the details of a message or an event about the a2atask:
-// its ID and its context ID, which the tools that act on it take.
+// its ID, which the tools that act on it take.
 func (t *A2ATask) Details() map[string]string {
-	return map[string]string{
-		"a2a_task_id": t.ID.String(),
-		"context_id":  t.ContextID,
-	}
+	return map[string]string{"a2a_task_id": t.ID.String()}
 }
 
 // ReportDetails returns the details of a report on the a2atask: Details and

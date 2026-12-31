@@ -198,7 +198,7 @@ from "one of my own contexts with this agent" to "the address of any task",
 and the driver calls that RPC. Even so, the `driver` number stays at 1. The
 compat numbers aren't in any release yet, so there is no released `driver/1`
 to reject. `Task.context_id` and `GetTaskResponse.a2a_card_url` are additions.
-If a release that carries compat numbers ships before layer 2 lands, layer 2
+If a release that carries compat numbers ships before layer 3 lands, layer 3
 bumps `driver`'s `Current` and `Min` instead.
 
 ### API
@@ -296,7 +296,12 @@ ones that already exist. The prototype's concurrency tests that depended on
 timing were deleted, and none are planned: the lock order should be clear
 from reading the code.
 
-1. **Task context ID.** Delivers: the first migration (the column and its
+1. **Context ID out of details.** Delivers: `A2ATask.Details()` with
+   `a2a_task_id` only. From the prototype: `model/a2atask.go`. Depends on:
+   nothing, since `send_a2a_message` already returns the context ID.
+   Verifiable by: `TestA2ATaskDetails`, `TestA2ATaskReportDetails` and
+   `hook_test.go` expectations.
+2. **Task context ID.** Delivers: the first migration (the column and its
    unique index only), `model.Task.ContextID`, the store's `CreateTask`
    `RETURNING` and task `SELECT`s, `Task.context_id` in the proto and
    `protoconv`. From the prototype: `task.sql`, `store/task.go` (without
@@ -305,7 +310,7 @@ from reading the code.
    context-ID lines added to `TestCreateTask` (`internal/e2e/api/task_test.go`)
    and the event router and scheduler tests, and the migration run up and down
    over existing tasks.
-2. **Route by context ID.** Delivers: the second migration (rewriting
+3. **Route by context ID.** Delivers: the second migration (rewriting
    `a2a_tasks.context_id`), `GetTaskByContextID`, `send`, `contextTask` and
    `lockTasks` in `a2aservice`, the four errors and their mapping in
    `a2aserver.toError` and `apiserver.SendA2AMessage`, the `agent_id`
@@ -314,29 +319,24 @@ from reading the code.
    the package doc's lock order. It removes the advisory lock, the context
    lookup and `contextIDPattern`. From the prototype: `a2aservice/{a2aservice,call,task}.go`,
    `a2aserver/handler.go`, `apiserver/a2a.go`, `agentmcp/xmcp.go`,
-   `mcpserver/agent.go`, `a2atask.sql`, `store/a2atask.go`. Depends on: (1).
+   `mcpserver/agent.go`, `a2atask.sql`, `store/a2atask.go`. Depends on: (2).
    Verifiable by: adapted `TestA2ASendMessage`, `TestA2ASendMessage_NewContext`,
    `TestA2ACall`, `TestA2ACall_OnlyOwn`, `TestA2ACall_SettingsChanged` and
    `TestA2ACall_Mutual`; the task-side rejections as cases in
    `TestSendA2AMessage_Invalid`; one new test, `TestA2ASendMessage_ContextRejected`,
    for the outside-client rejections; the store test of the old lookup
    deleted along with the lookup.
-3. **Context ID out of details.** Delivers: `A2ATask.Details()` with
-   `a2a_task_id` only. From the prototype: `model/a2atask.go`. Depends on:
-   (2), so a caller still has the context ID from the tool result.
-   Verifiable by: `TestA2ATaskDetails`, `TestA2ATaskReportDetails` and
-   `hook_test.go` expectations.
 4. **Prompt header.** Delivers: `GetTaskResponse.a2a_card_url`,
    `model.A2ACardURL`, `apiserver.GetTask` filling it, the driver passing it
    through, and the two header lines. From the prototype: `apiserver/task.go`,
    `model/url.go`, `runner/agent/driver.go`, `agentprompt/{agentprompt.go,PROMPT.md}`.
-   Depends on: (2), so the address in the prompt actually routes. Verifiable
+   Depends on: (3), so the address in the prompt actually routes. Verifiable
    by: the updated prompt goldens, the new scenario `TestStart_A2AAddress`,
    and one run with a real agent (see below).
 5. **Web UI.** Delivers: the context ID with a `CopyButton` on the task page's
    sidebar, and the agent form's A2A hint rewritten for the new behaviour. The
-   prototype has neither: it only regenerated types. Depends on: (1) for the
-   field, (2) for the hint. Verifiable by: `pnpm lint`, and looking at a
+   prototype has neither: it only regenerated types. Depends on: (2) for the
+   field, (3) for the hint. Verifiable by: `pnpm lint`, and looking at a
    task's page on `mise run dev`.
 6. **Docs.** Delivers: `integrations/a2a` (contexts, `SendMessage`'s
    `contextId`, "Which task a message reaches", errors), `using/agent-tools`
@@ -347,9 +347,9 @@ from reading the code.
 ### What the real PRs have to settle
 
 - **`idx_a2a_tasks_agent_context`.** The index on `a2a_tasks(agent_id,
-  context_id, created_at DESC)` served the context lookup that layer 2
+  context_id, created_at DESC)` served the context lookup that layer 3
   removes. The only remaining query that filters by `context_id` is
-  `ListA2ATasksPage`, and now it does so without `agent_id`. Layer 2 should
+  `ListA2ATasksPage`, and now it does so without `agent_id`. Layer 3 should
   check whether any query plan still uses the index, then drop it or replace
   it with one on `context_id`, in a new migration.
 - **The agent form's A2A hint** (`webui/src/components/agent-form.tsx`) still
