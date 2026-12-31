@@ -62,15 +62,18 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 		// messages in a context, as the context's lock does for an outside
 		// client. The responsible task's row is locked second, which is the
 		// order of their IDs (see the package doc).
-		caller, callerAgent, err := s.lockCaller(ctx, tx, c.OrgID, c.TaskID)
+		caller, err := s.store.GetTaskForUpdate(ctx, tx.SQL(), c.TaskID, c.OrgID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("lock task %d: %w", c.TaskID, err)
+		}
+		if caller.Archived {
+			return nil, fmt.Errorf("task %d is archived: %w", caller.ID, ErrNotCallable)
 		}
 		var t *model.A2ATask
 		if open != nil {
 			t, err = s.continueTask(ctx, tx, open, c.Message)
 		} else {
-			t, err = s.startCall(ctx, tx, caller, callerAgent, c)
+			t, err = s.startCall(ctx, tx, caller, c)
 		}
 		if err != nil {
 			return nil, err
@@ -112,9 +115,15 @@ func (s *Service) getCall(ctx context.Context, orgID, taskID int64, id uuid.UUID
 }
 
 // startCall starts the a2atask of c at c.AgentID, which the caller's agent
-// must list, and returns it. The caller of startCall holds the caller task's
-// row. It returns ErrNotCallable and ErrInvalidContextID.
-func (s *Service) startCall(ctx context.Context, tx *taskservice.Tx, caller *model.Task, callerAgent *model.Agent, c Call) (*model.A2ATask, error) {
+// must list, and returns it. The caller of startCall holds the row of the
+// unarchived caller task, so the caller's agent is live: an agent can't be
+// deleted while an unarchived task belongs to it. It returns ErrNotCallable
+// and ErrInvalidContextID.
+func (s *Service) startCall(ctx context.Context, tx *taskservice.Tx, caller *model.Task, c Call) (*model.A2ATask, error) {
+	callerAgent, err := s.store.GetAgent(ctx, tx.SQL(), c.OrgID, caller.AgentID)
+	if err != nil {
+		return nil, fmt.Errorf("agent %d: %w", caller.AgentID, err)
+	}
 	notListed := fmt.Errorf("agent %d is not on the list of agents the agent of task %d can call: %w", c.AgentID, caller.ID, ErrNotCallable)
 	if !slices.Contains(callerAgent.A2AAgents, c.AgentID) {
 		return nil, notListed
@@ -138,24 +147,6 @@ func (s *Service) startCall(ctx context.Context, tx *taskservice.Tx, caller *mod
 		return nil, err
 	}
 	return t, nil
-}
-
-// lockCaller locks the row of the caller task taskID and returns it with its
-// agent, which is live: an agent can't be deleted while an unarchived task
-// belongs to it. It returns ErrNotCallable for an archived caller.
-func (s *Service) lockCaller(ctx context.Context, tx *taskservice.Tx, orgID, taskID int64) (*model.Task, *model.Agent, error) {
-	caller, err := s.store.GetTaskForUpdate(ctx, tx.SQL(), taskID, orgID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("lock task %d: %w", taskID, err)
-	}
-	if caller.Archived {
-		return nil, nil, fmt.Errorf("task %d is archived: %w", caller.ID, ErrNotCallable)
-	}
-	agent, err := s.store.GetAgent(ctx, tx.SQL(), orgID, caller.AgentID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("agent %d: %w", caller.AgentID, err)
-	}
-	return caller, agent, nil
 }
 
 // sent records the message text that t's caller task just sent on the
