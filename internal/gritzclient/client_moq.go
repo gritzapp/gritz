@@ -31,6 +31,9 @@ var _ Client = &ClientMock{}
 //			ArchiveTaskFunc: func(contextMoqParam context.Context, archiveTaskRequest *gritzv1.ArchiveTaskRequest) (*gritzv1.ArchiveTaskResponse, error) {
 //				panic("mock out the ArchiveTask method")
 //			},
+//			CancelA2ACallFunc: func(contextMoqParam context.Context, cancelA2ACallRequest *gritzv1.CancelA2ACallRequest) (*gritzv1.CancelA2ACallResponse, error) {
+//				panic("mock out the CancelA2ACall method")
+//			},
 //			CancelA2ATaskFunc: func(contextMoqParam context.Context, cancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest) (*gritzv1.CancelA2ATaskResponse, error) {
 //				panic("mock out the CancelA2ATask method")
 //			},
@@ -226,6 +229,9 @@ type ClientMock struct {
 
 	// ArchiveTaskFunc mocks the ArchiveTask method.
 	ArchiveTaskFunc func(contextMoqParam context.Context, archiveTaskRequest *gritzv1.ArchiveTaskRequest) (*gritzv1.ArchiveTaskResponse, error)
+
+	// CancelA2ACallFunc mocks the CancelA2ACall method.
+	CancelA2ACallFunc func(contextMoqParam context.Context, cancelA2ACallRequest *gritzv1.CancelA2ACallRequest) (*gritzv1.CancelA2ACallResponse, error)
 
 	// CancelA2ATaskFunc mocks the CancelA2ATask method.
 	CancelA2ATaskFunc func(contextMoqParam context.Context, cancelA2ATaskRequest *gritzv1.CancelA2ATaskRequest) (*gritzv1.CancelA2ATaskResponse, error)
@@ -433,6 +439,13 @@ type ClientMock struct {
 			ContextMoqParam context.Context
 			// ArchiveTaskRequest is the archiveTaskRequest argument value.
 			ArchiveTaskRequest *gritzv1.ArchiveTaskRequest
+		}
+		// CancelA2ACall holds details about calls to the CancelA2ACall method.
+		CancelA2ACall []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// CancelA2ACallRequest is the cancelA2ACallRequest argument value.
+			CancelA2ACallRequest *gritzv1.CancelA2ACallRequest
 		}
 		// CancelA2ATask holds details about calls to the CancelA2ATask method.
 		CancelA2ATask []struct {
@@ -852,6 +865,7 @@ type ClientMock struct {
 	lockAddPagerDutyWebhook            sync.RWMutex
 	lockAppendLogChunk                 sync.RWMutex
 	lockArchiveTask                    sync.RWMutex
+	lockCancelA2ACall                  sync.RWMutex
 	lockCancelA2ATask                  sync.RWMutex
 	lockCancelTask                     sync.RWMutex
 	lockClearWorkspaces                sync.RWMutex
@@ -1054,6 +1068,42 @@ func (mock *ClientMock) ArchiveTaskCalls() []struct {
 	mock.lockArchiveTask.RLock()
 	calls = mock.calls.ArchiveTask
 	mock.lockArchiveTask.RUnlock()
+	return calls
+}
+
+// CancelA2ACall calls CancelA2ACallFunc.
+func (mock *ClientMock) CancelA2ACall(contextMoqParam context.Context, cancelA2ACallRequest *gritzv1.CancelA2ACallRequest) (*gritzv1.CancelA2ACallResponse, error) {
+	if mock.CancelA2ACallFunc == nil {
+		panic("ClientMock.CancelA2ACallFunc: method is nil but Client.CancelA2ACall was just called")
+	}
+	callInfo := struct {
+		ContextMoqParam      context.Context
+		CancelA2ACallRequest *gritzv1.CancelA2ACallRequest
+	}{
+		ContextMoqParam:      contextMoqParam,
+		CancelA2ACallRequest: cancelA2ACallRequest,
+	}
+	mock.lockCancelA2ACall.Lock()
+	mock.calls.CancelA2ACall = append(mock.calls.CancelA2ACall, callInfo)
+	mock.lockCancelA2ACall.Unlock()
+	return mock.CancelA2ACallFunc(contextMoqParam, cancelA2ACallRequest)
+}
+
+// CancelA2ACallCalls gets all the calls that were made to CancelA2ACall.
+// Check the length with:
+//
+//	len(mockedClient.CancelA2ACallCalls())
+func (mock *ClientMock) CancelA2ACallCalls() []struct {
+	ContextMoqParam      context.Context
+	CancelA2ACallRequest *gritzv1.CancelA2ACallRequest
+} {
+	var calls []struct {
+		ContextMoqParam      context.Context
+		CancelA2ACallRequest *gritzv1.CancelA2ACallRequest
+	}
+	mock.lockCancelA2ACall.RLock()
+	calls = mock.calls.CancelA2ACall
+	mock.lockCancelA2ACall.RUnlock()
 	return calls
 }
 

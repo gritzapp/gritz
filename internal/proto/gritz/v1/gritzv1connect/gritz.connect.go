@@ -90,6 +90,9 @@ const (
 	// GritzServiceSendA2AMessageProcedure is the fully-qualified name of the GritzService's
 	// SendA2AMessage RPC.
 	GritzServiceSendA2AMessageProcedure = "/gritz.v1.GritzService/SendA2AMessage"
+	// GritzServiceCancelA2ACallProcedure is the fully-qualified name of the GritzService's
+	// CancelA2ACall RPC.
+	GritzServiceCancelA2ACallProcedure = "/gritz.v1.GritzService/CancelA2ACall"
 	// GritzServiceGetA2ATaskProcedure is the fully-qualified name of the GritzService's GetA2ATask RPC.
 	GritzServiceGetA2ATaskProcedure = "/gritz.v1.GritzService/GetA2ATask"
 	// GritzServiceListA2ATasksProcedure is the fully-qualified name of the GritzService's ListA2ATasks
@@ -246,6 +249,11 @@ type GritzServiceClient interface {
 	// agent's report, as a message from the agent's task, and otherwise by an
 	// `a2a` `status` event.
 	SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error)
+	// CancelA2ACall cancels an A2A task the calling task started: the A2A task
+	// becomes CANCELED, and a cancel event is added to the gritz task working
+	// on it, which the agent reads when its next run starts. That task carries
+	// on, and the calling task gets no entry for its own cancel.
+	CancelA2ACall(context.Context, *v1.CancelA2ACallRequest) (*v1.CancelA2ACallResponse, error)
 	// GetA2ATask returns an A2A task of the caller's org.
 	GetA2ATask(context.Context, *v1.GetA2ATaskRequest) (*v1.GetA2ATaskResponse, error)
 	// ListA2ATasks lists the A2A tasks of the caller's org, newest first.
@@ -469,6 +477,12 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+GritzServiceSendA2AMessageProcedure,
 			connect.WithSchema(gritzServiceMethods.ByName("SendA2AMessage")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelA2ACall: connect.NewClient[v1.CancelA2ACallRequest, v1.CancelA2ACallResponse](
+			httpClient,
+			baseURL+GritzServiceCancelA2ACallProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("CancelA2ACall")),
 			connect.WithClientOptions(opts...),
 		),
 		getA2ATask: connect.NewClient[v1.GetA2ATaskRequest, v1.GetA2ATaskResponse](
@@ -739,6 +753,7 @@ type gritzServiceClient struct {
 	updateA2ATask                  *connect.Client[v1.UpdateA2ATaskRequest, v1.UpdateA2ATaskResponse]
 	listA2AAgents                  *connect.Client[v1.ListA2AAgentsRequest, v1.ListA2AAgentsResponse]
 	sendA2AMessage                 *connect.Client[v1.SendA2AMessageRequest, v1.SendA2AMessageResponse]
+	cancelA2ACall                  *connect.Client[v1.CancelA2ACallRequest, v1.CancelA2ACallResponse]
 	getA2ATask                     *connect.Client[v1.GetA2ATaskRequest, v1.GetA2ATaskResponse]
 	listA2ATasks                   *connect.Client[v1.ListA2ATasksRequest, v1.ListA2ATasksResponse]
 	cancelA2ATask                  *connect.Client[v1.CancelA2ATaskRequest, v1.CancelA2ATaskResponse]
@@ -982,6 +997,15 @@ func (c *gritzServiceClient) ListA2AAgents(ctx context.Context, req *v1.ListA2AA
 // SendA2AMessage calls gritz.v1.GritzService.SendA2AMessage.
 func (c *gritzServiceClient) SendA2AMessage(ctx context.Context, req *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error) {
 	response, err := c.sendA2AMessage.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CancelA2ACall calls gritz.v1.GritzService.CancelA2ACall.
+func (c *gritzServiceClient) CancelA2ACall(ctx context.Context, req *v1.CancelA2ACallRequest) (*v1.CancelA2ACallResponse, error) {
+	response, err := c.cancelA2ACall.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1393,6 +1417,11 @@ type GritzServiceHandler interface {
 	// agent's report, as a message from the agent's task, and otherwise by an
 	// `a2a` `status` event.
 	SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error)
+	// CancelA2ACall cancels an A2A task the calling task started: the A2A task
+	// becomes CANCELED, and a cancel event is added to the gritz task working
+	// on it, which the agent reads when its next run starts. That task carries
+	// on, and the calling task gets no entry for its own cancel.
+	CancelA2ACall(context.Context, *v1.CancelA2ACallRequest) (*v1.CancelA2ACallResponse, error)
 	// GetA2ATask returns an A2A task of the caller's org.
 	GetA2ATask(context.Context, *v1.GetA2ATaskRequest) (*v1.GetA2ATaskResponse, error)
 	// ListA2ATasks lists the A2A tasks of the caller's org, newest first.
@@ -1612,6 +1641,12 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		GritzServiceSendA2AMessageProcedure,
 		svc.SendA2AMessage,
 		connect.WithSchema(gritzServiceMethods.ByName("SendA2AMessage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gritzServiceCancelA2ACallHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceCancelA2ACallProcedure,
+		svc.CancelA2ACall,
+		connect.WithSchema(gritzServiceMethods.ByName("CancelA2ACall")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gritzServiceGetA2ATaskHandler := connect.NewUnaryHandlerSimple(
@@ -1902,6 +1937,8 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceListA2AAgentsHandler.ServeHTTP(w, r)
 		case GritzServiceSendA2AMessageProcedure:
 			gritzServiceSendA2AMessageHandler.ServeHTTP(w, r)
+		case GritzServiceCancelA2ACallProcedure:
+			gritzServiceCancelA2ACallHandler.ServeHTTP(w, r)
 		case GritzServiceGetA2ATaskProcedure:
 			gritzServiceGetA2ATaskHandler.ServeHTTP(w, r)
 		case GritzServiceListA2ATasksProcedure:
@@ -2081,6 +2118,10 @@ func (UnimplementedGritzServiceHandler) ListA2AAgents(context.Context, *v1.ListA
 
 func (UnimplementedGritzServiceHandler) SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.SendA2AMessage is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) CancelA2ACall(context.Context, *v1.CancelA2ACallRequest) (*v1.CancelA2ACallResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.CancelA2ACall is not implemented"))
 }
 
 func (UnimplementedGritzServiceHandler) GetA2ATask(context.Context, *v1.GetA2ATaskRequest) (*v1.GetA2ATaskResponse, error) {

@@ -147,6 +147,16 @@ export const listA2AAgents = GritzService.method.listA2AAgents;
 export const sendA2AMessage = GritzService.method.sendA2AMessage;
 
 /**
+ * CancelA2ACall cancels an A2A task the calling task started: the A2A task
+ * becomes CANCELED, and a cancel event is added to the gritz task working
+ * on it, which the agent reads when its next run starts. That task carries
+ * on, and the calling task gets no entry for its own cancel.
+ *
+ * @generated from rpc gritz.v1.GritzService.CancelA2ACall
+ */
+export const cancelA2ACall = GritzService.method.cancelA2ACall;
+
+/**
  * GetA2ATask returns an A2A task of the caller's org.
  *
  * @generated from rpc gritz.v1.GritzService.GetA2ATask

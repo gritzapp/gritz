@@ -298,6 +298,62 @@ func TestListOpenA2ATasksForUpdate(t *testing.T) {
 	assert.NilError(t, err)
 }
 
+func TestListOpenA2ATasksAndCallsForUpdate(t *testing.T) {
+	t.Parallel()
+	// Arrange - a2atasks the task is responsible for and a2atasks it
+	// started, open and ended, and one between two other tasks.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	other := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: task.AgentID})
+	third := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: task.AgentID})
+	var open []*model.A2ATask
+	for _, tt := range []struct {
+		taskID, callerTaskID int64
+		state                model.A2ATaskState
+	}{
+		{task.ID, 0, model.A2ATaskStateWorking},
+		{task.ID, other.ID, model.A2ATaskStateInputRequired},
+		{task.ID, other.ID, model.A2ATaskStateCompleted},
+		{other.ID, task.ID, model.A2ATaskStateWorking},
+		{other.ID, task.ID, model.A2ATaskStateInputRequired},
+		{other.ID, task.ID, model.A2ATaskStateCanceled},
+		{other.ID, task.ID, model.A2ATaskStateFailed},
+		{other.ID, 0, model.A2ATaskStateWorking},
+		{third.ID, other.ID, model.A2ATaskStateWorking},
+	} {
+		a := &model.A2ATask{
+			ID:           uuid.New(),
+			OrgID:        org.OrgID,
+			AgentID:      task.AgentID,
+			ContextID:    "c-123",
+			TaskID:       tt.taskID,
+			CallerTaskID: tt.callerTaskID,
+			State:        tt.state,
+		}
+		assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
+		if (tt.taskID == task.ID || tt.callerTaskID == task.ID) && !tt.state.IsTerminal() {
+			open = append(open, a)
+		}
+	}
+	slices.SortFunc(open, func(a, b *model.A2ATask) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+
+	err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
+		// Act
+		got, err := s.ListOpenA2ATasksAndCallsForUpdate(t.Context(), tx, task.ID)
+
+		// Assert - the open a2atasks the task is responsible for and those
+		// it started, by ID, each locked.
+		assert.NilError(t, err)
+		assert.DeepEqual(t, got, open)
+		for _, a := range open {
+			assert.Assert(t, rowLocked(t, s, "a2a_tasks", a.ID.String()))
+		}
+		return nil
+	})
+	assert.NilError(t, err)
+}
+
 func TestListOpenA2ATasksForUpdate_None(t *testing.T) {
 	t.Parallel()
 	// Arrange

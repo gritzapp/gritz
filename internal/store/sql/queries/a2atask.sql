@@ -24,6 +24,15 @@ WHERE task_id = $1 AND state IN ('working', 'input-required')
 ORDER BY id
 FOR UPDATE;
 
+-- name: ListOpenA2ATasksAndCallsForUpdate :many
+-- The non-terminal a2atasks a task is responsible for, and those it started.
+-- idx_a2a_tasks_open serves the first kind, idx_a2a_tasks_caller the second.
+SELECT * FROM a2a_tasks
+WHERE (task_id = sqlc.arg(task_id)::bigint OR caller_task_id = sqlc.arg(task_id)::bigint)
+  AND state IN ('working', 'input-required')
+ORDER BY id
+FOR UPDATE;
+
 -- name: LockA2AContext :exec
 -- Takes the transaction-scoped advisory lock of an agent's context among
 -- outside clients, which orders the first messages of its new a2atasks. A

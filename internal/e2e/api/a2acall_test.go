@@ -428,11 +428,17 @@ func TestA2ACall_NotListed(t *testing.T) {
 	_, asListErr := plainToken.Client.ListA2AAgents(t.Context(), &gritzv1.ListA2AAgentsRequest{TaskId: caller.ID})
 	_, asSendErr := plainToken.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Hi."})
 	_, asContinueErr := plainToken.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, A2ATaskId: sent.Id, Text: "Hi."})
+	_, asCancelErr := plainToken.Client.CancelA2ACall(t.Context(), &gritzv1.CancelA2ACallRequest{TaskId: caller.ID, A2ATaskId: sent.Id})
 
-	// Assert - all refused, and the a2atask's task got no message.
+	// Assert - all refused: the a2atask's task got no message, and the
+	// a2atask is still open.
 	assert.Equal(t, connect.CodeOf(asListErr), connect.CodePermissionDenied)
 	assert.Equal(t, connect.CodeOf(asSendErr), connect.CodePermissionDenied)
 	assert.Equal(t, connect.CodeOf(asContinueErr), connect.CodePermissionDenied)
+	assert.Equal(t, connect.CodeOf(asCancelErr), connect.CodePermissionDenied)
+	got, err := h.Org.Client.GetA2ATask(t.Context(), &gritzv1.GetA2ATaskRequest{Id: sent.Id})
+	assert.NilError(t, err)
+	assert.Equal(t, got.A2ATask.State, gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING)
 	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: sent.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200}), 1))
 }
 
@@ -505,8 +511,8 @@ func TestA2ACall_Archived(t *testing.T) {
 	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: sent.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200}), 1))
 }
 
-// TestA2ACall_OnlyOwn asserts a task can continue only the a2atasks it
-// started, that the same context ID from another task or from an outside
+// TestA2ACall_OnlyOwn asserts a task can continue and cancel only the
+// a2atasks it started, that the same context ID from another task or from an outside
 // client is another context, and that an outside client of the agent can't
 // read, message or cancel a task's a2atask.
 func TestA2ACall_OnlyOwn(t *testing.T) {
@@ -552,6 +558,24 @@ func TestA2ACall_OnlyOwn(t *testing.T) {
 	assert.Equal(t, connect.CodeOf(outsideErr), connect.CodeNotFound)
 	assert.Equal(t, connect.CodeOf(missingErr), connect.CodeNotFound)
 	assert.Equal(t, strings.ReplaceAll(missingErr.Error(), missing, sent.Id), siblingErr.Error())
+
+	// Act - the same four cancel instead, and the sibling cancels an ID
+	// that is no a2atask's.
+	_, siblingCancelErr := siblingToken.Client.CancelA2ACall(t.Context(), &gritzv1.CancelA2ACallRequest{TaskId: sibling.ID, A2ATaskId: sent.Id})
+	_, calleeCancelErr := calleeToken.Client.CancelA2ACall(t.Context(), &gritzv1.CancelA2ACallRequest{TaskId: sent.TaskId, A2ATaskId: sent.Id})
+	_, outsideCancelErr := siblingToken.Client.CancelA2ACall(t.Context(), &gritzv1.CancelA2ACallRequest{TaskId: sibling.ID, A2ATaskId: string(outsideOwn.ID)})
+	_, missingCancelErr := siblingToken.Client.CancelA2ACall(t.Context(), &gritzv1.CancelA2ACallRequest{TaskId: sibling.ID, A2ATaskId: missing})
+	_, malformedCancelErr := siblingToken.Client.CancelA2ACall(t.Context(), &gritzv1.CancelA2ACallRequest{TaskId: sibling.ID, A2ATaskId: "nope"})
+
+	// Assert - refused with the same answer, and the outside client's
+	// a2atask is still open. The caller's is asserted on below.
+	assert.Equal(t, connect.CodeOf(siblingCancelErr), connect.CodeNotFound)
+	assert.Equal(t, siblingCancelErr.Error(), siblingErr.Error())
+	assert.Equal(t, connect.CodeOf(calleeCancelErr), connect.CodeNotFound)
+	assert.Equal(t, connect.CodeOf(outsideCancelErr), connect.CodeNotFound)
+	assert.Equal(t, missingCancelErr.Error(), missingErr.Error())
+	assert.Equal(t, connect.CodeOf(malformedCancelErr), connect.CodeNotFound)
+	assert.Equal(t, outside.GetTask(&a2a.GetTaskRequest{ID: outsideOwn.ID}).Status.State, a2a.TaskStateWorking)
 
 	// Act - the sibling and an outside client each use the a2atask's
 	// context ID.
@@ -851,13 +875,15 @@ func TestA2ACall_CalleeEnds(t *testing.T) {
 	}
 }
 
-// TestA2ACall_Cancel asserts a user's cancel of work a task started wakes
-// the task with an a2a status event, and gives the agent's task its cancel
-// event without waking it. The report the agent's task then makes is
-// refused, and the caller is told nothing more.
+// TestA2ACall_Cancel has a task cancel work it started, and a user cancel
+// more of it. Either way the agent's task gets its cancel event without
+// being woken, and the report it then makes is refused. The caller is told
+// nothing of its own cancel, and is woken by an a2a status event for the
+// user's.
 func TestA2ACall_Cancel(t *testing.T) {
 	t.Parallel()
-	// Arrange - the caller's run has ended, and the worker's is under way.
+	// Arrange - the caller started two a2atasks, each on a task of the
+	// worker. Its run has ended, and theirs are under way.
 	h := harness.New(t, nil)
 	worker := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
 		Name:      "worker",
@@ -872,17 +898,83 @@ func TestA2ACall_Cancel(t *testing.T) {
 	}})
 	caller := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Orchestrate", AgentId: orchestrator.Id})
 	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: caller.ID})
-	sentResp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 7."})
+	ownResp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 7."})
+	assert.NilError(t, err)
+	own := ownResp.A2ATask
+	sentResp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 8."})
 	assert.NilError(t, err)
 	sent := sentResp.A2ATask
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{
 		{TaskId: caller.ID, Event: "started", Version: 1},
 		{TaskId: caller.ID, Event: "stopped", Version: 1},
 	}})
-	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{{TaskId: sent.TaskId, Event: "started", Version: 1}}})
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{
+		{TaskId: own.TaskId, Event: "started", Version: 1},
+		{TaskId: sent.TaskId, Event: "started", Version: 1},
+	}})
+	ownCalleeToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: own.TaskId})
 	calleeToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: sent.TaskId})
 
-	// Act - a user cancels it.
+	// Act - the caller cancels the first.
+	ownCanceled, err := token.Client.CancelA2ACall(t.Context(), &gritzv1.CancelA2ACallRequest{TaskId: caller.ID, A2ATaskId: own.Id})
+
+	// Assert - canceled. The worker's task has the cancel event, and its run
+	// goes on. The caller isn't woken.
+	assert.NilError(t, err)
+	assert.DeepEqual(t,
+		ownCanceled.A2ATask,
+		&gritzv1.A2ATask{
+			Id:           own.Id,
+			AgentId:      worker.Id,
+			ContextId:    own.ContextId,
+			TaskId:       own.TaskId,
+			CallerTaskId: caller.ID,
+			FirstMessage: "Review PR 7.",
+			State:        gritzv1.A2ATaskState_A2A_TASK_STATE_CANCELED,
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.A2ATask{}, "created_at", "updated_at"),
+	)
+	ownCancel := h.Org.WaitEvent(own.TaskId, func(e *gritzv1.Event) bool {
+		return e.GetExternal().GetType() == "cancel"
+	})
+	assert.DeepEqual(t,
+		ownCancel,
+		&gritzv1.Event{TaskId: own.TaskId, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+			Source:      "a2a",
+			Type:        "cancel",
+			Description: "A2A cancel",
+			Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
+			Details:     map[string]string{"a2a_task_id": own.Id, "context_id": own.ContextId},
+		}}},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+	assert.DeepEqual(t,
+		h.Org.GetTask(&gritzv1.GetTaskRequest{Id: own.TaskId}),
+		&gritzv1.Task{Id: own.TaskId, Status: gritzv1.TaskStatus_RUNNING, Command: gritzv1.TaskCommand_NONE, Version: 1},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "status", "command", "version"),
+	)
+	assert.DeepEqual(t,
+		caller.Get(),
+		&gritzv1.Task{Id: caller.ID, Status: gritzv1.TaskStatus_COMPLETED, Command: gritzv1.TaskCommand_NONE, Version: 1},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "status", "command", "version"),
+	)
+
+	// Act - the worker's task reports on the canceled work, and the caller
+	// cancels it again.
+	_, reportErr := ownCalleeToken.Client.UpdateA2ATask(t.Context(), &gritzv1.UpdateA2ATaskRequest{
+		TaskId: own.TaskId, A2ATaskId: own.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Done.",
+	})
+	_, againErr := token.Client.CancelA2ACall(t.Context(), &gritzv1.CancelA2ACallRequest{TaskId: caller.ID, A2ATaskId: own.Id})
+
+	// Assert - both refused.
+	assert.Equal(t, connect.CodeOf(reportErr), connect.CodeFailedPrecondition)
+	assert.Equal(t, connect.CodeOf(againErr), connect.CodeFailedPrecondition)
+
+	// Act - a user cancels the second.
 	resp, err := h.Org.Client.CancelA2ATask(t.Context(), &gritzv1.CancelA2ATaskRequest{Id: sent.Id})
 
 	// Assert - canceled, and the caller is woken by the status event, which
@@ -919,9 +1011,20 @@ func TestA2ACall_Cancel(t *testing.T) {
 	)
 	// The worker's task has the cancel event, and its run goes on.
 	cancel := h.Org.WaitEvent(sent.TaskId, func(e *gritzv1.Event) bool {
-		return e.GetExternal().GetType() == "cancel" && e.GetExternal().GetDetails()["a2a_task_id"] == sent.Id
+		return e.GetExternal().GetType() == "cancel"
 	})
-	assert.Equal(t, cancel.Wake, false)
+	assert.DeepEqual(t,
+		cancel,
+		&gritzv1.Event{TaskId: sent.TaskId, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+			Source:      "a2a",
+			Type:        "cancel",
+			Description: "A2A cancel",
+			Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
+			Details:     map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId},
+		}}},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
 	assert.DeepEqual(t,
 		h.Org.GetTask(&gritzv1.GetTaskRequest{Id: sent.TaskId}),
 		&gritzv1.Task{Id: sent.TaskId, Status: gritzv1.TaskStatus_RUNNING, Command: gritzv1.TaskCommand_NONE, Version: 1},
@@ -934,13 +1037,19 @@ func TestA2ACall_Cancel(t *testing.T) {
 		TaskId: sent.TaskId, A2ATaskId: sent.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Done.",
 	})
 
-	// Assert - refused, and the caller was told of the cancel alone.
+	// Assert - refused, and the caller was told of the user's cancel alone.
 	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage, model.EventTypeExternal}, PageSize: 200}),
 		[]*gritzv1.Event{
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Review PR 7.",
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: own.TaskId},
+				Details: map[string]string{"a2a_task_id": own.Id, "context_id": own.ContextId},
+			}}},
+			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Review PR 8.",
 				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
 				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: sent.TaskId},
 				Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId},
@@ -950,6 +1059,171 @@ func TestA2ACall_Cancel(t *testing.T) {
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
 	)
+}
+
+// TestA2ACall_CallerArchived asserts archiving a task cancels the work it
+// started that is still open, and leaves what ended alone. Each task working
+// on canceled work gets its cancel event without being woken, and the
+// archived task gets no entry. A report on the canceled work is refused as
+// on any canceled a2atask, even once the archived task's agent is deleted.
+func TestA2ACall_CallerArchived(t *testing.T) {
+	t.Parallel()
+	// Arrange - the caller started three a2atasks, each on a task of the
+	// worker: one is completed, one working and one input-required. The
+	// caller's run had ended, the first report woke it, and a user cancelled
+	// it.
+	h := harness.New(t, nil)
+	worker := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "worker",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+	}})
+	orchestrator := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "orchestrator",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		A2AAgents: []int64{worker.Id},
+	}})
+	caller := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Orchestrate", AgentId: orchestrator.Id})
+	token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: caller.ID})
+	doneResp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 7."})
+	assert.NilError(t, err)
+	done := doneResp.A2ATask
+	workingResp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 8."})
+	assert.NilError(t, err)
+	working := workingResp.A2ATask
+	askingResp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 9."})
+	assert.NilError(t, err)
+	asking := askingResp.A2ATask
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{
+		{TaskId: caller.ID, Event: "started", Version: 1},
+		{TaskId: caller.ID, Event: "stopped", Version: 1},
+	}})
+	doneToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: done.TaskId})
+	workingToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: working.TaskId})
+	askingToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: asking.TaskId})
+	_, err = doneToken.Client.UpdateA2ATask(t.Context(), &gritzv1.UpdateA2ATaskRequest{
+		TaskId: done.TaskId, A2ATaskId: done.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Looks good.",
+	})
+	assert.NilError(t, err)
+	h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool {
+		return e.GetMessage().GetDetails()["a2a_task_id"] == done.Id && e.GetMessage().GetDetails()["state"] == "completed"
+	})
+	_, err = askingToken.Client.UpdateA2ATask(t.Context(), &gritzv1.UpdateA2ATaskRequest{
+		TaskId: asking.TaskId, A2ATaskId: asking.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_INPUT_REQUIRED, Message: "Which repo?",
+	})
+	assert.NilError(t, err)
+	h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool {
+		return e.GetMessage().GetDetails()["a2a_task_id"] == asking.Id && e.GetMessage().GetDetails()["state"] == "input-required"
+	})
+	h.Org.CancelTask(&gritzv1.CancelTaskRequest{Id: caller.ID})
+	before := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage, model.EventTypeExternal}, PageSize: 200})
+
+	// Act
+	_, err = h.Org.Client.ArchiveTask(t.Context(), &gritzv1.ArchiveTaskRequest{Id: caller.ID})
+
+	// Assert - the open ones are canceled with the archive, newest first,
+	// and the completed one is as it was.
+	assert.NilError(t, err)
+	started, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{CallerTaskId: caller.ID})
+	assert.NilError(t, err)
+	assert.DeepEqual(t,
+		started.A2ATasks,
+		[]*gritzv1.A2ATask{
+			{Id: asking.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_CANCELED},
+			{Id: working.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_CANCELED},
+			{Id: done.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, StatusMessage: "Looks good."},
+		},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.A2ATask{}, "id", "state", "status_message"),
+	)
+	// Each task working on canceled work has its cancel event, and isn't
+	// woken by it.
+	workingCancel := h.Org.WaitEvent(working.TaskId, func(e *gritzv1.Event) bool {
+		return e.GetExternal().GetType() == "cancel"
+	})
+	assert.DeepEqual(t,
+		workingCancel,
+		&gritzv1.Event{TaskId: working.TaskId, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+			Source:      "a2a",
+			Type:        "cancel",
+			Description: "A2A cancel",
+			Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
+			Details:     map[string]string{"a2a_task_id": working.Id, "context_id": working.ContextId},
+		}}},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+	askingCancel := h.Org.WaitEvent(asking.TaskId, func(e *gritzv1.Event) bool {
+		return e.GetExternal().GetType() == "cancel"
+	})
+	assert.DeepEqual(t,
+		askingCancel,
+		&gritzv1.Event{TaskId: asking.TaskId, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+			Source:      "a2a",
+			Type:        "cancel",
+			Description: "A2A cancel",
+			Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
+			Details:     map[string]string{"a2a_task_id": asking.Id, "context_id": asking.ContextId},
+		}}},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+	// The task whose work was completed got no cancel.
+	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: done.TaskId, Types: []string{model.EventTypeExternal}, PageSize: 200}), 0))
+	// The archived caller got no entry: its timeline has what it sent and
+	// the two reports, as before the archive.
+	assert.DeepEqual(t,
+		before,
+		[]*gritzv1.Event{
+			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Review PR 7.",
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: done.TaskId},
+				Details: map[string]string{"a2a_task_id": done.Id, "context_id": done.ContextId},
+			}}},
+			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Review PR 8.",
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: working.TaskId},
+				Details: map[string]string{"a2a_task_id": working.Id, "context_id": working.ContextId},
+			}}},
+			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Review PR 9.",
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: asking.TaskId},
+				Details: map[string]string{"a2a_task_id": asking.Id, "context_id": asking.ContextId},
+			}}},
+			{TaskId: caller.ID, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Looks good.",
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: done.TaskId},
+				Details: map[string]string{"a2a_task_id": done.Id, "context_id": done.ContextId, "state": "completed"},
+			}}},
+			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Which repo?",
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: asking.TaskId},
+				Details: map[string]string{"a2a_task_id": asking.Id, "context_id": asking.ContextId, "state": "input-required"},
+			}}},
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
+	assert.DeepEqual(t,
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage, model.EventTypeExternal}, PageSize: 200}),
+		before,
+		protocmp.Transform(),
+	)
+
+	// Act - the archived caller's agent is deleted, and the worker's task
+	// reports on the work that was canceled under it.
+	_, deleteErr := h.Org.Client.DeleteAgent(t.Context(), &gritzv1.DeleteAgentRequest{Id: orchestrator.Id})
+	_, reportErr := workingToken.Client.UpdateA2ATask(t.Context(), &gritzv1.UpdateA2ATaskRequest{
+		TaskId: working.TaskId, A2ATaskId: working.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Done.",
+	})
+
+	// Assert - refused as a report on any canceled a2atask.
+	assert.NilError(t, deleteErr)
+	assert.Equal(t, connect.CodeOf(reportErr), connect.CodeFailedPrecondition)
 }
 
 // TestA2ACall_Waiting asserts a waiting report stays on the agent's task: it
@@ -1424,5 +1698,114 @@ func TestA2ACall_Mutual(t *testing.T) {
 			assert.Equal(t, a.State, gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED)
 		}
 		assert.Assert(t, cmp.Len(callees, 1))
+	}
+}
+
+// TestA2ACall_MutualArchive archives a caller and the task working for it at
+// once, each of which ends the same a2atask its own way, with every other
+// pair doing the same. Nothing deadlocks, and every a2atask is ended by
+// whichever archive came first: failed, and its caller told, or canceled,
+// and its task told.
+func TestA2ACall_MutualArchive(t *testing.T) {
+	t.Parallel()
+	// Arrange - callers with open work on a task each, all cancelled by a
+	// user, so that they can be archived.
+	h := harness.New(t, nil)
+	worker := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "worker",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+	}})
+	orchestrator := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name:      "orchestrator",
+		Workspace: harness.DefaultWorkspace,
+		Runner:    harness.DefaultRunner,
+		A2AAgents: []int64{worker.Id},
+	}})
+	const pairs = 6
+	var tasks []int64
+	var sent []*gritzv1.A2ATask
+	for range pairs {
+		caller := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Orchestrate", AgentId: orchestrator.Id})
+		token := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: caller.ID})
+		resp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 7."})
+		assert.NilError(t, err)
+		h.Org.CancelTask(&gritzv1.CancelTaskRequest{Id: caller.ID})
+		h.Org.CancelTask(&gritzv1.CancelTaskRequest{Id: resp.A2ATask.TaskId})
+		tasks = append(tasks, caller.ID, resp.A2ATask.TaskId)
+		sent = append(sent, resp.A2ATask)
+	}
+
+	// Act - every caller and every task working for one is archived at
+	// once.
+	var wg sync.WaitGroup
+	errs := make(chan error, len(tasks))
+	for _, id := range tasks {
+		wg.Go(func() {
+			if _, err := h.Org.Client.ArchiveTask(t.Context(), &gritzv1.ArchiveTaskRequest{Id: id}); err != nil {
+				errs <- fmt.Errorf("archive task %d: %w", id, err)
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+
+	// Assert - every archive went through.
+	for err := range errs {
+		t.Error(err)
+	}
+	if t.Failed() {
+		t.FailNow()
+	}
+	for _, a := range sent {
+		resp, err := h.Org.Client.GetA2ATask(t.Context(), &gritzv1.GetA2ATaskRequest{Id: a.Id})
+		assert.NilError(t, err)
+		switch resp.A2ATask.State {
+		case gritzv1.A2ATaskState_A2A_TASK_STATE_FAILED:
+			// Its task's archive came first: the caller has the status
+			// event, written without a wake if it was archived by then.
+			failed := h.Org.WaitEvent(a.CallerTaskId, func(e *gritzv1.Event) bool {
+				return e.GetExternal().GetType() == "status"
+			})
+			assert.DeepEqual(t,
+				failed,
+				&gritzv1.Event{TaskId: a.CallerTaskId, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+					Source:      "a2a",
+					Type:        "status",
+					Description: fmt.Sprintf(`The A2A task you sent agent "worker" (task #%d) failed`, a.TaskId),
+					Data:        "the gritz task working on this was archived",
+					Details: map[string]string{
+						"a2a_task_id": a.Id,
+						"context_id":  a.ContextId,
+						"agent_id":    strconv.FormatInt(worker.Id, 10),
+						"agent_name":  "worker",
+						"task_id":     strconv.FormatInt(a.TaskId, 10),
+						"state":       "failed",
+					},
+				}}},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at", "wake"),
+			)
+		case gritzv1.A2ATaskState_A2A_TASK_STATE_CANCELED:
+			// Its caller's archive came first: its task has the cancel
+			// event.
+			cancel := h.Org.WaitEvent(a.TaskId, func(e *gritzv1.Event) bool {
+				return e.GetExternal().GetType() == "cancel"
+			})
+			assert.DeepEqual(t,
+				cancel,
+				&gritzv1.Event{TaskId: a.TaskId, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
+					Source:      "a2a",
+					Type:        "cancel",
+					Description: "A2A cancel",
+					Data:        "This A2A task was canceled. Stop working on it: it can no longer be updated.",
+					Details:     map[string]string{"a2a_task_id": a.Id, "context_id": a.ContextId},
+				}}},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+			)
+		default:
+			t.Errorf("a2a task %s is %s", a.Id, resp.A2ATask.State)
+		}
 	}
 }

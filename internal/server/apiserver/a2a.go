@@ -239,3 +239,29 @@ func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessage
 	// Just started or resumed: working, with no wait.
 	return &gritzv1.SendA2AMessageResponse{A2ATask: protoconv.A2ATaskToProto(t, 0)}, nil
 }
+
+// CancelA2ACall checks a2a_task.call on the calling task and has the a2a
+// service cancel an a2atask it started.
+func (s *Server) CancelA2ACall(ctx context.Context, req *gritzv1.CancelA2ACallRequest) (*gritzv1.CancelA2ACallResponse, error) {
+	caller, err := s.callingTask(ctx, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	// An ID that isn't a UUID names no a2atask.
+	id, err := uuid.Parse(req.A2ATaskId)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%q is not an A2A task ID: %w", req.A2ATaskId, a2aservice.ErrNotFound))
+	}
+	t, err := s.a2a.CancelCall(ctx, caller.OrgID, req.TaskId, id)
+	switch {
+	case errors.Is(err, a2aservice.ErrNotFound):
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, a2aservice.ErrTerminal):
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	case err != nil:
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	s.log.InfoContext(ctx, "a2a task canceled by its caller", "a2a_task_id", id)
+	// A canceled a2atask isn't waiting, whatever its task's version.
+	return &gritzv1.CancelA2ACallResponse{A2ATask: protoconv.A2ATaskToProto(t, 0)}, nil
+}

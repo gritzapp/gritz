@@ -54,6 +54,11 @@ service GritzService {
   // agent's report, as a message from the agent's task, and otherwise by an
   // `a2a` `status` event.
   rpc SendA2AMessage(SendA2AMessageRequest) returns (SendA2AMessageResponse);
+  // CancelA2ACall cancels an A2A task the calling task started: the A2A task
+  // becomes CANCELED, and a cancel event is added to the gritz task working
+  // on it, which the agent reads when its next run starts. That task carries
+  // on, and the calling task gets no entry for its own cancel.
+  rpc CancelA2ACall(CancelA2ACallRequest) returns (CancelA2ACallResponse);
   // GetA2ATask returns an A2A task of the caller's org.
   rpc GetA2ATask(GetA2ATaskRequest) returns (GetA2ATaskResponse);
   // ListA2ATasks lists the A2A tasks of the caller's org, newest first.
@@ -491,8 +496,9 @@ enum A2ATaskState {
   // calling task's current run, with the message as the reason.
   A2A_TASK_STATE_WAITING = 5;
   A2A_TASK_STATE_WORKING = 6;
-  // Canceled by the A2A client or a user. Only CancelA2ATask and the A2A
-  // client's CancelTask enter it.
+  // Canceled by the A2A client, by a user (CancelA2ATask), or by the gritz
+  // task that started it: with CancelA2ACall, or by being archived. No
+  // report enters it.
   A2A_TASK_STATE_CANCELED = 7;
 }
 
@@ -617,6 +623,17 @@ message SendA2AMessageRequest {
 }
 
 message SendA2AMessageResponse {
+  A2ATask a2a_task = 1;
+}
+
+message CancelA2ACallRequest {
+  // The calling task.
+  int64 task_id = 1;
+  // An open A2A task the calling task started.
+  string a2a_task_id = 2;
+}
+
+message CancelA2ACallResponse {
   A2ATask a2a_task = 1;
 }
 

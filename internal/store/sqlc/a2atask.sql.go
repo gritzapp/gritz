@@ -273,6 +273,51 @@ func (q *Queries) ListA2ATasksPage(ctx context.Context, arg ListA2ATasksPagePara
 	return items, nil
 }
 
+const listOpenA2ATasksAndCallsForUpdate = `-- name: ListOpenA2ATasksAndCallsForUpdate :many
+SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id FROM a2a_tasks
+WHERE (task_id = $1::bigint OR caller_task_id = $1::bigint)
+  AND state IN ('working', 'input-required')
+ORDER BY id
+FOR UPDATE
+`
+
+// The non-terminal a2atasks a task is responsible for, and those it started.
+// idx_a2a_tasks_open serves the first kind, idx_a2a_tasks_caller the second.
+func (q *Queries) ListOpenA2ATasksAndCallsForUpdate(ctx context.Context, taskID int64) ([]A2aTask, error) {
+	rows, err := q.db.Query(ctx, listOpenA2ATasksAndCallsForUpdate, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []A2aTask{}
+	for rows.Next() {
+		var i A2aTask
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.AgentID,
+			&i.ContextID,
+			&i.TaskID,
+			&i.State,
+			&i.StatusMessage,
+			&i.StatusMessageID,
+			&i.WaitingRun,
+			&i.StopChecks,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.FirstMessage,
+			&i.CallerTaskID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenA2ATasksForUpdate = `-- name: ListOpenA2ATasksForUpdate :many
 SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id FROM a2a_tasks
 WHERE task_id = $1 AND state IN ('working', 'input-required')

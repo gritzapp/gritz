@@ -50,14 +50,8 @@ func (s *Service) Callable(ctx context.Context, orgID, taskID int64) ([]*model.A
 func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 	var open *model.A2ATask
 	if c.Message.TaskID != uuid.Nil {
-		// One answer for an a2atask that doesn't exist and one of another
-		// client: a task learns nothing of work that isn't its own. An
-		// a2atask's caller never changes, so the read needs no lock.
 		var err error
-		open, err = s.store.GetA2ATask(ctx, nil, c.Message.TaskID, c.OrgID)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && open.CallerTaskID != c.TaskID {
-			return nil, fmt.Errorf("task %d did not start an A2A task %s: %w", c.TaskID, c.Message.TaskID, ErrNotFound)
-		}
+		open, err = s.getCall(ctx, c.OrgID, c.TaskID, c.Message.TaskID)
 		if err != nil {
 			return nil, err
 		}
@@ -97,6 +91,35 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 		}
 		return t, nil
 	})
+}
+
+// CancelCall cancels the a2atask id for the caller task taskID that started
+// it, as Cancel does for an outside client: the a2atask's gritz task gets the
+// cancel event and carries on. The caller gets no entry for its own cancel.
+// CancelCall locks only the a2atask's row. It returns ErrNotFound for an
+// a2atask the caller didn't start, and ErrTerminal for one in a terminal
+// state, which is every a2atask an archived caller started.
+func (s *Service) CancelCall(ctx context.Context, orgID, taskID int64, id uuid.UUID) (*model.A2ATask, error) {
+	t, err := s.getCall(ctx, orgID, taskID, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.cancelOpen(ctx, t, false)
+}
+
+// getCall returns the a2atask id that the org's task taskID started, read
+// without a lock: an a2atask's caller never changes. It returns ErrNotFound
+// with one answer for an a2atask that doesn't exist and one of another
+// client: a task learns nothing of work that isn't its own.
+func (s *Service) getCall(ctx context.Context, orgID, taskID int64, id uuid.UUID) (*model.A2ATask, error) {
+	t, err := s.store.GetA2ATask(ctx, nil, id, orgID)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && t.CallerTaskID != taskID {
+		return nil, fmt.Errorf("task %d did not start an A2A task %s: %w", taskID, id, ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
 }
 
 // startCall starts the a2atask of c at c.AgentID, which the caller's agent
