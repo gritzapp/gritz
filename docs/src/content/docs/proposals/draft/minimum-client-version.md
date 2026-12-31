@@ -133,9 +133,9 @@ it.
 ### Which requests are checked
 
 The whole server-side rule lives in one function, `compat.Check(h
-http.Header) error`: a level below `MinAPILevel`, a malformed header, a
-missing header, and the `connect-go/` `User-Agent` case (below). It is applied
-to the routes gritz binaries call:
+http.Header) error`: a level below `MinAPILevel` is rejected, a malformed
+header is rejected, and a missing header is let through (below). It is
+applied to the routes gritz binaries call:
 
 - **Connect API**: a Connect interceptor, `compat.ServerInterceptor()`,
   installed in `server.Handler` next to `RequestContextInterceptor`, calls
@@ -165,23 +165,16 @@ Not checked:
 
 ### Requests without the header
 
-A request without `Gritz-API-Level` is let through, with one exception.
+A request without `Gritz-API-Level` is let through, with no exceptions.
 
 The Connect API is public: the n8n node and scripts call it with API keys and
 plain HTTP, and the web UI doesn't send it. Requiring the header would break
 all of them for no gain: the scripts track the API's published proto, not a
 gritz build, and a reload brings the web UI up to date with the server.
 
-The exception is gritz binaries released before this change, which send no
-header either. They are recognisable: every gritz Go client uses connect-go,
-whose default `User-Agent` is `connect-go/…`, and no other known caller does.
-So a Connect request without `Gritz-API-Level` whose `User-Agent` starts with
-`connect-go/` is treated as level 0, which is below every `MinAPILevel`, and
-rejected. This rule is only there to catch the binaries already out there;
-once those are gone it can be deleted. `Check` applies it on every checked
-route, but only connect-go sends that `User-Agent`, so in practice it catches
-old binaries on their Connect calls. Their header-less `/events` and shell
-requests carry other agents and pass (see Open Questions).
+This includes gritz binaries released before this change: they send no
+header, so they are never rejected. The server makes no attempt to recognise
+them. The check covers clients from this change onwards.
 
 A malformed header (not a decimal integer) is rejected as `InvalidArgument`.
 
@@ -194,7 +187,7 @@ The server rejects with Connect code **`FailedPrecondition`** and a
 // ClientTooOld is the detail of the FailedPrecondition error the server
 // returns to a client whose Gritz-API-Level is below the server's minimum.
 message ClientTooOld {
-  // The level the client sent; 0 when it sent none.
+  // The level the client sent.
   int32 client_api_level = 1;
   // The oldest level the server accepts.
   int32 min_api_level = 2;
@@ -334,9 +327,8 @@ func (e *TooOldError) Error() string
 func UserAgent(component string) string
 
 // Check applies the server's rule to a request's headers: it returns a
-// *TooOldError for a level below MinAPILevel or a header-less connect-go
-// client, an error for a malformed header, and nil otherwise, including for
-// any other request without the header.
+// *TooOldError for a level below MinAPILevel, an error for a malformed
+// header, and nil otherwise, including for a request without the header.
 func Check(h http.Header) error
 
 // ServerInterceptor rejects Connect requests that fail Check, with
@@ -382,8 +374,8 @@ The PR that breaks the gritz.v1 API bumps `APILevel` and `MinAPILevel` in
 removing or renaming an RPC or field, changing a field's meaning, or newly
 requiring a field. Adding RPCs or optional fields does not.
 
-The release does nothing extra. Once it is deployed, every older client is
-rejected; the server, runners (redeployed with it) and new sandboxes are on
+The release does nothing extra. Once it is deployed, every client with an
+older level is rejected; the server, runners (redeployed with it) and new sandboxes are on
 the new level.
 
 There is no flag. An operator lowering the minimum would only trade the clear
@@ -397,8 +389,8 @@ is to make it additive first, which is a code decision reviewed in a PR.
    `APILevel = 1`, `MinAPILevel = 1`, the header names, `ClientTooOld` in
    `gritz.proto`, `Check`, and `ServerInterceptor` installed in
    `server.Handler`, with the `/events` and shell leg handlers calling
-   `Check`. Header-less requests all pass (the `connect-go/` rule comes in
-   slice 4), so no gritz client is rejected yet. Depends on: nothing.
+   `Check`. No client sends the header yet, so nothing is rejected yet.
+   Depends on: nothing.
    Verifiable by: two tests against a test server, each sending an outdated
    `Gritz-API-Level` (`0`, below `MinAPILevel = 1`): a request to `/events`
    is rejected with `400`, and a `Ping` call is rejected with
@@ -414,20 +406,15 @@ is to make it additive first, which is a code decision reviewed in a PR.
    retrying; the runner's `OnTooOld` exit. Depends on: (2). Verifiable by: the
    existing suite and a manual check against the dev stack with a raised
    `MinAPILevel`.
-4. **Reject header-less gritz binaries** — Delivers: the `connect-go/` rule
-   in `Check`, treating header-less gritz binaries as level 0. Ships one
-   release after (2), so the deployed runners and the CLI people use already
-   send the header. Depends on: (2). Verifiable by: the existing suite and a
-   manual check.
-5. **`Run` stream levels (#1927)** — Delivers: `DriverLevel` and
+4. **`Run` stream levels (#1927)** — Delivers: `DriverLevel` and
    `MinDriverLevel`; `driver_level` in the first `RunRequest` and in `Hello`,
    plus `api_level` and `version` in `Hello`; the driver rejecting an old
    runner and the runner failing a run whose driver is too old with the reset
    message. Depends on: (1). Verifiable by: the existing suite and a manual
    check.
-6. **Docs** — Delivers: the upgrade error in `using/cli` and
+5. **Docs** — Delivers: the upgrade error in `using/cli` and
    `operators/runner` (what a rejected runner logs and does), and the bump
-   rule in `CLAUDE.md`. Depends on: (3), (5). Verifiable by: `pnpm build` in
+   rule in `CLAUDE.md`. Depends on: (3), (4). Verifiable by: `pnpm build` in
    `docs/`.
 
 ## Trade-offs
@@ -465,16 +452,6 @@ policy in every client instead of one server interceptor.
 
 ## Open Questions
 
-- **Header-less plain-HTTP requests.** On `/events` the old runner and
-  `gritz notify` send `Go-http-client/1.1`, which other Go programs also send;
-  the shell legs' WebSocket client has its own agent. Extending `Check`'s
-  `User-Agent` rule to those is riskier than the `connect-go/` rule. The old
-  runner and the old `gritz shell` are still caught by the Connect calls they
-  make, but an old `gritz notify` makes none, so it would keep streaming
-  unchecked until it is upgraded. Either accept that gap (an old
-  `gritz notify` only reads the stream, and breaks visibly if its format
-  changes) or treat `Go-http-client/` as level 0 on `/events`. Leaning
-  towards accepting.
 - **`gritz mcp` on rejection.** Keep serving with every tool returning the
   error (proposed), or exit so the host shows the process as failed?
 - **A dedicated `gritz upgrade` command** would make the CLI's message one
