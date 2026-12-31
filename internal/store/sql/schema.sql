@@ -37,7 +37,8 @@ CREATE TABLE public.a2a_tasks (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     first_message text DEFAULT ''::text NOT NULL,
-    caller_task_id bigint
+    caller_task_id bigint,
+    caller_agent_id bigint
 );
 
 
@@ -869,6 +870,14 @@ ALTER TABLE ONLY public.a2a_tasks
 
 
 --
+-- Name: a2a_tasks a2a_tasks_caller_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.a2a_tasks
+    ADD CONSTRAINT a2a_tasks_caller_agent_id_fkey FOREIGN KEY (caller_agent_id) REFERENCES public.agents(id);
+
+
+--
 -- Name: a2a_tasks a2a_tasks_caller_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1098,4 +1107,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261231000001'),
     ('20261231000002'),
     ('20270101000001'),
-    ('20270102000001');
+    ('20270102000001'),
+    ('20270103000001');

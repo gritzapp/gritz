@@ -69,7 +69,7 @@ func TestEventPayload_ProtoRoundTrip(t *testing.T) {
 			name: "message from another agent's task",
 			payload: &model.MessagePayload{
 				Text:    "Fix the bug.",
-				Actor:   model.A2ATaskActor("orchestrator", 5),
+				Actor:   model.A2ATaskActor(7, 5),
 				Details: map[string]string{"a2a_task_id": "a-1", "context_id": "c-1"},
 			},
 		},
@@ -78,7 +78,7 @@ func TestEventPayload_ProtoRoundTrip(t *testing.T) {
 			payload: &model.MessagePayload{
 				Text:    "Fixed in PR #42.",
 				Actor:   model.TaskActor,
-				To:      model.A2ATaskActor("orchestrator", 5),
+				To:      model.A2ATaskActor(7, 5),
 				Details: map[string]string{"a2a_task_id": "a-1", "context_id": "c-1", "state": "completed"},
 			},
 		},

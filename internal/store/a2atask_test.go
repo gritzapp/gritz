@@ -31,6 +31,7 @@ func TestCreateA2ATask(t *testing.T) {
 		ContextID:       "c-123",
 		TaskID:          task.ID,
 		CallerTaskID:    caller.ID,
+		CallerAgentID:   caller.AgentID,
 		FirstMessage:    "Fix the bug.",
 		State:           model.A2ATaskStateWorking,
 		StatusMessage:   "PR #42 is open",

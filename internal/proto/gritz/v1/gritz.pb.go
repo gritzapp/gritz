@@ -2865,7 +2865,9 @@ type A2ATask struct {
 	FirstMessage string `protobuf:"bytes,11,opt,name=first_message,json=firstMessage,proto3" json:"first_message,omitempty"`
 	// The gritz task that started the A2A task with SendA2AMessage; 0 for an
 	// outside A2A client's.
-	CallerTaskId  int64 `protobuf:"varint,12,opt,name=caller_task_id,json=callerTaskId,proto3" json:"caller_task_id,omitempty"`
+	CallerTaskId int64 `protobuf:"varint,12,opt,name=caller_task_id,json=callerTaskId,proto3" json:"caller_task_id,omitempty"`
+	// The agent of caller_task_id; 0 for an outside A2A client's.
+	CallerAgentId int64 `protobuf:"varint,13,opt,name=caller_agent_id,json=callerAgentId,proto3" json:"caller_agent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2980,6 +2982,13 @@ func (x *A2ATask) GetFirstMessage() string {
 func (x *A2ATask) GetCallerTaskId() int64 {
 	if x != nil {
 		return x.CallerTaskId
+	}
+	return 0
+}
+
+func (x *A2ATask) GetCallerAgentId() int64 {
+	if x != nil {
+		return x.CallerAgentId
 	}
 	return 0
 }
@@ -4489,12 +4498,14 @@ type Actor struct {
 	// outbound). Empty for messages written as instructions before messages
 	// carried an actor; those are inbound.
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	// The user's name for a user actor, and the agent's name for an a2a actor
-	// that is a task; empty otherwise.
+	// The user's name for a user actor; empty otherwise.
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// For an a2a actor, the task on the other side of the A2A task. 0 for an
 	// outside A2A client, and for every other kind.
-	TaskId        int64 `protobuf:"varint,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskId int64 `protobuf:"varint,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// For an a2a actor, the agent of task_id. 0 for an outside A2A client, and
+	// for every other kind.
+	AgentId       int64 `protobuf:"varint,4,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4546,6 +4557,13 @@ func (x *Actor) GetName() string {
 func (x *Actor) GetTaskId() int64 {
 	if x != nil {
 		return x.TaskId
+	}
+	return 0
+}
+
+func (x *Actor) GetAgentId() int64 {
+	if x != nil {
+		return x.AgentId
 	}
 	return 0
 }
@@ -9861,7 +9879,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\x12\x17\n" +
 	"\alink_id\x18\x02 \x01(\x03R\x06linkId\"=\n" +
 	"\x13DisableLinkResponse\x12&\n" +
-	"\x04link\x18\x01 \x01(\v2\x12.gritz.v1.TaskLinkR\x04link\"\xbd\x03\n" +
+	"\x04link\x18\x01 \x01(\v2\x12.gritz.v1.TaskLinkR\x04link\"\xe5\x03\n" +
 	"\aA2ATask\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\x03R\aagentId\x12\x1d\n" +
@@ -9879,7 +9897,8 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"updated_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
 	"\rfirst_message\x18\v \x01(\tR\ffirstMessage\x12$\n" +
-	"\x0ecaller_task_id\x18\f \x01(\x03R\fcallerTaskId\"#\n" +
+	"\x0ecaller_task_id\x18\f \x01(\x03R\fcallerTaskId\x12&\n" +
+	"\x0fcaller_agent_id\x18\r \x01(\x03R\rcallerAgentId\"#\n" +
 	"\x11GetA2ATaskRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"B\n" +
 	"\x12GetA2ATaskResponse\x12,\n" +
@@ -9984,11 +10003,12 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"fromStatus\x12\x1b\n" +
 	"\tto_status\x18\x04 \x01(\tR\btoStatus\x12\x18\n" +
 	"\amessage\x18\x05 \x01(\tR\amessage\x12\x16\n" +
-	"\x06fields\x18\x06 \x03(\tR\x06fields\"H\n" +
+	"\x06fields\x18\x06 \x03(\tR\x06fields\"c\n" +
 	"\x05Actor\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x17\n" +
-	"\atask_id\x18\x03 \x01(\x03R\x06taskId\"1\n" +
+	"\atask_id\x18\x03 \x01(\x03R\x06taskId\x12\x19\n" +
+	"\bagent_id\x18\x04 \x01(\x03R\aagentId\"1\n" +
 	"\x19ListExternalEventsRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\x05R\x05limit\"E\n" +
 	"\x1aListExternalEventsResponse\x12'\n" +

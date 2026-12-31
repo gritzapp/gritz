@@ -116,12 +116,13 @@ descriptions carry the rest: what each state means, that an answer goes to the
 `waiting` on it before it stops to wait for an agent it called.
 
 **Prompt headings.** A message is headed by who wrote it, as today. The other
-side of a call is named by its agent and task:
+side of a call is named by the IDs of its agent and task, which the a2atask's
+row holds, so naming it takes no lookup:
 
 | Entry | Heading |
 | --- | --- |
-| the caller's message, on the responsible task | `### Message from agent "orchestrator" (task #41) — <time>` |
-| the agent's report, on the caller | `### Message from agent "fixer" (task #42) [A2A task input-required] — <time>` |
+| the caller's message, on the responsible task | `### Message from agent #7 (task #41) — <time>` |
+| the agent's report, on the caller | `### Message from agent #8 (task #42) [A2A task input-required] — <time>` |
 | an outside client's message | `### Message from A2A client — <time>` (unchanged) |
 
 Under each, the text and then the details as the JSON block messages already
@@ -129,8 +130,8 @@ print: `a2a_task_id` and `context_id`, and on a report `state`. Those are the
 arguments the tools take, so an agent answers a question with the ID printed
 under it. An end nobody wrote a message for arrives as an external event of
 source `a2a` and type `status`, rendered like any external event: its
-description says what happened ("The A2A task you sent agent "fixer" (task
-#42) failed"), its data is the server's reason, and its details carry the same
+description says what happened ("The A2A task you sent agent #8 (task #42)
+failed"), its data is the server's reason, and its details carry the same
 IDs and the state.
 
 The prompt's standing instruction about where to respond names
@@ -155,7 +156,8 @@ either side writes is a `message` on both:
 | nobody: the caller canceled, or was archived | nothing | the `cancel` event |
 
 A message of a call has the A2A icon and names the other side by its agent,
-linking to the other gritz task. The state badge links to the a2atask. For an
+linking to the other gritz task. The actor carries the agent's ID: the UI
+shows the agent's name, or "Agent #7" for an agent it doesn't find. The state badge links to the a2atask. For an
 outside client the name is "A2A client" and links to the a2atask, since there
 is no other gritz task.
 
@@ -241,7 +243,7 @@ for a new a2atask, and a message with an optional a2atask ID and context ID.
    is added to it with a start. With none, a gritz task of the agent is
    created with the agent's prompt and the message.
 4. Insert the a2atask in `working`, with that task as its responsible task and
-   the caller in `caller_task_id`.
+   the caller in `caller_task_id` and its agent in `caller_agent_id`.
 5. Write the message on the caller's own timeline, addressed to the agent's
    task, with `taskservice.Tx.Reply`.
 
@@ -301,9 +303,8 @@ caller, enqueues one delivery to the caller in the same transaction:
 | the caller cancels, or is archived | `CancelCall`, the task hook | none: it did it itself, or nobody is left to tell |
 
 Every one of them wakes the caller. The `status` event's details are
-`a2a_task_id`, `context_id`, `state`, and the `agent_id`, `agent_name` and
-`task_id` of the side that had the work, which the timeline and the prompt
-name it by.
+`a2a_task_id`, `context_id`, `state`, and the `agent_id` and `task_id` of the
+side that had the work, which the timeline and the prompt name it by.
 
 The payload is decided when the change is made and travels in the job. The
 transaction that makes the change knows whether the state is the agent's own
@@ -577,10 +578,17 @@ ALTER TABLE a2a_tasks ADD COLUMN caller_task_id bigint REFERENCES tasks(id);
 -- the caller is archived.
 CREATE INDEX idx_a2a_tasks_caller ON a2a_tasks(caller_task_id, created_at DESC, id DESC)
     WHERE caller_task_id IS NOT NULL;
+
+-- The agent of the gritz task that started the a2atask, set with
+-- caller_task_id and NULL for an outside A2A client's.
+ALTER TABLE a2a_tasks ADD COLUMN caller_agent_id bigint REFERENCES agents(id);
 ```
 
 `caller_task_id` is a plain foreign key like `task_id`: nothing deletes a
-task's row. `a2a_tasks.agent_id` and `task_id` stay `NOT NULL`. There is no
+task's row. `caller_agent_id` copies the caller's `tasks.agent_id`, which
+never changes, so the a2atask's row names both sides of a call, each by agent
+and task, and `a2aservice` builds their actors from it without reading the
+tasks or the agents. `a2a_tasks.agent_id` and `task_id` stay `NOT NULL`. There is no
 `notify_caller`, no `notify_task` and no `reported`.
 
 Queries that change:
@@ -664,6 +672,8 @@ message A2ATask {
   // The gritz task that started the A2A task with SendA2AMessage; 0 for an
   // outside A2A client's.
   int64 caller_task_id = 12;
+  // The agent of caller_task_id; 0 for an outside A2A client's.
+  int64 caller_agent_id = 13;
 }
 
 message ListA2ATasksRequest {
@@ -694,10 +704,14 @@ message Actor {
   // For an a2a actor, the task on the other side of the A2A task. 0 for an
   // outside A2A client, and for every other kind.
   int64 task_id = 3;
+  // For an a2a actor, the agent of task_id. 0 for an outside A2A client, and
+  // for every other kind.
+  int64 agent_id = 4;
 }
 ```
 
-`Actor.name` carries the agent's name for an `a2a` actor that is a task.
+An `a2a` actor that is a task has no `name`: clients look the agent up by its
+ID.
 `CreateTaskTokenResponse.capabilities` and
 `GetRunSpecInputsResponse.capabilities` are removed.
 
@@ -798,7 +812,17 @@ type A2ATask struct {
 	// CallerTaskID is the gritz task that started the a2atask; 0 for an
 	// outside A2A client's. It never changes.
 	CallerTaskID int64 // new
+	// CallerAgentID is the agent of CallerTaskID; 0 for an outside A2A
+	// client's.
+	CallerAgentID int64 // new
 }
+
+// Caller returns the actor of who sent the a2atask's work: the gritz task
+// that started it, or the outside A2A client.
+func (t *A2ATask) Caller() Actor // new
+
+// Worker returns the actor of the gritz task doing the a2atask's work.
+func (t *A2ATask) Worker() Actor // new
 
 type Agent struct {
 	// ...
@@ -816,13 +840,16 @@ type MessagePayload struct {
 
 type Actor struct {
 	// ...
-	// TaskID is the gritz task of an a2a actor; 0 for an outside A2A client.
-	TaskID int64 // new
+	// AgentID and TaskID are the agent and the gritz task of an a2a actor; 0
+	// for an outside A2A client.
+	AgentID int64 // new
+	TaskID  int64 // new
 }
 
-// A2ATaskActor returns the actor of the gritz task taskID of the agent named
-// agent, as the other side of an a2atask.
-func A2ATaskActor(agent string, taskID int64) Actor // new
+// A2ATaskActor returns the actor of the gritz task taskID of the agent
+// agentID, as the other side of an a2atask. Its label is "agent #7 (task
+// #42)".
+func A2ATaskActor(agentID, taskID int64) Actor // new
 ```
 
 ```go

@@ -136,12 +136,12 @@ func EventPayloadFromProto(pb *gritzv1.Event) model.EventPayload {
 
 // actorToProto converts an Actor to its protobuf representation.
 func actorToProto(a model.Actor) *gritzv1.Actor {
-	return &gritzv1.Actor{Kind: a.Kind, Name: a.Name, TaskId: a.TaskID}
+	return &gritzv1.Actor{Kind: a.Kind, Name: a.Name, AgentId: a.AgentID, TaskId: a.TaskID}
 }
 
 func actorFromProto(pb *gritzv1.Actor) model.Actor {
 	if pb == nil {
 		return model.Actor{}
 	}
-	return model.Actor{Kind: pb.Kind, Name: pb.Name, TaskID: pb.TaskId}
+	return model.Actor{Kind: pb.Kind, Name: pb.Name, AgentID: pb.AgentId, TaskID: pb.TaskId}
 }

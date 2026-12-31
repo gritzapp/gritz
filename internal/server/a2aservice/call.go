@@ -66,27 +66,16 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 		if err != nil {
 			return nil, err
 		}
-		client := model.A2ATaskActor(callerAgent.Name, caller.ID)
 		var t *model.A2ATask
-		var agent *model.Agent
 		if open != nil {
-			t, err = s.continueTask(ctx, tx, open, c.Message, client)
-			if err != nil {
-				return nil, err
-			}
-			// The a2atask is open, so its responsible task isn't archived,
-			// and that task's agent is live.
-			agent, err = s.store.GetAgent(ctx, tx.SQL(), t.OrgID, t.AgentID)
-			if err != nil {
-				return nil, fmt.Errorf("agent %d: %w", t.AgentID, err)
-			}
+			t, err = s.continueTask(ctx, tx, open, c.Message)
 		} else {
-			t, agent, err = s.startCall(ctx, tx, caller, callerAgent, client, c)
-			if err != nil {
-				return nil, err
-			}
+			t, err = s.startCall(ctx, tx, caller, callerAgent, c)
 		}
-		if err := s.sent(ctx, tx, t, agent, c.Message.Text); err != nil {
+		if err != nil {
+			return nil, err
+		}
+		if err := s.sent(ctx, tx, t, c.Message.Text); err != nil {
 			return nil, err
 		}
 		return t, nil
@@ -123,33 +112,32 @@ func (s *Service) getCall(ctx context.Context, orgID, taskID int64, id uuid.UUID
 }
 
 // startCall starts the a2atask of c at c.AgentID, which the caller's agent
-// must list, as a message from client, the caller's actor. It returns the
-// a2atask and its agent. The caller of startCall holds the caller task's
+// must list, and returns it. The caller of startCall holds the caller task's
 // row. It returns ErrNotCallable and ErrInvalidContextID.
-func (s *Service) startCall(ctx context.Context, tx *taskservice.Tx, caller *model.Task, callerAgent *model.Agent, client model.Actor, c Call) (*model.A2ATask, *model.Agent, error) {
+func (s *Service) startCall(ctx context.Context, tx *taskservice.Tx, caller *model.Task, callerAgent *model.Agent, c Call) (*model.A2ATask, error) {
 	notListed := fmt.Errorf("agent %d is not on the list of agents the agent of task %d can call: %w", c.AgentID, caller.ID, ErrNotCallable)
 	if !slices.Contains(callerAgent.A2AAgents, c.AgentID) {
-		return nil, nil, notListed
+		return nil, notListed
 	}
 	agent, err := s.store.GetAgent(ctx, tx.SQL(), c.OrgID, c.AgentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Deleted since it was listed.
-		return nil, nil, notListed
+		return nil, notListed
 	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("agent %d: %w", c.AgentID, err)
+		return nil, fmt.Errorf("agent %d: %w", c.AgentID, err)
 	}
-	t, err := newA2ATask(agent, caller.ID, c.Message)
+	t, err := newA2ATask(agent, caller, c.Message)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if err := s.start(ctx, tx, agent, t, client); err != nil {
+	if err := s.start(ctx, tx, agent, t); err != nil {
 		if errors.Is(err, taskservice.ErrAgentDeleted) {
-			return nil, nil, notListed
+			return nil, notListed
 		}
-		return nil, nil, err
+		return nil, err
 	}
-	return t, agent, nil
+	return t, nil
 }
 
 // lockCaller locks the row of the caller task taskID and returns it with its
@@ -171,13 +159,13 @@ func (s *Service) lockCaller(ctx context.Context, tx *taskservice.Tx, orgID, tas
 }
 
 // sent records the message text that t's caller task just sent on the
-// caller's own timeline, addressed to t's responsible task, a task of agent.
-// The caller of sent holds the caller task's row.
-func (s *Service) sent(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, agent *model.Agent, text string) error {
+// caller's own timeline, addressed to t's responsible task. The caller of
+// sent holds the caller task's row.
+func (s *Service) sent(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, text string) error {
 	ref := taskservice.Ref{ID: t.CallerTaskID, OrgID: t.OrgID}
 	if err := tx.Reply(ctx, taskservice.Actor{Actor: model.TaskActor}, ref, taskservice.Message{
 		Text:    text,
-		To:      model.A2ATaskActor(agent.Name, t.TaskID),
+		To:      t.Worker(),
 		Details: t.Details(),
 	}); err != nil {
 		return fmt.Errorf("record message of a2a task %s on task %d: %w", t.ID, t.CallerTaskID, err)

@@ -150,7 +150,7 @@ func TestRenderEvent(t *testing.T) {
 				CreatedAt: at(100),
 				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 					Text:    "Fix the bug in main.go.",
-					Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "orchestrator", TaskId: 41},
+					Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: 7, TaskId: 41},
 					Details: map[string]string{"a2a_task_id": "6f1c0a52-0000-4000-8000-000000000000", "context_id": "c-1"},
 				}},
 			},
@@ -163,7 +163,7 @@ func TestRenderEvent(t *testing.T) {
 				CreatedAt: at(100),
 				Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 					Text:    "Which file?",
-					Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "fixer", TaskId: 42},
+					Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: 8, TaskId: 42},
 					Details: map[string]string{"a2a_task_id": "6f1c0a52-0000-4000-8000-000000000000", "context_id": "c-1", "state": "input-required"},
 				}},
 			},
