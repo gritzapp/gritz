@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc"
+	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcv1"
 )
 
 // TestMain runs the test binary as a gritzrpc test agent when
@@ -38,18 +39,10 @@ func runTestAgent(scenario string) {
 	if err := dec.Decode(&start); err != nil || start.Method != gritzrpc.MethodRunStart {
 		fail("read run/start: %v %+v", err, start)
 	}
-	var params gritzrpc.StartParams
-	if err := json.Unmarshal(start.Params, &params); err != nil {
-		fail("decode run/start params: %v", err)
-	}
-	data, err := json.Marshal(params)
-	if err != nil {
-		fail("encode run/start params: %v", err)
-	}
-	if err := os.WriteFile(os.Getenv("GRITZRPC_TEST_OUT"), data, 0o644); err != nil {
+	if err := os.WriteFile(os.Getenv("GRITZRPC_TEST_OUT"), start.Params, 0o644); err != nil {
 		fail("write params: %v", err)
 	}
-	logParams, err := json.Marshal(gritzrpc.LogParams{
+	logParams, err := json.Marshal(gritzrpcv1.LogParams{
 		Level: "warn",
 		Msg:   "step finished",
 		Attrs: map[string]any{"step": "plan", "ms": 1532},
@@ -57,7 +50,7 @@ func runTestAgent(scenario string) {
 	if err != nil {
 		fail("encode log params: %v", err)
 	}
-	_ = enc.Encode(gritzrpc.Message{JSONRPC: "2.0", Method: gritzrpc.MethodLog, Params: logParams})
+	_ = enc.Encode(gritzrpc.Message{JSONRPC: "2.0", Method: gritzrpcv1.MethodLog, Params: logParams})
 	id := int64(7)
 	_ = enc.Encode(gritzrpc.Message{JSONRPC: "2.0", ID: &id, Method: "tools/list"})
 	var reply gritzrpc.Message

@@ -209,8 +209,9 @@ claim, so it is no longer part of the task's state.
 ```
 internal/runner/agent/gritzrpc/
   gritzrpc.go      envelope, errors, method names, the process code
+  gritzrpcv1/      v1 StartParams, Task, Event, Link, McpServer, LogParams, as v5.10.0 sent them
   gritzrpcv2/      v2 StartParams, Task, Event, Link, McpServer, ProtocolVersion
-  gritzrpcconv/    gritz.v1 protos -> gritzrpcv2
+  gritzrpcconv/    gritz.v1 protos -> gritzrpcv1, gritzrpcv2
 ```
 
 - **`gritzrpc`** runs one agent process: spawn it, send `run/start`, read
@@ -278,8 +279,8 @@ gritzrpc is neither a gritz.v1 RPC nor the driver.v1 `Run` stream, so v2
 bumps no [compat number](https://github.com/gritzapp/gritz/tree/master/internal/compat).
 The party that lags is the user's agent, and `protocolVersion` is what tells
 it: an agent built for v1 should answer `-32000`. One that ignores the field
-reads a v2 `run/start` as best it can, which is the v1 compatibility question
-below.
+reads a v2 `run/start` as best it can, which is why a workspace can keep
+sending v1 (see [v1 compatibility](#v1-compatibility)).
 
 ### API
 
@@ -460,19 +461,32 @@ their numbers.
    with `details`, one with no recorded author (no `from`), an external event,
    a disabled link dropped, and the never-`null` case; `go list -deps` of `gritzrpcv2` includes no gritz
    package.
-4. **Switch to v2.** Delivers: `GritzRPCAgent` sends v2 params, with active
-   links only while `resume` is false and no `Notify`; the v1 types,
-   `LogParams` and the protojson marshalling leave `gritzrpc`. The driver test
-   checks the v2 `run/start` it recorded: numeric ids, a `message` event with
-   `type` and `from`, links on a fresh session with a disabled link left out,
-   and no `links` on a resumed run. Depends on: (2), (3). **Doesn't land until
-   v1 compatibility is decided**: on its own it breaks the existing v1 user, and whatever that decision brings
-   (for example a `gritzrpcv1` package) lands with or before it. Verifiable
-   by: the driver test.
+
+**3b. Restore v1 as `gritzrpcv1`.** Delivers: the frozen v1 types in
+`gritzrpcv1` and their mapping in `gritzrpcconv`, and `GritzRPCAgent` sending
+them, as described under [v1 compatibility](#v1-compatibility); the
+proto-based v1 types, `LogParams` and the protojson marshalling leave `gritzrpc`.
+Fixes the v1 regression on `master` before 6.0.0. Depends on: (2), (3).
+Verifiable by: `gritzrpcconv` tests that compare the v1 task, external event
+and link with protojson's encoding of the same messages, and a message sent as
+an `instruction`; the driver test, which checks the v1 `run/start` it
+recorded, with a disabled link left out; `go list -deps` of `gritzrpcv1`
+includes no gritz package.
+
+4. **Switch to v2.** Delivers: an optional `protocol` in the workspace's
+   `gritzrpc` config, `1` or `2`, defaulting to `2`. `GritzRPCAgent` sends v2
+   params, with active links only while `resume` is false and no `Notify`, or
+   on `protocol: 1` the v1 params of step 3b with `log` handled through
+   `Notify`. The driver test checks the v2 `run/start` it recorded: numeric
+   ids, a `message` event with `type` and `from`, links on a fresh session
+   with a disabled link left out, and no `links` on a resumed run, and that
+   `protocol: 1` still sends v1. Depends on: (3b). Verifiable by: the driver
+   test.
 5. **Docs.** Delivers: [the gritzrpc reference](/reference/gritzrpc/)
    rewritten for v2: the `log` method and the protojson section gone, the
    task, event and link shapes in their place, `links` only while `resume` is
-   `false`. Depends on: (4) on `master`. Verifiable by: `cd docs && pnpm build`.
+   `false`, and the `protocol` setting in the workspace's `gritzrpc` config.
+   Depends on: (4) on `master`. Verifiable by: `cd docs && pnpm build`.
 
 ## Trade-offs
 
@@ -506,13 +520,33 @@ their numbers.
   with `gritz logs`, not queried by level. Dropping it leaves one way to log
   and one less thing for an SDK to wrap.
 
+## v1 compatibility
+
+One existing user runs an agent written against gritzrpc v1 as released in
+v5.10.0, with `instruction` events. It has to keep working, so gritz keeps
+sending v1 next to v2:
+
+- **Frozen v1 types.** `gritzrpcv1` defines v1's `run/start` as plain Go
+  structs that reproduce the JSON v5.10.0 sent, and imports only the standard
+  library: the task, event and link fields of v5.10.0's gritz.v1 messages in
+  proto field order, ids as JSON strings, timestamps as RFC 3339 strings,
+  durations as `"3600s"`, enums as their value's name, zero values left out.
+  It holds `LogParams` and `MethodLog` too.
+- **Mapped from the protos.** `gritzrpcconv` maps the gritz.v1 messages to
+  `gritzrpcv1` directly, not from `gritzrpcv2`, which lacks fields v1 sends
+  (`taskId`, `wake`, the task's `status`, `version` and the rest).
+- **Messages are instructions.** An inbound message is sent as an
+  `instruction` event with its text. The instruction's `url` is left out,
+  because gritz no longer records it. The author and `details` are dropped.
+- **Links.** Disabled links are left out, since a v1 agent doesn't know about
+  `disabledAt`. Links are still sent only while `resume` is `false`.
+- **`log`** keeps working as in v5.10.0, handled through `Notify`.
+- **Choosing the version.** Step 4 adds an optional `protocol`, `1` or `2`, to
+  the workspace's `gritzrpc` config. v2 is the default; a workspace whose
+  agent speaks v1 sets `protocol: 1`.
+
+Until step 4 lands, `GritzRPCAgent` sends v1 (step 3b).
+
 ## Open Questions
 
-- **v1 compatibility.** One existing user runs an agent written against the
-  original v1, with `instruction` events. It needs to keep working through or
-  after the switch to v2, and step 4 of the plan waits on this. The likely
-  direction: frozen v1 types in a `gritzrpcv1` package, mapped in
-  `gritzrpcconv` directly from the protos (not from v2, which lacks fields v1
-  sends), with `log` handled through the `Notify` handler, and some way to
-  choose the version per workspace. This proposal designs v2 in isolation and
-  leaves that decision open.
+None.

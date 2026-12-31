@@ -9,11 +9,14 @@ import (
 	"slices"
 
 	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc"
+	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcconv"
+	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcv1"
 )
 
 // GritzRPCAgent implements Agent by speaking gritzrpc to a spawned process,
-// one per run, through gritzrpc.Run. Stderr is teed raw into the driver log,
-// and log notifications are written to it.
+// one per run, through gritzrpc.Run. It sends version 1 of run/start
+// (gritzrpcv1). Stderr is teed raw into the driver log, and log notifications
+// are written to it.
 type GritzRPCAgent struct {
 	log        *DriverLog
 	cwd        string
@@ -25,19 +28,11 @@ type GritzRPCAgent struct {
 // Prompt spawns the agent, sends run/start and waits for its response. It
 // returns once the process has exited.
 func (a *GritzRPCAgent) Prompt(ctx context.Context, turn Turn) error {
-	servers := make(map[string]gritzrpc.McpServer, len(a.mcpServers))
+	servers := make(map[string]gritzrpcv1.McpServer, len(a.mcpServers))
 	for name, s := range a.mcpServers {
-		servers[name] = gritzrpc.McpServer(s)
+		servers[name] = gritzrpcv1.McpServer(s)
 	}
-	params, err := json.Marshal(gritzrpc.StartParams{
-		ProtocolVersion: gritzrpc.ProtocolVersion,
-		Resume:          turn.Resume,
-		Cwd:             a.cwd,
-		Task:            turn.Task,
-		Events:          turn.Events,
-		Links:           turn.Links,
-		McpServers:      servers,
-	})
+	params, err := json.Marshal(gritzrpcconv.StartParamsV1(turn.Resume, a.cwd, turn.Task, turn.Events, turn.Links, servers))
 	if err != nil {
 		return fmt.Errorf("failed to encode run/start: %w", err)
 	}
@@ -64,7 +59,7 @@ func (a *GritzRPCAgent) Close() error {
 
 // notify handles the agent's log notifications.
 func (a *GritzRPCAgent) notify(ctx context.Context, method string, params json.RawMessage) bool {
-	if method != gritzrpc.MethodLog {
+	if method != gritzrpcv1.MethodLog {
 		return false
 	}
 	a.handleLog(ctx, params)
@@ -73,7 +68,7 @@ func (a *GritzRPCAgent) notify(ctx context.Context, method string, params json.R
 
 // handleLog writes a log notification to the driver log.
 func (a *GritzRPCAgent) handleLog(ctx context.Context, params json.RawMessage) {
-	var p gritzrpc.LogParams
+	var p gritzrpcv1.LogParams
 	if err := json.Unmarshal(params, &p); err != nil {
 		a.log.Warn("gritzrpc agent: invalid log params", "params", string(params), "err", err)
 		return
