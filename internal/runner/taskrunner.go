@@ -686,7 +686,7 @@ func (tr *TaskRunner) attach(ctx context.Context, sbx backend.Sandbox, spec *dri
 			suspendErr := sbx.Suspend(ctx)
 			if suspendErr == nil || errors.Is(suspendErr, backend.ErrGone) {
 				opts.Log.Error("driver unreachable, sandbox suspended", "task", taskID, "err", err)
-				return nil, &LostError{Reason: "driver unreachable"}
+				return nil, &LostError{Reason: "driver unreachable", Err: err}
 			}
 			err = fmt.Errorf("failed to suspend sandbox of lost run: %w (driver: %w)", suspendErr, err)
 		}
