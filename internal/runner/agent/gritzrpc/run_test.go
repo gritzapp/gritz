@@ -56,7 +56,7 @@ func runTestAgent(scenario string) {
 		if err := dec.Decode(&cancel); err != nil || cancel.Method != MethodRunCancel {
 			fail("read run/cancel: %v %+v", err, cancel)
 		}
-		_ = enc.Encode(Message{JSONRPC: "2.0", Method: MethodLog, Params: json.RawMessage(`{"msg":"cancelled gracefully"}`)})
+		_ = enc.Encode(Message{JSONRPC: "2.0", Method: "log", Params: json.RawMessage(`{"msg":"cancelled gracefully"}`)})
 		_ = enc.Encode(Message{JSONRPC: "2.0", ID: start.ID, Result: json.RawMessage(`{}`)})
 	case "cancel-ignore":
 		time.Sleep(time.Hour)

@@ -14,10 +14,11 @@ import (
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc"
+	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcv1"
 	"github.com/gritzapp/gritz/internal/runner/eventfile"
 	"github.com/gritzapp/gritz/internal/runner/logship"
 	"google.golang.org/protobuf/testing/protocmp"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -485,8 +486,12 @@ func TestDriverRun_GritzRPC(t *testing.T) {
 	})
 	driver.Env = []string{"GRITZRPC_TEST_AGENT=ok", "GRITZRPC_TEST_OUT=" + out}
 	link := &gritzv1.TaskLink{Id: 881, TaskId: 1, Relevance: "PR", Url: "https://github.com/acme/repo/pull/1", Kind: "github.pr"}
+	disabled := &gritzv1.TaskLink{
+		Id: 882, TaskId: 1, Relevance: "Old PR", Url: "https://github.com/acme/repo/pull/2", Kind: "github.pr",
+		DisabledAt: timestamppb.Now(),
+	}
 	mock.ListLinksFunc = func(_ context.Context, req *gritzv1.ListLinksRequest) (*gritzv1.ListLinksResponse, error) {
-		return &gritzv1.ListLinksResponse{Links: []*gritzv1.TaskLink{link}}, nil
+		return &gritzv1.ListLinksResponse{Links: []*gritzv1.TaskLink{link, disabled}}, nil
 	}
 	external := &gritzv1.Event{
 		Id: 6,
@@ -515,26 +520,36 @@ func TestDriverRun_GritzRPC(t *testing.T) {
 		},
 		protocmp.Transform(),
 	)
-	// The agent received the typed events, the first-run links, its cwd and
-	// the MCP servers
+	// The agent received v1 params: the message as an instruction, the
+	// external event, the enabled first-run links, its cwd and the MCP servers
 	data, err := os.ReadFile(out)
 	assert.NilError(t, err)
-	var got gritzrpc.StartParams
+	var got gritzrpcv1.StartParams
 	assert.NilError(t, json.Unmarshal(data, &got))
 	assert.DeepEqual(t,
 		got,
-		gritzrpc.StartParams{
-			ProtocolVersion: gritzrpc.ProtocolVersion,
+		gritzrpcv1.StartParams{
+			ProtocolVersion: 1,
 			Cwd:             cwd,
-			Task:            &gritzv1.Task{Id: 1, Version: testTaskVersion},
-			Events:          []*gritzv1.Event{message(5, "do the thing", model.UserActor("alice")), external},
-			Links:           []*gritzv1.TaskLink{link},
-			McpServers: map[string]gritzrpc.McpServer{
+			Task:            gritzrpcv1.Task{ID: 1, Version: testTaskVersion},
+			Events: []gritzrpcv1.Event{
+				{ID: 5, Instruction: &gritzrpcv1.Instruction{Text: "do the thing"}},
+				{ID: 6, External: &gritzrpcv1.External{
+					URL:     "https://github.com/acme/repo/pull/1#discussion_r1",
+					Details: map[string]string{"path": "main.go"},
+					Source:  "github",
+					Type:    "pull_request_review_comment",
+				}},
+			},
+			Links: []gritzrpcv1.Link{
+				{ID: 881, TaskID: 1, Relevance: "PR", URL: "https://github.com/acme/repo/pull/1", Kind: "github.pr"},
+			},
+			McpServers: map[string]gritzrpcv1.McpServer{
 				"gritz": {Type: "stdio", Command: "gritz", Args: []string{"tool", "agent-mcp"}},
 			},
 		},
-		protocmp.Transform(),
 	)
+	assert.Assert(t, cmp.Contains(string(data), `"id":"5"`), "ids are JSON strings: %s", data)
 	// The agent's log line reached the driver log
 	log, err := os.ReadFile(logPath)
 	assert.NilError(t, err)
