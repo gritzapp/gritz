@@ -207,24 +207,24 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 	}
 	cfg.PromptedEventID = last
 
-	// Fetch the task's standing links for the first-run prompt. This runs only on
-	// the first run (!cfg.Started): the first-run branch of the template renders
-	// the brief, so the agent learns its task from the prompt alone. The brief's
-	// events are the to-agent slice already read above (on the first run
-	// cfg.PromptedEventID is 0, so the read starts at the head of the file and
-	// returns exactly that slice); only the links need a fresh read. A wake run
-	// leaves promptLinks nil and is completely unchanged (the wake branch renders
-	// Events instead). See
+	// Fetch the task's links on every run: the Turn carries them to the agent
+	// whatever the run. The prompt still gets them, and the link kinds, only on
+	// the first run (!cfg.Started), whose branch of the template renders the
+	// brief so the agent learns its task from the prompt alone; a wake renders
+	// Events instead. The brief's events are the to-agent slice already read
+	// above (on the first run cfg.PromptedEventID is 0, so the read starts at
+	// the head of the file and returns exactly that slice). See
 	// docs/src/content/docs/proposals/implemented/first-run-brief-injection.md.
+	linksResp, err := d.Client.ListLinks(ctx, &gritzv1.ListLinksRequest{TaskId: d.TaskID})
+	if err != nil {
+		return fmt.Errorf("failed to fetch task links: %w", err)
+	}
+	links := linksResp.GetLinks()
 	var promptLinks []*gritzv1.TaskLink
 	var promptLinkKinds []*gritzv1.AgentLink
 	if !cfg.Started {
-		resp, err := d.Client.ListLinks(ctx, &gritzv1.ListLinksRequest{TaskId: d.TaskID})
-		if err != nil {
-			return fmt.Errorf("failed to fetch task links: %w", err)
-		}
-		promptLinks = resp.GetLinks()
-		promptLinkKinds = resp.GetKinds()
+		promptLinks = links
+		promptLinkKinds = linksResp.GetKinds()
 	}
 
 	// Start agent
@@ -274,7 +274,7 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task) error {
 		Resume: cfg.Started,
 		Task:   task,
 		Events: events,
-		Links:  promptLinks,
+		Links:  links,
 	}); err != nil {
 		return err
 	}

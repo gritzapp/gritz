@@ -46,7 +46,7 @@ type Turn struct {
 	Task *gritzv1.Task
 	// Events are the events the prompt was rendered with.
 	Events []*gritzv1.Event
-	// Links are the task's links; nil unless this is the task's first run.
+	// Links are the task's links, disabled ones included, on every run.
 	Links []*gritzv1.TaskLink
 }
 

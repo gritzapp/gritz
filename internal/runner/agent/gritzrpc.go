@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc"
 	"github.com/gritzapp/gritz/internal/x/lines"
 )
@@ -61,13 +62,18 @@ func (a *GritzRPCAgent) Prompt(ctx context.Context, turn Turn) error {
 	for name, s := range a.mcpServers {
 		servers[name] = gritzrpc.McpServer(s)
 	}
+	// v1 sends the links only on a fresh session.
+	var links []*gritzv1.TaskLink
+	if !turn.Resume {
+		links = turn.Links
+	}
 	params, err := json.Marshal(gritzrpc.StartParams{
 		ProtocolVersion: gritzrpc.ProtocolVersion,
 		Resume:          turn.Resume,
 		Cwd:             a.cwd,
 		Task:            turn.Task,
 		Events:          turn.Events,
-		Links:           turn.Links,
+		Links:           links,
 		McpServers:      servers,
 	})
 	if err != nil {
