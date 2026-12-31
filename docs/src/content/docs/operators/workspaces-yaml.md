@@ -113,7 +113,7 @@ the command line the driver logs carries the name, not the value.
 | `mcp_servers` | MCP servers for the agent, by name. |
 | `claude`, `codex`, `cursor`, `copilot`, `opencode` | Options for that agent: `model`, and `bin`, the CLI to run if not the default (`claude`, `codex` and so on). `opencode` also takes `config`, and is only allowed with `type: opencode`. See [OpenCode agent](#opencode-agent). |
 | `process` | For `type: process`: `command`, the program to run and its arguments, as a list. See [Custom agent process](#custom-agent-process). |
-| `gritzrpc` | For `type: gritzrpc`: `command`, the program to run (required), and `args`, its arguments. See [gritzrpc agent](#gritzrpc-agent). |
+| `gritzrpc` | For `type: gritzrpc`: `command`, the program to run (required), `args`, its arguments, and `protocol`, the gritzrpc version it speaks. See [gritzrpc agent](#gritzrpc-agent). |
 
 The agent CLI has to be installed in the image. Claude Code runs with
 `--model opus` unless `claude.model` is set; the other agents use their CLI's
@@ -207,7 +207,7 @@ that suspends until a pull request is reviewed:
   run, and the configs of its MCP servers, the `gritz` server included.
 - It reports its outcome in its response: a successful response completes the
   run, an error fails it with the error's message.
-- Its standard error and the log lines it sends go to the task's log.
+- Its standard error goes to the task's log.
 - A new process starts for every run, so state the program needs on a later run
   has to be saved, in the workspace or elsewhere.
 
@@ -229,6 +229,10 @@ workspaces:
 ```
 
 The program reads `OPENAI_API_KEY` from its environment.
+
+`protocol` is the [gritzrpc version](/reference/gritzrpc/#protocol-versions)
+the program speaks, `1` or `2`, and defaults to `2`. Set `protocol: 1` for a
+program written for version 1.
 
 ### `mcp_servers`
 
