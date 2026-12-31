@@ -246,12 +246,10 @@ and whose `Error()` is the message above. Callers test for it with
   To upgrade: curl -fsSL https://docs.gritz.dev/install.sh | sh   (or: mise upgrade github:gritzapp/gritz)
   ```
 
-- **`gritz mcp`**: every tool call that hits the rejection returns it as a
-  tool error, so the agent using it reads "upgrade gritz" and can tell the
-  user. Its notification stream (`--channel`) stops reconnecting on
-  `TooOldError` and sends one channel message with the text before going
-  quiet, rather than retrying forever. The process keeps serving: exiting
-  would only make the MCP host report an opaque disconnect.
+- **`gritz mcp`**: no special handling; it is a `cli` client. Its tool calls
+  return the upgrade error like any other failed call. Its `--channel` stream
+  stops, because `NotificationClient.Run` returns `TooOldError` instead of
+  retrying, and the error is logged.
 - **`gritz notify`**: `NotificationClient.Run` returns `TooOldError` instead
   of backing off and retrying; `gritz notify` emits one system notification
   with the message and exits 1.
@@ -469,8 +467,8 @@ is to make it additive first, which is a code decision reviewed in a PR.
    by: the existing suite and a manual check.
 3. **Clients surface the rejection** — Delivers: `TooOldError` mapping in
    `gritzclient` and `NotificationClient`; the CLI's upgrade message in
-   `main`; `gritz notify` and `gritz mcp`'s stream stopping instead of
-   retrying; the runner's `OnTooOld` exit. Depends on: (2). Verifiable by: the
+   `main`; `NotificationClient.Run` returning instead of retrying, which
+   stops `gritz notify` and `gritz mcp`'s `--channel` stream; the runner's `OnTooOld` exit. Depends on: (2). Verifiable by: the
    existing suite and a manual check against the dev stack with a raised
    minimum.
 4. **`Run` stream compat (#1927)** — Delivers: `compat` and `version` in
@@ -533,8 +531,6 @@ policy in every client instead of one server interceptor.
 
 ## Open Questions
 
-- **`gritz mcp` on rejection.** Keep serving with every tool returning the
-  error (proposed), or exit so the host shows the process as failed?
 - **A dedicated `gritz upgrade` command** would make the CLI's message one
   command instead of two alternatives. Out of scope here, but it would change
   the message.
