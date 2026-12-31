@@ -29,12 +29,13 @@ such as `TASK_STATUS_RUNNING`, zero values left out, and fields no agent needs
 
 ## Design
 
-gritzrpc v2 owns its JSON. `internal/runner/agent/gritzrpc` defines every type
-that goes on the wire as a plain Go struct with `json` tags, and no longer
-imports `gritzv1` or `protojson`. The driver maps the gritz.v1 messages it
-holds to those types explicitly, field by field. A change to the protos then
-changes the protocol only if someone changes the mapping, and the mapping lives
-next to `ProtocolVersion`.
+gritzrpc v2 owns its JSON. A new package, `gritzrpcv2`, defines every type
+of `run/start` as a plain Go struct with `json` tags, and doesn't import
+`gritzv1` or `protojson`. Another, `gritzrpcconv`, maps the gritz.v1 messages
+the driver holds to those types explicitly, field by field. A change to the
+protos then changes the protocol only if someone changes the mapping. The
+process code moves out of the `agent` package into `gritzrpc`, which knows
+neither the protos nor a protocol version (see [Packages](#packages)).
 
 What stays as in v1:
 
@@ -102,8 +103,10 @@ itself, in whatever format it likes.
 | `links` | The task's active [links](#links), oldest first. Always present, empty when there are none. |
 | `mcpServers` | As in v1: the agent's MCP servers by name, the `gritz` server included. |
 
-Every field of `run/start` is always present, so an agent never has to tell a
-missing list from an empty one.
+Every field of `run/start` is always present, and `events`, `links`,
+`mcpServers` and the task's `variables` are never `null`, so an agent never
+has to tell a missing list from an empty one. `gritzrpcconv` guarantees this
+(see [Mapping](#mapping)).
 
 ### Task
 
@@ -144,7 +147,7 @@ The task's own replies are never sent to it.
 | Field | |
 | --- | --- |
 | `text` | The message. |
-| `from` | Who wrote it (below). |
+| `from` | Who wrote it (below). Omitted when gritz didn't record an author, as for messages written before it did. |
 | `details` | Extra context from whoever wrote it, string to string. Omitted when there is none. |
 
 | `from` field | |
@@ -198,29 +201,69 @@ an agent resuming a workflow knows which resources it still watches without
 keeping its own copy. A disabled link is left out: it receives no events and
 holds no claim, so it is no longer part of the task's state.
 
+### Packages
+
+```
+internal/runner/agent/gritzrpc/
+  gritzrpc.go      envelope, errors, method names, the process code
+  gritzrpcv2/      v2 StartParams, Task, Event, Link, McpServer, ProtocolVersion
+  gritzrpcconv/    gritz.v1 protos -> gritzrpcv2
+```
+
+- **`gritzrpc`** runs one agent process: spawn it, send `run/start`, read
+  stdout strictly, cancel, return the outcome. It knows neither the protos nor
+  a protocol version. It takes the `run/start` params as already-encoded JSON,
+  and an optional handler for notifications from the agent. v2 passes no
+  handler, so every notification is unknown: logged as a warning and ignored.
+- **`gritzrpcv2`** is the v2 wire format and nothing else: types with `json`
+  tags and `ProtocolVersion`. It imports only the standard library. Agent
+  authors read it, and the test agent decodes `run/start` with it.
+- **`gritzrpcconv`** maps the gritz.v1 messages to `gritzrpcv2`, and is the
+  only package that imports both. Dropping disabled links happens here.
+- **`GritzRPCAgent`** in `agent` becomes glue: it converts its
+  `agent.McpServer`s, calls `gritzrpcconv`, encodes the params and calls
+  `gritzrpc.Run`. `agent` imports the three packages, so none of them can
+  import `agent`; `gritzrpc.Run` takes a `*slog.Logger` and a stderr writer
+  rather than the `DriverLog`.
+
+Splitting the process code from the wire types is what keeps the version out
+of the process code: a second version is another `gritzrpcvN` package and
+another set of `gritzrpcconv` functions, and the process code doesn't change.
+
 ### Mapping
 
-The driver maps each value in `internal/runner/agent/gritzrpc.go`, the file
-of `GritzRPCAgent`. Every field is set by name; nothing is copied by
-reflection or re-encoding.
+`gritzrpcconv` sets every field by name; nothing is copied by reflection or
+re-encoding.
 
-| gritzrpc | from |
+| gritzrpcv2 | from |
 | --- | --- |
 | `Task.ID`, `Name`, `URL`, `Variables` | `gritzv1.Task.Id`, `Name`, `Url`, `Variables` |
 | `Event.ID`, `CreatedAt` | `gritzv1.Event.Id`, `CreatedAt` |
 | `Event.Type`, `Message` | `gritzv1.Event.GetMessage()` |
 | `Message.Text`, `Details` | `MessagePayload.Text`, `Details` |
-| `From.Kind`, `Name`, `TaskID`, `AgentID` | `MessagePayload.Actor.Kind`, `Name`, `TaskId`, `AgentId` |
+| `Message.From` | `MessagePayload.Actor`; nil when its `Kind` is empty |
+| `From.Kind`, `Name`, `TaskID`, `AgentID` | `Actor.Kind`, `Name`, `TaskId`, `AgentId` |
 | `Event.Type`, `External` | `gritzv1.Event.GetExternal()` |
 | `External.*` | `ExternalPayload.Source`, `Type`, `Description`, `Url`, `Details`, `Data` |
-| `Link.*` | `gritzv1.TaskLink.Id`, `Kind`, `Url`, `Title`, `Relevance` |
+| `Link.*` | `gritzv1.TaskLink.Id`, `Kind`, `Url`, `Title`, `Relevance`; links with a `DisabledAt` are dropped |
+
+**Never `null`.** `encoding/json` encodes a nil slice or map as `null`, and
+the protos hand out nil for empty lists and maps. `gritzrpcconv.StartParams`
+is the only way the driver builds `gritzrpcv2.StartParams`, and it builds
+`Events`, `Links`, `McpServers` and `Task.Variables` non-nil
+(`[]gritzrpcv2.Event{}`, `map[string]string{}`) whatever it was given. This
+is what replaces v1's `MarshalJSON`, which forced `events` to `[]`. The
+`gritzrpcv2` types stay plain, without custom marshalling, so an agent author
+reads the wire format straight off the struct tags. `gritzrpcconv`'s test
+encodes the params of a task with no events, links, variables or MCP servers
+and checks for `[]` and `{}`.
 
 The events the driver hands an agent are exactly those `model.ToAgent`
 accepts: inbound messages and external events. Any other payload reaching the
-mapping is a broken invariant, so `gritzrpcEvent` panics on it rather than
-skipping it. When gritz.v1 gains a new payload that should reach agents, the
-panic is what makes the change add a gritzrpc type, and that is the moment to
-decide whether it bumps the protocol.
+mapping is a broken invariant, so `gritzrpcconv.Event` panics on it rather
+than skipping it. When gritz.v1 gains a new payload that should reach agents,
+the panic is what makes the change add a `gritzrpcv2` type, and that is the
+moment to decide whether it bumps the protocol.
 
 ### Links on every run
 
@@ -228,8 +271,7 @@ Today `Driver.runAgent` calls `ListLinks` only on the first run, because only
 the first-run prompt renders links. v2 needs them on every run, so the driver
 calls `ListLinks` on every run and puts the links in `Turn.Links`. The other
 agents are unaffected: `agentprompt.Render` renders links only in its first-run
-branch, and keeps receiving them there. `GritzRPCAgent` drops the links with a
-`DisabledAt` and maps the rest.
+branch, and keeps receiving them only on the first run.
 
 This adds one `ListLinks` call per run for every agent type. It is one indexed
 query per run, against a run that starts a process and usually an LLM
@@ -242,22 +284,53 @@ gritzrpc is neither a gritz.v1 RPC nor the driver.v1 `Run` stream, so v2
 bumps no [compat number](https://github.com/gritzapp/gritz/tree/master/internal/compat).
 The party that lags is the user's agent, and `protocolVersion` is what tells
 it: an agent built for v1 should answer `-32000`. One that ignores the field
-reads a v2 `run/start` as best it can, which is the open question below.
+reads a v2 `run/start` as best it can, which is the v1 compatibility question
+below.
 
 ### API
 
 ```go
-// Package gritzrpc defines the wire types of gritzrpc, the newline-delimited
-// JSON-RPC 2.0 protocol the driver speaks to a custom agent over its stdio.
-// The types are the protocol: they don't depend on the gritz API's protos.
+// Package gritzrpc runs a gritzrpc agent: one process, newline-delimited
+// JSON-RPC 2.0 over its stdio. It knows neither the gritz.v1 protos nor any
+// protocol version; the run/start params arrive encoded.
 package gritzrpc // github.com/gritzapp/gritz/internal/runner/agent/gritzrpc
 
-// ProtocolVersion is the version sent in every run/start. // changed: was 1
+// Message, Error, MethodRunStart, MethodRunCancel, CodeUnsupportedVersion,
+// CodeMethodNotFound: unchanged.
+
+// ProtocolVersion, StartParams, McpServer, LogParams, MethodLog // removed
+
+// Options configure one run of an agent process. // new
+type Options struct {
+	Command string
+	Args    []string
+	Dir     string
+	Env     []string
+	// Params are the encoded params of run/start.
+	Params json.RawMessage
+	// Log receives gritz's own lines about the run: start, warnings, errors.
+	Log *slog.Logger
+	// Stderr receives the agent's stderr as written.
+	Stderr io.Writer
+	// Notify handles a notification from the agent; nil treats every one as unknown.
+	Notify NotificationHandler
+}
+
+// NotificationHandler handles one notification and reports whether it knew the method. // new
+type NotificationHandler func(ctx context.Context, method string, params json.RawMessage) bool
+
+// Run spawns the agent, sends run/start and returns once the process has exited. // new
+func Run(ctx context.Context, opts Options) error
+```
+
+```go
+// Package gritzrpcv2 is the wire format of version 2 of gritzrpc's run/start.
+package gritzrpcv2 // github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcv2
+
+// ProtocolVersion is the version this package encodes.
 const ProtocolVersion = 2
 
-// MethodLog // removed
-
-// Event types. // new
+// Event types.
 const (
 	// EventTypeMessage is an event whose payload is a Message.
 	EventTypeMessage = "message"
@@ -265,7 +338,7 @@ const (
 	EventTypeExternal = "external"
 )
 
-// StartParams are the params of run/start. // changed: plain JSON, no protojson
+// StartParams are the params of run/start.
 type StartParams struct {
 	ProtocolVersion int                  `json:"protocolVersion"`
 	Resume          bool                 `json:"resume"`
@@ -276,9 +349,7 @@ type StartParams struct {
 	McpServers      map[string]McpServer `json:"mcpServers"`
 }
 
-// StartParams.MarshalJSON, StartParams.UnmarshalJSON // removed
-
-// Task is the task the run belongs to. // new
+// Task is the task the run belongs to.
 type Task struct {
 	ID        int64             `json:"id"`
 	Name      string            `json:"name"`
@@ -286,7 +357,7 @@ type Task struct {
 	Variables map[string]string `json:"variables"`
 }
 
-// Event is one event of the run; Type names its one set payload. // new
+// Event is one event of the run; Type names its one set payload.
 type Event struct {
 	ID        int64     `json:"id"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -295,14 +366,14 @@ type Event struct {
 	External  *External `json:"external,omitempty"`
 }
 
-// Message is text written to the task. // new
+// Message is text written to the task.
 type Message struct {
 	Text    string            `json:"text"`
-	From    From              `json:"from"`
+	From    *From             `json:"from,omitempty"`
 	Details map[string]string `json:"details,omitempty"`
 }
 
-// From is who wrote a message. // new
+// From is who wrote a message.
 type From struct {
 	Kind    string `json:"kind"`
 	Name    string `json:"name,omitempty"`
@@ -310,7 +381,7 @@ type From struct {
 	AgentID int64  `json:"agentId,omitempty"`
 }
 
-// External is an event from an integration or a custom source. // new
+// External is an event from an integration or a custom source.
 type External struct {
 	Source      string            `json:"source"`
 	Type        string            `json:"type"`
@@ -320,7 +391,7 @@ type External struct {
 	Data        string            `json:"data,omitempty"`
 }
 
-// Link is one of the task's active links. // new
+// Link is one of the task's active links.
 type Link struct {
 	ID        int64  `json:"id"`
 	Kind      string `json:"kind"`
@@ -329,14 +400,34 @@ type Link struct {
 	Relevance string `json:"relevance"`
 }
 
-// LogParams // removed
+// McpServer is an MCP server config.
+type McpServer struct {
+	Type    string            `json:"type"`
+	URL     string            `json:"url,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Command string            `json:"command,omitempty"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+}
 ```
 
-`Message`, `Error`, `McpServer`, the method and error-code constants are
-unchanged. The JSON-RPC envelope keeps the name `Message`; the payload type
-above is named after the event type it carries, so the package has two
-`Message`-like names. If that reads badly in review, the envelope becomes
-`Frame` in the same PR.
+```go
+// Package gritzrpcconv maps gritz.v1 messages to gritzrpc wire types.
+package gritzrpcconv // github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcconv
+
+// StartParams builds v2 run/start params, with every slice and map non-nil.
+func StartParams(resume bool, cwd string, task *gritzv1.Task, events []*gritzv1.Event,
+	links []*gritzv1.TaskLink, servers map[string]gritzrpcv2.McpServer) gritzrpcv2.StartParams
+
+// Task maps a task.
+func Task(t *gritzv1.Task) gritzrpcv2.Task
+
+// Event maps an inbound message or an external event, and panics on any other payload.
+func Event(e *gritzv1.Event) gritzrpcv2.Event
+
+// Links maps the enabled links and drops the disabled ones.
+func Links(links []*gritzv1.TaskLink) []gritzrpcv2.Link
+```
 
 ```go
 package agent // github.com/gritzapp/gritz/internal/runner/agent
@@ -346,22 +437,19 @@ type Turn struct {
 	// Links are the task's links, disabled ones included. // changed: was nil unless first run
 	Links []*gritzv1.TaskLink
 }
-```
 
-The mapping functions in `agent/gritzrpc.go` are unexported:
-`gritzrpcTask(*gritzv1.Task) gritzrpc.Task`,
-`gritzrpcEvent(*gritzv1.Event) gritzrpc.Event` (panics on a payload other than
-a message or an external event) and
-`gritzrpcLinks([]*gritzv1.TaskLink) []gritzrpc.Link` (drops disabled links).
+// GritzRPCAgent: unchanged API; Prompt becomes glue over gritzrpcconv and gritzrpc.Run.
+```
 
 **How it fits:** `Driver.runAgent` reads the run's events, lists the task's
 links on every run, renders the prompt (links only on the first run, as now)
-and calls `Agent.Prompt` with a `Turn`. `GritzRPCAgent.Prompt` maps
-`turn.Task`, `turn.Events` and `turn.Links` into a `gritzrpc.StartParams`,
-encodes it with `encoding/json` and writes `run/start`. Its stdout handling
-loses the `log` case, so a `log` notification falls through to the
-unknown-notification warning. The test agent in `agent/gritzrpc_test.go`
-decodes `StartParams` with the same types.
+and calls `Agent.Prompt` with a `Turn`. `GritzRPCAgent.Prompt` converts its
+MCP servers to `gritzrpcv2.McpServer`, builds the params with
+`gritzrpcconv.StartParams`, encodes them with `encoding/json` and calls
+`gritzrpc.Run` with `DriverLog`'s logger and `Stderr()` and no `Notify`. The
+process tests move with the process code into `gritzrpc`, whose test binary
+is the test agent; the driver test in `agent` keeps its own test agent, which
+decodes `run/start` with `gritzrpcv2`.
 
 ## Implementation Plan
 
@@ -371,20 +459,34 @@ decodes `StartParams` with the same types.
    keeps v1 behaviour by sending `Links` only when `!turn.Resume`. No
    behaviour change for any agent. Depends on: nothing. Verifiable by: the
    existing driver and agent tests; the prompt golden tests don't change.
-2. **gritzrpc v2.** Delivers: the wire types above, `ProtocolVersion = 2`,
-   the removal of `MethodLog`, `LogParams`, the protojson marshalling and the
-   `gritzv1` import from `internal/runner/agent/gritzrpc`; the mapping
-   functions and active links on every run in `GritzRPCAgent`; the dropped
-   `log` handling. The test agent's `ok` scenario stops sending `log`, and the
-   driver test checks the v2 `run/start` it recorded: numeric ids, a
-   `message` event with `type` and `from`, and links on a resumed run with a
-   disabled link left out. Depends on: (1). Verifiable by: the gritzrpc
-   package's round-trip test and the driver test; `go list -deps` of the
-   `gritzrpc` package no longer includes `gritzv1`.
-3. **Docs.** Delivers: [the gritzrpc reference](/reference/gritzrpc/)
+2. **Move the process code into `gritzrpc`.** Delivers: `gritzrpc.Run`,
+   `Options` and `NotificationHandler`, with the spawn, framing, strict
+   stdout, cancel escalation and exit handling moved out of
+   `agent/gritzrpc.go`, and the `Prompt` tests for the failure modes (`error`,
+   `exit`, `noise`, `cancel-ok`, `cancel-ignore`) moved with them.
+   `GritzRPCAgent` encodes the v1 `StartParams` as now and handles `log`
+   through `Notify`. The v1 wire types stay in `gritzrpc` for now. No
+   behaviour change. Depends on: nothing. Verifiable by: the moved tests and
+   the driver test pass unchanged in what they assert.
+3. **`gritzrpcv2` and `gritzrpcconv`.** Delivers: the v2 types and the
+   mapping, not yet used by the driver. Depends on: nothing. Verifiable by:
+   `gritzrpcconv` tests: a message from a user, one from a gritz A2A caller
+   with `details`, one with no recorded author (no `from`), an external event,
+   a disabled link dropped, and the never-`null` case; `go list -deps` of `gritzrpcv2` includes no gritz
+   package.
+4. **Switch to v2.** Delivers: `GritzRPCAgent` sends v2 params, with active
+   links on every run and no `Notify`; the v1 types, `LogParams` and the
+   protojson marshalling leave `gritzrpc`. The driver test checks the v2
+   `run/start` it recorded: numeric ids, a `message` event with `type` and
+   `from`, and links on a resumed run with a disabled link left out. Depends
+   on: (1), (2), (3). **Doesn't land until v1 compatibility is decided**: on
+   its own it breaks the existing v1 user, and whatever that decision brings
+   (for example a `gritzrpcv1` package) lands with or before it. Verifiable
+   by: the driver test.
+5. **Docs.** Delivers: [the gritzrpc reference](/reference/gritzrpc/)
    rewritten for v2: the `log` method and the protojson section gone, the
    task, event and link shapes in their place, `links` on every run. Depends
-   on: (2) on `master`. Verifiable by: `cd docs && pnpm build`.
+   on: (4) on `master`. Verifiable by: `cd docs && pnpm build`.
 
 ## Trade-offs
 
@@ -398,6 +500,10 @@ decodes `StartParams` with the same types.
   protojson and filtering keys, or copying by field name with reflection,
   would be shorter but would let a renamed or new proto field reach the wire
   silently, which is the bug this proposal fixes.
+- **Non-nil in `gritzrpcconv` vs `MarshalJSON` on the wire types.** A
+  `MarshalJSON` on `StartParams` and `Task` would hold for any caller, but
+  would hide part of the wire format in code beside the struct tags. The
+  driver has one way to build the params, so guaranteeing it there is enough.
 - **`type` plus a nested object vs a flat event.** A flat event (`type`,
   `text`, `from` at the top level) would be shorter, but its fields would
   depend on `type`, and the external event's own `type` would collide with it.
@@ -405,9 +511,9 @@ decodes `StartParams` with the same types.
   new type add fields without touching the others.
 - **Links on every run vs first run only.** The first-run-only rule came from
   the prompt, where repeating the links on every wake would bloat it. A
-  program has no such cost, and reading the current links from `run/start` is
-  simpler than calling `ListLinks` through the MCP server or keeping state
-  that can drift from gritz's.
+  program has no such cost, and without the links in `run/start` an agent
+  resuming a workflow has no way to learn them other than keeping its own
+  copy, which can drift from gritz's.
 - **No `log` method.** Structured logs with levels were the only thing `log`
   added over stderr, and the driver log is read by people, in the web UI or
   with `gritz logs`, not queried by level. Dropping it leaves one way to log
@@ -417,10 +523,9 @@ decodes `StartParams` with the same types.
 
 - **v1 compatibility.** One existing user runs an agent written against the
   original v1, with `instruction` events. It needs to keep working through or
-  after the switch to v2: a per-workspace protocol version, a v1 encoder kept
-  for a while, a coordinated upgrade of that agent, or something else. This
-  proposal designs v2 in isolation and leaves that decision open.
-- **Messages with no recorded author.** `Actor.kind` is empty for messages
-  written before messages carried an actor. Such a message maps to
-  `"from": {"kind": ""}`. Should the mapping drop `kind` when empty, or the
-  next migration give those messages an actor?
+  after the switch to v2, and step 4 of the plan waits on this. The likely
+  direction: frozen v1 types in a `gritzrpcv1` package, mapped in
+  `gritzrpcconv` directly from the protos (not from v2, which lacks fields v1
+  sends), with `log` handled through the `Notify` handler, and some way to
+  choose the version per workspace. This proposal designs v2 in isolation and
+  leaves that decision open.
