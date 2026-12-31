@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf'
 import { describe, it, expect } from 'vitest'
 import { A2ATaskSchema } from '@/gen/gritz/v1/gritz_pb'
-import { a2aTaskTitle } from './a2a'
+import { a2aRelation, a2aTaskTitle } from './a2a'
 
 describe('a2aTaskTitle', () => {
   const title = (firstMessage: string) => a2aTaskTitle(create(A2ATaskSchema, { firstMessage }))
@@ -21,5 +21,14 @@ describe('a2aTaskTitle', () => {
   it('is empty for an empty or blank message', () => {
     expect(title('')).toBe('')
     expect(title(' \n\t')).toBe('')
+  })
+})
+
+describe('a2aRelation', () => {
+  it('is child for a sent A2A task, parent for one served for a task, else client', () => {
+    const call = create(A2ATaskSchema, { taskId: 8n, callerTaskId: 7n })
+    expect(a2aRelation(call, 7n)).toBe('child')
+    expect(a2aRelation(call, 8n)).toBe('parent')
+    expect(a2aRelation(create(A2ATaskSchema, { taskId: 8n }), 8n)).toBe('client')
   })
 })

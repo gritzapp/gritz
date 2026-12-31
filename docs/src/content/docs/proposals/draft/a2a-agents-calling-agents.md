@@ -168,8 +168,9 @@ together can appear in either order (see
 
 **Task sidebar.** One section, "A2A", lists the a2atasks the task is on either
 side of, newest first: those it sent and those it serves. Each card is one
-link. For a call it is titled with the other gritz task's name and links to
-that task; the line below has the other side's agent, whether it is this
+link. For a call it is titled with the other gritz task's name, or with the
+call's first message while that task has no name, and links to that task; the
+line below has the other side's agent, whether it is this
 task's `child` (it does work this task sent) or `parent` (it sent the work
 this task serves), and the state. For an outside client's a2atask the card is
 titled with the client's first message, says "A2A client", and links to the
