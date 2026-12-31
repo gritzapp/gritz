@@ -425,7 +425,10 @@ func (*RunResponse_Idle) isRunResponse_Msg() {}
 type Hello struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Id of the last event the driver has stored; 0 for none.
-	LastEventId   int64 `protobuf:"varint,1,opt,name=last_event_id,json=lastEventId,proto3" json:"last_event_id,omitempty"`
+	LastEventId int64 `protobuf:"varint,1,opt,name=last_event_id,json=lastEventId,proto3" json:"last_event_id,omitempty"`
+	// The driver's compat value, e.g. "driver/3". The runner fails the run of
+	// a driver below its driver minimum, or one that sends none.
+	Compat        string `protobuf:"bytes,2,opt,name=compat,proto3" json:"compat,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -465,6 +468,13 @@ func (x *Hello) GetLastEventId() int64 {
 		return x.LastEventId
 	}
 	return 0
+}
+
+func (x *Hello) GetCompat() string {
+	if x != nil {
+		return x.Compat
+	}
+	return ""
 }
 
 // Idle is the last message of a Run stream: the driver's run has ended and
@@ -598,9 +608,10 @@ const file_driver_v1_driver_proto_rawDesc = "" +
 	"keep_alive\x18\x03 \x01(\v2\x14.driver.v1.KeepAliveH\x00R\tkeepAlive\x12(\n" +
 	"\x05hello\x18\a \x01(\v2\x10.driver.v1.HelloH\x00R\x05hello\x12%\n" +
 	"\x04idle\x18\b \x01(\v2\x0f.driver.v1.IdleH\x00R\x04idleB\x05\n" +
-	"\x03msg\"+\n" +
+	"\x03msg\"C\n" +
 	"\x05Hello\x12\"\n" +
-	"\rlast_event_id\x18\x01 \x01(\x03R\vlastEventId\"<\n" +
+	"\rlast_event_id\x18\x01 \x01(\x03R\vlastEventId\x12\x16\n" +
+	"\x06compat\x18\x02 \x01(\tR\x06compat\"<\n" +
 	"\x04Idle\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x03R\aversion\x12\x1a\n" +
 	"\breported\x18\x02 \x01(\bR\breported\"\v\n" +

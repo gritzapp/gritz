@@ -88,6 +88,9 @@ message RunResponse {
 message Hello {
   // Id of the last event the driver has stored; 0 for none.
   int64 last_event_id = 1;
+  // The driver's compat value, e.g. "driver/3". The runner fails the run of
+  // a driver below its driver minimum, or one that sends none.
+  string compat = 2;
 }
 
 // Idle is the last message of a Run stream: the driver's run has ended and
