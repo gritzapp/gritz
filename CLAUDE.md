@@ -173,6 +173,17 @@ gritz is beta software, and the only deployment is ours. Don't design for backwa
 
 The one exception is database schema: Postgres and SQLite schema changes go through new migrations. Don't edit a migration that's already on `master`.
 
+### Compat numbers
+
+Clients don't stay in step with the server: a CLI, `gritz mcp` or `gritz notify` lags until the user updates it, a runner until it is redeployed, and a sandbox keeps the driver it was created with. Instead of keeping old behaviour for them, `internal/compat` turns them away with an error that says what to do. Each component (`cli`, `runner`, `driver`) has a compat number in `compat.Levels`. The server rejects a request whose `Gritz-Compat` is below its component's `Min`, and the runner fails a run whose driver's `Hello.compat` is below the `driver` `Min`.
+
+The PR that makes an incompatible change bumps both `Current` and `Min` of every component that uses what it breaks, and says so in its description:
+
+- a gritz.v1 RPC or field: each component that calls the RPC. One RPC can be called by several: the CLI commands, `gritz mcp` and `gritz notify` are `cli`; `gritz runner` is `runner`; the driver and the in-sandbox tools (`gritz tool agent-mcp`, `git-credential`, `github-mcp`) are `driver`.
+- the driver.v1 `Run` stream: `driver`.
+
+Breaking means removing or renaming an RPC or field, changing a field's meaning, or newly requiring a field. Adding an RPC or an optional field is not breaking and bumps nothing. Bump only what's needed: raising `driver` makes every existing sandbox fail its next run until its task's sandbox is reset.
+
 ## Go style
 
 - Don't pre-size slices that are built with `append`: write `var s []T`, not `make([]T, 0, n)`. Since Go 1.26 the compiler gives small appended slices a stack buffer and copies them to an exactly-sized heap slice on return, so pre-sizing adds noise for no gain. Pre-size only when `n` can be large or the path is hot (DB result pages, log chunks, the log shipper, `redact`).

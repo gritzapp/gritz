@@ -92,6 +92,11 @@ agent left there. Use it when the sandbox can no longer start, so every run
 fails the same way, or when its contents have gone bad: a broken checkout, a
 confused agent session, an outdated image.
 
+A sandbox keeps the gritz driver it was created with. Once a runner upgrade
+leaves that driver too old for the runner, every run of the task fails with
+"this sandbox's driver is too old for this runner (requires driver/2): reset
+the task's sandbox", and a reset is what lets it run again.
+
 A reset doesn't start the task, and its status stays what it was. The task
 keeps its messages, events, links and subscriptions. Its next run, started
 by a message, an event or **Restart**, gets a new sandbox set up from the

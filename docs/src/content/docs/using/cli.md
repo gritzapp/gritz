@@ -68,6 +68,19 @@ mv gritz ~/.local/bin/
 
 To update, download the new release's archive and replace the binary.
 
+### Too old for the server
+
+The server turns away a `gritz` that is too old to talk to it, with an error
+that names the server's version:
+
+```
+this gritz client (cli/1) is too old for the server (v5.7.0, requires cli/2): upgrade gritz
+```
+
+Commands fail with it, `gritz mcp` returns it from its tools, and `gritz notify`
+logs it and keeps retrying. Update `gritz` the way you installed it, and
+restart a `gritz notify` or `gritz mcp` that is still running the old binary.
+
 ## Configuration
 
 Log in with your browser:

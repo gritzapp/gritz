@@ -32,6 +32,10 @@ JSON (`Content-Type: application/json`) or binary protobuf
 (`Content-Type: application/proto`). JSON field names are the camelCase form of
 the proto field names: `page_size` is `pageSize`.
 
+A client built with [connect-go](https://github.com/connectrpc/connect-go) has
+to set its own `User-Agent`: the server takes connect-go's default one for an
+outdated `gritz` and rejects the request with the `failed_precondition` code.
+
 ## Authentication
 
 Send an [API key](/concepts/orgs-members-keys/#api-keys) as a bearer token:
