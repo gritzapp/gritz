@@ -208,7 +208,8 @@ claim, so it is no longer part of the task's state.
 
 ```
 internal/runner/agent/gritzrpc/
-  gritzrpc.go      envelope, errors, method names, the process code
+  gritzrpc.go      envelope, errors, method names
+  run.go           the process code
   gritzrpcv1/      v1 StartParams, Task, Event, Link, McpServer, LogParams, as v5.10.0 sent them
   gritzrpcv2/      v2 StartParams, Task, Event, Link, McpServer, ProtocolVersion
   gritzrpcconv/    gritz.v1 protos -> gritzrpcv1, gritzrpcv2
@@ -223,10 +224,12 @@ internal/runner/agent/gritzrpc/
   tags and `ProtocolVersion`. It imports only the standard library. Agent
   authors read it, and the test agent decodes `run/start` with it.
 - **`gritzrpcconv`** maps the gritz.v1 messages to `gritzrpcv2`, and is the
-  only package that imports both. Dropping disabled links happens here.
+  only package that imports both, and to `gritzrpcv1` (see
+  [v1 compatibility](#v1-compatibility)). Dropping disabled links happens
+  here.
 - **`GritzRPCAgent`** in `agent` becomes glue: it converts its
-  `agent.McpServer`s, calls `gritzrpcconv`, encodes the params and calls
-  `gritzrpc.Run`. `agent` imports the three packages, so none of them can
+  `agent.McpServer`s, calls `gritzrpcconv` for the version the workspace
+  selects, encodes the params and calls `gritzrpc.Run`. `agent` imports the three packages, so none of them can
   import `agent`; `gritzrpc.Run` takes a `*slog.Logger` and a stderr writer
   rather than the `DriverLog`.
 
@@ -269,7 +272,8 @@ run and checks that `links` is absent.
 The events the driver hands an agent are exactly those `model.ToAgent`
 accepts: inbound messages and external events. Any other payload reaching the
 mapping is a broken invariant, so `gritzrpcconv.Event` panics on it rather
-than skipping it. When gritz.v1 gains a new payload that should reach agents,
+than skipping it, as it does on an outbound message (one whose actor is the
+task itself). When gritz.v1 gains a new payload that should reach agents,
 the panic is what makes the change add a `gritzrpcv2` type, and that is the
 moment to decide whether it bumps the protocol.
 
@@ -303,7 +307,7 @@ type Options struct {
 	Env     []string
 	// Params are the encoded params of run/start.
 	Params json.RawMessage
-	// Log receives gritz's own lines about the run: start, warnings, errors.
+	// Log receives gritz's own lines about the run: warnings and errors.
 	Log *slog.Logger
 	// Stderr receives the agent's stderr as written.
 	Stderr io.Writer
@@ -421,8 +425,13 @@ func Task(t *gritzv1.Task) gritzrpcv2.Task
 // Event maps an inbound message or an external event, and panics on any other payload.
 func Event(e *gritzv1.Event) gritzrpcv2.Event
 
-// Links maps the enabled links and drops the disabled ones.
+// Links maps the enabled links and drops the disabled ones. The result is never nil.
 func Links(links []*gritzv1.TaskLink) []gritzrpcv2.Link
+
+// StartParamsV1, TaskV1, EventV1 and LinksV1 do the same for gritzrpcv1
+// (see v1 compatibility).
+func StartParamsV1(resume bool, cwd string, task *gritzv1.Task, events []*gritzv1.Event,
+	links []*gritzv1.TaskLink, servers map[string]gritzrpcv1.McpServer) gritzrpcv1.StartParams
 ```
 
 ```go
@@ -430,16 +439,40 @@ package agent // github.com/gritzapp/gritz/internal/runner/agent
 
 // Turn: unchanged; Links stays nil unless this is the task's first run.
 // GritzRPCAgent: unchanged API; Prompt becomes glue over gritzrpcconv and gritzrpc.Run.
+
+type GritzRPCOptions struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args,omitempty"`
+	// Protocol is the gritzrpc version sent: 1, or 2 when zero. // new
+	Protocol int `json:"protocol,omitempty"`
+}
 ```
 
+```go
+package workspace // github.com/gritzapp/gritz/internal/runner/workspace
+
+type GritzRPCConfig struct {
+	Command string   `yaml:"command"`
+	Args    []string `yaml:"args"`
+	// Protocol is the gritzrpc version the agent speaks, 1 or 2. Unset means 2. // new
+	Protocol int `yaml:"protocol"`
+}
+```
+
+`Agent.Validate` rejects any other `protocol`, and `AgentConfig` copies it
+into `GritzRPCOptions`.
+
 **How it fits:** `Driver.runAgent` reads the run's events, lists the task's
-links only on the first run, as now, renders the prompt and calls `Agent.Prompt` with a `Turn`. `GritzRPCAgent.Prompt` converts its
-MCP servers to `gritzrpcv2.McpServer`, builds the params with
-`gritzrpcconv.StartParams`, encodes them with `encoding/json` and calls
-`gritzrpc.Run` with `DriverLog`'s logger and `Stderr()` and no `Notify`. The
-process tests move with the process code into `gritzrpc`, whose test binary
-is the test agent; the driver test in `agent` keeps its own test agent, which
-decodes `run/start` with `gritzrpcv2`.
+links only on the first run, as now, renders the prompt and calls
+`Agent.Prompt` with a `Turn`. `GritzRPCAgent.Prompt` logs the start of the
+run, converts its MCP servers to `gritzrpcv2.McpServer`, builds the params
+with `gritzrpcconv.StartParams`, encodes them with `encoding/json` and calls
+`gritzrpc.Run` with `DriverLog`'s logger and `Stderr()` and no `Notify`; on
+`protocol: 1` it builds them with `gritzrpcconv.StartParamsV1` and handles
+`log` through `Notify`. The process tests move with the process code into
+`gritzrpc`, whose test binary is the test agent; the tests in `agent` keep
+their own test agent, which writes the `run/start` params it receives to a
+file for the test to decode with `gritzrpcv2` or `gritzrpcv1`.
 
 ## Implementation Plan
 
@@ -477,11 +510,16 @@ includes no gritz package.
    `gritzrpc` config, `1` or `2`, defaulting to `2`. `GritzRPCAgent` sends v2
    params, with active links only while `resume` is false and no `Notify`, or
    on `protocol: 1` the v1 params of step 3b with `log` handled through
-   `Notify`. The driver test checks the v2 `run/start` it recorded: numeric
-   ids, a `message` event with `type` and `from`, links on a fresh session
-   with a disabled link left out, and no `links` on a resumed run, and that
-   `protocol: 1` still sends v1. Depends on: (3b). Verifiable by: the driver
-   test.
+   `Notify`. Workspace validation rejects a `protocol` other than `1` or `2`.
+   The driver test checks the v2 `run/start` it recorded: numeric ids, a
+   `message` event with `type` and `from`, links on a fresh session with a
+   disabled link left out, and a `log` notification logged as unknown. A test
+   that calls `GritzRPCAgent.Prompt` directly with `protocol: 1` checks that
+   the agent receives v1 params and that its `log` line reaches the driver
+   log. There is no driver test for a resumed run; `links` being absent then
+   is covered by `gritzrpcconv`'s test from step 3. Depends on: (3b).
+   Verifiable by: the driver test, the `Prompt` test and the workspace
+   validation test.
 5. **Docs.** Delivers: [the gritzrpc reference](/reference/gritzrpc/)
    rewritten for v2: the `log` method and the protojson section gone, the
    task, event and link shapes in their place, `links` only while `resume` is
@@ -545,7 +583,7 @@ sending v1 next to v2:
   the workspace's `gritzrpc` config. v2 is the default; a workspace whose
   agent speaks v1 sets `protocol: 1`.
 
-Until step 4 lands, `GritzRPCAgent` sends v1 (step 3b).
+Between steps 3b and 4, `GritzRPCAgent` sent only v1.
 
 ## Open Questions
 
