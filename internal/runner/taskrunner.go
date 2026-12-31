@@ -755,9 +755,13 @@ func (tr *TaskRunner) session(ctx context.Context, sbx backend.Sandbox, spec *dr
 		// The driver predates the runner's driver minimum, or the Hello's
 		// compat value altogether: a sandbox reset gives the task the
 		// runner's own driver.
-		return nil, false, &LostError{Reason: fmt.Sprintf(
-			"this sandbox's driver is too old for this runner (requires %s/%d): reset the task's sandbox",
-			compat.Driver, compat.Levels[compat.Driver].Min)}
+		return nil, false, &LostError{
+			Reason: fmt.Sprintf(
+				"this sandbox's driver is too old for this runner (requires %s/%d): reset the task's sandbox",
+				compat.Driver,
+				compat.Levels[compat.Driver].Min,
+			),
+		}
 	}
 	var forwarding sync.WaitGroup
 	defer forwarding.Wait()
