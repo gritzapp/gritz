@@ -11,6 +11,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/lambdamicrovms"
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/runner"
@@ -122,7 +123,7 @@ var RunnerCommand = &cli.Command{
 		}
 
 		ts := cfg.TokenSource(ctx)
-		client := gritzclient.New(gritzclient.Options{BaseURL: serverAddr, TokenSource: ts})
+		client := gritzclient.New(gritzclient.Options{Component: compat.Runner, BaseURL: serverAddr, TokenSource: ts})
 
 		backendName := cmd.String("backend")
 		var be backend.Backend

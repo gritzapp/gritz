@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 )
@@ -27,6 +28,7 @@ func (o *Org) Subscribe() *Notifications {
 	ready := make(chan struct{})
 	var once sync.Once
 	client := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
+		Component:   compat.CLI,
 		BaseURL:     s.URL,
 		TokenSource: gritzclient.StaticToken(s.userToken(o.Owner.UserID, o.ID)),
 		Handler: func(msg model.Notification) {

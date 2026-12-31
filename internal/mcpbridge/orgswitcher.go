@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
@@ -52,6 +53,7 @@ func NewOrgSwitcher(ctx context.Context, opts OrgSwitcherOptions) *OrgSwitcher {
 // switch_org call, and calls OnSwitch if it is set.
 func (o *OrgSwitcher) onSwitch(entry *configfile.Entry) {
 	client := gritzclient.New(gritzclient.Options{
+		Component:   compat.CLI,
 		BaseURL:     entry.Server,
 		TokenSource: entry.TokenSource(o.ctx),
 		ClientID:    o.opts.ClientID,

@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/runner/agentmcp"
@@ -55,6 +56,7 @@ var AgentMcpCommand = &cli.Command{
 		}, nil)
 
 		client := gritzclient.New(gritzclient.Options{
+			Component:   compat.Driver,
 			BaseURL:     cmd.String("server"),
 			TokenSource: gritzclient.StaticToken(cmd.String("token")),
 		})

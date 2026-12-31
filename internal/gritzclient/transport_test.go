@@ -9,7 +9,7 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-func TestAuthTransport_SetsHeaders(t *testing.T) {
+func TestTransport_SetsHeaders(t *testing.T) {
 	t.Parallel()
 	got := make(chan http.Header, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +28,7 @@ func TestAuthTransport_SetsHeaders(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &http.Client{Transport: &gritzclient.AuthTransport{
+			client := &http.Client{Transport: &gritzclient.Transport{
 				Transport: http.DefaultTransport,
 				Source:    gritzclient.StaticToken("abc"),
 				ClientID:  tc.clientID,

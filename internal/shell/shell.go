@@ -31,6 +31,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/creack/pty"
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/shell/shellwire"
 	"github.com/gritzapp/gritz/internal/x/envx"
 )
@@ -106,9 +107,11 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 	if err != nil {
 		return err
 	}
+	header := http.Header{"Authorization": {"Bearer " + opts.Token}}
+	compat.SetHeaders(header, compat.Driver)
 	conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
 		Subprotocols: []string{shellwire.Subprotocol},
-		HTTPHeader:   http.Header{"Authorization": {"Bearer " + opts.Token}},
+		HTTPHeader:   header,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to dial shell relay: %w", err)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -41,7 +42,7 @@ var ShellCommand = &cli.Command{
 		// Ask the server to open a shell session for the task. The org is derived
 		// from the key server-side; the operator leg is Bearer-only.
 		ts := cfg.TokenSource(ctx)
-		client := gritzclient.New(gritzclient.Options{BaseURL: cfg.Server, TokenSource: ts})
+		client := gritzclient.New(gritzclient.Options{Component: compat.CLI, BaseURL: cfg.Server, TokenSource: ts})
 		resp, err := client.OpenShell(ctx, &gritzv1.OpenShellRequest{TaskId: taskID})
 		if err != nil {
 			return fmt.Errorf("failed to open shell: %w", err)

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
 	"github.com/gritzapp/gritz/internal/auth/authscope"
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -50,7 +51,7 @@ type Server struct {
 
 // Client returns a client that calls the server with token.
 func (s *Server) Client(token string) gritzclient.Client {
-	return gritzclient.New(gritzclient.Options{BaseURL: s.URL, TokenSource: gritzclient.StaticToken(token)})
+	return gritzclient.New(gritzclient.Options{Component: compat.CLI, BaseURL: s.URL, TokenSource: gritzclient.StaticToken(token)})
 }
 
 // CreateOrg creates an org with its own user, and registers the harness's

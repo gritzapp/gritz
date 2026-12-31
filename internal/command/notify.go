@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
@@ -37,6 +38,7 @@ var NotifyCommand = &cli.Command{
 		}
 		title := cmd.String("title")
 		nc := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
+			Component:   compat.CLI,
 			BaseURL:     cfg.Server,
 			TokenSource: cfg.TokenSource(ctx),
 			Handler: func(n model.Notification) {

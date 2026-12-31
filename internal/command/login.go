@@ -10,6 +10,7 @@ import (
 	"github.com/cli/browser"
 	"github.com/gritzapp/gritz/internal/auth/cliauth"
 	"github.com/gritzapp/gritz/internal/cliformat"
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -77,6 +78,7 @@ var LoginCommand = &cli.Command{
 			entry.RefreshToken = tok.RefreshToken
 		}
 		client := gritzclient.New(gritzclient.Options{
+			Component:   compat.CLI,
 			BaseURL:     entry.Server,
 			TokenSource: gritzclient.StaticToken(token),
 		})

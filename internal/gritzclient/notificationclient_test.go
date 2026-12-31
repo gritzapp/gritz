@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gritzapp/gritz/internal/auth/apiauth"
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/notifyserver"
@@ -78,9 +79,10 @@ func TestNotificationClient_DecodesEvents(t *testing.T) {
 	ts, ps := newTestNotifyServer(t)
 	received := make(chan model.Notification, 8)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
-		BaseURL: ts.URL,
-		Runner:  testRunnerID,
-		Handler: func(n model.Notification) { received <- n },
+		Component: compat.CLI,
+		BaseURL:   ts.URL,
+		Runner:    testRunnerID,
+		Handler:   func(n model.Notification) { received <- n },
 	})
 	runClient(t, c)
 
@@ -108,8 +110,9 @@ func TestNotificationClient_NoRunnerFilter(t *testing.T) {
 	ts, ps := newTestNotifyServer(t)
 	received := make(chan model.Notification, 4)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
-		BaseURL: ts.URL,
-		Handler: func(n model.Notification) { received <- n },
+		Component: compat.CLI,
+		BaseURL:   ts.URL,
+		Handler:   func(n model.Notification) { received <- n },
 	})
 	runClient(t, c)
 	recv(t, received, time.Second, "ready notification")
@@ -130,6 +133,7 @@ func TestNotificationClient_ReconnectsOnDrop(t *testing.T) {
 	ts, ps := newTestNotifyServer(t)
 	received := make(chan model.Notification, 8)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
+		Component:         compat.CLI,
 		BaseURL:           ts.URL,
 		Runner:            testRunnerID,
 		ReconnectInterval: 10 * time.Millisecond,
@@ -162,9 +166,10 @@ func TestNotificationClient_SkipsOwnClientID(t *testing.T) {
 	const myID = "bridge-self"
 	received := make(chan model.Notification, 4)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
-		BaseURL:  ts.URL,
-		ClientID: myID,
-		Handler:  func(n model.Notification) { received <- n },
+		Component: compat.CLI,
+		BaseURL:   ts.URL,
+		ClientID:  myID,
+		Handler:   func(n model.Notification) { received <- n },
 	})
 	runClient(t, c)
 	// The ready event has no ClientID and must still flow through.
@@ -221,8 +226,9 @@ func TestNotificationClient_SkipsMalformedData(t *testing.T) {
 	t.Cleanup(srv.Close)
 	received := make(chan model.Notification, 4)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
-		BaseURL: srv.URL,
-		Handler: func(n model.Notification) { received <- n },
+		Component: compat.CLI,
+		BaseURL:   srv.URL,
+		Handler:   func(n model.Notification) { received <- n },
 	})
 	runClient(t, c)
 
@@ -251,6 +257,7 @@ func TestNotificationClient_OnHealth(t *testing.T) {
 	t.Cleanup(srv.Close)
 	health := make(chan gritzclient.Health, 8)
 	c := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
+		Component:         compat.CLI,
 		BaseURL:           srv.URL,
 		ReconnectInterval: time.Millisecond,
 		Handler:           func(model.Notification) {},

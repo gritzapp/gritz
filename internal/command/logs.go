@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/urfave/cli/v3"
@@ -51,6 +52,7 @@ var LogsCommand = &cli.Command{
 			return err
 		}
 		client := gritzclient.New(gritzclient.Options{
+			Component:   compat.CLI,
 			BaseURL:     cfg.Server,
 			TokenSource: cfg.TokenSource(ctx),
 		})

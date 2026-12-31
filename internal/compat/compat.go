@@ -44,6 +44,11 @@ type Compat struct {
 	Number    int
 }
 
+// Current returns c's current compat value, e.g. driver/3.
+func Current(c Component) Compat {
+	return Compat{Component: c, Number: Levels[c].Current}
+}
+
 // Parse parses "<component>/<number>"; an unknown component or a number that
 // is not a decimal integer is an error.
 func Parse(s string) (Compat, error) {
@@ -79,6 +84,18 @@ func (c Compat) Check() error {
 
 // Header is the request header carrying the client's Compat.
 const Header = "Gritz-Compat"
+
+// UserAgent returns the User-Agent for c, e.g. "gritz/v5.6.0 (cli)".
+func UserAgent(c Component) string {
+	return fmt.Sprintf("gritz/%s (%s)", version.String(), c)
+}
+
+// SetHeaders sets Gritz-Compat and User-Agent on h for a client of
+// component c.
+func SetHeaders(h http.Header, c Component) {
+	h.Set(Header, Current(c).String())
+	h.Set("User-Agent", UserAgent(c))
+}
 
 // Check applies the server's rule to a request's headers: it returns an
 // error for a Gritz-Compat below its component's minimum or a malformed

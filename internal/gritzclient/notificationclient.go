@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/oauth2"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/x/common"
 	"github.com/gritzapp/gritz/internal/x/sse"
@@ -75,17 +76,21 @@ type NotificationClientOptions struct {
 	// reported and a first failure is reported as a drop. Retries that keep
 	// failing don't call it again.
 	OnHealth func(Health)
+	// Component names the client in Gritz-Compat and the User-Agent.
+	// Required.
+	Component compat.Component
 }
 
 // NewNotificationClient returns a new NotificationClient.
 func NewNotificationClient(opts NotificationClientOptions) *NotificationClient {
-	transport := http.DefaultTransport
-	if opts.TokenSource != nil {
-		transport = &AuthTransport{
-			Transport: transport,
-			Source:    opts.TokenSource,
-			ClientID:  opts.ClientID,
-		}
+	if opts.Component == "" {
+		panic("gritzclient: NotificationClientOptions.Component is required")
+	}
+	transport := &Transport{
+		Transport: http.DefaultTransport,
+		Source:    opts.TokenSource,
+		ClientID:  opts.ClientID,
+		Component: opts.Component,
 	}
 	return &NotificationClient{
 		baseURL:   opts.BaseURL,
@@ -151,7 +156,8 @@ func (c *NotificationClient) connect(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("unexpected status: %d", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("unexpected status: %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	c.health(nil)
 	r := sse.NewReader(resp.Body)

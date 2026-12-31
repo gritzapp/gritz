@@ -26,6 +26,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
@@ -70,6 +71,7 @@ func (c *Channel) Follow(ctx context.Context, entry *configfile.Entry) {
 	}
 	c.filters[entry.Name] = NewTaskFilter()
 	nc := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
+		Component:   compat.CLI,
 		BaseURL:     entry.Server,
 		TokenSource: entry.TokenSource(ctx),
 		ClientID:    c.clientID,

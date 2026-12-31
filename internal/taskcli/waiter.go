@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/oauth2"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -56,6 +57,7 @@ func NewWaiter(opts WaiterOptions) *Waiter {
 		tokenSource:  opts.TokenSource,
 		pollInterval: cmp.Or(opts.PollInterval, DefaultPollInterval),
 		client: gritzclient.New(gritzclient.Options{
+			Component:   compat.CLI,
 			BaseURL:     opts.BaseURL,
 			TokenSource: opts.TokenSource,
 		}),
@@ -84,6 +86,7 @@ func (w *Waiter) Wait(ctx context.Context, ids []int64) (*model.Task, error) {
 		}
 	}
 	nc := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
+		Component:   compat.CLI,
 		BaseURL:     w.baseURL,
 		TokenSource: w.tokenSource,
 		Handler: func(n model.Notification) {

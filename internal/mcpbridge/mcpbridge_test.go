@@ -515,7 +515,7 @@ func TestFollow_Health(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusBadGateway)
+		http.Error(w, "upstream down", http.StatusBadGateway)
 	}))
 	t.Cleanup(srv.Close)
 	sent := make(chan mcpchannel.Params, 1)
@@ -531,7 +531,7 @@ func TestFollow_Health(t *testing.T) {
 
 	// Assert
 	assert.DeepEqual(t, <-sent, mcpchannel.Params{
-		Content: `Lost the connection: unexpected status: 502, retrying.`,
+		Content: `Lost the connection: unexpected status: 502: upstream down, retrying.`,
 		Meta:    map[string]string{"org": "acme"},
 	})
 }
