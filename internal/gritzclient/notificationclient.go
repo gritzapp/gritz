@@ -76,7 +76,7 @@ type NotificationClientOptions struct {
 	// reported and a first failure is reported as a drop. Retries that keep
 	// failing don't call it again.
 	OnHealth func(Health)
-	// Component names the client in Gritz-Compat and the User-Agent.
+	// Component names the client in Gritz-Compat.
 	// Required.
 	Component compat.Component
 }

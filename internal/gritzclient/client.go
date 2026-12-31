@@ -41,7 +41,7 @@ type Options struct {
 	// Zero-valued fields fall back to their defaults; set MaxRetries to a
 	// negative value to disable retries entirely.
 	Retry RetryInterceptor
-	// Component names the client in Gritz-Compat and the User-Agent.
+	// Component names the client in Gritz-Compat.
 	// Required.
 	Component compat.Component
 }
