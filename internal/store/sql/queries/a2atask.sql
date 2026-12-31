@@ -1,6 +1,6 @@
 -- name: CreateA2ATask :one
-INSERT INTO a2a_tasks (id, org_id, agent_id, context_id, task_id, first_message, state, status_message, status_message_id, waiting_run, stop_checks, caller_task_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO a2a_tasks (id, org_id, agent_id, context_id, task_id, first_message, state, status_message, status_message_id, waiting_run, stop_checks, caller_task_id, caller_agent_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING created_at, updated_at;
 
 -- name: GetA2ATask :one

@@ -64,10 +64,11 @@ func TestA2ACall(t *testing.T) {
 	assert.DeepEqual(t,
 		sent,
 		&gritzv1.A2ATask{
-			AgentId:      worker.Id,
-			CallerTaskId: caller.ID,
-			FirstMessage: "Review PR 7.",
-			State:        gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING,
+			AgentId:       worker.Id,
+			CallerTaskId:  caller.ID,
+			CallerAgentId: orchestrator.Id,
+			FirstMessage:  "Review PR 7.",
+			State:         gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING,
 		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.A2ATask{}, "id", "context_id", "task_id", "created_at", "updated_at"),
@@ -81,8 +82,8 @@ func TestA2ACall(t *testing.T) {
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "agent_id", "status", "version"),
 	)
 	details := map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId}
-	orchestratorActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "orchestrator", TaskId: caller.ID}
-	workerActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: callee}
+	orchestratorActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: orchestrator.Id, TaskId: caller.ID}
+	workerActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: callee}
 	self := &gritzv1.Actor{Kind: model.ActorKindTask}
 	ignoreEventIDs := protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at")
 	message := func(task int64, wake bool, m *gritzv1.MessagePayload) *gritzv1.Event {
@@ -831,13 +832,12 @@ func TestA2ACall_CalleeEnds(t *testing.T) {
 				&gritzv1.Event{TaskId: caller.ID, Wake: true, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 					Source:      "a2a",
 					Type:        "status",
-					Description: fmt.Sprintf(`The A2A task you sent agent "worker" (task #%d) failed`, sent.TaskId),
+					Description: fmt.Sprintf(`The A2A task you sent agent #%d (task #%d) failed`, worker.Id, sent.TaskId),
 					Data:        tt.want,
 					Details: map[string]string{
 						"a2a_task_id": sent.Id,
 						"context_id":  sent.ContextId,
 						"agent_id":    strconv.FormatInt(worker.Id, 10),
-						"agent_name":  "worker",
 						"task_id":     strconv.FormatInt(sent.TaskId, 10),
 						"state":       "failed",
 					},
@@ -853,7 +853,7 @@ func TestA2ACall_CalleeEnds(t *testing.T) {
 					{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 						Text:    "Review PR 7.",
 						Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
-						To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: sent.TaskId},
+						To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: sent.TaskId},
 						Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId},
 					}}},
 					failed,
@@ -924,13 +924,14 @@ func TestA2ACall_Cancel(t *testing.T) {
 	assert.DeepEqual(t,
 		ownCanceled.A2ATask,
 		&gritzv1.A2ATask{
-			Id:           own.Id,
-			AgentId:      worker.Id,
-			ContextId:    own.ContextId,
-			TaskId:       own.TaskId,
-			CallerTaskId: caller.ID,
-			FirstMessage: "Review PR 7.",
-			State:        gritzv1.A2ATaskState_A2A_TASK_STATE_CANCELED,
+			Id:            own.Id,
+			AgentId:       worker.Id,
+			ContextId:     own.ContextId,
+			TaskId:        own.TaskId,
+			CallerTaskId:  caller.ID,
+			CallerAgentId: orchestrator.Id,
+			FirstMessage:  "Review PR 7.",
+			State:         gritzv1.A2ATaskState_A2A_TASK_STATE_CANCELED,
 		},
 		protocmp.Transform(),
 		protocmp.IgnoreFields(&gritzv1.A2ATask{}, "created_at", "updated_at"),
@@ -990,12 +991,11 @@ func TestA2ACall_Cancel(t *testing.T) {
 		&gritzv1.Event{TaskId: caller.ID, Wake: true, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 			Source:      "a2a",
 			Type:        "status",
-			Description: fmt.Sprintf(`The A2A task you sent agent "worker" (task #%d) was canceled by someone else`, sent.TaskId),
+			Description: fmt.Sprintf(`The A2A task you sent agent #%d (task #%d) was canceled by someone else`, worker.Id, sent.TaskId),
 			Details: map[string]string{
 				"a2a_task_id": sent.Id,
 				"context_id":  sent.ContextId,
 				"agent_id":    strconv.FormatInt(worker.Id, 10),
-				"agent_name":  "worker",
 				"task_id":     strconv.FormatInt(sent.TaskId, 10),
 				"state":       "canceled",
 			},
@@ -1045,13 +1045,13 @@ func TestA2ACall_Cancel(t *testing.T) {
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Review PR 7.",
 				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
-				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: own.TaskId},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: own.TaskId},
 				Details: map[string]string{"a2a_task_id": own.Id, "context_id": own.ContextId},
 			}}},
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Review PR 8.",
 				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
-				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: sent.TaskId},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: sent.TaskId},
 				Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId},
 			}}},
 			canceled,
@@ -1179,29 +1179,29 @@ func TestA2ACall_CallerArchived(t *testing.T) {
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Review PR 7.",
 				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
-				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: done.TaskId},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: done.TaskId},
 				Details: map[string]string{"a2a_task_id": done.Id, "context_id": done.ContextId},
 			}}},
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Review PR 8.",
 				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
-				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: working.TaskId},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: working.TaskId},
 				Details: map[string]string{"a2a_task_id": working.Id, "context_id": working.ContextId},
 			}}},
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Review PR 9.",
 				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
-				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: asking.TaskId},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: asking.TaskId},
 				Details: map[string]string{"a2a_task_id": asking.Id, "context_id": asking.ContextId},
 			}}},
 			{TaskId: caller.ID, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Looks good.",
-				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: done.TaskId},
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: done.TaskId},
 				Details: map[string]string{"a2a_task_id": done.Id, "context_id": done.ContextId, "state": "completed"},
 			}}},
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Which repo?",
-				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: asking.TaskId},
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: asking.TaskId},
 				Details: map[string]string{"a2a_task_id": asking.Id, "context_id": asking.ContextId, "state": "input-required"},
 			}}},
 		},
@@ -1280,12 +1280,12 @@ func TestA2ACall_Waiting(t *testing.T) {
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Review PR 7.",
 				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
-				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: sent.TaskId},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: sent.TaskId},
 				Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId},
 			}}},
 			{TaskId: caller.ID, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Which repo?",
-				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: sent.TaskId},
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: sent.TaskId},
 				Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId, "state": "input-required"},
 			}}},
 		},
@@ -1304,7 +1304,7 @@ func TestA2ACall_Waiting(t *testing.T) {
 		&gritzv1.Event{TaskId: sent.TaskId, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 			Text:    "Waiting for CI.",
 			Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
-			To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "orchestrator", TaskId: caller.ID},
+			To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: orchestrator.Id, TaskId: caller.ID},
 			Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId, "state": "waiting"},
 		}}},
 		protocmp.Transform(),
@@ -1414,7 +1414,7 @@ func TestA2ACall_Self(t *testing.T) {
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Compute 1 + 1.",
 				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
-				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "solo", TaskId: callee},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: solo.Id, TaskId: callee},
 				Details: details,
 			}}},
 		},
@@ -1426,7 +1426,7 @@ func TestA2ACall_Self(t *testing.T) {
 		[]*gritzv1.Event{
 			{TaskId: callee, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Compute 1 + 1.",
-				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "solo", TaskId: caller.ID},
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: solo.Id, TaskId: caller.ID},
 				Details: details,
 			}}},
 		},
@@ -1469,7 +1469,7 @@ func TestA2ACall_SendDoesNotWake(t *testing.T) {
 	// Assert - both are on its timeline, and it is still completed, at the
 	// run it ended.
 	assert.NilError(t, err)
-	workerActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: worker.Name, TaskId: sent.TaskId}
+	workerActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: worker.Id, TaskId: sent.TaskId}
 	details := map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId}
 	assert.DeepEqual(t,
 		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage}, PageSize: 200}),
@@ -1549,8 +1549,8 @@ func TestA2ACall_Mutual(t *testing.T) {
 				sent := sentResp.A2ATask
 				callee := sent.TaskId
 				self := &gritzv1.Actor{Kind: model.ActorKindTask}
-				sideActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: s.agent.Name, TaskId: s.task}
-				calleeActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: s.peer.Name, TaskId: callee}
+				sideActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: s.agent.Id, TaskId: s.task}
+				calleeActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: s.peer.Id, TaskId: callee}
 				details := map[string]string{"a2a_task_id": sent.Id, "context_id": "shared"}
 				mu.Lock()
 				want[s.task] = append(want[s.task], &gritzv1.Event{TaskId: s.task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
@@ -1571,7 +1571,7 @@ func TestA2ACall_Mutual(t *testing.T) {
 						return
 					}
 					back := backResp.A2ATask
-					backActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: s.agent.Name, TaskId: back.TaskId}
+					backActor := &gritzv1.Actor{Kind: model.ActorKindA2A, AgentId: s.agent.Id, TaskId: back.TaskId}
 					mu.Lock()
 					want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 						Text: "Back at you.", Actor: self, To: backActor,
@@ -1772,13 +1772,12 @@ func TestA2ACall_MutualArchive(t *testing.T) {
 				&gritzv1.Event{TaskId: a.CallerTaskId, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 					Source:      "a2a",
 					Type:        "status",
-					Description: fmt.Sprintf(`The A2A task you sent agent "worker" (task #%d) failed`, a.TaskId),
+					Description: fmt.Sprintf(`The A2A task you sent agent #%d (task #%d) failed`, worker.Id, a.TaskId),
 					Data:        "the gritz task working on this was archived",
 					Details: map[string]string{
 						"a2a_task_id": a.Id,
 						"context_id":  a.ContextId,
 						"agent_id":    strconv.FormatInt(worker.Id, 10),
-						"agent_name":  "worker",
 						"task_id":     strconv.FormatInt(a.TaskId, 10),
 						"state":       "failed",
 					},

@@ -8,41 +8,7 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
-	"github.com/jackc/pgx/v5"
 )
-
-// client returns the actor of the open a2atask t's client: its caller task,
-// or the outside A2A client. The caller's row is read without a lock: only
-// its agent is needed, which never changes. The agent is live: an agent
-// can't be deleted while an unarchived task belongs to it, and archiving the
-// caller cancels its open a2atasks, under t's row lock, which the
-// transaction holds.
-func (s *Service) client(ctx context.Context, tx pgx.Tx, t *model.A2ATask) (model.Actor, error) {
-	if t.CallerTaskID == 0 {
-		return model.A2AActor, nil
-	}
-	caller, err := s.store.GetTask(ctx, tx, t.CallerTaskID, t.OrgID)
-	if err != nil {
-		return model.Actor{}, fmt.Errorf("task %d: %w", t.CallerTaskID, err)
-	}
-	agent, err := s.store.GetAgent(ctx, tx, t.OrgID, caller.AgentID)
-	if err != nil {
-		return model.Actor{}, fmt.Errorf("agent %d: %w", caller.AgentID, err)
-	}
-	return model.A2ATaskActor(agent.Name, caller.ID), nil
-}
-
-// responsible returns the actor of t's responsible task, for an a2atask
-// that was open when the transaction locked it. Its agent is live: an agent
-// can't be deleted while an unarchived task belongs to it, and archiving
-// the responsible task fails its open a2atasks.
-func (s *Service) responsible(ctx context.Context, tx pgx.Tx, t *model.A2ATask) (model.Actor, error) {
-	agent, err := s.store.GetAgent(ctx, tx, t.OrgID, t.AgentID)
-	if err != nil {
-		return model.Actor{}, fmt.Errorf("agent %d: %w", t.AgentID, err)
-	}
-	return model.A2ATaskActor(agent.Name, t.TaskID), nil
-}
 
 // tellCaller enqueues, in tx, the entry that tells t's caller task of the
 // state t was just written in by someone other than the caller, and wakes
@@ -66,15 +32,11 @@ func (s *Service) tellCaller(ctx context.Context, tx *taskservice.Tx, t *model.A
 	if t.CallerTaskID == 0 {
 		return nil
 	}
-	from, err := s.responsible(ctx, tx.SQL(), t)
-	if err != nil {
-		return err
-	}
 	args := jobqueue.DeliverArgs{OrgID: t.OrgID, TaskID: t.CallerTaskID, Wake: true}
 	if reported {
-		args.Message = &model.MessagePayload{Actor: from, Text: t.StatusMessage, Details: t.ReportDetails()}
+		args.Message = &model.MessagePayload{Actor: t.Responsible(), Text: t.StatusMessage, Details: t.ReportDetails()}
 	} else {
-		args.Event = statusEvent(t, from)
+		args.Event = statusEvent(t)
 	}
 	if err := s.jobs.DeliverTx(ctx, tx.SQL(), args); err != nil {
 		return fmt.Errorf("deliver the state of a2a task %s to task %d: %w", t.ID, t.CallerTaskID, err)
@@ -83,11 +45,11 @@ func (s *Service) tellCaller(ctx context.Context, tx *taskservice.Tx, t *model.A
 }
 
 // statusEvent is the event that tells t's caller that t ended without a
-// report from its agent, whose task is from: the server failed it, or
-// someone other than the caller canceled it. Its description says what
-// happened, its data is the server's reason, and its details name the side
-// that had the work.
-func statusEvent(t *model.A2ATask, from model.Actor) *model.ExternalPayload {
+// report from its agent: the server failed it, or someone other than the
+// caller canceled it. Its description says what happened, its data is the
+// server's reason, and its details name the side that had the work.
+func statusEvent(t *model.A2ATask) *model.ExternalPayload {
+	from := t.Responsible()
 	var description string
 	switch t.State {
 	case model.A2ATaskStateFailed:
@@ -99,7 +61,6 @@ func statusEvent(t *model.A2ATask, from model.Actor) *model.ExternalPayload {
 	}
 	details := t.ReportDetails()
 	details["agent_id"] = strconv.FormatInt(t.AgentID, 10)
-	details["agent_name"] = from.Name
 	details["task_id"] = strconv.FormatInt(t.TaskID, 10)
 	return &model.ExternalPayload{
 		Source:      Source,

@@ -32,6 +32,7 @@ func (s *Store) CreateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) 
 		WaitingRun:      pgtype.Int8{Int64: t.WaitingRun, Valid: t.WaitingRun != 0},
 		StopChecks:      int16(t.StopChecks),
 		CallerTaskID:    pgtype.Int8{Int64: t.CallerTaskID, Valid: t.CallerTaskID != 0},
+		CallerAgentID:   pgtype.Int8{Int64: t.CallerAgentID, Valid: t.CallerAgentID != 0},
 	})
 	if err != nil {
 		return err
@@ -281,6 +282,7 @@ func toModelA2ATask(row sqlc.A2aTask) (*model.A2ATask, error) {
 		ContextID:     row.ContextID,
 		TaskID:        row.TaskID,
 		CallerTaskID:  row.CallerTaskID.Int64,
+		CallerAgentID: row.CallerAgentID.Int64,
 		FirstMessage:  row.FirstMessage,
 		State:         model.A2ATaskState(row.State),
 		StatusMessage: row.StatusMessage,

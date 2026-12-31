@@ -55,7 +55,7 @@ func TestA2ACall(t *testing.T) {
 	callee := sent.A2ATask.TaskId
 	calleeRun := h.Agent.WaitRun(callee)
 	assert.Assert(t, cmp.Contains(calleeRun.Prompt, "You are the worker."))
-	assert.Assert(t, cmp.Contains(calleeRun.Prompt, fmt.Sprintf(`### Message from agent "orchestrator" (task #%d)`, caller.ID)))
+	assert.Assert(t, cmp.Contains(calleeRun.Prompt, fmt.Sprintf(`### Message from agent #%d (task #%d)`, orchestrator.Id, caller.ID)))
 	assert.Assert(t, cmp.Contains(calleeRun.Prompt, "Review PR 7."))
 	assert.Assert(t, cmp.Contains(calleeRun.Prompt, sent.A2ATask.Id))
 	calleeClient := h.Server.Client(strings.TrimSpace(h.Backend.ReadFile(callee, "token")))
@@ -73,7 +73,7 @@ func TestA2ACall(t *testing.T) {
 	wake := h.Agent.WaitRun(caller.ID)
 	assert.Assert(t, cmp.Contains(wake.Prompt, "Looks good to me."))
 	assert.Assert(t, cmp.Contains(wake.Prompt, sent.A2ATask.Id))
-	assert.Assert(t, cmp.Contains(wake.Prompt, fmt.Sprintf(`### Message from agent "worker" (task #%d) [A2A task completed]`, callee)))
+	assert.Assert(t, cmp.Contains(wake.Prompt, fmt.Sprintf(`### Message from agent #%d (task #%d) [A2A task completed]`, worker.Id, callee)))
 	wake.Complete()
 	caller.WaitStatus(gritzv1.TaskStatus_COMPLETED)
 	h.Org.WaitTask(callee, func(task *gritzv1.Task) bool { return task.Status == gritzv1.TaskStatus_COMPLETED })

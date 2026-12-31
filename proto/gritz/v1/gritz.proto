@@ -535,6 +535,8 @@ message A2ATask {
   // The gritz task that started the A2A task with SendA2AMessage; 0 for an
   // outside A2A client's.
   int64 caller_task_id = 12;
+  // The agent of caller_task_id; 0 for an outside A2A client's.
+  int64 caller_agent_id = 13;
 }
 
 message GetA2ATaskRequest {
@@ -772,12 +774,14 @@ message Actor {
   // outbound). Empty for messages written as instructions before messages
   // carried an actor; those are inbound.
   string kind = 1;
-  // The user's name for a user actor, and the agent's name for an a2a actor
-  // that is a task; empty otherwise.
+  // The user's name for a user actor; empty otherwise.
   string name = 2;
   // For an a2a actor, the task on the other side of the A2A task. 0 for an
   // outside A2A client, and for every other kind.
   int64 task_id = 3;
+  // For an a2a actor, the agent of task_id. 0 for an outside A2A client, and
+  // for every other kind.
+  int64 agent_id = 4;
 }
 
 // The TaskChange set, minus Woken, which splits into an external event plus the

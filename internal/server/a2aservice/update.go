@@ -68,14 +68,10 @@ func (s *Service) update(ctx context.Context, orgID, taskID int64, id uuid.UUID,
 			return err
 		}
 		// The report is the task's reply to the a2atask's client.
-		client, err := s.client(ctx, tx.SQL(), t)
-		if err != nil {
-			return err
-		}
 		ref := taskservice.Ref{ID: task.ID, OrgID: orgID}
 		if err := tx.Reply(ctx, taskservice.Actor{Actor: model.TaskActor}, ref, taskservice.Message{
 			Text:    t.StatusMessage,
-			To:      client,
+			To:      t.Client(),
 			Details: t.ReportDetails(),
 		}); err != nil {
 			return fmt.Errorf("record report on a2a task %s: %w", t.ID, err)

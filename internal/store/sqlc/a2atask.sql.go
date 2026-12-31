@@ -13,8 +13,8 @@ import (
 )
 
 const createA2ATask = `-- name: CreateA2ATask :one
-INSERT INTO a2a_tasks (id, org_id, agent_id, context_id, task_id, first_message, state, status_message, status_message_id, waiting_run, stop_checks, caller_task_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO a2a_tasks (id, org_id, agent_id, context_id, task_id, first_message, state, status_message, status_message_id, waiting_run, stop_checks, caller_task_id, caller_agent_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING created_at, updated_at
 `
 
@@ -31,6 +31,7 @@ type CreateA2ATaskParams struct {
 	WaitingRun      pgtype.Int8 `json:"waiting_run"`
 	StopChecks      int16       `json:"stop_checks"`
 	CallerTaskID    pgtype.Int8 `json:"caller_task_id"`
+	CallerAgentID   pgtype.Int8 `json:"caller_agent_id"`
 }
 
 type CreateA2ATaskRow struct {
@@ -52,6 +53,7 @@ func (q *Queries) CreateA2ATask(ctx context.Context, arg CreateA2ATaskParams) (C
 		arg.WaitingRun,
 		arg.StopChecks,
 		arg.CallerTaskID,
+		arg.CallerAgentID,
 	)
 	var i CreateA2ATaskRow
 	err := row.Scan(&i.CreatedAt, &i.UpdatedAt)
@@ -88,7 +90,7 @@ func (q *Queries) GetA2AContextTaskForUpdate(ctx context.Context, arg GetA2ACont
 }
 
 const getA2ATask = `-- name: GetA2ATask :one
-SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id FROM a2a_tasks WHERE id = $1 AND org_id = $2
+SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id, caller_agent_id FROM a2a_tasks WHERE id = $1 AND org_id = $2
 `
 
 type GetA2ATaskParams struct {
@@ -114,12 +116,13 @@ func (q *Queries) GetA2ATask(ctx context.Context, arg GetA2ATaskParams) (A2aTask
 		&i.UpdatedAt,
 		&i.FirstMessage,
 		&i.CallerTaskID,
+		&i.CallerAgentID,
 	)
 	return i, err
 }
 
 const getA2ATaskForUpdate = `-- name: GetA2ATaskForUpdate :one
-SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id FROM a2a_tasks WHERE id = $1 AND org_id = $2
+SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id, caller_agent_id FROM a2a_tasks WHERE id = $1 AND org_id = $2
 FOR UPDATE
 `
 
@@ -146,12 +149,13 @@ func (q *Queries) GetA2ATaskForUpdate(ctx context.Context, arg GetA2ATaskForUpda
 		&i.UpdatedAt,
 		&i.FirstMessage,
 		&i.CallerTaskID,
+		&i.CallerAgentID,
 	)
 	return i, err
 }
 
 const getA2ATaskWithTaskVersion = `-- name: GetA2ATaskWithTaskVersion :one
-SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, a2a_tasks.first_message, a2a_tasks.caller_task_id, tasks.version AS task_version
+SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, a2a_tasks.first_message, a2a_tasks.caller_task_id, a2a_tasks.caller_agent_id, tasks.version AS task_version
 FROM a2a_tasks
 JOIN tasks ON tasks.id = a2a_tasks.task_id
 WHERE a2a_tasks.id = $1 AND a2a_tasks.org_id = $2
@@ -185,13 +189,14 @@ func (q *Queries) GetA2ATaskWithTaskVersion(ctx context.Context, arg GetA2ATaskW
 		&i.A2aTask.UpdatedAt,
 		&i.A2aTask.FirstMessage,
 		&i.A2aTask.CallerTaskID,
+		&i.A2aTask.CallerAgentID,
 		&i.TaskVersion,
 	)
 	return i, err
 }
 
 const listA2ATasksPage = `-- name: ListA2ATasksPage :many
-SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, a2a_tasks.first_message, a2a_tasks.caller_task_id, tasks.version AS task_version
+SELECT a2a_tasks.id, a2a_tasks.org_id, a2a_tasks.agent_id, a2a_tasks.context_id, a2a_tasks.task_id, a2a_tasks.state, a2a_tasks.status_message, a2a_tasks.status_message_id, a2a_tasks.waiting_run, a2a_tasks.stop_checks, a2a_tasks.created_at, a2a_tasks.updated_at, a2a_tasks.first_message, a2a_tasks.caller_task_id, a2a_tasks.caller_agent_id, tasks.version AS task_version
 FROM a2a_tasks
 JOIN tasks ON tasks.id = a2a_tasks.task_id
 WHERE a2a_tasks.org_id = $1
@@ -261,6 +266,7 @@ func (q *Queries) ListA2ATasksPage(ctx context.Context, arg ListA2ATasksPagePara
 			&i.A2aTask.UpdatedAt,
 			&i.A2aTask.FirstMessage,
 			&i.A2aTask.CallerTaskID,
+			&i.A2aTask.CallerAgentID,
 			&i.TaskVersion,
 		); err != nil {
 			return nil, err
@@ -274,7 +280,7 @@ func (q *Queries) ListA2ATasksPage(ctx context.Context, arg ListA2ATasksPagePara
 }
 
 const listOpenA2ATasksAndCallsForUpdate = `-- name: ListOpenA2ATasksAndCallsForUpdate :many
-SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id FROM a2a_tasks
+SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id, caller_agent_id FROM a2a_tasks
 WHERE (task_id = $1::bigint OR caller_task_id = $1::bigint)
   AND state IN ('working', 'input-required')
 ORDER BY id
@@ -307,6 +313,7 @@ func (q *Queries) ListOpenA2ATasksAndCallsForUpdate(ctx context.Context, taskID 
 			&i.UpdatedAt,
 			&i.FirstMessage,
 			&i.CallerTaskID,
+			&i.CallerAgentID,
 		); err != nil {
 			return nil, err
 		}
@@ -319,7 +326,7 @@ func (q *Queries) ListOpenA2ATasksAndCallsForUpdate(ctx context.Context, taskID 
 }
 
 const listOpenA2ATasksForUpdate = `-- name: ListOpenA2ATasksForUpdate :many
-SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id FROM a2a_tasks
+SELECT id, org_id, agent_id, context_id, task_id, state, status_message, status_message_id, waiting_run, stop_checks, created_at, updated_at, first_message, caller_task_id, caller_agent_id FROM a2a_tasks
 WHERE task_id = $1 AND state IN ('working', 'input-required')
 ORDER BY id
 FOR UPDATE
@@ -350,6 +357,7 @@ func (q *Queries) ListOpenA2ATasksForUpdate(ctx context.Context, taskID int64) (
 			&i.UpdatedAt,
 			&i.FirstMessage,
 			&i.CallerTaskID,
+			&i.CallerAgentID,
 		); err != nil {
 			return nil, err
 		}

@@ -61,10 +61,10 @@ func (s *Service) Send(ctx context.Context, agent *model.Agent, m Message) (*mod
 			return nil, err
 		}
 		return s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.A2ATask, error) {
-			return s.continueTask(ctx, tx, t, m, model.A2AActor)
+			return s.continueTask(ctx, tx, t, m)
 		})
 	}
-	t, err := newA2ATask(agent, 0, m)
+	t, err := newA2ATask(agent, nil, m)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (s *Service) Send(ctx context.Context, agent *model.Agent, m Message) (*mod
 		if err := s.store.LockA2AContext(ctx, tx.SQL(), agent.ID, t.ContextID); err != nil {
 			return fmt.Errorf("lock context: %w", err)
 		}
-		return s.start(ctx, tx, agent, t, model.A2AActor)
+		return s.start(ctx, tx, agent, t)
 	})
 	if err != nil {
 		return nil, err
@@ -84,32 +84,37 @@ func (s *Service) Send(ctx context.Context, agent *model.Agent, m Message) (*mod
 }
 
 // newA2ATask returns the working a2atask m starts at the agent for the
-// caller task callerTaskID, or for an outside client when it is 0. It isn't
+// caller task, or for an outside client when caller is nil. It isn't
 // written, and has no gritz task yet (see start). It returns
 // ErrInvalidContextID.
-func newA2ATask(agent *model.Agent, callerTaskID int64, m Message) (*model.A2ATask, error) {
+func newA2ATask(agent *model.Agent, caller *model.Task, m Message) (*model.A2ATask, error) {
 	if m.ContextID == "" {
 		m.ContextID = uuid.NewString()
 	} else if !contextIDPattern.MatchString(m.ContextID) {
 		return nil, ErrInvalidContextID
 	}
-	return &model.A2ATask{
+	t := &model.A2ATask{
 		ID:           uuid.New(),
 		OrgID:        agent.OrgID,
 		AgentID:      agent.ID,
 		ContextID:    m.ContextID,
-		CallerTaskID: callerTaskID,
 		FirstMessage: m.Text,
 		State:        model.A2ATaskStateWorking,
-	}, nil
+	}
+	if caller != nil {
+		t.CallerAgentID = caller.AgentID
+		t.CallerTaskID = caller.ID
+	}
+	return t, nil
 }
 
 // start hands t's first message to the gritz task handling its context for
-// its client, or to a new one, as a message from client that wakes it, and
-// writes t with that task as its responsible task. The caller of start holds
+// its client, or to a new one, as a message from its client that wakes it,
+// and writes t with that task as its responsible task. The caller of start holds
 // what orders the context's first messages: the context's lock for an
 // outside client, the caller task's row for a caller.
-func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Agent, t *model.A2ATask, client model.Actor) error {
+func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Agent, t *model.A2ATask) error {
+	client := t.Client()
 	message := taskservice.Message{Text: t.FirstMessage, Details: t.Details()}
 	taskID, err := s.store.GetA2AContextTaskForUpdate(ctx, tx.SQL(), agent.ID, t.CallerTaskID, t.ContextID)
 	switch {
@@ -148,11 +153,11 @@ func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Ag
 }
 
 // continueTask hands m to the gritz task of the open a2atask t, which its
-// client read without a lock, as a message from client that wakes it, and
-// resumes t. It returns t as it locked and wrote it. The caller of
+// client read without a lock, as a message from its client that wakes it,
+// and resumes t. It returns t as it locked and wrote it. The caller of
 // continueTask has checked that t is the client's, and holds whatever tasks
 // row comes before the responsible task's.
-func (s *Service) continueTask(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, m Message, client model.Actor) (*model.A2ATask, error) {
+func (s *Service) continueTask(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, m Message) (*model.A2ATask, error) {
 	if t.State.IsTerminal() {
 		return nil, ErrTerminal
 	}
@@ -160,7 +165,7 @@ func (s *Service) continueTask(ctx context.Context, tx *taskservice.Tx, t *model
 		return nil, ErrContextMismatch
 	}
 	// The responsible task's row is locked before the a2atask's.
-	if _, err := tx.Update(ctx, taskservice.Actor{Actor: client}, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, taskservice.UpdateParams{
+	if _, err := tx.Update(ctx, taskservice.Actor{Actor: t.Client()}, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, taskservice.UpdateParams{
 		AddMessages: []taskservice.Message{{Text: m.Text, Details: t.Details()}},
 		Start:       true,
 	}); err != nil {

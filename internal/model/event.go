@@ -121,17 +121,18 @@ func (*CommandPayload) isEventPayload() {}
 // message is addressed to. Kind is one of the ActorKind* constants, or empty
 // for the unspecified actor of messages whose author was never recorded.
 // Name is the human-readable name of a user actor. An a2a actor is the other
-// side of an A2A task: a gritz task, with its agent's Name and its TaskID,
-// or an outside A2A client, with neither.
+// side of an A2A task: a gritz task, with its AgentID and its TaskID, or an
+// outside A2A client, with neither.
 type Actor struct {
-	Kind   string `json:"kind"`
-	Name   string `json:"name,omitempty"`
-	TaskID int64  `json:"task_id,omitempty"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name,omitempty"`
+	AgentID int64  `json:"agent_id,omitempty"`
+	TaskID  int64  `json:"task_id,omitempty"`
 }
 
 // Actor kinds. user actions carry a Name, and an a2a actor that is a gritz
-// task a Name and a TaskID; the server-internal runner/router actors, the
-// task actor and an outside A2A client carry neither.
+// task an AgentID and a TaskID; the server-internal runner/router actors, the
+// task actor and an outside A2A client carry none of them.
 const (
 	ActorKindUser   = "user"
 	ActorKindRunner = "runner"
@@ -156,14 +157,14 @@ var TaskActor = Actor{Kind: ActorKindTask}
 // A2AActor is the actor of an outside A2A client.
 var A2AActor = Actor{Kind: ActorKindA2A}
 
-// A2ATaskActor returns the actor of the gritz task taskID of the agent named
-// agent, as the other side of an A2A task.
-func A2ATaskActor(agent string, taskID int64) Actor {
-	return Actor{Kind: ActorKindA2A, Name: agent, TaskID: taskID}
+// A2ATaskActor returns the actor of the gritz task taskID of the agent
+// agentID, as the other side of an A2A task.
+func A2ATaskActor(agentID, taskID int64) Actor {
+	return Actor{Kind: ActorKindA2A, AgentID: agentID, TaskID: taskID}
 }
 
 // Label names the actor for a timeline or prompt line, such as a user's name,
-// "trigger" or `agent "reviewer" (task #7)`; empty for the unspecified actor
+// "trigger" or "agent #7 (task #42)"; empty for the unspecified actor
 // and for the runner, which isn't named.
 func (a Actor) Label() string {
 	switch a.Kind {
@@ -175,7 +176,7 @@ func (a Actor) Label() string {
 		return "task"
 	case ActorKindA2A:
 		if a.TaskID != 0 {
-			return fmt.Sprintf("agent %q (task #%d)", a.Name, a.TaskID)
+			return fmt.Sprintf("agent #%d (task #%d)", a.AgentID, a.TaskID)
 		}
 		return "A2A client"
 	default:

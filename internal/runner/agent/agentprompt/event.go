@@ -106,7 +106,7 @@ func renderDetails(details map[string]string) string {
 
 // messageHeading names a message event by its actor: "Message from alice"
 // (user), "Message from trigger" (router), "Message from A2A client",
-// `Message from agent "reviewer" (task #7)` (a task on the other side of an
+// "Message from agent #7 (task #42)" (a task on the other side of an
 // A2A task), "Message" for the unspecified actor, and "Reply" for a message
 // from the task itself. A report from an agent the task called, whose details
 // carry the state it reported, has the state after the name: "[A2A task

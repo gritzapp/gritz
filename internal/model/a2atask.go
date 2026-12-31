@@ -42,6 +42,9 @@ type A2ATask struct {
 	// CallerTaskID is the gritz task that started the a2atask; 0 for an
 	// outside A2A client's. It never changes.
 	CallerTaskID int64
+	// CallerAgentID is the agent of CallerTaskID; 0 for an outside A2A
+	// client's.
+	CallerAgentID int64
 	// FirstMessage is the text of the client's first message, as sent. It
 	// never changes.
 	FirstMessage  string
@@ -58,6 +61,20 @@ type A2ATask struct {
 	StopChecks int
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+// Client returns the actor of the a2atask's client: its caller task, or the
+// outside A2A client.
+func (t *A2ATask) Client() Actor {
+	if t.CallerTaskID == 0 {
+		return A2AActor
+	}
+	return A2ATaskActor(t.CallerAgentID, t.CallerTaskID)
+}
+
+// Responsible returns the actor of the a2atask's responsible task.
+func (t *A2ATask) Responsible() Actor {
+	return A2ATaskActor(t.AgentID, t.TaskID)
 }
 
 // Details returns the details of a message or an event about the a2atask:
