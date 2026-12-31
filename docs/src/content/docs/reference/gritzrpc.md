@@ -1,6 +1,6 @@
 ---
 title: gritzrpc
-description: The protocol between gritz and a gritzrpc agent, newline-delimited JSON-RPC 2.0 over the agent's stdio, with its three methods, their JSON, cancellation and event redelivery.
+description: The protocol between gritz and a gritzrpc agent, newline-delimited JSON-RPC 2.0 over the agent's stdio, with its two methods, their JSON, cancellation, event redelivery and protocol versions.
 sidebar:
   order: 5
 ---
@@ -9,8 +9,8 @@ gritzrpc is the protocol gritz speaks to a workspace agent of
 [`type: gritzrpc`](/operators/workspaces-yaml/#gritzrpc-agent): your own
 program, run once per run of a task. gritz sends it one request carrying the
 task, the typed events that started the run and the agent's MCP servers; the
-program does its work, may send log lines while it does, and its response ends
-the run.
+program does its work, writes its log to stderr, and its response ends the
+run.
 
 The protocol only starts and ends runs. Everything the agent does to its task
 (replying, creating and disabling links, renaming the task)
@@ -48,7 +48,7 @@ gritzrpc agent: invalid stdout line: <line>
 
 with the line cut to its first 256 bytes, and gritz stops the agent as on
 [cancel](#cancellation). A stray `console.log` from a dependency is enough, so
-send diagnostics to stderr or as [`log`](#log) notifications. Once the agent
+send diagnostics to stderr. Once the agent
 has responded, an invalid line is only logged as a warning.
 
 ## Methods
@@ -57,7 +57,8 @@ has responded, an invalid line is only logged as a warning.
 | --- | --- | --- | --- |
 | gritz → agent | [`run/start`](#runstart) | request | Start the run. The response ends it. |
 | gritz → agent | [`run/cancel`](#runcancel) | notification | Ask the agent to stop gracefully. |
-| agent → gritz | [`log`](#log) | notification | Write one line to the task's log. |
+
+The agent sends nothing but its response to `run/start`.
 
 ### `run/start`
 
@@ -66,71 +67,117 @@ for reading; on the wire it is one line.
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"run/start","params":{
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "resume": false,
   "cwd": "/workspace",
-  "task": {"id":"2283","name":"Ship the release","workspace":"mastra",
-           "status":"TASK_STATUS_RUNNING","version":"1","agentId":"7",
-           "createdAt":"2026-11-02T19:50:00Z","url":"https://gritz.dev/ui/tasks/2283?org=12"},
-  "events": [
-    {"id":"9101","taskId":"2283","wake":true,"createdAt":"2026-11-02T19:50:00Z",
-     "message":{"text":"Open a PR that bumps the version.","actor":{"kind":"user","name":"Ada Lovelace"}}}
-  ],
-  "links": [
-    {"id":"881","taskId":"2283","relevance":"Issue","url":"https://github.com/acme/app/issues/12",
-     "kind":"github.issue","createdAt":"2026-11-02T19:50:00Z"}
-  ],
-  "mcpServers": {
-    "gritz": {"type":"stdio","command":"/gritz/bin/gritz","args":["tool","agent-mcp","…"]},
-    "github": {"type":"http","url":"https://api.githubcopilot.com/mcp/"}
-  }
+  "task": {…},
+  "events": […],
+  "links": […],
+  "mcpServers": {…}
 }}
 ```
 
 | Field | |
 | --- | --- |
-| `protocolVersion` | The protocol's version, `1`. An agent that doesn't support it responds with error code `-32000`. |
+| `protocolVersion` | The protocol's version, `2`. An agent that doesn't support it responds with error code `-32000`. See [Protocol versions](#protocol-versions). |
 | `resume` | `false` on the task's first run, and on the first run after a [sandbox reset](/concepts/tasks/#resetting-the-sandbox). It stays `false` until a run succeeds, and is `true` on every run after that, wakes and restarts alike. |
 | `cwd` | The agent's working directory, the expanded agent `cwd`. |
-| `task` | The task. |
-| `events` | The task's messages and external events that this run is for, oldest first. Always present; empty on a run with nothing new, such as a restart. |
-| `links` | The task's links, a disabled one with `disabledAt`. Sent only while `resume` is `false`, and omitted when the task has none. |
+| `task` | The [task](#task). |
+| `events` | The [events](#events) this run is for, oldest first. Empty on a run with nothing new, such as a restart. |
+| `links` | The task's active [links](#links), oldest first. Sent only while `resume` is `false`, empty when the task has none; absent when `resume` is `true`. |
 | `mcpServers` | The agent's MCP servers by name: the workspace's [`mcp_servers`](/operators/workspaces-yaml/#mcp_servers) and the `gritz` server. Each has `type` and, as for the workspace config, `command`, `args` and `env`, or `url` and `headers`. |
 
+Every field but `links` is always present, and `events`, `links` when sent,
+`mcpServers` and the task's `variables` are never `null`. IDs are JSON numbers,
+and timestamps RFC 3339 strings in UTC.
+
 On the first run, `events` and `links` together are the task's brief: the
-agent learns its whole task from them. On a wake, `events` holds
-the events that woke the task, such as an `external` event for a review comment
-on a pull request the task subscribed to.
+agent learns its whole task from them. On a wake, `events` holds the events
+that woke the task, such as an `external` event for a review comment on a pull
+request the task subscribed to. On a resumed run `links` is absent, so an
+agent that needs its links later keeps them from the first run.
 
-#### Encoding of `task`, `events` and `links`
+Ignore fields you don't know, and skip events whose `type` you don't know: new
+fields and event types don't change `protocolVersion`.
 
-`task`, the entries of `events` and the entries of `links` are the `Task`,
-`Event` and `TaskLink` messages of the [API](/reference/api/#service-definition),
-in the standard JSON mapping of protocol buffers:
-
-- Field names are lowerCamelCase: `taskId`, `createdAt`, `agentId`.
-- 64-bit integers, such as `id`, `taskId` and `version`, are JSON **strings**.
-- Timestamps are RFC 3339 strings, durations strings such as `"3600s"`, and
-  enums their value's name, such as `"TASK_STATUS_RUNNING"`.
-- Fields with their zero value are omitted.
-- An event's kind is the one key it carries for it: `"message"`, with `text`
-  and `actor`, or `"external"`, with `description`, `url`, `source`,
-  `type`, `details` and `data`. An event has no separate type field; the `type`
-  inside `external` is the source's own event type, such as
-  `pull_request_review_comment`. See [Event types](/reference/event-types/).
-- A message's `actor` says who sent it: `kind` is `"user"`, with the user's
-  `name`, or `"router"` for the prompts of the trigger that created the task.
-  The task's own replies are never sent to it.
+#### Task
 
 ```json
-{"id":"9120","taskId":"2283","wake":true,"createdAt":"2026-11-02T20:31:00Z",
- "external":{"description":"review comment","url":"https://github.com/acme/app/pull/14#discussion_r1",
-             "source":"github","type":"pull_request_review_comment",
-             "details":{"path":"main.go","line":"12"}}}
+{"id":2283,"name":"Ship the release","url":"https://gritz.dev/ui/tasks/2283?org=12","variables":{"BRANCH":"main"}}
 ```
 
-Ignore fields you don't know, and skip events of a kind you don't know: new
-fields and kinds don't change `protocolVersion`.
+| Field | |
+| --- | --- |
+| `id` | The task's ID. |
+| `name` | The task's name, possibly empty. |
+| `url` | The task's page in the web UI. |
+| `variables` | The task's [variables](/operators/workspaces-yaml/#variables) by name, the same ones its sandbox has as `GRITZ_VAR_<name>`. `{}` when there are none. |
+
+#### Events
+
+```json
+{"id":9101,"createdAt":"2026-11-02T19:50:00Z","type":"message","message":{…}}
+```
+
+| Field | |
+| --- | --- |
+| `id` | The event's ID, unique and increasing within the task. [Deduplicate](#events-are-delivered-at-least-once) by it. |
+| `createdAt` | When gritz recorded the event. |
+| `type` | `message` or `external`, and the key of the object holding the event's payload. Exactly one payload key is set, the one `type` names. |
+
+##### `message`
+
+Text written to the task: by a user, by the trigger that created it, or by the
+caller of an [A2A](/integrations/a2a/) task. The task's own replies are never
+sent to it.
+
+```json
+{"text":"Open a PR that bumps the version.","from":{"kind":"user","name":"Ada Lovelace"}}
+```
+
+| Field | |
+| --- | --- |
+| `text` | The message. |
+| `from` | Who wrote it. Omitted when gritz didn't record an author. |
+| `from.kind` | `user`, `router` for the prompts of the trigger that created the task, or `a2a` for an A2A caller. Skip a kind you don't know. |
+| `from.name` | The user's name. Only for `user`. |
+| `from.taskId`, `from.agentId` | The calling gritz task and its agent. Only for an `a2a` caller that is a gritz task. |
+| `details` | Extra context from whoever wrote it, string to string. A message of an A2A task carries `a2a_task_id`, which the [`update_a2a_task`](/using/agent-tools/#update_a2a_task) tool takes, and `context_id`. Omitted when there is none. |
+
+##### `external`
+
+An event from an integration or a [custom source](/integrations/custom-events/),
+delivered because it created the task or matched one of its links.
+
+```json
+{"source":"github","type":"pull_request_review_comment","description":"review comment",
+ "url":"https://github.com/acme/app/pull/14#discussion_r1","details":{"path":"main.go","line":"12"}}
+```
+
+| Field | |
+| --- | --- |
+| `source` | Where the event came from, such as `github`, `jira` or a custom source. |
+| `type` | The event's type within its source. See [Event types](/reference/event-types/). |
+| `description` | A one-line summary. |
+| `url` | The resource the event is about. |
+| `details` | Extra context defined by the source, string to string. Omitted when there is none. |
+| `data` | The event's content as the source sent it, as a string. Omitted when empty. |
+
+#### Links
+
+```json
+{"id":881,"kind":"github.pr","url":"https://github.com/acme/app/pull/14","title":"Bump version","relevance":"The release PR"}
+```
+
+| Field | |
+| --- | --- |
+| `id` | The link's ID, the one [`disable_link`](/using/agent-tools/#disable_link) takes. |
+| `kind` | The [link kind](/concepts/agents/#link-kinds) of the task's agent the link was created with. |
+| `url` | The resource's canonical URL. |
+| `title` | The display title, possibly empty. |
+| `relevance` | Why the resource matters to the task, as given to `create_link`. |
+
+A disabled link is left out.
 
 #### Result
 
@@ -169,27 +216,11 @@ sandbox shuts down, and when the agent writes an invalid stdout line. The agent 
 down, checkpointing a workflow for example, respond to `run/start` with a
 result or an error, and exit. See [Cancellation](#cancellation).
 
-### `log`
-
-```json
-{"jsonrpc":"2.0","method":"log","params":{"level":"info","msg":"step finished","attrs":{"step":"plan","ms":1532}}}
-```
-
-| Field | |
-| --- | --- |
-| `level` | `debug`, `info`, `warn` or `error`. Missing or any other value is `info`. |
-| `msg` | The message. |
-| `attrs` | Optional. A flat object of attributes. A string value is logged as is; any other value as its JSON. |
-
-gritz writes the line to the task's log, with the attribute `agent=gritzrpc`
-added. A log line is not a task event: it doesn't show on the timeline. Use the
-`reply` tool of the `gritz` MCP server for a message the user should see.
-
 ### Anything else
 
 - A request from the agent, any message with both `id` and `method`, gets a
   `-32601` method-not-found error: gritz offers no methods.
-- An unknown notification, a response with an `id` other than `1`, or a second
+- A notification, a response with an `id` other than `1`, or a second
   response is logged as a warning and ignored.
 - If the agent exits without responding to `run/start`, the run fails with
   `gritzrpc agent exited without responding: <exit status>`.
@@ -230,3 +261,11 @@ from one run to the next saves it itself: in the sandbox, or in an external
 database. A task's sandbox and its files are kept between runs, until the
 sandbox is [reset](/concepts/tasks/#resetting-the-sandbox) or
 [gone](/concepts/tasks/#a-gone-sandbox).
+
+## Protocol versions
+
+gritz sends version 2, described on this page, unless the workspace sets
+[`gritzrpc.protocol`](/operators/workspaces-yaml/#gritzrpc-agent). An agent
+written for version 1 needs `protocol: 1` to keep receiving the version 1
+`run/start`, which has a different task, event and link shape. Version 1 is
+for those agents only; write a new agent against version 2.
