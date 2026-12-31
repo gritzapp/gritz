@@ -106,7 +106,9 @@ Docker inside their sandbox.
 
 The server, runner and driver ship together and change together: a release
 makes no promise of compatibility with another release's server, runner or
-driver. Upgrade them as one:
+driver. Upgrade them as one. For the move from v5 to v6, follow
+[Upgrading from v5 to v6](/operators/upgrading-v5-to-v6/), which lists what
+changes for agents, workspaces and clients:
 
 1. Upgrade the server. It applies its database migrations when it starts.
 2. Upgrade every runner to the same release. A runner that installed driver
