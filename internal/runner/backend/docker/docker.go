@@ -206,11 +206,13 @@ func (b *Backend) copyFiles(ctx context.Context, containerID string, files []bac
 
 // execConn opens a connection to the container's driver server through a
 // Docker exec of `gritz tool proxy`: writes go to the exec's stdin, and reads
-// come from its demultiplexed stdout.
+// come from its demultiplexed stdout. What the proxy wrote to stderr, which is
+// why it could not reach the driver, is the read error once stdout ends.
 func (b *Backend) execConn(ctx context.Context, containerID string) (net.Conn, error) {
 	exec, err := b.docker.ContainerExecCreate(ctx, containerID, container.ExecOptions{
 		AttachStdin:  true,
 		AttachStdout: true,
+		AttachStderr: true,
 		Cmd:          []string{backend.BinaryPath, "tool", "proxy", "--addr", DriverAddr},
 	})
 	if err != nil {
@@ -222,7 +224,11 @@ func (b *Backend) execConn(ctx context.Context, containerID string) (net.Conn, e
 	}
 	pr, pw := io.Pipe()
 	go func() {
-		_, err := stdcopy.StdCopy(pw, io.Discard, resp.Reader)
+		var stderr bytes.Buffer
+		_, err := stdcopy.StdCopy(pw, &stderr, resp.Reader)
+		if msg := strings.TrimSpace(stderr.String()); err == nil && msg != "" {
+			err = fmt.Errorf("driver proxy: %s", msg)
+		}
 		pw.CloseWithError(err)
 	}()
 	return &execConn{Conn: resp.Conn, stdout: pr}, nil
