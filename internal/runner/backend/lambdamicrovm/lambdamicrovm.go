@@ -200,10 +200,10 @@ func (b *Backend) boot(ctx context.Context, id string) (*lambdamicrovms.GetMicro
 	case state == types.MicrovmStateSuspended:
 		b.log.Info("resuming microvm", "microvm", id)
 		callCtx, cancel := context.WithTimeout(ctx, b.callTimeout)
+		defer cancel()
 		_, err := b.cloud.ResumeMicrovm(callCtx, &lambdamicrovms.ResumeMicrovmInput{
 			MicrovmIdentifier: aws.String(id),
 		})
-		cancel()
 		if err != nil {
 			if isNotFound(err) {
 				return nil, backend.ErrGone
