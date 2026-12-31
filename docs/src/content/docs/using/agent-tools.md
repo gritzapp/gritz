@@ -1,6 +1,6 @@
 ---
 title: Agent tools
-description: The gritz tools every agent gets (update_my_task, create_link, disable_link, reply, get_github_token and update_a2a_task), what gritz tells agents to do with them, and how to write messages that use them.
+description: The gritz tools every agent gets (update_my_task, create_link, disable_link, reply, get_github_token, and the A2A tools update_a2a_task, list_a2a_agents, send_a2a_message and cancel_a2a_task), what gritz tells agents to do with them, and how to write messages that use them.
 sidebar:
   order: 3
 ---
@@ -27,7 +27,7 @@ On a task's first run, before your messages, gritz tells the agent to:
   shown;
 - answer questions or problems on the platform the latest message or event
   came from, such as the pull request, and say which task it is from, or with
-  `update_a2a_task` when it came from an A2A client.
+  `update_a2a_task` when it came from an A2A client or another agent.
 
 Then it gives the agent the task: its messages, events and links, each link
 with its ID, so it doesn't need a tool call to start. On later runs the agent
@@ -88,18 +88,21 @@ use. See [`secrets`](/operators/secrets/).
 
 ### `update_a2a_task`
 
-Reports on an A2A task the task is serving for an [A2A](/integrations/a2a/)
-client. Only tasks of an agent published over A2A get this tool.
+Reports on an A2A task the task is serving, for an outside
+[A2A](/integrations/a2a/) client or for another agent's task that
+[called](/concepts/agents/#calling-other-agents) this agent. Every task gets
+this tool, and a task that serves no A2A task never needs it.
 
 | Parameter | |
 | --- | --- |
-| `a2a_task_id` | The A2A task's ID, from the details of the A2A client's message. |
+| `a2a_task_id` | The A2A task's ID, from the details of the message that sent the work. |
 | `state` | `completed`, `failed`, `rejected`, `input-required` or `waiting`. |
-| `message` | Required. Shown to the client as the A2A task's status message: the result, what was tried and what stopped it, why the work is declined, a question, or what the task is waiting for. |
+| `message` | Required. Shown to whoever sent the work as the A2A task's status message: the result, what was tried and what stopped it, why the work is declined, a question, or what the task is waiting for. |
 
 `completed`, `failed` and `rejected` finish the A2A task, and `input-required`
-asks the client a question, whose answer arrives as a new message from the A2A
-client.
+asks a question, whose answer arrives as a new message from whoever sent the
+work. When another agent's task sent it, every report but `waiting` also
+reaches that task as a message, and wakes it.
 `waiting` leaves it working, with the message as the reason, for the current run
 only: every run has to report each of its A2A tasks again before it stops. A
 run that stops without reporting on one is restarted with a reminder, and the
@@ -110,6 +113,49 @@ Each report shows on the task's timeline, with the state it reported. The
 tool's description tells the agent what each state is for. It fails for an A2A
 task that is already finished, canceled included, and for one another task
 serves.
+
+### `list_a2a_agents`
+
+Lists the agents the task can send work to with `send_a2a_message`, each with
+its ID and name: the agents on its agent's list of
+[agents it can call](/concepts/agents/#calling-other-agents). An empty list
+means the task can call no agent.
+
+### `send_a2a_message`
+
+Hands work to another agent of the organisation, as an A2A message. The called
+agent works on it in a task of its own, and the calling task doesn't wait: it
+carries on or finishes, and is woken when the agent asks a question, finishes,
+fails or rejects the work, or when the work ends without a word from it. See
+[Calling other agents](/concepts/agents/#calling-other-agents).
+
+| Parameter | |
+| --- | --- |
+| `message` | Required. The work, with everything the agent needs to know; an answer to its question; or a follow-up. |
+| `agent_id` | The agent to send to, from `list_a2a_agents`. Not needed with `a2a_task_id`. |
+| `a2a_task_id` | An open A2A task the task started, to answer its question or add to it. |
+| `context_id` | The context of an earlier A2A task the task started with the agent, to send new work to the task that did it. |
+
+- **`agent_id` and `message`** start new work, in a new task of the agent. The
+  reply gives the A2A task's `a2a_task_id` and `context_id`.
+- **`a2a_task_id` and `message`** continue open work the task started, and set
+  it working again. The agents' lists don't matter here.
+- **`agent_id`, `message` and `context_id`** follow up on work that has ended:
+  the new A2A task goes to the task that did the earlier work, which still has
+  its session, unless it is archived.
+
+The message shows on the task's own timeline, addressed to the agent's task. It
+fails for an agent the task's agent doesn't list, for an A2A task the task
+didn't start or that is already finished, and for a `context_id` that isn't
+the A2A task's.
+
+### `cancel_a2a_task`
+
+Cancels an open A2A task the task started, given its `a2a_task_id`, when its
+result is no longer needed. The agent's task gets a cancel event, as with an
+A2A client's [`CancelTask`](/integrations/a2a/#canceltask), and the calling task
+isn't told about the A2A task again. It fails for an A2A task the task didn't
+start or that is already finished.
 
 ## Writing messages that use them
 
@@ -124,6 +170,11 @@ when you want something specific:
 - **To let go of a resource**: "Once the pull request is merged, disable its
   link." Other agents that yield to its claim can then pick the resource up.
 - **To name it predictably**: "Name this task `deps: bump <package>`."
+- **To hand work to another agent**: "Send the diff to the `reviewer` agent
+  with `send_a2a_message`, and address its review when it replies." Naming the
+  tool helps: without it, an agent may do the work itself. The agent must be on
+  the task's agent's list of
+  [agents it can call](/concepts/agents/#calling-other-agents).
 
 The agent's other tools, such as for GitHub or Jira, come from the MCP servers
 and credentials in its workspace. Ask your operator what a workspace provides,
