@@ -132,9 +132,8 @@ export interface AgentFormValues {
   // agent, so the draft carries it even where the editor doesn't show it.
   a2a: boolean
   // The decimal IDs of the agents this agent's tasks may call, in the order
-  // they were added. The editor doesn't show them, and the draft carries them
-  // so that saving doesn't clear the list. Strings, as a schedule's id is, so
-  // the draft stays JSON-comparable.
+  // they were added. Strings, as a schedule's id is, so the draft stays
+  // JSON-comparable.
   a2aAgents: string[]
   triggers: TriggerDraft[]
   schedules: ScheduleDraft[]

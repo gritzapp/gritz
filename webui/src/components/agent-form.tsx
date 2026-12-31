@@ -11,6 +11,7 @@ import {
   listWorkspaces,
 } from '@/gen/gritz/v1/gritz-GritzService_connectquery'
 import type {
+  Agent,
   AgentSchedule,
   AttrDef,
   EventTypeDef,
@@ -36,12 +37,14 @@ import { Combobox } from '@/components/combobox'
 import { EventTypePicker, SOURCE_LABELS } from '@/components/event-type-picker'
 import { FieldLabel, SaveBar, SectionHeading } from '@/components/form-layout'
 import {
+  AgentMonogram,
   CloneAgentMenuItem,
   LinkKindItem,
   LinkTypeIcon,
   linkTypeName,
   TriggerItem,
 } from '@/components/agent-overview'
+import { agentOption } from '@/components/agent-select'
 import { DeleteAgentDialog } from '@/components/delete-agent-dialog'
 import { TaskSwitcherDialog } from '@/components/task-switcher'
 import {
@@ -72,6 +75,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import {
   agentFormError,
+  agentMonogram,
   autolinkPlaceholder,
   CONDITION_OPS,
   emptyLinkKind,
@@ -587,7 +591,7 @@ export function AgentForm({
             <section id="agent-a2a" className="scroll-mt-8 space-y-5">
               <SectionHeading
                 title="A2A"
-                description="Let other agents send this agent work over the A2A protocol."
+                description="The work this agent takes from outside A2A clients, and the agents its own tasks can send work to."
                 hint="An A2A client's message creates a task of this agent with its prompt, or wakes the task already handling that A2A task or context."
               />
               <FlagSwitch
@@ -595,7 +599,7 @@ export function AgentForm({
                 label="Publish over A2A"
                 checked={values.a2a}
                 onChange={(a2a) => setValues((prev) => ({ ...prev, a2a }))}
-                description="Other agents can send this agent work over A2A, using its agent card."
+                description="Outside A2A clients can send this agent work, using its agent card."
               />
               {values.a2a &&
                 (agentId !== undefined && initialValues.a2a ? (
@@ -605,6 +609,11 @@ export function AgentForm({
                     The agent card URL appears here once the agent is saved.
                   </p>
                 ))}
+              <A2AAgentsEditor
+                agents={agentsData?.agents}
+                selected={values.a2aAgents}
+                onChange={(a2aAgents) => setValues((prev) => ({ ...prev, a2aAgents }))}
+              />
             </section>
           </div>
         </div>
@@ -1680,6 +1689,89 @@ function AutolinkEditor({
           )}
         </>
       )}
+    </div>
+  )
+}
+
+// A2AAgentsEditor edits the agents this agent's tasks may call: a row per
+// agent, in the order they were added, and a picker of the org's agents not yet
+// listed. The agent being edited is among them: its tasks may call it. An ID
+// that names no live agent keeps its row, so it can be removed.
+function A2AAgentsEditor({
+  agents,
+  selected,
+  onChange,
+}: {
+  // The org's agents; undefined while they load.
+  agents: Agent[] | undefined
+  selected: string[]
+  onChange: (selected: string[]) => void
+}) {
+  const unlisted = (agents ?? []).filter((a) => !selected.includes(String(a.id)))
+  return (
+    <div className="space-y-2">
+      <FieldLabel
+        htmlFor="agent-a2a-agents-add"
+        hint="Tasks of this agent can send work to these agents with send_a2a_message, and are woken when it needs input or ends. The agents don't need to be published over A2A."
+      >
+        Agents it can call
+      </FieldLabel>
+      {selected.length > 0 && (
+        <ul className="divide-y rounded-md border">
+          {selected.map((id) => {
+            const agent = agents?.find((a) => String(a.id) === id)
+            return (
+              <li key={id} className="flex items-center gap-2 py-1 pl-3 pr-1 text-sm">
+                {agent ? (
+                  <>
+                    <AgentMonogram
+                      {...agentMonogram(agent)}
+                      className="size-5 rounded text-[9px]"
+                    />
+                    <span className="truncate">{agent.name}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+                      {agent.runner}/{agent.workspace}
+                    </span>
+                  </>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                    {agents ? `Deleted agent #${id}` : `Agent #${id}`}
+                  </span>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="shrink-0 text-muted-foreground hover:text-destructive"
+                  onClick={() => onChange(selected.filter((s) => s !== id))}
+                  aria-label={agent ? `Remove ${agent.name}` : `Remove agent #${id}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <Combobox
+        id="agent-a2a-agents-add"
+        className="md:w-80"
+        value=""
+        onChange={(id) => onChange([...selected, id])}
+        disabled={unlisted.length === 0}
+        placeholder={
+          !agents
+            ? 'Loading agents…'
+            : unlisted.length > 0
+              ? 'Add an agent'
+              : selected.length > 0
+                ? 'Every agent is listed'
+                : 'No agents yet'
+        }
+        searchPlaceholder="Search agents..."
+        emptyText="No agent found."
+        options={unlisted.map(agentOption)}
+      />
     </div>
   )
 }
