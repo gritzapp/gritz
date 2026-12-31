@@ -55,6 +55,8 @@ What stays as in v1:
 - **Delivery.** Events are delivered at least once; agents deduplicate by
   event `id`.
 - **`mcpServers`**, unchanged.
+- **`links` only on a fresh session.** `links` is sent while `resume` is
+  `false` and absent when it is `true`.
 - **Forward compatibility.** Agents ignore fields they don't know and skip
   events whose `type` they don't know. Neither is a version bump.
 
@@ -64,7 +66,6 @@ What changes:
 - `task`, `events` and `links` have the shapes below, which belong to
   gritzrpc.
 - IDs are JSON numbers.
-- `links` carries the task's active links on every run.
 - There is no `log` method. stderr is the agent's log.
 
 ### No `log` method
@@ -84,7 +85,7 @@ itself, in whatever format it likes.
 ```json
 {"jsonrpc":"2.0","id":1,"method":"run/start","params":{
   "protocolVersion": 2,
-  "resume": true,
+  "resume": false,
   "cwd": "/workspace",
   "task": {…},
   "events": […],
@@ -96,17 +97,18 @@ itself, in whatever format it likes.
 | Field | |
 | --- | --- |
 | `protocolVersion` | `2`. |
-| `resume` | As in v1: `false` on the task's first run and on the first run after a sandbox reset, until a run succeeds; `true` after that. It no longer affects `links`. |
+| `resume` | As in v1: `false` on the task's first run and on the first run after a sandbox reset, until a run succeeds; `true` after that. While it is `false`, `links` is sent. |
 | `cwd` | The expanded agent `cwd`, also the process's working directory. |
 | `task` | The [task](#task). |
 | `events` | The [events](#events) this run is for, oldest first. Always present, empty on a run with nothing new. |
-| `links` | The task's active [links](#links), oldest first. Always present, empty when there are none. |
+| `links` | The task's active [links](#links), oldest first. Present only while `resume` is `false`, empty when there are none; absent when `resume` is `true`. |
 | `mcpServers` | As in v1: the agent's MCP servers by name, the `gritz` server included. |
 
-Every field of `run/start` is always present, and `events`, `links`,
-`mcpServers` and the task's `variables` are never `null`, so an agent never
-has to tell a missing list from an empty one. `gritzrpcconv` guarantees this
-(see [Mapping](#mapping)).
+Every field of `run/start` except `links` is always present, and `events`,
+`links` (when sent), `mcpServers` and the task's `variables` are never
+`null`, so an agent never has to tell a missing list from an empty one: on a
+fresh session `links` is there, and on a resumed one `resume` says it isn't.
+`gritzrpcconv` guarantees this (see [Mapping](#mapping)).
 
 ### Task
 
@@ -196,10 +198,11 @@ delivered because it triggered the task or matched one of its links.
 | `title` | The display title, possibly empty. |
 | `relevance` | Why the resource matters to the task, as given to `create_link`. |
 
-`links` holds every active link on every run, wakes and restarts included, so
-an agent resuming a workflow knows which resources it still watches without
-keeping its own copy. A disabled link is left out: it receives no events and
-holds no claim, so it is no longer part of the task's state.
+As in v1, `links` is sent only on a fresh session, while `resume` is
+`false`: together with `events` it is the task's brief. On a resumed run it is
+absent, and an agent that needs its links later keeps them from the fresh
+session. A disabled link is left out: it receives no events and holds no
+claim, so it is no longer part of the task's state.
 
 ### Packages
 
@@ -246,17 +249,21 @@ re-encoding.
 | `Event.Type`, `External` | `gritzv1.Event.GetExternal()` |
 | `External.*` | `ExternalPayload.Source`, `Type`, `Description`, `Url`, `Details`, `Data` |
 | `Link.*` | `gritzv1.TaskLink.Id`, `Kind`, `Url`, `Title`, `Relevance`; links with a `DisabledAt` are dropped |
+| `StartParams.Links` | nil when `resume` is true, so `omitzero` leaves it out |
 
 **Never `null`.** `encoding/json` encodes a nil slice or map as `null`, and
 the protos hand out nil for empty lists and maps. `gritzrpcconv.StartParams`
 is the only way the driver builds `gritzrpcv2.StartParams`, and it builds
-`Events`, `Links`, `McpServers` and `Task.Variables` non-nil
-(`[]gritzrpcv2.Event{}`, `map[string]string{}`) whatever it was given. This
-is what replaces v1's `MarshalJSON`, which forced `events` to `[]`. The
+`Events`, `McpServers` and `Task.Variables` non-nil
+(`[]gritzrpcv2.Event{}`, `map[string]string{}`) whatever it was given, and
+`Links` non-nil when `resume` is false. When `resume` is true it leaves
+`Links` nil, which the `omitzero` tag drops from the wire; `omitzero`, unlike
+`omitempty`, keeps an empty non-nil slice as `[]`. This is what replaces v1's `MarshalJSON`, which forced `events` to `[]`. The
 `gritzrpcv2` types stay plain, without custom marshalling, so an agent author
 reads the wire format straight off the struct tags. `gritzrpcconv`'s test
-encodes the params of a task with no events, links, variables or MCP servers
-and checks for `[]` and `{}`.
+encodes the params of a fresh session of a task with no events, links,
+variables or MCP servers and checks for `[]` and `{}`, and those of a resumed
+run and checks that `links` is absent.
 
 The events the driver hands an agent are exactly those `model.ToAgent`
 accepts: inbound messages and external events. Any other payload reaching the
@@ -264,19 +271,6 @@ mapping is a broken invariant, so `gritzrpcconv.Event` panics on it rather
 than skipping it. When gritz.v1 gains a new payload that should reach agents,
 the panic is what makes the change add a `gritzrpcv2` type, and that is the
 moment to decide whether it bumps the protocol.
-
-### Links on every run
-
-Today `Driver.runAgent` calls `ListLinks` only on the first run, because only
-the first-run prompt renders links. v2 needs them on every run, so the driver
-calls `ListLinks` on every run and puts the links in `Turn.Links`. The other
-agents are unaffected: `agentprompt.Render` renders links only in its first-run
-branch, and keeps receiving them only on the first run.
-
-This adds one `ListLinks` call per run for every agent type. It is one indexed
-query per run, against a run that starts a process and usually an LLM
-session; a type check in the driver to skip it for other agents would be a
-second code path for no measurable saving.
 
 ### Compat numbers
 
@@ -345,7 +339,7 @@ type StartParams struct {
 	Cwd             string               `json:"cwd"`
 	Task            Task                 `json:"task"`
 	Events          []Event              `json:"events"`
-	Links           []Link               `json:"links"`
+	Links           []Link               `json:"links,omitzero"` // nil when Resume
 	McpServers      map[string]McpServer `json:"mcpServers"`
 }
 
@@ -415,7 +409,8 @@ type McpServer struct {
 // Package gritzrpcconv maps gritz.v1 messages to gritzrpc wire types.
 package gritzrpcconv // github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcconv
 
-// StartParams builds v2 run/start params, with every slice and map non-nil.
+// StartParams builds v2 run/start params, with every slice and map non-nil,
+// except Links, which is nil when resume is true.
 func StartParams(resume bool, cwd string, task *gritzv1.Task, events []*gritzv1.Event,
 	links []*gritzv1.TaskLink, servers map[string]gritzrpcv2.McpServer) gritzrpcv2.StartParams
 
@@ -432,18 +427,12 @@ func Links(links []*gritzv1.TaskLink) []gritzrpcv2.Link
 ```go
 package agent // github.com/gritzapp/gritz/internal/runner/agent
 
-type Turn struct {
-	// ...
-	// Links are the task's links, disabled ones included. // changed: was nil unless first run
-	Links []*gritzv1.TaskLink
-}
-
+// Turn: unchanged; Links stays nil unless this is the task's first run.
 // GritzRPCAgent: unchanged API; Prompt becomes glue over gritzrpcconv and gritzrpc.Run.
 ```
 
 **How it fits:** `Driver.runAgent` reads the run's events, lists the task's
-links on every run, renders the prompt (links only on the first run, as now)
-and calls `Agent.Prompt` with a `Turn`. `GritzRPCAgent.Prompt` converts its
+links only on the first run, as now, renders the prompt and calls `Agent.Prompt` with a `Turn`. `GritzRPCAgent.Prompt` converts its
 MCP servers to `gritzrpcv2.McpServer`, builds the params with
 `gritzrpcconv.StartParams`, encodes them with `encoding/json` and calls
 `gritzrpc.Run` with `DriverLog`'s logger and `Stderr()` and no `Notify`. The
@@ -453,12 +442,9 @@ decodes `run/start` with `gritzrpcv2`.
 
 ## Implementation Plan
 
-1. **Links on every run.** Delivers: `Driver.runAgent` calls `ListLinks` on
-   every run and passes the links in `Turn.Links`; `agentprompt.Render` still
-   gets them (and the link kinds) only when `!cfg.Started`. `GritzRPCAgent`
-   keeps v1 behaviour by sending `Links` only when `!turn.Resume`. No
-   behaviour change for any agent. Depends on: nothing. Verifiable by: the
-   existing driver and agent tests; the prompt golden tests don't change.
+Step 1 (sending links on every run) was dropped; the remaining steps keep
+their numbers.
+
 2. **Move the process code into `gritzrpc`.** Delivers: `gritzrpc.Run`,
    `Options` and `NotificationHandler`, with the spawn, framing, strict
    stdout, cancel escalation and exit handling moved out of
@@ -475,18 +461,18 @@ decodes `run/start` with `gritzrpcv2`.
    a disabled link dropped, and the never-`null` case; `go list -deps` of `gritzrpcv2` includes no gritz
    package.
 4. **Switch to v2.** Delivers: `GritzRPCAgent` sends v2 params, with active
-   links on every run and no `Notify`; the v1 types, `LogParams` and the
-   protojson marshalling leave `gritzrpc`. The driver test checks the v2
-   `run/start` it recorded: numeric ids, a `message` event with `type` and
-   `from`, and links on a resumed run with a disabled link left out. Depends
-   on: (1), (2), (3). **Doesn't land until v1 compatibility is decided**: on
-   its own it breaks the existing v1 user, and whatever that decision brings
+   links only while `resume` is false and no `Notify`; the v1 types,
+   `LogParams` and the protojson marshalling leave `gritzrpc`. The driver test
+   checks the v2 `run/start` it recorded: numeric ids, a `message` event with
+   `type` and `from`, links on a fresh session with a disabled link left out,
+   and no `links` on a resumed run. Depends on: (2), (3). **Doesn't land until
+   v1 compatibility is decided**: on its own it breaks the existing v1 user, and whatever that decision brings
    (for example a `gritzrpcv1` package) lands with or before it. Verifiable
    by: the driver test.
 5. **Docs.** Delivers: [the gritzrpc reference](/reference/gritzrpc/)
    rewritten for v2: the `log` method and the protojson section gone, the
-   task, event and link shapes in their place, `links` on every run. Depends
-   on: (4) on `master`. Verifiable by: `cd docs && pnpm build`.
+   task, event and link shapes in their place, `links` only while `resume` is
+   `false`. Depends on: (4) on `master`. Verifiable by: `cd docs && pnpm build`.
 
 ## Trade-offs
 
@@ -509,11 +495,12 @@ decodes `run/start` with `gritzrpcv2`.
   depend on `type`, and the external event's own `type` would collide with it.
   A nested object per type keeps each payload's fields together and lets a
   new type add fields without touching the others.
-- **Links on every run vs first run only.** The first-run-only rule came from
-  the prompt, where repeating the links on every wake would bloat it. A
-  program has no such cost, and without the links in `run/start` an agent
-  resuming a workflow has no way to learn them other than keeping its own
-  copy, which can drift from gritz's.
+- **Links on a fresh session only vs on every run.** Sending them on every
+  run would let an agent resuming a workflow learn which resources it still
+  watches without keeping its own copy, which can drift from gritz's. But it
+  costs a `ListLinks` call on every run of every agent type and changes when
+  the driver reads links. Keeping v1's rule leaves the driver as it is; an
+  agent that needs its links later keeps them from the fresh session.
 - **No `log` method.** Structured logs with levels were the only thing `log`
   added over stderr, and the driver log is read by people, in the web UI or
   with `gritz logs`, not queried by level. Dropping it leaves one way to log
