@@ -163,7 +163,7 @@ func (h *requestHandler) GetTask(ctx context.Context, req *a2a.GetTaskRequest) (
 	if err != nil {
 		return nil, toError(err)
 	}
-	return toTask(t), nil
+	return h.s.toTask(t), nil
 }
 
 // SendMessage hands a client's message to the a2a service: to a new a2atask
@@ -195,7 +195,7 @@ func (h *requestHandler) SendMessage(ctx context.Context, req *a2a.SendMessageRe
 	case err != nil:
 		return nil, toError(err)
 	}
-	return toTask(t), nil
+	return h.s.toTask(t), nil
 }
 
 // CancelTask cancels the a2atask.
@@ -215,7 +215,7 @@ func (h *requestHandler) CancelTask(ctx context.Context, req *a2a.CancelTaskRequ
 	case err != nil:
 		return nil, toError(err)
 	}
-	return toTask(t), nil
+	return h.s.toTask(t), nil
 }
 
 // taskID parses a client's task ID. One that isn't a UUID names no a2atask,
@@ -252,10 +252,14 @@ var wireStates = map[model.A2ATaskState]a2a.TaskState{
 	model.A2ATaskStateRejected:      a2a.TaskStateRejected,
 }
 
+// taskURLKey is the key of an A2A task's metadata that holds the web UI URL
+// of the gritz task responsible for it.
+const taskURLKey = "gritz_task_url"
+
 // toTask returns t as a client sees it: its status message, while it has
-// one, as an agent message of its context and task. Its history and
-// artifacts are always empty.
-func toTask(t *model.A2ATask) *a2a.Task {
+// one, as an agent message of its context and task, and its gritz task's URL
+// in its metadata. Its history and artifacts are always empty.
+func (s *Server) toTask(t *model.A2ATask) *a2a.Task {
 	state, ok := wireStates[t.State]
 	if !ok {
 		panic("a2aserver: a2atask " + t.ID.String() + " in unknown state " + string(t.State))
@@ -265,6 +269,7 @@ func toTask(t *model.A2ATask) *a2a.Task {
 		ID:        a2a.TaskID(t.ID.String()),
 		ContextID: t.ContextID,
 		Status:    a2a.TaskStatus{State: state, Timestamp: &updated},
+		Metadata:  map[string]any{taskURLKey: model.TaskURL(s.cfg.BaseURL, t.TaskID, t.OrgID)},
 	}
 	if t.StatusMessage != "" {
 		task.Status.Message = &a2a.Message{

@@ -23,7 +23,7 @@ var Module = fx.Module("a2aserver", fx.Provide(New))
 
 // Config is the Server's settings.
 type Config struct {
-	// BaseURL is the server's public URL, for the card.
+	// BaseURL is the server's public URL, for the card and the task URLs.
 	BaseURL string
 	// OAuth is whether the card offers the OAuth scheme: set when the server
 	// serves the OAuth routes.
