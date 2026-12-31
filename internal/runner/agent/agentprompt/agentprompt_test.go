@@ -126,15 +126,15 @@ func TestRenderGolden(t *testing.T) {
 		{
 			// A first run with a workspace prompt: the prompt renders inside the
 			// how-to-work section, before the context dump. The prompt is init-only.
-			// The task's agent is published over A2A: the header has its endpoint.
+			// The task's agent is published over A2A: the header has its card.
 			name: "first run renders the task brief with a workspace prompt",
 			opts: Options{
-				Task:      task,
-				A2AURL:    "https://gritz.dev/a2a/12/7",
-				Events:    briefEvents,
-				Links:     briefLinks,
-				LinkKinds: briefLinkKinds,
-				Prompt:    "Custom workspace instructions.",
+				Task:       task,
+				A2ACardURL: "https://gritz.dev/a2a/12/7/.well-known/agent-card.json",
+				Events:     briefEvents,
+				Links:      briefLinks,
+				LinkKinds:  briefLinkKinds,
+				Prompt:     "Custom workspace instructions.",
 			},
 			golden: "prompt-first-run-brief-workspace.golden",
 		},

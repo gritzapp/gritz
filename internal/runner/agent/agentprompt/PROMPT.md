@@ -11,7 +11,7 @@ Continue working on the task.
 The task was updated. Continue.
 {{- end -}}
 {{- else -}}
-{{ renderHeader .Task .A2AURL }}
+{{ renderHeader .Task .A2ACardURL }}
 
 ## How to work this task
 {{ if not .Task.GetName }}This task has no name yet — set one with gritz:update_my_task.

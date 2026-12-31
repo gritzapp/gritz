@@ -236,7 +236,7 @@ message Task {
   // never names another task. A gritz task of the org sends work to the
   // task with it (SendA2AMessage), and so does an outside A2A client through
   // the endpoint of the task's agent, if the agent is published over A2A
-  // (GetTaskResponse.a2a_url). The task's agent reads both in the header of
+  // (GetTaskResponse.a2a_card_url). The task's agent reads both in the header of
   // its first prompt.
   string context_id = 22;
 }
@@ -326,10 +326,12 @@ message GetTaskRequest {
 
 message GetTaskResponse {
   Task task = 1;
-  // The A2A JSON-RPC endpoint of the task's agent, when the agent is
-  // published over A2A, and empty otherwise. An outside A2A client reaches
-  // the task with a message to it whose contextId is the task's context_id.
-  string a2a_url = 2;
+  // The URL of the A2A agent card of the task's agent, when the agent is
+  // published over A2A, and empty otherwise. The card has the agent's
+  // endpoint and how to authenticate; an outside A2A client reaches the task
+  // with a message to that endpoint whose contextId is the task's
+  // context_id.
+  string a2a_card_url = 2;
 }
 
 message UpdateTaskRequest {

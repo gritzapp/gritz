@@ -140,7 +140,7 @@ func (s *Server) GetTask(ctx context.Context, req *gritzv1.GetTaskRequest) (*gri
 	case err != nil:
 		return nil, connect.NewError(connect.CodeInternal, err)
 	case agent.A2A:
-		resp.A2AUrl = model.A2AURL(s.baseURL, agent.OrgID, agent.ID)
+		resp.A2ACardUrl = model.A2ACardURL(s.baseURL, agent.OrgID, agent.ID)
 	}
 	return resp, nil
 }

@@ -552,7 +552,7 @@ type Task struct {
 	// never names another task. A gritz task of the org sends work to the
 	// task with it (SendA2AMessage), and so does an outside A2A client through
 	// the endpoint of the task's agent, if the agent is published over A2A
-	// (GetTaskResponse.a2a_url). The task's agent reads both in the header of
+	// (GetTaskResponse.a2a_card_url). The task's agent reads both in the header of
 	// its first prompt.
 	ContextId     string `protobuf:"bytes,22,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1454,10 +1454,12 @@ func (x *GetTaskRequest) GetId() int64 {
 type GetTaskResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Task  *Task                  `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
-	// The A2A JSON-RPC endpoint of the task's agent, when the agent is
-	// published over A2A, and empty otherwise. An outside A2A client reaches
-	// the task with a message to it whose contextId is the task's context_id.
-	A2AUrl        string `protobuf:"bytes,2,opt,name=a2a_url,json=a2aUrl,proto3" json:"a2a_url,omitempty"`
+	// The URL of the A2A agent card of the task's agent, when the agent is
+	// published over A2A, and empty otherwise. The card has the agent's
+	// endpoint and how to authenticate; an outside A2A client reaches the task
+	// with a message to that endpoint whose contextId is the task's
+	// context_id.
+	A2ACardUrl    string `protobuf:"bytes,2,opt,name=a2a_card_url,json=a2aCardUrl,proto3" json:"a2a_card_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1499,9 +1501,9 @@ func (x *GetTaskResponse) GetTask() *Task {
 	return nil
 }
 
-func (x *GetTaskResponse) GetA2AUrl() string {
+func (x *GetTaskResponse) GetA2ACardUrl() string {
 	if x != nil {
-		return x.A2AUrl
+		return x.A2ACardUrl
 	}
 	return ""
 }
@@ -9844,10 +9846,11 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x12CreateTaskResponse\x12\"\n" +
 	"\x04task\x18\x01 \x01(\v2\x0e.gritz.v1.TaskR\x04task\" \n" +
 	"\x0eGetTaskRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"N\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"W\n" +
 	"\x0fGetTaskResponse\x12\"\n" +
-	"\x04task\x18\x01 \x01(\v2\x0e.gritz.v1.TaskR\x04task\x12\x17\n" +
-	"\aa2a_url\x18\x02 \x01(\tR\x06a2aUrl\"\xcc\x01\n" +
+	"\x04task\x18\x01 \x01(\v2\x0e.gritz.v1.TaskR\x04task\x12 \n" +
+	"\fa2a_card_url\x18\x02 \x01(\tR\n" +
+	"a2aCardUrl\"\xcc\x01\n" +
 	"\x11UpdateTaskRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +

@@ -12,8 +12,8 @@ import (
 )
 
 // TestStart_A2AAddress asserts a task's first prompt gives its agent the
-// task's context ID and, as its agent is published over A2A, the endpoint an
-// outside client reaches it at.
+// task's context ID and, as its agent is published over A2A, the URL of its
+// agent's card, which an outside client starts from.
 func TestStart_A2AAddress(t *testing.T) {
 	t.Parallel()
 	// Arrange
@@ -32,12 +32,12 @@ func TestStart_A2AAddress(t *testing.T) {
 	// Assert
 	contextID := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task.ID}).ContextId
 	assert.Assert(t, cmp.Contains(run.Prompt, "- A2A context ID: "+contextID+" "))
-	assert.Assert(t, cmp.Contains(run.Prompt, fmt.Sprintf("- A2A endpoint: %s/a2a/%d/%d ", h.Server.URL, h.Org.ID, agent.Id)))
+	assert.Assert(t, cmp.Contains(run.Prompt, fmt.Sprintf("- A2A card: %s/a2a/%d/%d/.well-known/agent-card.json ", h.Server.URL, h.Org.ID, agent.Id)))
 	run.Complete()
 }
 
 // TestStart_A2AAddress_Unpublished asserts the first prompt of a task whose
-// agent has A2A off has its context ID and no endpoint.
+// agent has A2A off has its context ID and no card.
 func TestStart_A2AAddress_Unpublished(t *testing.T) {
 	t.Parallel()
 	// Arrange
@@ -52,6 +52,6 @@ func TestStart_A2AAddress_Unpublished(t *testing.T) {
 	// Assert
 	contextID := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task.ID}).ContextId
 	assert.Assert(t, cmp.Contains(run.Prompt, "- A2A context ID: "+contextID+" "))
-	assert.Assert(t, !strings.Contains(run.Prompt, "A2A endpoint"), run.Prompt)
+	assert.Assert(t, !strings.Contains(run.Prompt, "A2A card"), run.Prompt)
 	run.Complete()
 }

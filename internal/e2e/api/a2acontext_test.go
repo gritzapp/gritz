@@ -73,10 +73,10 @@ func TestTaskContextID(t *testing.T) {
 	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: byUser.ID}).ContextId, before)
 }
 
-// TestGetTask_A2AURL asserts a task is read with the A2A endpoint of its
-// agent, which the driver puts in the task's first prompt, only while the
+// TestGetTask_A2ACardURL asserts a task is read with the URL of its agent's
+// A2A card, which the driver puts in the task's first prompt, only while the
 // agent is published over A2A.
-func TestGetTask_A2AURL(t *testing.T) {
+func TestGetTask_A2ACardURL(t *testing.T) {
 	t.Parallel()
 	// Arrange - a task of a published agent, and one of an agent that
 	// isn't, each read with its own token, as its driver reads it.
@@ -92,19 +92,19 @@ func TestGetTask_A2AURL(t *testing.T) {
 	// Act
 	got, err := reachableToken.Client.GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: reachable.ID})
 
-	// Assert - the endpoint the agent is served at.
+	// Assert - the URL the agent's card is served at.
 	assert.NilError(t, err)
 	endpoint := h.Org.A2AAgent(published.Id, "")
-	assert.Equal(t, got.A2AUrl, endpoint.URL)
+	assert.Equal(t, got.A2ACardUrl, endpoint.CardURL)
 	assert.Equal(t, endpoint.Card().StatusCode, http.StatusOK)
 
 	// Act - the task of the agent with A2A off.
 	got, err = internalToken.Client.GetTask(t.Context(), &gritzv1.GetTaskRequest{Id: internal.ID})
 
-	// Assert - a context ID, and no endpoint.
+	// Assert - a context ID, and no card.
 	assert.NilError(t, err)
 	assert.Assert(t, got.Task.ContextId != "")
-	assert.Equal(t, got.A2AUrl, "")
+	assert.Equal(t, got.A2ACardUrl, "")
 }
 
 // TestA2ASendMessage_TaskContext asserts an outside client's message with
