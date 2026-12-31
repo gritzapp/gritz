@@ -98,11 +98,20 @@ func SetHeaders(h http.Header, c Component) {
 }
 
 // Check applies the server's rule to a request's headers: it returns an
-// error for a Gritz-Compat below its component's minimum or a malformed
-// header, and nil otherwise, including for a request without the header.
+// error for a Gritz-Compat below its component's minimum, a malformed
+// header, or a gritz binary released before clients sent the header, and
+// nil otherwise, including for any other request without the header.
 func Check(h http.Header) error {
 	v := h.Get(Header)
 	if v == "" {
+		// TODO: remove once gritz binaries released before Gritz-Compat are
+		// gone. They send connect-go's default User-Agent, so this rejects
+		// any connect-go client that doesn't set its own User-Agent, not
+		// only gritz.
+		if strings.HasPrefix(h.Get("User-Agent"), "connect-go/") {
+			return fmt.Errorf("this gritz client is too old for the server (%s, requires a client that sends %s): upgrade gritz",
+				version.String(), Header)
+		}
 		return nil
 	}
 	c, err := Parse(v)
