@@ -114,12 +114,12 @@ func newA2ATask(agent *model.Agent, caller *model.Task, m Message) (*model.A2ATa
 // what orders the context's first messages: the context's lock for an
 // outside client, the caller task's row for a caller.
 func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Agent, t *model.A2ATask) error {
-	client := t.Client()
+	caller := t.Caller()
 	message := taskservice.Message{Text: t.FirstMessage, Details: t.Details()}
 	taskID, err := s.store.GetA2AContextTaskForUpdate(ctx, tx.SQL(), agent.ID, t.CallerTaskID, t.ContextID)
 	switch {
 	case err == nil:
-		if _, err := tx.Update(ctx, taskservice.Actor{Actor: client}, taskservice.Ref{ID: taskID, OrgID: agent.OrgID}, taskservice.UpdateParams{
+		if _, err := tx.Update(ctx, taskservice.Actor{Actor: caller}, taskservice.Ref{ID: taskID, OrgID: agent.OrgID}, taskservice.UpdateParams{
 			AddMessages: []taskservice.Message{message},
 			Start:       true,
 		}); err != nil {
@@ -133,7 +133,7 @@ func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Ag
 		if agent.Prompt != "" {
 			messages = append(messages, taskservice.Message{Text: agent.Prompt})
 		}
-		message.Actor = client
+		message.Actor = caller
 		task, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
 			Agent:    agent,
 			Messages: append(messages, message),
@@ -165,7 +165,7 @@ func (s *Service) continueTask(ctx context.Context, tx *taskservice.Tx, t *model
 		return nil, ErrContextMismatch
 	}
 	// The responsible task's row is locked before the a2atask's.
-	if _, err := tx.Update(ctx, taskservice.Actor{Actor: t.Client()}, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, taskservice.UpdateParams{
+	if _, err := tx.Update(ctx, taskservice.Actor{Actor: t.Caller()}, taskservice.Ref{ID: t.TaskID, OrgID: t.OrgID}, taskservice.UpdateParams{
 		AddMessages: []taskservice.Message{{Text: m.Text, Details: t.Details()}},
 		Start:       true,
 	}); err != nil {

@@ -34,7 +34,7 @@ func (s *Service) tellCaller(ctx context.Context, tx *taskservice.Tx, t *model.A
 	}
 	args := jobqueue.DeliverArgs{OrgID: t.OrgID, TaskID: t.CallerTaskID, Wake: true}
 	if reported {
-		args.Message = &model.MessagePayload{Actor: t.Responsible(), Text: t.StatusMessage, Details: t.ReportDetails()}
+		args.Message = &model.MessagePayload{Actor: t.Worker(), Text: t.StatusMessage, Details: t.ReportDetails()}
 	} else {
 		args.Event = statusEvent(t)
 	}
@@ -49,13 +49,13 @@ func (s *Service) tellCaller(ctx context.Context, tx *taskservice.Tx, t *model.A
 // caller canceled it. Its description says what happened, its data is the
 // server's reason, and its details name the side that had the work.
 func statusEvent(t *model.A2ATask) *model.ExternalPayload {
-	from := t.Responsible()
+	worker := t.Worker()
 	var description string
 	switch t.State {
 	case model.A2ATaskStateFailed:
-		description = fmt.Sprintf("The A2A task you sent %s failed", from.Label())
+		description = fmt.Sprintf("The A2A task you sent %s failed", worker.Label())
 	case model.A2ATaskStateCanceled:
-		description = fmt.Sprintf("The A2A task you sent %s was canceled by someone else", from.Label())
+		description = fmt.Sprintf("The A2A task you sent %s was canceled by someone else", worker.Label())
 	default:
 		panic("a2aservice: a status event of a " + string(t.State) + " a2atask")
 	}

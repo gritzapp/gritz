@@ -817,12 +817,12 @@ type A2ATask struct {
 	CallerAgentID int64 // new
 }
 
-// Client returns the actor of the a2atask's client: its caller task, or the
-// outside A2A client.
-func (t *A2ATask) Client() Actor // new
+// Caller returns the actor of who sent the a2atask's work: the gritz task
+// that started it, or the outside A2A client.
+func (t *A2ATask) Caller() Actor // new
 
-// Responsible returns the actor of the a2atask's responsible task.
-func (t *A2ATask) Responsible() Actor // new
+// Worker returns the actor of the gritz task doing the a2atask's work.
+func (t *A2ATask) Worker() Actor // new
 
 type Agent struct {
 	// ...

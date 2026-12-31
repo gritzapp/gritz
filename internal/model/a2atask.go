@@ -63,17 +63,17 @@ type A2ATask struct {
 	UpdatedAt  time.Time
 }
 
-// Client returns the actor of the a2atask's client: its caller task, or the
-// outside A2A client.
-func (t *A2ATask) Client() Actor {
+// Caller returns the actor of who sent the a2atask's work: the gritz task
+// that started it, or the outside A2A client.
+func (t *A2ATask) Caller() Actor {
 	if t.CallerTaskID == 0 {
 		return A2AActor
 	}
 	return A2ATaskActor(t.CallerAgentID, t.CallerTaskID)
 }
 
-// Responsible returns the actor of the a2atask's responsible task.
-func (t *A2ATask) Responsible() Actor {
+// Worker returns the actor of the gritz task doing the a2atask's work.
+func (t *A2ATask) Worker() Actor {
 	return A2ATaskActor(t.AgentID, t.TaskID)
 }
 
