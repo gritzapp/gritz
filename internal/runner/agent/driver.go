@@ -172,8 +172,7 @@ func (d *Driver) run(ctx context.Context, task *gritzv1.Task, a2aCardURL string)
 
 // runAgent executes the setup commands and the agent prompt. This is the normal
 // (non-shell) sandbox run. task is the one Run fetched at the top of the run; it
-// carries the id/name rendered into the wake header line, and a2aCardURL is the
-// A2A card URL of its agent that came with it, for the first-run header.
+// carries the id/name rendered into the wake header line.
 func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task, a2aCardURL string) error {
 	// Load config
 	cfg, err := d.Config.Load(d.TaskID)
@@ -259,13 +258,13 @@ func (d *Driver) runAgent(ctx context.Context, task *gritzv1.Task, a2aCardURL st
 	// The links are attached only on the first run. A wake with nothing pending
 	// renders without either.
 	prompt, err := agentprompt.Render(agentprompt.Options{
-		Started:    cfg.Started,
-		Prompt:     cfg.Prompt,
-		Task:       task, // header line, and gates the first-run brief
-		A2ACardURL: a2aCardURL,
-		Events:     events,
-		Links:      promptLinks,
-		LinkKinds:  promptLinkKinds,
+		Started:   cfg.Started,
+		Prompt:    cfg.Prompt,
+		Task:      task, // header line, and gates the first-run brief
+		A2ACard:   a2aCardURL,
+		Events:    events,
+		Links:     promptLinks,
+		LinkKinds: promptLinkKinds,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to build prompt: %w", err)

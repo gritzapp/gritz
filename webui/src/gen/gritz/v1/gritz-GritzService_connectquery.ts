@@ -136,8 +136,7 @@ export const listA2AAgents = GritzService.method.listA2AAgents;
 
 /**
  * SendA2AMessage sends a message from the calling task to another task of
- * its org: it starts an A2A task, on a new gritz task of an agent or on
- * the gritz task a context ID names, or continues one the calling task
+ * its org: it starts an A2A task, or continues one the calling task
  * started. The message is recorded on the calling task's timeline. The
  * calling task is woken when the A2A task needs input or ends: by the
  * agent's report, as a message from the agent's task, and otherwise by an

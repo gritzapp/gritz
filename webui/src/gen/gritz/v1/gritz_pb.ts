@@ -231,12 +231,9 @@ export type Task = Message<"gritz.v1.Task"> & {
 
   /**
    * The task's A2A context ID: its permanent address for A2A work, a UUID
-   * the server generates when the task is created. It never changes and
-   * never names another task. A gritz task of the org sends work to the
-   * task with it (SendA2AMessage), and so does an outside A2A client through
-   * the endpoint of the task's agent, if the agent is published over A2A
-   * (GetTaskResponse.a2a_card_url). The task's agent reads both in the header of
-   * its first prompt.
+   * the server generates. A gritz task of the org sends work to the task
+   * with it (SendA2AMessage), and so does an outside A2A client of the
+   * task's agent, if the agent is published over A2A.
    *
    * @generated from field: string context_id = 22;
    */
@@ -610,11 +607,8 @@ export type GetTaskResponse = Message<"gritz.v1.GetTaskResponse"> & {
   task?: Task | undefined;
 
   /**
-   * The URL of the A2A agent card of the task's agent, when the agent is
-   * published over A2A, and empty otherwise. The card has the agent's
-   * endpoint and how to authenticate; an outside A2A client reaches the task
-   * with a message to that endpoint whose contextId is the task's
-   * context_id.
+   * The URL of the A2A card of the task's agent; empty unless the agent is
+   * published over A2A. The driver puts it in the task's first prompt.
    *
    * @generated from field: string a2a_card_url = 2;
    */
@@ -1647,9 +1641,8 @@ export type SendA2AMessageRequest = Message<"gritz.v1.SendA2AMessageRequest"> & 
   taskId: bigint;
 
   /**
-   * The agent to send to, to start a new gritz task of it: the calling
-   * task's agent must list it in its a2a_agents. Exactly one of agent_id,
-   * context_id and a2a_task_id says where the message goes.
+   * The agent to start a new gritz task of, which the calling task's agent
+   * must list in its a2a_agents. Not allowed with context_id or a2a_task_id.
    *
    * @generated from field: int64 agent_id = 2;
    */
@@ -1664,10 +1657,9 @@ export type SendA2AMessageRequest = Message<"gritz.v1.SendA2AMessageRequest"> & 
   a2aTaskId: string;
 
   /**
-   * The context ID of the gritz task to send to (Task.context_id), which
-   * starts a new A2A task on it. Any unarchived task of the org but the
-   * calling task itself, of any agent: a2a_agents doesn't limit it. Not
-   * allowed with agent_id. With a2a_task_id, empty or the A2A task's own.
+   * The context ID (Task.context_id) of the gritz task a new A2A task goes
+   * to: any other unarchived task of the org, whatever a2a_agents lists.
+   * With a2a_task_id, empty or the A2A task's own.
    *
    * @generated from field: string context_id = 4;
    */
@@ -5027,8 +5019,7 @@ export const GritzService: GenService<{
   },
   /**
    * SendA2AMessage sends a message from the calling task to another task of
-   * its org: it starts an A2A task, on a new gritz task of an agent or on
-   * the gritz task a context ID names, or continues one the calling task
+   * its org: it starts an A2A task, or continues one the calling task
    * started. The message is recorded on the calling task's timeline. The
    * calling task is woken when the A2A task needs input or ends: by the
    * agent's report, as a message from the agent's task, and otherwise by an

@@ -148,20 +148,8 @@ func TestA2ATaskDetails(t *testing.T) {
 	// Act
 	got := a.Details()
 
-	// Assert - no context ID: it is the responsible task's own.
-	assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String()})
-}
-
-func TestA2ATaskCallerDetails(t *testing.T) {
-	// Arrange
-	id := uuid.New()
-	a := &model.A2ATask{ID: id, ContextID: "c-1", State: model.A2ATaskStateWorking}
-
-	// Act
-	got := a.CallerDetails()
-
 	// Assert
-	assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String(), "context_id": "c-1"})
+	assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String()})
 }
 
 func TestA2ATaskReportDetails(t *testing.T) {
@@ -200,11 +188,9 @@ func TestA2ATaskReportDetails(t *testing.T) {
 
 			// Act
 			got := tt.a2atask.ReportDetails()
-			caller := tt.a2atask.CallerReportDetails()
 
-			// Assert - the caller's has the context ID as well.
+			// Assert
 			assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String(), "state": tt.state})
-			assert.DeepEqual(t, caller, map[string]string{"a2a_task_id": id.String(), "context_id": "c-1", "state": tt.state})
 		})
 	}
 }

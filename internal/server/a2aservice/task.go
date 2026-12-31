@@ -22,8 +22,7 @@ type Message struct {
 	// one.
 	TaskID uuid.UUID
 	// ContextID is the context ID of the gritz task a new a2atask goes to.
-	// Empty is a new gritz task for a new a2atask, and the a2atask's own
-	// context for a continued one.
+	// Empty is a new gritz task, and the a2atask's own for a continued one.
 	ContextID string
 	// Text is the message's text.
 	Text string
@@ -47,59 +46,78 @@ func (s *Service) Get(ctx context.Context, agent *model.Agent, id uuid.UUID) (*m
 }
 
 // Send hands m to a gritz task of the agent, as a message from the outside
-// A2A client that wakes it:
+// A2A client that wakes it: a message to an a2atask goes to its gritz task,
+// which it resumes; a new a2atask goes to the unarchived gritz task of the
+// agent that has the message's context ID, and with no context ID to a new
+// gritz task of the agent, started with the agent's prompt.
 //
-//   - a message to an a2atask the agent's outside clients started goes to
-//     its gritz task, which it resumes;
-//   - a message with a context ID starts an a2atask on the unarchived gritz
-//     task of the agent that has that context ID, whoever created the task;
-//   - a message with neither creates a gritz task of the agent, started with
-//     the agent's prompt, and starts an a2atask on it. The a2atask's
-//     ContextID is the new task's.
-//
-// A context ID Send can't deliver to creates nothing: it returns
-// ErrContextNotFound for one that isn't a task of the org, ErrContextAgent
-// for a task of another agent of the org, and ErrContextArchived for an
-// archived task of the agent. It returns ErrNotFound, ErrTerminal and
-// ErrContextMismatch for a message to an a2atask.
+// Send returns ErrNotFound, ErrTerminal, ErrContextMismatch,
+// ErrContextNotFound, ErrContextAgent and ErrContextArchived.
 func (s *Service) Send(ctx context.Context, agent *model.Agent, m Message) (*model.A2ATask, error) {
-	if m.TaskID != uuid.Nil {
-		t, err := s.Get(ctx, agent, m.TaskID)
+	return s.send(ctx, agent, Call{OrgID: agent.OrgID, Message: m})
+}
+
+// send delivers c.Message for the caller task c.TaskID, or for an outside
+// client of agent when agent isn't nil.
+func (s *Service) send(ctx context.Context, agent *model.Agent, c Call) (*model.A2ATask, error) {
+	// The task the message goes to is found before any row is locked, so
+	// that lockTasks can order the locks. Neither an a2atask's task nor a
+	// context's ever changes.
+	m := c.Message
+	var continued *model.A2ATask
+	var targetID int64
+	switch {
+	case m.TaskID != uuid.Nil:
+		var err error
+		if agent != nil {
+			continued, err = s.Get(ctx, agent, m.TaskID)
+		} else {
+			continued, err = s.getForCaller(ctx, c.OrgID, c.TaskID, m.TaskID)
+		}
 		if err != nil {
 			return nil, err
 		}
-		return s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.A2ATask, error) {
-			return s.continueTask(ctx, tx, t, m)
-		})
-	}
-	if m.ContextID == "" {
-		return s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.A2ATask, error) {
-			return s.startOnNewTask(ctx, tx, agent, nil, m.Text)
-		})
-	}
-	target, err := s.resolveContext(ctx, agent.OrgID, m.ContextID)
-	if err != nil {
-		return nil, err
-	}
-	// The task's agent never changes, so the unlocked read decides it.
-	if target.AgentID != agent.ID {
-		return nil, ErrContextAgent
+		targetID = continued.TaskID
+	case m.ContextID != "":
+		target, err := s.contextTask(ctx, c.OrgID, m.ContextID)
+		switch {
+		case err != nil:
+			return nil, err
+		case agent != nil && target.AgentID != agent.ID:
+			return nil, ErrContextAgent
+		case target.ID == c.TaskID:
+			return nil, ErrSelf
+		}
+		targetID = target.ID
 	}
 	return s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.A2ATask, error) {
-		target, err := s.lockTarget(ctx, tx, target)
+		caller, target, err := s.lockTasks(ctx, tx, c.OrgID, c.TaskID, targetID)
 		if err != nil {
 			return nil, err
 		}
-		return s.startOnTask(ctx, tx, target, nil, m.Text)
+		var t *model.A2ATask
+		switch {
+		case caller != nil && caller.Archived:
+			return nil, fmt.Errorf("task %d is archived: %w", caller.ID, ErrNotCallable)
+		case continued != nil:
+			t, err = s.continueTask(ctx, tx, continued, m)
+		case target != nil && target.Archived:
+			return nil, ErrContextArchived
+		case target == nil && caller != nil:
+			t, err = s.startCall(ctx, tx, caller, c)
+		default:
+			t, err = s.start(ctx, tx, agent, target, caller, m.Text)
+		}
+		if err != nil || caller == nil {
+			return t, err
+		}
+		return t, s.sent(ctx, tx, t, m.Text)
 	})
 }
 
-// resolveContext returns the org's task with the context ID, read without a
-// lock. It decides which row a sender locks, and nothing else: the task's
-// ID, org and agent never change, but it may be archived by the time the
-// sender holds its row (see lockTarget). It returns ErrContextNotFound for
-// an ID that isn't a UUID and for one that no task of the org has.
-func (s *Service) resolveContext(ctx context.Context, orgID int64, contextID string) (*model.Task, error) {
+// contextTask returns the org's task with the context ID, read without a
+// lock. It returns ErrContextNotFound when the org has none.
+func (s *Service) contextTask(ctx context.Context, orgID int64, contextID string) (*model.Task, error) {
 	id, err := uuid.Parse(contextID)
 	if err != nil {
 		return nil, ErrContextNotFound
@@ -108,32 +126,30 @@ func (s *Service) resolveContext(ctx context.Context, orgID int64, contextID str
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrContextNotFound
 	}
-	if err != nil {
-		return nil, fmt.Errorf("find the context's task: %w", err)
-	}
-	return task, nil
+	return task, err
 }
 
-// lockTarget locks the row of target, a task resolveContext returned, and
-// returns it as it is now. The archiving of the task comes wholly before
-// the lock or after the sender's transaction: lockTarget returns
-// ErrContextArchived for the first, and the message is delivered to an
-// unarchived task for the second.
-func (s *Service) lockTarget(ctx context.Context, tx *taskservice.Tx, target *model.Task) (*model.Task, error) {
-	task, err := s.store.GetTaskForUpdate(ctx, tx.SQL(), target.ID, target.OrgID)
-	if err != nil {
-		return nil, fmt.Errorf("lock task %d: %w", target.ID, err)
+// lockTasks locks the rows of the org's tasks a and b in ascending ID, the
+// order of every transaction that locks two, and returns them. Either may
+// be 0, for no task, which is nil.
+func (s *Service) lockTasks(ctx context.Context, tx *taskservice.Tx, orgID, a, b int64) (ta, tb *model.Task, err error) {
+	tasks := map[int64]*model.Task{}
+	for _, id := range []int64{min(a, b), max(a, b)} {
+		if id == 0 {
+			continue
+		}
+		if tasks[id], err = s.store.GetTaskForUpdate(ctx, tx.SQL(), id, orgID); err != nil {
+			return nil, nil, fmt.Errorf("lock task %d: %w", id, err)
+		}
 	}
-	if task.Archived {
-		return nil, ErrContextArchived
-	}
-	return task, nil
+	return tasks[a], tasks[b], nil
 }
 
-// newA2ATask returns the working a2atask that text starts for the caller
-// task, or for an outside client when caller is nil. It isn't written, and
-// has no gritz task yet: assign gives it one.
-func newA2ATask(caller *model.Task, text string) *model.A2ATask {
+// start starts an a2atask with text as its first message, for the caller
+// task, or for an outside client when caller is nil: on the unarchived task
+// target, whose row its caller holds, or on a new task of agent when target
+// is nil. The message is the client's and wakes the task.
+func (s *Service) start(ctx context.Context, tx *taskservice.Tx, agent *model.Agent, target, caller *model.Task, text string) (*model.A2ATask, error) {
 	t := &model.A2ATask{
 		ID:           uuid.New(),
 		FirstMessage: text,
@@ -143,69 +159,44 @@ func newA2ATask(caller *model.Task, text string) *model.A2ATask {
 		t.CallerAgentID = caller.AgentID
 		t.CallerTaskID = caller.ID
 	}
-	return t
-}
-
-// assign makes task the responsible task of the new a2atask t, whose context
-// is then the task's, and writes t.
-func (s *Service) assign(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, task *model.Task) error {
-	t.OrgID = task.OrgID
-	t.AgentID = task.AgentID
-	t.TaskID = task.ID
-	t.ContextID = task.ContextID
-	return s.store.CreateA2ATask(ctx, tx.SQL(), t)
-}
-
-// startOnTask starts an a2atask on the unarchived gritz task target, whose
-// row the caller of startOnTask holds, for the caller task, or for an
-// outside client when caller is nil: it hands text to target as a message
-// from the client that wakes it, and writes the a2atask.
-func (s *Service) startOnTask(ctx context.Context, tx *taskservice.Tx, target, caller *model.Task, text string) (*model.A2ATask, error) {
-	t := newA2ATask(caller, text)
-	if _, err := tx.Update(ctx, taskservice.Actor{Actor: t.Caller()}, taskservice.Ref{ID: target.ID, OrgID: target.OrgID}, taskservice.UpdateParams{
-		AddMessages: []taskservice.Message{{Text: text, Details: t.Details()}},
-		Start:       true,
-	}); err != nil {
-		return nil, fmt.Errorf("message task %d: %w", target.ID, err)
+	message := taskservice.Message{Text: text, Details: t.Details()}
+	if target != nil {
+		if _, err := tx.Update(ctx, taskservice.Actor{Actor: t.Caller()}, taskservice.Ref{ID: target.ID, OrgID: target.OrgID}, taskservice.UpdateParams{
+			AddMessages: []taskservice.Message{message},
+			Start:       true,
+		}); err != nil {
+			return nil, fmt.Errorf("message task %d: %w", target.ID, err)
+		}
+	} else {
+		// The task is created, and the agent's prompt written, by the
+		// router, as for other tasks created automatically; only the
+		// client's message is the client's.
+		var messages []taskservice.Message
+		if agent.Prompt != "" {
+			messages = append(messages, taskservice.Message{Text: agent.Prompt})
+		}
+		message.Actor = t.Caller()
+		var err error
+		target, err = tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
+			Agent:    agent,
+			Messages: append(messages, message),
+			ChannelMessage: func(task *model.Task) string {
+				return fmt.Sprintf("Task %d created by agent %q for an A2A message", task.ID, agent.Name)
+			},
+		})
+		if err != nil {
+			return nil, fmt.Errorf("create task of agent %d: %w", agent.ID, err)
+		}
 	}
-	if err := s.assign(ctx, tx, t, target); err != nil {
-		return nil, err
-	}
-	return t, nil
-}
-
-// startOnNewTask creates a gritz task of the agent and starts an a2atask on
-// it, for the caller task, or for an outside client when caller is nil. The
-// task is created, and the agent's prompt written, by the router, as for
-// other tasks created automatically; only the client's message is the
-// client's. It returns taskservice.ErrAgentDeleted.
-func (s *Service) startOnNewTask(ctx context.Context, tx *taskservice.Tx, agent *model.Agent, caller *model.Task, text string) (*model.A2ATask, error) {
-	t := newA2ATask(caller, text)
-	var messages []taskservice.Message
-	if agent.Prompt != "" {
-		messages = append(messages, taskservice.Message{Text: agent.Prompt})
-	}
-	task, err := tx.Create(ctx, taskservice.RouterActor, taskservice.CreateParams{
-		Agent:    agent,
-		Messages: append(messages, taskservice.Message{Text: text, Details: t.Details(), Actor: t.Caller()}),
-		ChannelMessage: func(task *model.Task) string {
-			return fmt.Sprintf("Task %d created by agent %q for an A2A message", task.ID, agent.Name)
-		},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("create task of agent %d: %w", agent.ID, err)
-	}
-	if err := s.assign(ctx, tx, t, task); err != nil {
-		return nil, err
-	}
-	return t, nil
+	t.OrgID, t.AgentID, t.TaskID, t.ContextID = target.OrgID, target.AgentID, target.ID, target.ContextID
+	return t, s.store.CreateA2ATask(ctx, tx.SQL(), t)
 }
 
 // continueTask hands m to the gritz task of the open a2atask t, which its
 // client read without a lock, as a message from its client that wakes it,
 // and resumes t. It returns t as it locked and wrote it. The caller of
 // continueTask has checked that t is the client's, and holds whatever tasks
-// rows come before the responsible task's.
+// row comes before the responsible task's.
 func (s *Service) continueTask(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, m Message) (*model.A2ATask, error) {
 	if t.State.IsTerminal() {
 		return nil, ErrTerminal

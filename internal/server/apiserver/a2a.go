@@ -100,12 +100,6 @@ func (s *Server) ListA2ATasks(ctx context.Context, req *gritzv1.ListA2ATasksRequ
 	if !caller.Scopes.Allow(authscope.OpA2ATaskRead) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot list a2a tasks"))
 	}
-	// A context ID that isn't a UUID is no task's.
-	if req.ContextId != "" {
-		if _, err := uuid.Parse(req.ContextId); err != nil {
-			return &gritzv1.ListA2ATasksResponse{}, nil
-		}
-	}
 	page, err := s.store.ListA2ATasksPage(ctx, nil, store.ListA2ATasksPageParams{
 		OrgID:     caller.OrgID,
 		PageSize:  req.PageSize,
@@ -216,15 +210,11 @@ func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessage
 		if m.TaskID, err = uuid.Parse(req.A2ATaskId); err != nil || m.TaskID == uuid.Nil {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%q is not an A2A task ID: %w", req.A2ATaskId, a2aservice.ErrNotFound))
 		}
-		if req.AgentId != 0 {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_id cannot be set with a2a_task_id"))
-		}
-	case req.ContextId != "":
-		if req.AgentId != 0 {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_id cannot be set with context_id: a context ID names the task, and agent_id starts a new one"))
-		}
-	case req.AgentId == 0:
+	case req.AgentId == 0 && req.ContextId == "":
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_id, context_id or a2a_task_id is required"))
+	}
+	if req.AgentId != 0 && (req.ContextId != "" || req.A2ATaskId != "") {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_id starts a new task: it cannot be set with context_id or a2a_task_id"))
 	}
 	t, err := s.a2a.Call(ctx, a2aservice.Call{
 		OrgID:   caller.OrgID,

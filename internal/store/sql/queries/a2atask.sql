@@ -48,7 +48,7 @@ WHERE a2a_tasks.org_id = sqlc.arg(org_id)
   AND (sqlc.arg(agent_id)::bigint = 0 OR a2a_tasks.agent_id = sqlc.arg(agent_id)::bigint)
   AND (sqlc.arg(caller_task_id)::bigint = 0 OR a2a_tasks.caller_task_id = sqlc.arg(caller_task_id)::bigint)
   AND (sqlc.arg(related_task_id)::bigint = 0 OR a2a_tasks.task_id = sqlc.arg(related_task_id)::bigint OR a2a_tasks.caller_task_id = sqlc.arg(related_task_id)::bigint)
-  AND (sqlc.arg(context_id)::text = '' OR a2a_tasks.context_id = NULLIF(sqlc.arg(context_id)::text, '')::uuid)
+  AND (sqlc.arg(context_id)::text = '' OR a2a_tasks.context_id = sqlc.arg(context_id)::text)
   AND (
     NOT sqlc.arg(use_cursor)::bool
     OR (a2a_tasks.created_at, a2a_tasks.id) < (sqlc.arg(cursor_created_at)::timestamptz, sqlc.arg(cursor_id)::uuid)

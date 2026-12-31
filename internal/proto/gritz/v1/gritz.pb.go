@@ -548,12 +548,9 @@ type Task struct {
 	// with an agent config replaces the workspace's. Can't be changed.
 	Features []string `protobuf:"bytes,21,rep,name=features,proto3" json:"features,omitempty"`
 	// The task's A2A context ID: its permanent address for A2A work, a UUID
-	// the server generates when the task is created. It never changes and
-	// never names another task. A gritz task of the org sends work to the
-	// task with it (SendA2AMessage), and so does an outside A2A client through
-	// the endpoint of the task's agent, if the agent is published over A2A
-	// (GetTaskResponse.a2a_card_url). The task's agent reads both in the header of
-	// its first prompt.
+	// the server generates. A gritz task of the org sends work to the task
+	// with it (SendA2AMessage), and so does an outside A2A client of the
+	// task's agent, if the agent is published over A2A.
 	ContextId     string `protobuf:"bytes,22,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1454,11 +1451,8 @@ func (x *GetTaskRequest) GetId() int64 {
 type GetTaskResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Task  *Task                  `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
-	// The URL of the A2A agent card of the task's agent, when the agent is
-	// published over A2A, and empty otherwise. The card has the agent's
-	// endpoint and how to authenticate; an outside A2A client reaches the task
-	// with a message to that endpoint whose contextId is the task's
-	// context_id.
+	// The URL of the A2A card of the task's agent; empty unless the agent is
+	// published over A2A. The driver puts it in the task's first prompt.
 	A2ACardUrl    string `protobuf:"bytes,2,opt,name=a2a_card_url,json=a2aCardUrl,proto3" json:"a2a_card_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3608,17 +3602,15 @@ type SendA2AMessageRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The calling task.
 	TaskId int64 `protobuf:"varint,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	// The agent to send to, to start a new gritz task of it: the calling
-	// task's agent must list it in its a2a_agents. Exactly one of agent_id,
-	// context_id and a2a_task_id says where the message goes.
+	// The agent to start a new gritz task of, which the calling task's agent
+	// must list in its a2a_agents. Not allowed with context_id or a2a_task_id.
 	AgentId int64 `protobuf:"varint,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	// An open A2A task the calling task started, to continue it: an answer to
 	// its question, or more to do. Empty starts a new A2A task.
 	A2ATaskId string `protobuf:"bytes,3,opt,name=a2a_task_id,json=a2aTaskId,proto3" json:"a2a_task_id,omitempty"`
-	// The context ID of the gritz task to send to (Task.context_id), which
-	// starts a new A2A task on it. Any unarchived task of the org but the
-	// calling task itself, of any agent: a2a_agents doesn't limit it. Not
-	// allowed with agent_id. With a2a_task_id, empty or the A2A task's own.
+	// The context ID (Task.context_id) of the gritz task a new A2A task goes
+	// to: any other unarchived task of the org, whatever a2a_agents lists.
+	// With a2a_task_id, empty or the A2A task's own.
 	ContextId     string `protobuf:"bytes,4,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	Text          string `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields

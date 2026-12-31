@@ -14,13 +14,13 @@ import (
 )
 
 // renderHeader renders the task header block: the `# Task {id} · {name}` title
-// plus the workspace and task url lines, the task's A2A context ID, and the
-// URL of its agent's A2A card when a2aCardURL isn't empty. It deliberately omits status
+// plus the workspace, task url, A2A context ID and, when the task's agent is
+// published over A2A, A2A card lines. It deliberately omits status
 // — a task reading this prompt is by definition running, so status is noise (see
 // docs/src/content/docs/proposals/implemented/hybrid-prompt-rendering.md). The
 // returned block has no trailing newline; callers join blocks with blank lines.
 // Nil-safe via the proto getters.
-func renderHeader(task *gritzv1.Task, a2aCardURL string) string {
+func renderHeader(task *gritzv1.Task, a2aCard string) string {
 	var b strings.Builder
 	b.WriteString("# Task " + strconv.FormatInt(task.GetId(), 10) + " · " + task.GetName() + "\n\n")
 	b.WriteString("- Workspace: " + task.GetWorkspace() + "\n")
@@ -28,8 +28,8 @@ func renderHeader(task *gritzv1.Task, a2aCardURL string) string {
 	if id := task.GetContextId(); id != "" {
 		b.WriteString("\n- A2A context ID: " + id + " (this task's permanent address: another task in your org sends work to this task by passing it to gritz:send_a2a_message as context_id)")
 	}
-	if a2aCardURL != "" {
-		b.WriteString("\n- A2A card: " + a2aCardURL + " (a client outside gritz starts from this agent card, and sends work to this task with an A2A message whose contextId is the context ID above)")
+	if a2aCard != "" {
+		b.WriteString("\n- A2A card: " + a2aCard + " (a client outside gritz starts from this agent card, and sends work to this task with an A2A message whose contextId is the context ID above)")
 	}
 	return b.String()
 }
@@ -88,9 +88,8 @@ type Options struct {
 	// needs an extra fetch. The proto getters are nil-safe, so a nil Task renders
 	// zero values rather than panicking.
 	Task *gritzv1.Task
-	// A2ACardURL is the URL of the A2A card of the task's agent, for the
-	// first-run header; empty when the agent isn't published over A2A.
-	A2ACardURL string
+	// A2ACard is the URL of the A2A card of the task's agent, if it has one.
+	A2ACard string
 
 	// Events is the task's event stream, looped once by the shared template loop and
 	// rendered as markdown blocks via the renderEvent func. On a wake it is the

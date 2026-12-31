@@ -705,6 +705,52 @@ func TestA2AErrors(t *testing.T) {
 	assert.Assert(t, cmp.Len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}), 0))
 }
 
+// TestA2ASendMessage_ContextRejected asserts a message with a context ID
+// that isn't an unarchived task of the agent creates nothing, and its error
+// says why. Another org's task is as unknown as an ID no task has.
+func TestA2ASendMessage_ContextRejected(t *testing.T) {
+	t.Parallel()
+	// Arrange - a published agent with an archived task, a task of another
+	// agent of the org, and a task of another org.
+	h := harness.New(t, nil)
+	agent := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
+		Name: "fixer", Workspace: harness.DefaultWorkspace, Runner: harness.DefaultRunner, A2A: true,
+	}})
+	archived := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Archived", AgentId: agent.Id})
+	h.Org.CancelTask(&gritzv1.CancelTaskRequest{Id: archived.ID})
+	h.Org.ArchiveTask(&gritzv1.ArchiveTaskRequest{Id: archived.ID})
+	otherAgents := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Another agent's"})
+	otherOrg := h.Server.CreateOrg()
+	otherOrgs := otherOrg.CreateTask(&gritzv1.CreateTaskRequest{Name: "Another org's"})
+	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
+	tests := []struct {
+		name      string
+		contextID string
+		message   string
+	}{
+		{"unknown", uuid.NewString(), "message.contextId is not a known context"},
+		{"another org's task", otherOrg.GetTask(&gritzv1.GetTaskRequest{Id: otherOrgs.ID}).ContextId, "message.contextId is not a known context"},
+		{"another agent's task", h.Org.GetTask(&gritzv1.GetTaskRequest{Id: otherAgents.ID}).ContextId, "message.contextId is a context of another agent"},
+		{"an archived task", h.Org.GetTask(&gritzv1.GetTaskRequest{Id: archived.ID}).ContextId, "message.contextId is the context of an archived task"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			_, err := a.Client.SendMessage(t.Context(), &a2a.SendMessageRequest{Message: &a2a.Message{
+				ID: "m-1", ContextID: tt.contextID, Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+			}})
+
+			// Assert
+			assert.ErrorIs(t, err, a2a.ErrInvalidParams)
+			assert.ErrorContains(t, err, tt.message)
+		})
+	}
+	got, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{})
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(got.A2ATasks, 0))
+	assert.Assert(t, cmp.Len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}), 1))
+}
+
 // TestA2AUpdateTask has the context's task complete its a2atask, as its
 // agent's update_a2a_task does with the task's token: the client reads it
 // completed, with the agent's message, and it can't change again.

@@ -27,7 +27,7 @@ CREATE TABLE public.a2a_tasks (
     id uuid NOT NULL,
     org_id bigint NOT NULL,
     agent_id bigint NOT NULL,
-    context_id uuid NOT NULL,
+    context_id text NOT NULL,
     task_id bigint NOT NULL,
     state text NOT NULL,
     status_message text DEFAULT ''::text NOT NULL,

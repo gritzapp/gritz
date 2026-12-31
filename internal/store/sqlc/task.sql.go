@@ -140,9 +140,6 @@ type GetTaskByContextIDParams struct {
 	OrgID     int64  `json:"org_id"`
 }
 
-// The org's task with the A2A context ID, archived or not, read without a
-// lock: a task's context ID never changes, so whoever needs the row locked
-// locks it by the ID this returns.
 func (q *Queries) GetTaskByContextID(ctx context.Context, arg GetTaskByContextIDParams) (Task, error) {
 	row := q.db.QueryRow(ctx, getTaskByContextID, arg.ContextID, arg.OrgID)
 	var i Task

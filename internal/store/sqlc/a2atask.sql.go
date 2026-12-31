@@ -175,7 +175,7 @@ WHERE a2a_tasks.org_id = $1
   AND ($3::bigint = 0 OR a2a_tasks.agent_id = $3::bigint)
   AND ($4::bigint = 0 OR a2a_tasks.caller_task_id = $4::bigint)
   AND ($5::bigint = 0 OR a2a_tasks.task_id = $5::bigint OR a2a_tasks.caller_task_id = $5::bigint)
-  AND ($6::text = '' OR a2a_tasks.context_id = NULLIF($6::text, '')::uuid)
+  AND ($6::text = '' OR a2a_tasks.context_id = $6::text)
   AND (
     NOT $7::bool
     OR (a2a_tasks.created_at, a2a_tasks.id) < ($8::timestamptz, $9::uuid)

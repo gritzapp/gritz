@@ -74,11 +74,8 @@ func (s *Store) GetTaskForUpdate(ctx context.Context, tx pgx.Tx, id int64, orgID
 	return toModelTask(row)
 }
 
-// GetTaskByContextID returns the org's task with the A2A context ID,
-// archived or not, read without a lock: the context ID of a task never
-// changes, so a caller that needs the row locked locks it by the returned
-// task's ID and reads it again. It returns pgx.ErrNoRows when the org has no
-// such task. contextID must be a UUID.
+// GetTaskByContextID returns the org's task with the A2A context ID, a UUID,
+// archived or not. It returns pgx.ErrNoRows when the org has none.
 func (s *Store) GetTaskByContextID(ctx context.Context, tx pgx.Tx, orgID int64, contextID string) (*model.Task, error) {
 	row, err := s.q(tx).GetTaskByContextID(ctx, sqlc.GetTaskByContextIDParams{
 		ContextID: contextID,

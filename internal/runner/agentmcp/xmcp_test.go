@@ -380,13 +380,10 @@ func TestListA2AAgents_None(t *testing.T) {
 }
 
 func TestSendA2AMessage(t *testing.T) {
-	// Arrange - the server starts the work on a new task of the agent.
+	// Arrange
 	client := &gritzclient.ClientMock{
 		SendA2AMessageFunc: func(ctx context.Context, req *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
-			return &gritzv1.SendA2AMessageResponse{A2ATask: &gritzv1.A2ATask{
-				Id:        "6f1c0a52-0000-4000-8000-000000000000",
-				ContextId: "0b9d4c1e-0000-4000-8000-000000000000",
-			}}, nil
+			return &gritzv1.SendA2AMessageResponse{A2ATask: &gritzv1.A2ATask{Id: "6f1c0a52-0000-4000-8000-000000000000", ContextId: "c-1"}}, nil
 		},
 	}
 	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
@@ -394,47 +391,18 @@ func TestSendA2AMessage(t *testing.T) {
 	// Act
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name:      "send_a2a_message",
-		Arguments: map[string]any{"agent_id": 7, "message": "Review PR 7."},
+		Arguments: map[string]any{"agent_id": 7, "message": "Review PR 7.", "context_id": "c-1"},
 	})
 
-	// Assert - the result names the a2atask and the context of the task
-	// that has it.
+	// Assert - the result names the a2atask and its context.
 	assert.NilError(t, err)
 	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
 	text := mcptest.CallToolResultText(t, result)
 	assert.Assert(t, cmp.Contains(text, "a2a_task_id: 6f1c0a52-0000-4000-8000-000000000000"))
-	assert.Assert(t, cmp.Contains(text, "context_id: 0b9d4c1e-0000-4000-8000-000000000000"))
+	assert.Assert(t, cmp.Contains(text, "context_id: c-1"))
 	assert.DeepEqual(t,
 		testx.At(t, client.SendA2AMessageCalls(), 0).SendA2AMessageRequest,
-		&gritzv1.SendA2AMessageRequest{TaskId: 123, AgentId: 7, Text: "Review PR 7."},
-		protocmp.Transform(),
-	)
-}
-
-func TestSendA2AMessage_ContextID(t *testing.T) {
-	// Arrange
-	client := &gritzclient.ClientMock{
-		SendA2AMessageFunc: func(ctx context.Context, req *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
-			return &gritzv1.SendA2AMessageResponse{A2ATask: &gritzv1.A2ATask{
-				Id:        "6f1c0a52-0000-4000-8000-000000000000",
-				ContextId: "0b9d4c1e-0000-4000-8000-000000000000",
-			}}, nil
-		},
-	}
-	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
-
-	// Act - a message to a task, by its context ID alone.
-	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
-		Name:      "send_a2a_message",
-		Arguments: map[string]any{"context_id": "0b9d4c1e-0000-4000-8000-000000000000", "message": "Review PR 7."},
-	})
-
-	// Assert - the request carries the context ID and no agent.
-	assert.NilError(t, err)
-	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
-	assert.DeepEqual(t,
-		testx.At(t, client.SendA2AMessageCalls(), 0).SendA2AMessageRequest,
-		&gritzv1.SendA2AMessageRequest{TaskId: 123, ContextId: "0b9d4c1e-0000-4000-8000-000000000000", Text: "Review PR 7."},
+		&gritzv1.SendA2AMessageRequest{TaskId: 123, AgentId: 7, ContextId: "c-1", Text: "Review PR 7."},
 		protocmp.Transform(),
 	)
 }

@@ -62,9 +62,6 @@ LIMIT $1;
 DELETE FROM tasks WHERE id = $1 AND org_id = $2;
 
 -- name: GetTaskByContextID :one
--- The org's task with the A2A context ID, archived or not, read without a
--- lock: a task's context ID never changes, so whoever needs the row locked
--- locks it by the ID this returns.
 SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features, context_id
 FROM tasks
 WHERE context_id = $1 AND org_id = $2;

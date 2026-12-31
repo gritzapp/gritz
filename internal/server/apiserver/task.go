@@ -132,8 +132,8 @@ func (s *Server) GetTask(ctx context.Context, req *gritzv1.GetTaskRequest) (*gri
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot read task"))
 	}
 	resp := &gritzv1.GetTaskResponse{Task: protoconv.TaskToProto(task, s.baseURL)}
-	// Only an archived task's agent can be deleted, and it is published
-	// nowhere.
+	// The card of the task's agent, for the task's prompt. Only an archived
+	// task's agent can be deleted.
 	agent, err := s.store.GetAgent(ctx, nil, caller.OrgID, task.AgentID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

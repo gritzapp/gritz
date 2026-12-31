@@ -129,12 +129,12 @@ func TestRenderGolden(t *testing.T) {
 			// The task's agent is published over A2A: the header has its card.
 			name: "first run renders the task brief with a workspace prompt",
 			opts: Options{
-				Task:       task,
-				A2ACardURL: "https://gritz.dev/a2a/12/7/.well-known/agent-card.json",
-				Events:     briefEvents,
-				Links:      briefLinks,
-				LinkKinds:  briefLinkKinds,
-				Prompt:     "Custom workspace instructions.",
+				Task:      task,
+				A2ACard:   "https://gritz.dev/a2a/12/7/.well-known/agent-card.json",
+				Events:    briefEvents,
+				Links:     briefLinks,
+				LinkKinds: briefLinkKinds,
+				Prompt:    "Custom workspace instructions.",
 			},
 			golden: "prompt-first-run-brief-workspace.golden",
 		},

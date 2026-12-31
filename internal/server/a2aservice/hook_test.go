@@ -83,12 +83,10 @@ func TestStopCheck(t *testing.T) {
 			a.ID = uuid.New()
 			a.OrgID = org.OrgID
 			a.AgentID = prev.AgentID
-			a.ContextID = prev.ContextID
+			a.ContextID = "c-1"
 			a.TaskID = prev.ID
 			if tt.otherTask {
-				other := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: prev.AgentID})
-				a.ContextID = other.ContextID
-				a.TaskID = other.ID
+				a.TaskID = teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: prev.AgentID}).ID
 			}
 			if tt.resume {
 				a.Resume()
@@ -142,11 +140,11 @@ func TestStopCheck_Lapsed(t *testing.T) {
 	task := prev.Clone()
 	task.Status = model.TaskStatusCompleted
 	unreported := &model.A2ATask{
-		ID: uuid.New(), OrgID: org.OrgID, AgentID: prev.AgentID, ContextID: prev.ContextID, TaskID: prev.ID,
+		ID: uuid.New(), OrgID: org.OrgID, AgentID: prev.AgentID, ContextID: "c-1", TaskID: prev.ID,
 		State: model.A2ATaskStateWorking,
 	}
 	waiting := &model.A2ATask{
-		ID: uuid.New(), OrgID: org.OrgID, AgentID: prev.AgentID, ContextID: prev.ContextID, TaskID: prev.ID,
+		ID: uuid.New(), OrgID: org.OrgID, AgentID: prev.AgentID, ContextID: "c-2", TaskID: prev.ID,
 		State: model.A2ATaskStateWorking, StatusMessage: "Waiting for CI.", WaitingRun: 3,
 	}
 	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, unreported))
