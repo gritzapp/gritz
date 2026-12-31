@@ -183,15 +183,20 @@ func TestA2ASendMessage(t *testing.T) {
 	assert.NilError(t, err)
 	got, ok := res.(*a2a.Task)
 	assert.Assert(t, ok, "result: %#v", res)
-	assert.DeepEqual(t,
-		got,
-		&a2a.Task{ID: got.ID, ContextID: "c-1", Status: a2a.TaskStatus{State: a2a.TaskStateWorking}},
-		cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"),
-	)
-	assert.Assert(t, got.Status.Timestamp != nil)
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
 	task := tasks[0].Id
+	assert.DeepEqual(t,
+		got,
+		&a2a.Task{
+			ID:        got.ID,
+			ContextID: "c-1",
+			Status:    a2a.TaskStatus{State: a2a.TaskStateWorking},
+			Metadata:  map[string]any{"gritz_task_url": model.TaskURL(h.Server.URL, task, h.Org.ID)},
+		},
+		cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"),
+	)
+	assert.Assert(t, got.Status.Timestamp != nil)
 	assert.Equal(t, tasks[0].AgentId, agent.Id)
 	assert.Equal(t, tasks[0].Status, gritzv1.TaskStatus_PENDING)
 	assert.Assert(t, cmp.Len(h.Org.ListLinks(&gritzv1.ListLinksRequest{TaskId: task}), 0))
@@ -467,7 +472,12 @@ func TestA2ACancelTask(t *testing.T) {
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
 		got,
-		&a2a.Task{ID: created.ID, ContextID: "c-1", Status: a2a.TaskStatus{State: a2a.TaskStateCanceled}},
+		&a2a.Task{
+			ID:        created.ID,
+			ContextID: "c-1",
+			Status:    a2a.TaskStatus{State: a2a.TaskStateCanceled},
+			Metadata:  map[string]any{"gritz_task_url": model.TaskURL(h.Server.URL, tasks[0].Id, h.Org.ID)},
+		},
 		cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"),
 	)
 	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: tasks[0].Id}).Status, gritzv1.TaskStatus_COMPLETED)
@@ -765,16 +775,21 @@ func TestA2AUpdateTask(t *testing.T) {
 	assert.Assert(t, got.Status.Message != nil)
 	assert.DeepEqual(t,
 		got,
-		&a2a.Task{ID: created.ID, ContextID: "c-1", Status: a2a.TaskStatus{
-			State: a2a.TaskStateCompleted,
-			Message: &a2a.Message{
-				ID:        got.Status.Message.ID,
-				ContextID: "c-1",
-				TaskID:    created.ID,
-				Role:      a2a.MessageRoleAgent,
-				Parts:     a2a.ContentParts{a2a.NewTextPart("Fixed in PR #42.")},
+		&a2a.Task{
+			ID:        created.ID,
+			ContextID: "c-1",
+			Status: a2a.TaskStatus{
+				State: a2a.TaskStateCompleted,
+				Message: &a2a.Message{
+					ID:        got.Status.Message.ID,
+					ContextID: "c-1",
+					TaskID:    created.ID,
+					Role:      a2a.MessageRoleAgent,
+					Parts:     a2a.ContentParts{a2a.NewTextPart("Fixed in PR #42.")},
+				},
 			},
-		}},
+			Metadata: map[string]any{"gritz_task_url": model.TaskURL(h.Server.URL, tasks[0].Id, h.Org.ID)},
+		},
 		cmpopts.IgnoreFields(a2a.TaskStatus{}, "Timestamp"),
 	)
 
