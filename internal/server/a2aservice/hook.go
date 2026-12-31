@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/gritzapp/gritz/internal/model"
+	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 )
 
@@ -81,10 +82,32 @@ func (s *Service) fail(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask
 	if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
 		return fmt.Errorf("fail a2a task %s: %w", t.ID, err)
 	}
-	if err := s.failed(ctx, tx, t); err != nil {
+	// The event doesn't wake the task: the agent reads it if the task runs
+	// again.
+	if err := s.store.CreateEvent(ctx, tx.SQL(), &model.Event{
+		TaskID: t.TaskID,
+		OrgID:  t.OrgID,
+		Payload: &model.ExternalPayload{
+			Source:      Source,
+			EventType:   EventTypeFailed,
+			Description: "A2A task failed",
+			Data:        t.StatusMessage,
+			Details:     t.ReportDetails(),
+		},
+	}); err != nil {
 		return fmt.Errorf("record a2a task %s: %w", t.ID, err)
 	}
-	return s.tellCaller(ctx, tx, t, false)
+	if t.CallerTaskID != 0 {
+		if err := s.jobs.DeliverTx(ctx, tx.SQL(), jobqueue.DeliverArgs{
+			OrgID:  t.OrgID,
+			TaskID: t.CallerTaskID,
+			Event:  statusEvent(t),
+			Wake:   true,
+		}); err != nil {
+			return fmt.Errorf("deliver failure of a2a task %s to task %d: %w", t.ID, t.CallerTaskID, err)
+		}
+	}
+	return nil
 }
 
 // stopCheck checks the a2atasks of task, whose run at task.Version just

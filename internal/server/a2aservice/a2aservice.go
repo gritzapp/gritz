@@ -29,8 +29,10 @@
 // # Telling the caller
 //
 // What a caller is told is never written by the transaction that changed the
-// a2atask. That transaction enqueues a delivery job with the whole entry
-// (tellCaller), and the job writes it under the caller's row alone.
+// a2atask. That transaction enqueues a delivery job with the whole entry,
+// and the job writes it under the caller's row alone. Every write that makes
+// a caller's a2atask input-required or terminal enqueues one next to the
+// write, unless the caller made the change itself.
 //
 // # Locks
 //
@@ -62,12 +64,10 @@
 package a2aservice
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"regexp"
 
-	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
 	"github.com/gritzapp/gritz/internal/store"
@@ -145,20 +145,3 @@ func New(params Params) *Service {
 }
 
 var _ taskservice.Hook = (*Service)(nil)
-
-// failed writes the server's failing of t to its responsible task, as an
-// a2a failed event, in the transaction that fails it. The event doesn't wake
-// the task: the agent reads it if the task runs again.
-func (s *Service) failed(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask) error {
-	return s.store.CreateEvent(ctx, tx.SQL(), &model.Event{
-		TaskID: t.TaskID,
-		OrgID:  t.OrgID,
-		Payload: &model.ExternalPayload{
-			Source:      Source,
-			EventType:   EventTypeFailed,
-			Description: "A2A task failed",
-			Data:        t.StatusMessage,
-			Details:     t.ReportDetails(),
-		},
-	})
-}
