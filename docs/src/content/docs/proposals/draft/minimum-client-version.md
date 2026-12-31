@@ -155,10 +155,9 @@ is applied to the routes gritz binaries call:
 
 - **Connect API**: a Connect interceptor, `compat.ServerInterceptor()`,
   installed in `server.Handler` next to `RequestContextInterceptor`, calls
-  `Check` and maps its error to `FailedPrecondition` with the `ClientTooOld`
-  detail (or `InvalidArgument` for a malformed header). Being an interceptor,
-  it answers in the Connect protocol, so every Connect client decodes the
-  error properly.
+  `Check` and returns its error as a plain `FailedPrecondition`. Being an
+  interceptor, it answers in the Connect protocol, so every Connect client
+  reads the message.
 - **`/events`** and the **shell driver and attach legs**: their handlers call
   `Check` directly, before the SSE stream or WebSocket upgrade starts, and
   answer `400` (see The error). Rejecting before the upgrade is what lets a
@@ -195,80 +194,36 @@ stream is stricter; see below.)
 
 ### The error
 
-The server rejects with Connect code **`FailedPrecondition`** and a
-`gritz.v1.ClientTooOld` error detail:
-
-```proto
-// ClientTooOld is the detail of the FailedPrecondition error the server
-// returns to a client whose Gritz-Compat number is below the minimum for its
-// component.
-message ClientTooOld {
-  // The Gritz-Compat value the client sent, e.g. "cli/2".
-  string client_compat = 1;
-  // The oldest value the server accepts for that component, e.g. "cli/3".
-  string min_compat = 2;
-  // The server's version.String(), e.g. "v5.7.0".
-  string server_version = 3;
-}
-```
-
-The message reads, for example:
+A rejection is just an error message. It carries no error detail, response
+header or anything else a client could detect, and no client reacts to it
+specially. The message says what to do:
 
 ```
-this gritz client (cli/2) is too old for the server at https://gritz.dev (v5.7.0, requires cli/3): upgrade gritz to v5.7.0 or later
+this gritz client (cli/2) is too old for the server (v5.7.0, requires cli/3): upgrade gritz
 ```
 
-The server's own version is always a safe upgrade target, so the server needs
-no table mapping compat numbers to releases. On the plain-HTTP routes the
-handler answers `400 Bad Request` with the same message as `text/plain` and a
-`Gritz-Min-Compat: cli/3` response header, which is what Go clients detect.
+The Connect API returns it as a `FailedPrecondition`; `/events` and the shell
+legs answer `400 Bad Request` with the same text as the body. A malformed
+header gets the same treatment, with a message naming the bad value; only a
+broken gritz client can send one.
 
 `FailedPrecondition` rather than `Unimplemented` or a custom code: the request
 is well-formed but the system is not in a state to serve it, and the client
-must change something (its binary) before retrying. `gritzclient`'s retry
-interceptor already retries only `Unavailable`, so the rejection is never
-retried.
+must change something (its binary) before retrying. The server's own version
+is always a safe upgrade target, so it needs no table mapping compat numbers
+to releases.
 
-### How each client surfaces it
+### How clients surface it
 
-`gritzclient` turns the rejection into a typed error in one place: a client
-interceptor (and the `NotificationClient`, on a `400` carrying
-`Gritz-Min-Compat`) returns `*compat.TooOldError`, which wraps the detail
-and whose `Error()` is the message above. Callers test for it with
-`errors.AsType[*compat.TooOldError]`.
-
-- **CLI** (`gritz task`, `logs`, `shell`, `login`, `workspaces`): the error
-  propagates to `main`, which prints the message instead of the generic
-  `ERROR: <err>` and adds how to upgrade, then exits 1:
-
-  ```
-  ERROR: this gritz client (cli/2) is too old for the server at https://gritz.dev (v5.7.0, requires cli/3): upgrade gritz to v5.7.0 or later
-  To upgrade: curl -fsSL https://docs.gritz.dev/install.sh | sh   (or: mise upgrade github:gritzapp/gritz)
-  ```
-
-- **`gritz mcp`**: no special handling; it is a `cli` client. Its tool calls
-  return the upgrade error like any other failed call. Its `--channel` stream
-  stops, because `NotificationClient.Run` returns `TooOldError` instead of
-  retrying, and the error is logged.
-- **`gritz notify`**: `NotificationClient.Run` returns `TooOldError` instead
-  of backing off and retrying; `gritz notify` emits one system notification
-  with the message and exits 1.
-- **Runner**: a too-old runner can't do anything useful, so it stops. The
-  runner passes `gritzclient` an `OnTooOld func(error)` that cancels its root
-  context with the error as the cause; `gritz runner` logs it at error level
-  and exits 1. This covers both a rejection at startup (`RegisterWorkspaces`)
-  and one mid-flight, when the server is deployed under a running runner. The
-  container's restart policy restarts it into the same rejection, with the
-  message in each attempt's log, until it is redeployed. It does not tear down
-  sandboxes on the way out: a newer runner adopts them as today.
-- **Driver**: the runner normally catches a too-old driver on the `Run` stream
-  before the run starts (below). If the server rejects a driver anyway, when
-  it ships logs or submits events, the driver can't upgrade itself and can't
-  report the error to the server, so it ends the run with the error and
-  reports it to the runner over the `Run` stream like any other run failure;
-  the runner submits that to the server, which shows it on the task as a
-  failed run. The message tells the user to reset the task's sandbox, which
-  replaces the driver.
+Clients surface the rejection the way they surface any other server error.
+The CLI prints it and exits 1, `gritz mcp` returns it from the tool call, and
+the runner and `gritz notify` log it and keep retrying, so a runner left
+behind a deploy logs the message until it is redeployed. The driver treats a
+rejected call like any other failed call; a too-old driver is caught on the
+`Run` stream before its run starts (below). The one client change is that
+`NotificationClient` includes the response body in its error, where today it
+reports only `unexpected status: 400`, so the `/events` rejection's message
+reaches the log.
 
 ### Relation to #1927: the `Run` stream
 
@@ -279,9 +234,9 @@ compat strings, parsed by the same code as the header:
 - `Hello` gains `string compat` (e.g. `driver/3`) and `string version` (the
   driver's `version.String()`, for the error message). The runner checks the
   number against its own `driver` minimum. A driver below it fails the run
-  before it starts, with "this sandbox's driver (v5.4.0, driver/2) is too old
-  for this runner (requires driver/3): reset the task's sandbox", instead of
-  the run failing on its first log shipment.
+  before it starts, with an ordinary error: "this sandbox's driver (v5.4.0,
+  driver/2) is too old for this runner (requires driver/3): reset the task's
+  sandbox", instead of the run failing on its first log shipment.
 - `RunRequest`'s first message (the one carrying `spec`) gains
   `string compat` (e.g. `runner/3`). The driver checks it against its own
   `runner` minimum and rejects a runner below it with `FailedPrecondition`,
@@ -342,33 +297,22 @@ func Parse(s string) (Compat, error)
 // String returns "<component>/<number>".
 func (c Compat) String() string
 
-// Check returns a *TooOldError when c is below its component's minimum.
+// Check returns an error when c is below its component's minimum.
 func (c Compat) Check() error
 
 // Header is the request header carrying the client's Compat.
 const Header = "Gritz-Compat"
 
-// MinHeader is the response header a plain-HTTP rejection carries, holding
-// the minimum Compat for the client's component.
-const MinHeader = "Gritz-Min-Compat"
-
-// TooOldError reports that the server rejected this client's compat number.
-type TooOldError struct{ Detail *gritzv1.ClientTooOld; Server string }
-
-// Error returns the upgrade message.
-func (e *TooOldError) Error() string
-
 // UserAgent returns the User-Agent for c, e.g. "gritz/v5.6.0 (cli)".
 func UserAgent(c Component) string
 
-// Check applies the server's rule to a request's headers: it returns a
-// *TooOldError for a Gritz-Compat below its component's minimum, an error for
-// a malformed header, and nil otherwise, including for a request without the
-// header.
+// Check applies the server's rule to a request's headers: it returns an
+// error for a Gritz-Compat below its component's minimum or a malformed
+// header, and nil otherwise, including for a request without the header.
 func Check(h http.Header) error
 
-// ServerInterceptor rejects Connect requests that fail Check, with
-// FailedPrecondition and the ClientTooOld detail, or InvalidArgument.
+// ServerInterceptor rejects Connect requests that fail Check with a
+// FailedPrecondition carrying Check's message.
 func ServerInterceptor() connect.Interceptor
 ```
 
@@ -380,8 +324,6 @@ type Options struct {
 	// ...
 	// Component names the client in Gritz-Compat and the User-Agent. // new
 	Component compat.Component
-	// OnTooOld is called with every TooOldError the client returns. // new
-	OnTooOld func(error)
 }
 
 // NotificationClientOptions configures the notification stream.
@@ -393,6 +335,9 @@ type NotificationClientOptions struct {
 
 // Transport sets the auth, client-id and compat headers on every request.
 type Transport struct{ ... } // renamed from AuthTransport; Source may be nil
+
+// Run's error on a non-200 response now includes the response body. // changed
+func (c *NotificationClient) Run(ctx context.Context) error
 ```
 
 ```proto
@@ -415,10 +360,8 @@ message RunRequest {
 **How it fits:** `server.Handler` installs `compat.ServerInterceptor()` on the
 Connect handler; the `/events` and shell leg handlers call `compat.Check` and
 answer `400` when it fails. Every `gritzclient.New` and
-`NewNotificationClient` call site passes its `Component`; `gritzclient` sets
-the headers and maps rejections to `*compat.TooOldError`. `cmd/gritz/main.go`
-prints it with upgrade instructions; `gritz runner` passes an `OnTooOld` that
-cancels its context. On the `Run` stream, the runner parses `Hello.compat`
+`NewNotificationClient` call site passes its `Component`, and `gritzclient`
+sets the headers. On the `Run` stream, the runner parses `Hello.compat`
 and the driver parses the first `RunRequest.compat` with `compat.Parse`, and
 both call `Compat.Check`.
 
@@ -451,8 +394,7 @@ is to make it additive first, which is a code decision reviewed in a PR.
 
 1. **`compat` package and server check** — Delivers: `internal/compat` with
    `Component`, `Levels` (every component at `{Current: 1, Min: 1}`),
-   `Compat`, `Parse`, the header names, `ClientTooOld` in `gritz.proto`,
-   `Check`, and `ServerInterceptor` installed in `server.Handler`, with the
+   `Compat`, `Parse`, the header name, `Check`, and `ServerInterceptor` installed in `server.Handler`, with the
    `/events` and shell leg handlers calling `Check`. No client sends the
    header yet, so nothing is rejected yet. Depends on: nothing.
    Verifiable by: two tests against a test server, each sending an outdated
@@ -463,25 +405,20 @@ is to make it additive first, which is a code decision reviewed in a PR.
    `Component`, setting `Gritz-Compat` and `User-Agent`; every call site
    passes its component (`cli` for the CLI, `gritz mcp` and `gritz notify`;
    `runner`; `driver` for the driver and the in-sandbox tools); the server
-   logs the `User-Agent` on requests it rejects. Depends on: (1). Verifiable
-   by: the existing suite and a manual check.
-3. **Clients surface the rejection** — Delivers: `TooOldError` mapping in
-   `gritzclient` and `NotificationClient`; the CLI's upgrade message in
-   `main`; `NotificationClient.Run` returning instead of retrying, which
-   stops `gritz notify` and `gritz mcp`'s `--channel` stream; the runner's `OnTooOld` exit. Depends on: (2). Verifiable by: the
-   existing suite and a manual check against the dev stack with a raised
-   minimum.
-4. **`Run` stream compat (#1927)** — Delivers: `compat` and `version` in
+   logs the `User-Agent` on requests it rejects; `NotificationClient`
+   includes the response body in its error. Depends on: (1). Verifiable by:
+   the existing suite and a manual check.
+3. **`Run` stream compat (#1927)** — Delivers: `compat` and `version` in
    `Hello`, `compat` in the first `RunRequest`; the driver rejecting a runner
    below its `runner` minimum, and the runner failing a run whose driver is
    below its `driver` minimum, or sends no `compat`, with the reset message.
    When this ships, every existing sandbox fails its next run and needs a
    reset. Depends on: (1). Verifiable by: the existing suite and a manual
    check.
-5. **Docs** — Delivers: the upgrade error in `using/cli`,
-   `operators/runner` (what a rejected runner logs and does) and the reset
-   message for a too-old sandbox driver, and the bump rule in `CLAUDE.md`.
-   Depends on: (3), (4). Verifiable by: `pnpm build` in `docs/`.
+4. **Docs** — Delivers: the too-old error and what to do about it in
+   `using/cli`, in `operators/runner` (a rejected runner logs it and keeps
+   retrying until redeployed), and the reset message for a too-old sandbox
+   driver; the bump rule in `CLAUDE.md`. Depends on: (2), (3). Verifiable by: `pnpm build` in `docs/`.
 
 ## Trade-offs
 
@@ -531,6 +468,4 @@ policy in every client instead of one server interceptor.
 
 ## Open Questions
 
-- **A dedicated `gritz upgrade` command** would make the CLI's message one
-  command instead of two alternatives. Out of scope here, but it would change
-  the message.
+None.
