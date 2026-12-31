@@ -183,7 +183,7 @@ route, but only connect-go sends that `User-Agent`, so in practice it catches
 old binaries on their Connect calls. Their header-less `/events` and shell
 requests carry other agents and pass (see Open Questions).
 
-A malformed header (not a positive integer) is rejected as `InvalidArgument`.
+A malformed header (not a decimal integer) is rejected as `InvalidArgument`.
 
 ### The error
 
@@ -398,34 +398,33 @@ is to make it additive first, which is a code decision reviewed in a PR.
    `gritz.proto`, `Check`, and `ServerInterceptor` installed in
    `server.Handler`, with the `/events` and shell leg handlers calling
    `Check`. Header-less requests all pass (the `connect-go/` rule comes in
-   slice 4), so nothing is rejected yet. Depends on: nothing. Verifiable by:
-   one table test on `Check` (a low, an equal, a missing and a malformed
-   header); the existing suite stays green.
+   slice 4), so no gritz client is rejected yet. Depends on: nothing.
+   Verifiable by: two tests against a test server, each sending an outdated
+   `Gritz-API-Level` (`0`, below `MinAPILevel = 1`): a request to `/events`
+   is rejected with `400`, and a `Ping` call is rejected with
+   `FailedPrecondition`. These are the proposal's only new tests.
 2. **Go clients send the headers** — Delivers: `gritzclient.Transport` with
    `Component`, setting `Gritz-API-Level` and `User-Agent`; every call site
    (CLI, `gritz mcp`, `gritz notify`, runner, driver, in-sandbox tools) passes
    its component; the server logs the `User-Agent` on requests it rejects.
-   Depends on: (1). Verifiable by: the existing suite, and a manual check of
-   the headers against the dev stack.
+   Depends on: (1). Verifiable by: the existing suite and a manual check.
 3. **Clients surface the rejection** — Delivers: `TooOldError` mapping in
    `gritzclient` and `NotificationClient`; the CLI's upgrade message in
    `main`; `gritz notify` and `gritz mcp`'s stream stopping instead of
-   retrying; the runner's `OnTooOld` exit. Depends on: (2). Verifiable by: one
-   e2e test that a client below the server's minimum gets a `TooOldError`;
-   the per-command handling is checked manually against the dev stack with a
-   raised `MinAPILevel`.
+   retrying; the runner's `OnTooOld` exit. Depends on: (2). Verifiable by: the
+   existing suite and a manual check against the dev stack with a raised
+   `MinAPILevel`.
 4. **Reject header-less gritz binaries** — Delivers: the `connect-go/` rule
    in `Check`, treating header-less gritz binaries as level 0. Ships one
    release after (2), so the deployed runners and the CLI people use already
-   send the header. Depends on: (2). Verifiable by: new rows in `Check`'s
-   table test, a header-less request with and without a `connect-go/`
-   `User-Agent`.
+   send the header. Depends on: (2). Verifiable by: the existing suite and a
+   manual check.
 5. **`Run` stream levels (#1927)** — Delivers: `DriverLevel` and
    `MinDriverLevel`; `driver_level` in the first `RunRequest` and in `Hello`,
    plus `api_level` and `version` in `Hello`; the driver rejecting an old
    runner and the runner failing a run whose driver is too old with the reset
-   message. Depends on: (1). Verifiable by: one test that a run whose driver
-   reports a too-old level fails with the reset message.
+   message. Depends on: (1). Verifiable by: the existing suite and a manual
+   check.
 6. **Docs** — Delivers: the upgrade error in `using/cli` and
    `operators/runner` (what a rejected runner logs and does), and the bump
    rule in `CLAUDE.md`. Depends on: (3), (5). Verifiable by: `pnpm build` in
