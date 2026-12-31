@@ -52,18 +52,21 @@ gritz tasks get auto-archived.
      back-and-forth is faster done together than round-tripped through a task.
    When in doubt, prefer delegating; commit directly only when one of these clearly
    applies (or the user asks).
-5. **Review everything that comes back.** Read the proposals and PRs the tasks produce.
-   Check them against what was asked, surface stale assumptions, gaps, and risks. During
-   execution, also confirm each layer is thin, self-contained, and stays inside its slice.
+5. **Critique everything that comes back.** Your value is an independent read of the
+   proposals and PRs the tasks produce, not a check that they followed your instructions. If
+   you wrote the solution into the task, you're only reviewing yourself. Judge whether the
+   approach is right and whether it's bigger than the problem, and surface stale assumptions,
+   gaps, and risks. During execution, also confirm each layer is thin, self-contained, and
+   stays inside its slice.
 6. **Talk to the human before giving feedback.** When you find issues in a task's
    proposal or PR, do **not** post feedback right away. Surface what you found to the
    user first and discuss it — they may disagree, have context you don't, or want to
    redirect. Only after you've aligned do you write the feedback.
 7. **Relay feedback to the task; don't fix it yourself.** Once aligned with the human, post
    a comment on the PR (`mcp__meta__Github__add_issue_comment` with the PR number) and tag
-   the author (e.g. `@icholy-bot` for bot-generated PRs). Be specific and actionable. The
-   event system wakes the task to address it (see [Relaying feedback to the
-   task](#relaying-feedback-to-the-task)). Editing the PR branch yourself is a last resort —
+   the author (e.g. `@icholy-bot` for bot-generated PRs). Say what's wrong and why, and
+   leave the fix to the task. The event system wakes the task to address it (see [Relaying
+   feedback to the task](#relaying-feedback-to-the-task)). Editing the PR branch yourself is a last resort —
    a trivial mechanical fixup a round trip isn't worth, or when the user asks.
 
 ## The board
@@ -184,8 +187,8 @@ settled, skip to [Executing a settled plan](#executing-a-settled-plan).
    have since changed.
 5. **Discuss with the human** — Bring the issues you found to the user before acting on
    them. Align on what actually needs to change. Don't post feedback to the PR until then.
-6. **Request changes** — Once aligned, comment on the PR tagging the author with concrete
-   change requests. Iterate until it's right.
+6. **Request changes** — Once aligned, comment on the PR tagging the author with the
+   problems to fix. Iterate until it's right.
 7. **Track** — Keep the board current and the user oriented: which efforts are running, what
    landed, what's blocked, and what the next pull should be.
 
@@ -304,8 +307,9 @@ The loop:
 
 1. **Align with the user first** (core rule 6) — don't post until you've agreed on the change.
 2. **Post it on the PR**, tagging the author (`@icholy-bot`), as a review comment or
-   `mcp__meta__Github__add_issue_comment`. Be specific and actionable — name the files and the
-   exact signature/behavior you want, and point at symbols instead of pasting code.
+   `mcp__meta__Github__add_issue_comment`. Describe the problem and why it matters, pointing at
+   the code it's about, and let the task work out the fix. Spell out a signature or a design
+   only when the user asked for that one. Post what was agreed and nothing extra.
 3. **Wait for the wake**, then **re-review** the updated PR. The layer stays in *In review*
    until it merges; don't advance to the next layer until then.
 
@@ -439,14 +443,21 @@ context on the sweep.
 
 Lean beats exhaustive. The agent has the repo, the skills, and the merged artifacts — a
 short, pointed instruction outperforms a wall of pasted context. Aim for the smallest
-instruction that uniquely determines the right outcome.
+instruction that makes the problem and the wanted outcome clear.
 
+- **Give the problem, not the solution.** Say what's wrong or what's needed, why, and what
+  the user has decided. Leave the design to the agent: types, signatures, helpers, error
+  handling, message wording. That's what gives you something real to critique when it comes
+  back (core rule 5).
+- **Don't add constraints of your own.** Every requirement in an instruction or a PR comment
+  comes from the user, the plan, or `CLAUDE.md`. If you think another one is needed, raise it
+  with the user first.
 - **Reference in-repo artifacts; don't paste them.** Proposals, issues, and code are in
   the repo the agent has cloned. Point at the file (e.g. "implement
   `docs/src/content/docs/proposals/draft/foo.md`") instead of copying its contents
   into the instruction — a pasted copy only drifts from the source of truth and
   bloats the task.
-- **State decisions, not derivations.** Include the choices already made, the scope
+- **State decisions, not derivations.** Include the choices the user already made, the scope
   boundaries (especially what is **out of scope** — "do NOT add X"), and any non-obvious
   gotcha. Leave the rediscoverable details (file paths, type names, exact code) to the
   agent.
@@ -466,6 +477,12 @@ instruction](#writing-a-layers-task-instruction).
 
 ## Reviewing proposals and PRs
 
+- Start from the problem, not from the instruction you gave: is this the right way to solve
+  it, and would a much smaller change do? Matching the instruction, or the proposal, doesn't
+  make a PR right.
+- Look for what's over-built: values passed along only for a message, handling for cases that
+  don't happen, parameters threaded through layers for one caller, tests nobody needs.
+- Say what you'd push back on. If you find nothing, say so, but only after looking.
 - Check the riskiest / load-bearing assumptions first — the ones that, if wrong, collapse
   the whole approach.
 - Watch for stale facts: versions, API shapes, or decisions that changed after the task
