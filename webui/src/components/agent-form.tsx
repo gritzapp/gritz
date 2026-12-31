@@ -369,6 +369,22 @@ export function AgentForm({
                 />
               </div>
 
+              <div className="space-y-2">
+                <Label htmlFor="agent-description">Description</Label>
+                <Textarea
+                  id="agent-description"
+                  rows={2}
+                  placeholder="What this agent does, for the agents and A2A clients that hand it work."
+                  value={values.description}
+                  onChange={(e) => setValues({ ...values, description: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Optional. Tasks of agents that can send this agent work over A2A choose it by
+                  this. If the agent is published over A2A, this is also the description on its
+                  agent card, which anyone with the card URL can read without signing in.
+                </p>
+              </div>
+
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <FieldLabel

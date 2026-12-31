@@ -9,12 +9,19 @@ import (
 )
 
 // card returns the card of the agent, published in orgID. Only the URLs and
-// the agent's name vary.
+// the agent's name and description vary. The agent's description describes
+// both the card and its skill; an agent without one gets generic texts, and
+// never its prompt, which the card would publish.
 func (s *Server) card(orgID int64, agent *model.Agent) *a2a.AgentCard {
 	base := s.cfg.BaseURL
+	description := "A gritz agent. Each message is delivered to a coding agent running in a sandbox; poll GetTask for the outcome."
+	skill := "Hand a unit of work to a gritz agent."
+	if agent.Description != "" {
+		description, skill = agent.Description, agent.Description
+	}
 	card := &a2a.AgentCard{
 		Name:        agent.Name,
-		Description: "A gritz agent. Each message is delivered to a coding agent running in a sandbox; poll GetTask for the outcome.",
+		Description: description,
 		Version:     version.String(),
 		SupportedInterfaces: []*a2a.AgentInterface{{
 			URL:             fmt.Sprintf("%s/a2a/%d/%d", base, orgID, agent.ID),
@@ -26,7 +33,7 @@ func (s *Server) card(orgID int64, agent *model.Agent) *a2a.AgentCard {
 		Skills: []a2a.AgentSkill{{
 			ID:          "task",
 			Name:        agent.Name,
-			Description: "Hand a unit of work to a gritz agent.",
+			Description: skill,
 			Tags:        []string{"gritz"},
 		}},
 		SecuritySchemes: a2a.NamedSecuritySchemes{

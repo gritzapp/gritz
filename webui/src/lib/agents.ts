@@ -119,6 +119,7 @@ export function agentMonogram(agent: Pick<Agent, 'name' | 'monogramHue' | 'monog
 // Select value (see autoArchiveSelectValue).
 export interface AgentFormValues {
   name: string
+  description: string
   runner: string
   workspace: string
   prompt: string
@@ -143,6 +144,7 @@ export interface AgentFormValues {
 export function emptyAgentValues(): AgentFormValues {
   return {
     name: '',
+    description: '',
     runner: '',
     workspace: '',
     prompt: '',
@@ -193,6 +195,7 @@ export const emptyLinkKind: LinkKindDraft = {
 export function agentFormValues(agent: Agent): AgentFormValues {
   return {
     name: agent.name,
+    description: agent.description,
     runner: agent.runner,
     workspace: agent.workspace,
     prompt: agent.prompt,
@@ -278,6 +281,7 @@ export function buildAgent(values: AgentFormValues, id: bigint): Agent {
   return create(AgentSchema, {
     id,
     name: values.name.trim(),
+    description: values.description.trim(),
     runner: values.runner,
     workspace: values.workspace,
     prompt: values.prompt,

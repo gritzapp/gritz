@@ -595,6 +595,7 @@ message UpdateA2ATaskResponse {}
 message A2AAgent {
   int64 id = 1;
   string name = 2;
+  string description = 3;  // The agent's description; empty when it has none.
 }
 
 message ListA2AAgentsRequest {
@@ -1277,6 +1278,12 @@ message Agent {
   // itself. A save drops the IDs of agents deleted since, and rejects an ID
   // that was never an agent of the org and one listed twice.
   repeated int64 a2a_agents = 15;
+  // What the agent does, in free text; optional. It is what A2A shows of the
+  // agent: the tasks of the agents that list it in a2a_agents choose by it,
+  // and with a2a on it is the description of the agent's card and of the
+  // card's skill. The card is served without authentication, so with a2a on
+  // anyone who has the card's URL can read it.
+  string description = 16;
 }
 
 // AgentSchedule creates a task of its agent each time its cron expression

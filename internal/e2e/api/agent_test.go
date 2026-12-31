@@ -27,6 +27,7 @@ func TestCreateAgent(t *testing.T) {
 	h := harness.New(t, nil)
 	agent := &gritzv1.Agent{
 		Name:         "implementer",
+		Description:  "Implements an issue and opens a pull request.",
 		Workspace:    harness.DefaultWorkspace,
 		Runner:       harness.DefaultRunner,
 		Prompt:       "Implement the issue and open a pull request.",
@@ -456,6 +457,7 @@ func TestUpdateAgent(t *testing.T) {
 	agent := &gritzv1.Agent{
 		Id:           created.Id,
 		Name:         "story-writer",
+		Description:  "Writes the story for a Jira issue.",
 		Workspace:    "story",
 		Runner:       "runner-1",
 		Prompt:       "Write the story.",

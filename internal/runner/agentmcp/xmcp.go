@@ -72,7 +72,7 @@ func (s *Server) AddTools(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_a2a_agents",
-		Description: "List the agents you can hand work to with send_a2a_message, with their ids. An empty list means there is no agent you can send to.",
+		Description: "List the agents you can hand work to with send_a2a_message, with their ids and descriptions. An agent's description says what it does: use it to choose the agent that fits the work, and go by the name when an agent has none. An empty list means there is no agent you can send to.",
 	}, s.listA2AAgents)
 
 	mcp.AddTool(server, &mcp.Tool{

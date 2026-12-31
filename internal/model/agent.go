@@ -46,6 +46,11 @@ type Agent struct {
 	// needn't have A2A on. One deleted since stays listed until the agent is
 	// next saved.
 	A2AAgents []int64
+	// Description says what the agent does, for whoever is offered it over
+	// A2A: the tasks of the agents that list it in A2AAgents, and, with A2A
+	// on, anyone who reads its card, which is served without authentication.
+	// Empty by default.
+	Description string
 }
 
 // Link returns the entry whose kind is kind, and false if the agent has none.

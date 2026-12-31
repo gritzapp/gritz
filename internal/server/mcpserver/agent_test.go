@@ -51,6 +51,7 @@ func TestGetAgent(t *testing.T) {
 			return &gritzv1.GetAgentResponse{Agent: &gritzv1.Agent{
 				Id:          3,
 				Name:        "implementer",
+				Description: "Implements an issue.",
 				Workspace:   "gritz",
 				Runner:      "main",
 				AutoArchive: durationpb.New(86400e9),
@@ -80,6 +81,7 @@ func TestGetAgent(t *testing.T) {
 	assert.DeepEqual(t, got, map[string]any{
 		"id":          "3",
 		"name":        "implementer",
+		"description": "Implements an issue.",
 		"workspace":   "gritz",
 		"runner":      "main",
 		"autoArchive": "86400s",
@@ -112,6 +114,7 @@ func TestPutAgentCreates(t *testing.T) {
 		Name: "put_agent",
 		Arguments: map[string]any{"agent": map[string]any{
 			"name":          "responder",
+			"description":   "Responds to PR comments.",
 			"workspace":     "gritz",
 			"runner":        "main",
 			"auto_archive":  "3600s",
@@ -135,6 +138,7 @@ func TestPutAgentCreates(t *testing.T) {
 	assert.Assert(t, !result.IsError)
 	assert.DeepEqual(t, got, &gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
 		Name:         "responder",
+		Description:  "Responds to PR comments.",
 		Workspace:    "gritz",
 		Runner:       "main",
 		AutoArchive:  durationpb.New(3600e9),

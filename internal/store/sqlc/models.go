@@ -48,6 +48,7 @@ type Agent struct {
 	MonogramText string             `json:"monogram_text"`
 	A2a          bool               `json:"a2a"`
 	A2aAgents    []int64            `json:"a2a_agents"`
+	Description  string             `json:"description"`
 }
 
 type AuthSession struct {

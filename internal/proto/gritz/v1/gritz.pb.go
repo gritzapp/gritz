@@ -3434,6 +3434,7 @@ type A2AAgent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"` // The agent's description; empty when it has none.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3478,6 +3479,13 @@ func (x *A2AAgent) GetId() int64 {
 func (x *A2AAgent) GetName() string {
 	if x != nil {
 		return x.Name
+	}
+	return ""
+}
+
+func (x *A2AAgent) GetDescription() string {
+	if x != nil {
+		return x.Description
 	}
 	return ""
 }
@@ -8657,7 +8665,13 @@ type Agent struct {
 	// default. An agent listed here doesn't need a2a on, and an agent may list
 	// itself. A save drops the IDs of agents deleted since, and rejects an ID
 	// that was never an agent of the org and one listed twice.
-	A2AAgents     []int64 `protobuf:"varint,15,rep,packed,name=a2a_agents,json=a2aAgents,proto3" json:"a2a_agents,omitempty"`
+	A2AAgents []int64 `protobuf:"varint,15,rep,packed,name=a2a_agents,json=a2aAgents,proto3" json:"a2a_agents,omitempty"`
+	// What the agent does, in free text; optional. It is what A2A shows of the
+	// agent: the tasks of the agents that list it in a2a_agents choose by it,
+	// and with a2a on it is the description of the agent's card and of the
+	// card's skill. The card is served without authentication, so with a2a on
+	// anyone who has the card's URL can read it.
+	Description   string `protobuf:"bytes,16,opt,name=description,proto3" json:"description,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8795,6 +8809,13 @@ func (x *Agent) GetA2AAgents() []int64 {
 		return x.A2AAgents
 	}
 	return nil
+}
+
+func (x *Agent) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
 }
 
 // AgentSchedule creates a task of its agent each time its cron expression
@@ -9925,10 +9946,11 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\va2a_task_id\x18\x02 \x01(\tR\ta2aTaskId\x12,\n" +
 	"\x05state\x18\x03 \x01(\x0e2\x16.gritz.v1.A2ATaskStateR\x05state\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\"\x17\n" +
-	"\x15UpdateA2ATaskResponse\".\n" +
+	"\x15UpdateA2ATaskResponse\"P\n" +
 	"\bA2AAgent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"/\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\"/\n" +
 	"\x14ListA2AAgentsRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\x03R\x06taskId\"C\n" +
 	"\x15ListA2AAgentsResponse\x12*\n" +
@@ -10266,7 +10288,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x19CreateGitHubTokenResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xf4\x04\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x96\x05\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -10284,7 +10306,8 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\rmonogram_text\x18\r \x01(\tR\fmonogramText\x12\x10\n" +
 	"\x03a2a\x18\x0e \x01(\bR\x03a2a\x12\x1d\n" +
 	"\n" +
-	"a2a_agents\x18\x0f \x03(\x03R\ta2aAgents\x1a<\n" +
+	"a2a_agents\x18\x0f \x03(\x03R\ta2aAgents\x12 \n" +
+	"\vdescription\x18\x10 \x01(\tR\vdescription\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +

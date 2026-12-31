@@ -1,10 +1,10 @@
 -- name: CreateAgent :one
-INSERT INTO agents (org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, features, monogram_hue, monogram_text, a2a, a2a_agents)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+INSERT INTO agents (org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, features, monogram_hue, monogram_text, a2a, a2a_agents, description)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 RETURNING id;
 
 -- name: GetAgent :one
-SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text, a2a, a2a_agents
+SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text, a2a, a2a_agents, description
 FROM agents
 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL;
 
@@ -32,7 +32,7 @@ WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL
 FOR SHARE;
 
 -- name: ListAgents :many
-SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text, a2a, a2a_agents
+SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text, a2a, a2a_agents, description
 FROM agents
 WHERE org_id = $1 AND deleted_at IS NULL
 ORDER BY name, id;
@@ -41,8 +41,8 @@ ORDER BY name, id;
 UPDATE agents
 SET name = $1, workspace = $2, runner = $3, prompt = $4, auto_archive = $5,
     variables = $6, triggers = $7, links = $8, features = $9,
-    monogram_hue = $10, monogram_text = $11, a2a = $12, a2a_agents = $13, updated_at = now()
-WHERE id = $14 AND org_id = $15 AND deleted_at IS NULL;
+    monogram_hue = $10, monogram_text = $11, a2a = $12, a2a_agents = $13, description = $14, updated_at = now()
+WHERE id = $15 AND org_id = $16 AND deleted_at IS NULL;
 
 -- name: UpdateAgentLinks :exec
 -- Rewrites the links of an agent written earlier in the same transaction,

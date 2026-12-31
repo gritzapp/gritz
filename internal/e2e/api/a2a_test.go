@@ -43,7 +43,7 @@ func TestA2ACard(t *testing.T) {
 	assert.Equal(t, resp.StatusCode, http.StatusOK)
 	var card a2a.AgentCard
 	assert.NilError(t, json.Unmarshal([]byte(resp.Body), &card))
-	assert.DeepEqual(t, card, a2a.AgentCard{
+	want := a2a.AgentCard{
 		Name:        "fixer",
 		Description: "A gritz agent. Each message is delivered to a coding agent running in a sandbox; poll GetTask for the outcome.",
 		Version:     version.String(),
@@ -64,7 +64,23 @@ func TestA2ACard(t *testing.T) {
 			"apiKey": a2a.HTTPAuthSecurityScheme{Scheme: "Bearer", Description: "A gritz org API key."},
 		},
 		SecurityRequirements: a2a.SecurityRequirementsOptions{{"apiKey": {}}},
-	})
+	}
+	assert.DeepEqual(t, card, want)
+
+	// Act - the agent gets a description.
+	agent.Description = "Fixes failing CI on a pull request."
+	_, err := h.Org.Client.UpdateAgent(t.Context(), &gritzv1.UpdateAgentRequest{Agent: agent})
+	assert.NilError(t, err)
+	resp = a.Card()
+
+	// Assert - it describes the card and its skill, in place of the generic
+	// texts.
+	assert.Equal(t, resp.StatusCode, http.StatusOK)
+	var described a2a.AgentCard
+	assert.NilError(t, json.Unmarshal([]byte(resp.Body), &described))
+	want.Description = "Fixes failing CI on a pull request."
+	want.Skills[0].Description = "Fixes failing CI on a pull request."
+	assert.DeepEqual(t, described, want)
 }
 
 // TestA2ANotFound asserts both routes are 404 for any agent that isn't

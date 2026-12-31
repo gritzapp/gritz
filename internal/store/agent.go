@@ -33,6 +33,7 @@ func (s *Store) CreateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) erro
 		MonogramText: a.MonogramText,
 		A2a:          a.A2A,
 		A2aAgents:    a2aAgentsColumn(a),
+		Description:  a.Description,
 	})
 	if err != nil {
 		return err
@@ -174,6 +175,7 @@ func (s *Store) UpdateAgent(ctx context.Context, tx pgx.Tx, a *model.Agent) erro
 		MonogramText: a.MonogramText,
 		A2a:          a.A2A,
 		A2aAgents:    a2aAgentsColumn(a),
+		Description:  a.Description,
 		ID:           a.ID,
 		OrgID:        a.OrgID,
 	})
@@ -353,6 +355,7 @@ func toModelAgent(row sqlc.Agent) (*model.Agent, error) {
 		MonogramHue:  int32Ptr(row.MonogramHue),
 		MonogramText: row.MonogramText,
 		A2A:          row.A2a,
+		Description:  row.Description,
 	}
 	if len(row.A2aAgents) > 0 {
 		a.A2AAgents = row.A2aAgents

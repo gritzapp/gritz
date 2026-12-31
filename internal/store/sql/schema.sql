@@ -64,7 +64,8 @@ CREATE TABLE public.agents (
     monogram_hue integer,
     monogram_text text DEFAULT ''::text NOT NULL,
     a2a boolean DEFAULT false NOT NULL,
-    a2a_agents bigint[] DEFAULT '{}'::bigint[] NOT NULL
+    a2a_agents bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    description text DEFAULT ''::text NOT NULL
 );
 
 
@@ -1108,4 +1109,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261231000002'),
     ('20270101000001'),
     ('20270102000001'),
-    ('20270103000001');
+    ('20270103000001'),
+    ('20270104000001');
