@@ -28,7 +28,7 @@ func TestCreateA2ATask(t *testing.T) {
 		ID:              uuid.New(),
 		OrgID:           org.OrgID,
 		AgentID:         task.AgentID,
-		ContextID:       "c-123",
+		ContextID:       task.ContextID,
 		TaskID:          task.ID,
 		CallerTaskID:    caller.ID,
 		CallerAgentID:   caller.AgentID,
@@ -61,7 +61,7 @@ func TestCreateA2ATask_Nulls(t *testing.T) {
 		ID:        uuid.New(),
 		OrgID:     org.OrgID,
 		AgentID:   task.AgentID,
-		ContextID: "c-123",
+		ContextID: task.ContextID,
 		TaskID:    task.ID,
 		State:     model.A2ATaskStateWorking,
 	}
@@ -87,7 +87,7 @@ func TestGetA2ATask_OtherOrg(t *testing.T) {
 		ID:        uuid.New(),
 		OrgID:     org.OrgID,
 		AgentID:   task.AgentID,
-		ContextID: "c-123",
+		ContextID: task.ContextID,
 		TaskID:    task.ID,
 		State:     model.A2ATaskStateWorking,
 	}
@@ -112,7 +112,7 @@ func TestGetA2ATaskForUpdate(t *testing.T) {
 		OrgID:     org.OrgID,
 		AgentID:   agent.ID,
 		TaskID:    task.ID,
-		ContextID: "c-123",
+		ContextID: task.ContextID,
 		State:     model.A2ATaskStateWorking,
 	}
 	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
@@ -144,7 +144,7 @@ func TestGetA2ATaskForUpdate_OtherOrg(t *testing.T) {
 		OrgID:     org.OrgID,
 		AgentID:   agent.ID,
 		TaskID:    task.ID,
-		ContextID: "c-123",
+		ContextID: task.ContextID,
 		State:     model.A2ATaskStateWorking,
 	}
 	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, a))
@@ -170,7 +170,7 @@ func TestUpdateA2ATask(t *testing.T) {
 		ID:              uuid.New(),
 		OrgID:           org.OrgID,
 		AgentID:         task.AgentID,
-		ContextID:       "c-123",
+		ContextID:       task.ContextID,
 		TaskID:          task.ID,
 		FirstMessage:    "Fix the bug.",
 		State:           model.A2ATaskStateWorking,
@@ -206,7 +206,7 @@ func TestUpdateA2ATask_ClearsStatusMessage(t *testing.T) {
 		ID:              uuid.New(),
 		OrgID:           org.OrgID,
 		AgentID:         task.AgentID,
-		ContextID:       "c-123",
+		ContextID:       task.ContextID,
 		TaskID:          task.ID,
 		State:           model.A2ATaskStateInputRequired,
 		StatusMessage:   "Which branch?",
@@ -227,7 +227,7 @@ func TestUpdateA2ATask_ClearsStatusMessage(t *testing.T) {
 		ID:        a.ID,
 		OrgID:     org.OrgID,
 		AgentID:   task.AgentID,
-		ContextID: "c-123",
+		ContextID: task.ContextID,
 		TaskID:    task.ID,
 		State:     model.A2ATaskStateWorking,
 	}, cmpopts.IgnoreFields(model.A2ATask{}, "CreatedAt", "UpdatedAt"))
@@ -248,12 +248,13 @@ func TestUpdateA2ATask_Missing(t *testing.T) {
 
 func TestListOpenA2ATasksForUpdate(t *testing.T) {
 	t.Parallel()
-	// Arrange - a2atasks of the task in every state, and one of another task
-	// in the same context.
+	// Arrange - a2atasks of the task in every state, and one of another
+	// task.
 	s := teststore.New(t)
 	org := teststore.CreateOrg(t, s, nil)
 	task := teststore.CreateTask(t, s, org, nil)
 	other := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: task.AgentID})
+	contexts := map[int64]string{task.ID: task.ContextID, other.ID: other.ContextID}
 	var open []*model.A2ATask
 	for _, tt := range []struct {
 		taskID int64
@@ -272,7 +273,7 @@ func TestListOpenA2ATasksForUpdate(t *testing.T) {
 			ID:        uuid.New(),
 			OrgID:     org.OrgID,
 			AgentID:   task.AgentID,
-			ContextID: "c-123",
+			ContextID: contexts[tt.taskID],
 			TaskID:    tt.taskID,
 			State:     tt.state,
 		}
@@ -308,6 +309,7 @@ func TestListOpenA2ATasksAndCallsForUpdate(t *testing.T) {
 	task := teststore.CreateTask(t, s, org, nil)
 	other := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: task.AgentID})
 	third := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: task.AgentID})
+	contexts := map[int64]string{task.ID: task.ContextID, other.ID: other.ContextID, third.ID: third.ContextID}
 	var open []*model.A2ATask
 	for _, tt := range []struct {
 		taskID, callerTaskID int64
@@ -327,7 +329,7 @@ func TestListOpenA2ATasksAndCallsForUpdate(t *testing.T) {
 			ID:           uuid.New(),
 			OrgID:        org.OrgID,
 			AgentID:      task.AgentID,
-			ContextID:    "c-123",
+			ContextID:    contexts[tt.taskID],
 			TaskID:       tt.taskID,
 			CallerTaskID: tt.callerTaskID,
 			State:        tt.state,
@@ -374,75 +376,6 @@ func TestListOpenA2ATasksForUpdate_None(t *testing.T) {
 	assert.NilError(t, err)
 }
 
-func TestGetA2AContextTaskForUpdate(t *testing.T) {
-	t.Parallel()
-	// Arrange - the agent's context c-1 had an outside client's a2atask on
-	// a task since archived, then one on a second task; another agent's
-	// task has an a2atask in a context of the same ID; and a caller task
-	// opened a context of the same ID with the first agent, on a third task.
-	s := teststore.New(t)
-	org := teststore.CreateOrg(t, s, nil)
-	archived := teststore.CreateTask(t, s, org, nil)
-	current := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: archived.AgentID})
-	other := teststore.CreateTask(t, s, org, nil)
-	for _, task := range []*model.Task{archived, current, other} {
-		assert.NilError(t, s.CreateA2ATask(t.Context(), nil, &model.A2ATask{
-			ID:        uuid.New(),
-			OrgID:     org.OrgID,
-			AgentID:   task.AgentID,
-			ContextID: "c-1",
-			TaskID:    task.ID,
-			State:     model.A2ATaskStateCompleted,
-		}))
-	}
-	caller := teststore.CreateTask(t, s, org, nil)
-	called := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: archived.AgentID})
-	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, &model.A2ATask{
-		ID:           uuid.New(),
-		OrgID:        org.OrgID,
-		AgentID:      called.AgentID,
-		ContextID:    "c-1",
-		TaskID:       called.ID,
-		CallerTaskID: caller.ID,
-		State:        model.A2ATaskStateCompleted,
-	}))
-	archived.Archived = true
-	assert.NilError(t, s.UpdateTask(t.Context(), nil, archived))
-	tests := []struct {
-		name      string
-		agentID   int64
-		callerID  int64
-		contextID string
-		want      int64
-	}{
-		{"the unarchived task", archived.AgentID, 0, "c-1", current.ID},
-		{"another agent's", other.AgentID, 0, "c-1", other.ID},
-		{"another context", archived.AgentID, 0, "c-2", 0},
-		{"a caller's own", archived.AgentID, caller.ID, "c-1", called.ID},
-		{"another caller's", archived.AgentID, called.ID, "c-1", 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := s.WithTx(t.Context(), nil, func(tx pgx.Tx) error {
-				// Act
-				got, err := s.GetA2AContextTaskForUpdate(t.Context(), tx, tt.agentID, tt.callerID, tt.contextID)
-
-				// Assert - the task, locked; none for a context with no
-				// unarchived task.
-				if tt.want == 0 {
-					assert.ErrorIs(t, err, pgx.ErrNoRows)
-					return nil
-				}
-				assert.NilError(t, err)
-				assert.Equal(t, got, tt.want)
-				assert.Assert(t, rowLocked(t, s, "tasks", got))
-				return nil
-			})
-			assert.NilError(t, err)
-		})
-	}
-}
-
 func TestDeleteTask_A2ATask(t *testing.T) {
 	t.Parallel()
 	// Arrange - a task responsible for a terminal a2atask.
@@ -453,7 +386,7 @@ func TestDeleteTask_A2ATask(t *testing.T) {
 		ID:        uuid.New(),
 		OrgID:     org.OrgID,
 		AgentID:   task.AgentID,
-		ContextID: "c-123",
+		ContextID: task.ContextID,
 		TaskID:    task.ID,
 		State:     model.A2ATaskStateCompleted,
 	}
@@ -482,7 +415,7 @@ func TestDestroyOrg_A2ATasks(t *testing.T) {
 		ID:           uuid.New(),
 		OrgID:        org.OrgID,
 		AgentID:      task.AgentID,
-		ContextID:    "c-123",
+		ContextID:    task.ContextID,
 		TaskID:       task.ID,
 		CallerTaskID: caller.ID,
 		State:        model.A2ATaskStateWorking,

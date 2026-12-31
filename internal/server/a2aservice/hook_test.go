@@ -83,10 +83,12 @@ func TestStopCheck(t *testing.T) {
 			a.ID = uuid.New()
 			a.OrgID = org.OrgID
 			a.AgentID = prev.AgentID
-			a.ContextID = "c-1"
+			a.ContextID = prev.ContextID
 			a.TaskID = prev.ID
 			if tt.otherTask {
-				a.TaskID = teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: prev.AgentID}).ID
+				other := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: prev.AgentID})
+				a.ContextID = other.ContextID
+				a.TaskID = other.ID
 			}
 			if tt.resume {
 				a.Resume()
@@ -109,7 +111,7 @@ func TestStopCheck(t *testing.T) {
 					[]*model.ExternalPayload{{
 						Source:    "a2a",
 						EventType: "unreported",
-						Details:   map[string]string{"a2a_task_id": a.ID.String(), "context_id": "c-1"},
+						Details:   map[string]string{"a2a_task_id": a.ID.String(), "context_id": prev.ContextID},
 					}},
 					cmpopts.IgnoreFields(model.ExternalPayload{}, "Description", "Data"),
 				)
@@ -140,11 +142,11 @@ func TestStopCheck_Lapsed(t *testing.T) {
 	task := prev.Clone()
 	task.Status = model.TaskStatusCompleted
 	unreported := &model.A2ATask{
-		ID: uuid.New(), OrgID: org.OrgID, AgentID: prev.AgentID, ContextID: "c-1", TaskID: prev.ID,
+		ID: uuid.New(), OrgID: org.OrgID, AgentID: prev.AgentID, ContextID: prev.ContextID, TaskID: prev.ID,
 		State: model.A2ATaskStateWorking,
 	}
 	waiting := &model.A2ATask{
-		ID: uuid.New(), OrgID: org.OrgID, AgentID: prev.AgentID, ContextID: "c-2", TaskID: prev.ID,
+		ID: uuid.New(), OrgID: org.OrgID, AgentID: prev.AgentID, ContextID: prev.ContextID, TaskID: prev.ID,
 		State: model.A2ATaskStateWorking, StatusMessage: "Waiting for CI.", WaitingRun: 3,
 	}
 	assert.NilError(t, s.CreateA2ATask(t.Context(), nil, unreported))
@@ -164,12 +166,12 @@ func TestStopCheck_Lapsed(t *testing.T) {
 		{
 			Source:    "a2a",
 			EventType: "unreported",
-			Details:   map[string]string{"a2a_task_id": unreported.ID.String(), "context_id": "c-1"},
+			Details:   map[string]string{"a2a_task_id": unreported.ID.String(), "context_id": prev.ContextID},
 		},
 		{
 			Source:    "a2a",
 			EventType: "unreported",
-			Details:   map[string]string{"a2a_task_id": waiting.ID.String(), "context_id": "c-2"},
+			Details:   map[string]string{"a2a_task_id": waiting.ID.String(), "context_id": prev.ContextID},
 		},
 	}
 	if waiting.ID.String() < unreported.ID.String() {

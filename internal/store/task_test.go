@@ -5,11 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/store"
 	"github.com/gritzapp/gritz/internal/store/teststore"
 	"github.com/gritzapp/gritz/internal/x/pagination"
 	"github.com/gritzapp/gritz/internal/x/testx"
+	"github.com/jackc/pgx/v5"
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 )
@@ -84,6 +86,117 @@ func TestCreateTask_AgentID(t *testing.T) {
 	// Assert
 	assert.NilError(t, err)
 	assert.Equal(t, got.AgentID, agent.ID)
+}
+
+func TestCreateTask_ContextID(t *testing.T) {
+	t.Parallel()
+	// Arrange - two tasks of one agent, the first asking for a context ID
+	// of its own.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	agent := teststore.CreateAgent(t, s, org, nil)
+	chosen := uuid.NewString()
+	first := &model.Task{Runner: "r", Workspace: "w", OrgID: org.OrgID, AgentID: agent.ID, ContextID: chosen}
+	second := &model.Task{Runner: "r", Workspace: "w", OrgID: org.OrgID, AgentID: agent.ID}
+
+	// Act
+	assert.NilError(t, s.CreateTask(t.Context(), nil, first))
+	assert.NilError(t, s.CreateTask(t.Context(), nil, second))
+
+	// Assert - each has a UUID the database generated, not the one asked
+	// for, and no two share one.
+	_, err := uuid.Parse(first.ContextID)
+	assert.NilError(t, err)
+	_, err = uuid.Parse(second.ContextID)
+	assert.NilError(t, err)
+	assert.Assert(t, first.ContextID != chosen)
+	assert.Assert(t, first.ContextID != second.ContextID)
+	got, err := s.GetTask(t.Context(), nil, first.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.Equal(t, got.ContextID, first.ContextID)
+}
+
+func TestUpdateTask_ContextID(t *testing.T) {
+	t.Parallel()
+	// Arrange - a task whose model is given another context ID.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	contextID := task.ContextID
+	task.ContextID = uuid.NewString()
+	task.Name = "renamed"
+	task.Archived = true
+
+	// Act
+	err := s.UpdateTask(t.Context(), nil, task)
+
+	// Assert - the update is written, and the context ID stays.
+	assert.NilError(t, err)
+	got, err := s.GetTask(t.Context(), nil, task.ID, org.OrgID)
+	assert.NilError(t, err)
+	assert.Equal(t, got.Name, "renamed")
+	assert.Equal(t, got.ContextID, contextID)
+}
+
+func TestGetTaskByContextID(t *testing.T) {
+	t.Parallel()
+	// Arrange - a task among others of its org.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	teststore.CreateTask(t, s, org, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	want, err := s.GetTask(t.Context(), nil, task.ID, org.OrgID)
+	assert.NilError(t, err)
+
+	// Act
+	got, err := s.GetTaskByContextID(t.Context(), nil, org.OrgID, task.ContextID)
+
+	// Assert - the whole task, as GetTask returns it.
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, want)
+}
+
+func TestGetTaskByContextID_Archived(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, org, nil)
+	task.Archived = true
+	assert.NilError(t, s.UpdateTask(t.Context(), nil, task))
+
+	// Act
+	got, err := s.GetTaskByContextID(t.Context(), nil, org.OrgID, task.ContextID)
+
+	// Assert - an archived task keeps its context ID, and is returned.
+	assert.NilError(t, err)
+	assert.Equal(t, got.ID, task.ID)
+	assert.Assert(t, got.Archived)
+}
+
+func TestGetTaskByContextID_NotFound(t *testing.T) {
+	t.Parallel()
+	// Arrange - a task of another org.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	other := teststore.CreateOrg(t, s, nil)
+	task := teststore.CreateTask(t, s, other, nil)
+	tests := []struct {
+		name      string
+		contextID string
+	}{
+		{"another org's", task.ContextID},
+		{"no task's", uuid.NewString()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			_, err := s.GetTaskByContextID(t.Context(), nil, org.OrgID, tt.contextID)
+
+			// Assert
+			assert.ErrorIs(t, err, pgx.ErrNoRows)
+		})
+	}
 }
 
 func TestCreateTask_Variables(t *testing.T) {

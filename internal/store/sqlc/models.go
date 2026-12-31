@@ -149,6 +149,7 @@ type Task struct {
 	Variables    json.RawMessage `json:"variables"`
 	AgentID      int64           `json:"agent_id"`
 	Features     json.RawMessage `json:"features"`
+	ContextID    string          `json:"context_id"`
 }
 
 type TaskLink struct {

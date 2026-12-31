@@ -25,7 +25,7 @@ func (s *Store) CreateTask(ctx context.Context, tx pgx.Tx, task *model.Task) err
 	if err != nil {
 		return err
 	}
-	id, err := s.q(tx).CreateTask(ctx, sqlc.CreateTaskParams{
+	row, err := s.q(tx).CreateTask(ctx, sqlc.CreateTaskParams{
 		Name:         task.Name,
 		Runner:       task.Runner,
 		Workspace:    task.Workspace,
@@ -45,7 +45,8 @@ func (s *Store) CreateTask(ctx context.Context, tx pgx.Tx, task *model.Task) err
 	if err != nil {
 		return err
 	}
-	task.ID = id
+	task.ID = row.ID
+	task.ContextID = row.ContextID
 	task.CreatedAt = now
 	task.UpdatedAt = now
 	return nil
@@ -66,6 +67,22 @@ func (s *Store) GetTaskForUpdate(ctx context.Context, tx pgx.Tx, id int64, orgID
 	row, err := s.q(tx).GetTaskForUpdate(ctx, sqlc.GetTaskForUpdateParams{
 		ID:    id,
 		OrgID: orgID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return toModelTask(row)
+}
+
+// GetTaskByContextID returns the org's task with the A2A context ID,
+// archived or not, read without a lock: the context ID of a task never
+// changes, so a caller that needs the row locked locks it by the returned
+// task's ID and reads it again. It returns pgx.ErrNoRows when the org has no
+// such task. contextID must be a UUID.
+func (s *Store) GetTaskByContextID(ctx context.Context, tx pgx.Tx, orgID int64, contextID string) (*model.Task, error) {
+	row, err := s.q(tx).GetTaskByContextID(ctx, sqlc.GetTaskByContextIDParams{
+		ContextID: contextID,
+		OrgID:     orgID,
 	})
 	if err != nil {
 		return nil, err
@@ -255,6 +272,7 @@ func toModelTask(row sqlc.Task) (*model.Task, error) {
 		AutoArchive:  time.Duration(row.AutoArchive) * time.Microsecond,
 		ShellSession: row.ShellSession,
 		AgentID:      row.AgentID,
+		ContextID:    row.ContextID,
 		Variables:    variables,
 		Features:     features,
 	}, nil

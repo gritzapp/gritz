@@ -1,9 +1,27 @@
 // Package a2aservice makes every change to an a2atask, and owns the
-// a2a_tasks table. An A2A client's messages go to its agent's gritz tasks
-// without the event router: a message to an a2atask goes to the a2atask's
-// gritz task, a new a2atask goes to the gritz task already handling its
-// context, and anything else creates a gritz task of the agent. Transports
-// call the service instead of writing a2atasks to the store themselves.
+// a2a_tasks table. An A2A client's messages go to gritz tasks without the
+// event router: a message to an a2atask goes to the a2atask's gritz task, a
+// new a2atask with a context ID goes to the gritz task that has that
+// context ID, and a new a2atask without one creates a gritz task of the
+// agent. Transports call the service instead of writing a2atasks to the
+// store themselves.
+//
+// # Contexts
+//
+// A context is a gritz task. Every task has a context ID
+// (model.Task.ContextID), a UUID the database generates when the task is
+// inserted, which never changes and never names another task. It is the
+// task's address: whoever knows it can start an a2atask on the task while
+// the task is unarchived. An outside client can through the endpoint of the
+// task's agent, while the agent has A2A on; a gritz task of the org can
+// whatever the agents' settings are. No client chooses a context ID, and one
+// that names no unarchived task the sender can reach is an error, never a
+// new task.
+//
+// Knowing a context ID gives nothing but that. An a2atask still belongs to
+// who started it: the agent's outside clients (Get, and Send and Cancel
+// through it) or the caller task (getForCaller), and every a2atask of a
+// context but one's own is not found.
 //
 // The client is an outside A2A client (Send, Get, Cancel) or a gritz task,
 // the a2atask's caller (Call, CancelCall). The agent's side is the same for
@@ -39,25 +57,30 @@
 // Every transaction takes its locks in this order, and stops where it needs
 // no more:
 //
-//  1. the agent and context's advisory lock, for an outside client's new
-//     a2atask;
-//  2. tasks rows, and of two, the caller's before the responsible task's;
-//  3. agents rows;
-//  4. a2a_tasks rows, in ascending ID.
+//  1. tasks rows, in ascending ID;
+//  2. agents rows;
+//  3. a2a_tasks rows, in ascending ID.
 //
 // Any transaction that locks more than one tasks row locks them in ascending
 // ID, here and in the event router, which delivers one event to several
-// tasks. That rule is what keeps calls between agents, or between tasks,
-// from deadlocking, whatever else is running. Call locks two, to hand the
-// caller's message to the responsible task and record it on the caller's own
-// timeline, and meets the rule because the caller's ID is always lower than
-// the responsible task's: a context belongs to the caller that opened it, so
-// its responsible task was created by a message of that caller, after the
-// caller existed. Every other transaction of this package locks at most one
-// tasks row: a report holds the responsible task's, the task hook the row of
-// the task that changed, and a cancel none. Waking the caller from a report
-// or a failing would lock the caller's row second, in descending order,
-// which is why they owe it a delivery instead. An archived caller's hook
+// tasks. That rule is what keeps calls between tasks from deadlocking,
+// whatever else is running. Call locks two, to hand the caller's message to
+// the responsible task and record it on the caller's own timeline. Either
+// may be the older task, since a context ID reaches any task, so Call first
+// finds the responsible task's ID without a lock (a context's task and an
+// a2atask's task never change) and then locks the lower ID first. A task it
+// creates is the newest, and locked last. Two tasks that message each other
+// at once therefore queue on the same first row. What can change between
+// the unlocked read and the lock is checked again under the lock: whether
+// the task is archived, and the a2atask's state.
+//
+// Nothing else orders a context's messages: a message never chooses between
+// an existing task and a new one, so there is no advisory lock. Every other
+// transaction of this package locks at most one tasks row: an outside
+// client's message and a report hold the responsible task's, the task hook
+// the row of the task that changed, and a cancel none. Waking the caller from a report
+// or a failing would lock the caller's row second, whatever its ID, which is
+// why they owe it a delivery instead. An archived caller's hook
 // holds the caller's row and cancels the a2atasks it started, whose
 // responsible tasks get their cancel events by delivery too, as from every
 // cancel.
@@ -65,8 +88,6 @@ package a2aservice
 
 import (
 	"errors"
-	"fmt"
-	"regexp"
 
 	"github.com/gritzapp/gritz/internal/server/jobqueue"
 	"github.com/gritzapp/gritz/internal/server/taskservice"
@@ -96,9 +117,6 @@ const (
 // types above are written to the responsible task.
 const EventTypeStatus = "status"
 
-// contextIDPattern is the form of a context ID, generated or client-supplied.
-var contextIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
-
 var (
 	// ErrNotFound reports that the agent, or the gritz task, has no such
 	// a2atask.
@@ -106,14 +124,18 @@ var (
 	// ErrTerminal reports that the a2atask is in a terminal state, and takes
 	// no more messages or cancels.
 	ErrTerminal = errors.New("a2a task is in a terminal state")
-	// ErrInvalidContextID reports a context ID that isn't of the form
-	// contextIDPattern.
-	ErrInvalidContextID = fmt.Errorf("context ID must match %s", contextIDPattern)
+	// ErrContextNotFound reports a context ID that names no task the sender
+	// can send to. It is one error, with one text, for every reason: the ID
+	// isn't one, no task has it, its task is another org's or, for an outside
+	// client, another agent's, or its task is archived.
+	ErrContextNotFound = errors.New("no task that can be sent to has this context ID")
+	// ErrSelf reports a task sending to its own context ID.
+	ErrSelf = errors.New("a task cannot send an A2A message to itself")
 	// ErrContextMismatch reports a message whose context isn't its a2atask's.
 	ErrContextMismatch = errors.New("context is not the a2a task's context")
 	// ErrNotCallable reports an agent the calling task's agent doesn't list
-	// in its A2AAgents, or that doesn't exist, and a calling task that is
-	// archived.
+	// in its A2AAgents, or that doesn't exist, for a new task of it, and a
+	// calling task that is archived.
 	ErrNotCallable = errors.New("the task may not call the agent")
 )
 

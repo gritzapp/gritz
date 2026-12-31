@@ -100,9 +100,11 @@ func (s *Server) ListA2ATasks(ctx context.Context, req *gritzv1.ListA2ATasksRequ
 	if !caller.Scopes.Allow(authscope.OpA2ATaskRead) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot list a2a tasks"))
 	}
-	// Each agent's clients choose its context IDs.
-	if req.ContextId != "" && req.AgentId == 0 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("context_id requires agent_id"))
+	// A context ID that isn't a UUID is no task's.
+	if req.ContextId != "" {
+		if _, err := uuid.Parse(req.ContextId); err != nil {
+			return &gritzv1.ListA2ATasksResponse{}, nil
+		}
 	}
 	page, err := s.store.ListA2ATasksPage(ctx, nil, store.ListA2ATasksPageParams{
 		OrgID:     caller.OrgID,
@@ -197,6 +199,36 @@ func (s *Server) ListA2AAgents(ctx context.Context, req *gritzv1.ListA2AAgentsRe
 	return resp, nil
 }
 
+// GetA2AAddress returns what others need to send A2A work to the calling
+// task: its context ID, and its agent's endpoint and card while the agent is
+// published over A2A.
+func (s *Server) GetA2AAddress(ctx context.Context, req *gritzv1.GetA2AAddressRequest) (*gritzv1.GetA2AAddressResponse, error) {
+	caller, err := s.callingTask(ctx, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	task, err := s.store.GetTask(ctx, nil, req.TaskId, caller.OrgID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	resp := &gritzv1.GetA2AAddressResponse{ContextId: task.ContextID}
+	// Only an archived task's agent can be deleted, and it is published
+	// nowhere.
+	agent, err := s.store.GetAgent(ctx, nil, caller.OrgID, task.AgentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return resp, nil
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if agent.A2A {
+		resp.A2A = true
+		resp.Url = model.A2AURL(s.baseURL, agent.OrgID, agent.ID)
+		resp.CardUrl = model.A2ACardURL(s.baseURL, agent.OrgID, agent.ID)
+	}
+	return resp, nil
+}
+
 // SendA2AMessage checks a2a_task.call on the calling task and hands its
 // message to the a2a service, which checks what the task may send to.
 func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
@@ -214,8 +246,15 @@ func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessage
 		if m.TaskID, err = uuid.Parse(req.A2ATaskId); err != nil || m.TaskID == uuid.Nil {
 			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%q is not an A2A task ID: %w", req.A2ATaskId, a2aservice.ErrNotFound))
 		}
+		if req.AgentId != 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_id cannot be set with a2a_task_id"))
+		}
+	case req.ContextId != "":
+		if req.AgentId != 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_id cannot be set with context_id: a context ID names the task, and agent_id starts a new one"))
+		}
 	case req.AgentId == 0:
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_id or a2a_task_id is required"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_id, context_id or a2a_task_id is required"))
 	}
 	t, err := s.a2a.Call(ctx, a2aservice.Call{
 		OrgID:   caller.OrgID,
@@ -224,13 +263,13 @@ func (s *Server) SendA2AMessage(ctx context.Context, req *gritzv1.SendA2AMessage
 		Message: m,
 	})
 	switch {
-	case errors.Is(err, a2aservice.ErrNotFound):
+	case errors.Is(err, a2aservice.ErrNotFound), errors.Is(err, a2aservice.ErrContextNotFound):
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	case errors.Is(err, a2aservice.ErrNotCallable):
 		return nil, connect.NewError(connect.CodePermissionDenied, err)
 	case errors.Is(err, a2aservice.ErrTerminal):
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
-	case errors.Is(err, a2aservice.ErrInvalidContextID), errors.Is(err, a2aservice.ErrContextMismatch):
+	case errors.Is(err, a2aservice.ErrSelf), errors.Is(err, a2aservice.ErrContextMismatch):
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	case err != nil:
 		return nil, connect.NewError(connect.CodeInternal, err)

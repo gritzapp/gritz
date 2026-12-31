@@ -27,7 +27,7 @@ CREATE TABLE public.a2a_tasks (
     id uuid NOT NULL,
     org_id bigint NOT NULL,
     agent_id bigint NOT NULL,
-    context_id text NOT NULL,
+    context_id uuid NOT NULL,
     task_id bigint NOT NULL,
     state text NOT NULL,
     status_message text DEFAULT ''::text NOT NULL,
@@ -365,7 +365,8 @@ CREATE TABLE public.tasks (
     shell_session text DEFAULT ''::text NOT NULL,
     variables jsonb DEFAULT '{}'::jsonb NOT NULL,
     agent_id bigint NOT NULL,
-    features jsonb DEFAULT '[]'::jsonb NOT NULL
+    features jsonb DEFAULT '[]'::jsonb NOT NULL,
+    context_id uuid DEFAULT gen_random_uuid() NOT NULL
 );
 
 
@@ -601,6 +602,14 @@ ALTER TABLE ONLY public.task_links
 
 
 --
+-- Name: tasks tasks_id_context_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tasks
+    ADD CONSTRAINT tasks_id_context_id_key UNIQUE (id, context_id);
+
+
+--
 -- Name: tasks tasks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -786,6 +795,13 @@ CREATE INDEX idx_tasks_archived ON public.tasks USING btree (archived);
 
 
 --
+-- Name: idx_tasks_context_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_tasks_context_id ON public.tasks USING btree (context_id);
+
+
+--
 -- Name: idx_tasks_org_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -892,6 +908,14 @@ ALTER TABLE ONLY public.a2a_tasks
 
 ALTER TABLE ONLY public.a2a_tasks
     ADD CONSTRAINT a2a_tasks_org_id_fkey FOREIGN KEY (org_id) REFERENCES public.orgs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: a2a_tasks a2a_tasks_task_context_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.a2a_tasks
+    ADD CONSTRAINT a2a_tasks_task_context_fkey FOREIGN KEY (task_id, context_id) REFERENCES public.tasks(id, context_id);
 
 
 --
@@ -1110,4 +1134,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20270101000001'),
     ('20270102000001'),
     ('20270103000001'),
-    ('20270104000001');
+    ('20270104000001'),
+    ('20270105000001');

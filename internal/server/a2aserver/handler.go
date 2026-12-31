@@ -166,8 +166,9 @@ func (h *requestHandler) GetTask(ctx context.Context, req *a2a.GetTaskRequest) (
 	return h.s.toTask(t), nil
 }
 
-// SendMessage hands a client's message to the a2a service: to a new a2atask
-// in its context, or to the a2atask it names.
+// SendMessage hands a client's message to the a2a service: to the a2atask it
+// names, to a new a2atask on the gritz task whose context ID it names, or to
+// a new a2atask on a new gritz task.
 func (h *requestHandler) SendMessage(ctx context.Context, req *a2a.SendMessageRequest) (a2a.SendMessageResult, error) {
 	m := req.Message
 	switch {
@@ -234,8 +235,11 @@ func toError(err error) error {
 	switch {
 	case errors.Is(err, a2aservice.ErrNotFound):
 		return a2a.ErrTaskNotFound
-	case errors.Is(err, a2aservice.ErrInvalidContextID):
-		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId: "+err.Error())
+	case errors.Is(err, a2aservice.ErrContextNotFound):
+		// One answer for every context the client can't send to. A2A has no
+		// error for an unknown context, and the agent doesn't take contexts
+		// of the client's choosing.
+		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId is not a context of this agent: leave it out to start a new one")
 	case errors.Is(err, a2aservice.ErrContextMismatch):
 		return a2a.NewError(a2a.ErrInvalidParams, "message.contextId is not the task's context")
 	}

@@ -1,8 +1,6 @@
 package a2aserver
 
 import (
-	"fmt"
-
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/version"
@@ -24,7 +22,7 @@ func (s *Server) card(orgID int64, agent *model.Agent) *a2a.AgentCard {
 		Description: description,
 		Version:     version.String(),
 		SupportedInterfaces: []*a2a.AgentInterface{{
-			URL:             fmt.Sprintf("%s/a2a/%d/%d", base, orgID, agent.ID),
+			URL:             model.A2AURL(base, orgID, agent.ID),
 			ProtocolBinding: a2a.TransportProtocolJSONRPC,
 			ProtocolVersion: a2a.Version,
 		}},

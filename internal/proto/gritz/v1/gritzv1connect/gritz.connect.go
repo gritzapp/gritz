@@ -90,6 +90,9 @@ const (
 	// GritzServiceSendA2AMessageProcedure is the fully-qualified name of the GritzService's
 	// SendA2AMessage RPC.
 	GritzServiceSendA2AMessageProcedure = "/gritz.v1.GritzService/SendA2AMessage"
+	// GritzServiceGetA2AAddressProcedure is the fully-qualified name of the GritzService's
+	// GetA2AAddress RPC.
+	GritzServiceGetA2AAddressProcedure = "/gritz.v1.GritzService/GetA2AAddress"
 	// GritzServiceCancelA2ACallProcedure is the fully-qualified name of the GritzService's
 	// CancelA2ACall RPC.
 	GritzServiceCancelA2ACallProcedure = "/gritz.v1.GritzService/CancelA2ACall"
@@ -242,13 +245,18 @@ type GritzServiceClient interface {
 	// ListA2AAgents lists the agents the calling task may send A2A messages
 	// to: the live agents its own agent's a2a_agents lists.
 	ListA2AAgents(context.Context, *v1.ListA2AAgentsRequest) (*v1.ListA2AAgentsResponse, error)
-	// SendA2AMessage sends a message from the calling task to another agent of
-	// its org: it starts an A2A task, or continues one the calling task
+	// SendA2AMessage sends a message from the calling task to another task of
+	// its org: it starts an A2A task, on a new gritz task of an agent or on
+	// the gritz task a context ID names, or continues one the calling task
 	// started. The message is recorded on the calling task's timeline. The
 	// calling task is woken when the A2A task needs input or ends: by the
 	// agent's report, as a message from the agent's task, and otherwise by an
 	// `a2a` `status` event.
 	SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error)
+	// GetA2AAddress returns what others need to send A2A work to the calling
+	// task: its context ID, and its agent's A2A endpoint when the agent is
+	// published over A2A. Called by the `get_a2a_address` tool.
+	GetA2AAddress(context.Context, *v1.GetA2AAddressRequest) (*v1.GetA2AAddressResponse, error)
 	// CancelA2ACall cancels an A2A task the calling task started: the A2A task
 	// becomes CANCELED, and a cancel event is added to the gritz task working
 	// on it, which the agent reads when its next run starts. That task carries
@@ -477,6 +485,12 @@ func NewGritzServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+GritzServiceSendA2AMessageProcedure,
 			connect.WithSchema(gritzServiceMethods.ByName("SendA2AMessage")),
+			connect.WithClientOptions(opts...),
+		),
+		getA2AAddress: connect.NewClient[v1.GetA2AAddressRequest, v1.GetA2AAddressResponse](
+			httpClient,
+			baseURL+GritzServiceGetA2AAddressProcedure,
+			connect.WithSchema(gritzServiceMethods.ByName("GetA2AAddress")),
 			connect.WithClientOptions(opts...),
 		),
 		cancelA2ACall: connect.NewClient[v1.CancelA2ACallRequest, v1.CancelA2ACallResponse](
@@ -753,6 +767,7 @@ type gritzServiceClient struct {
 	updateA2ATask                  *connect.Client[v1.UpdateA2ATaskRequest, v1.UpdateA2ATaskResponse]
 	listA2AAgents                  *connect.Client[v1.ListA2AAgentsRequest, v1.ListA2AAgentsResponse]
 	sendA2AMessage                 *connect.Client[v1.SendA2AMessageRequest, v1.SendA2AMessageResponse]
+	getA2AAddress                  *connect.Client[v1.GetA2AAddressRequest, v1.GetA2AAddressResponse]
 	cancelA2ACall                  *connect.Client[v1.CancelA2ACallRequest, v1.CancelA2ACallResponse]
 	getA2ATask                     *connect.Client[v1.GetA2ATaskRequest, v1.GetA2ATaskResponse]
 	listA2ATasks                   *connect.Client[v1.ListA2ATasksRequest, v1.ListA2ATasksResponse]
@@ -997,6 +1012,15 @@ func (c *gritzServiceClient) ListA2AAgents(ctx context.Context, req *v1.ListA2AA
 // SendA2AMessage calls gritz.v1.GritzService.SendA2AMessage.
 func (c *gritzServiceClient) SendA2AMessage(ctx context.Context, req *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error) {
 	response, err := c.sendA2AMessage.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetA2AAddress calls gritz.v1.GritzService.GetA2AAddress.
+func (c *gritzServiceClient) GetA2AAddress(ctx context.Context, req *v1.GetA2AAddressRequest) (*v1.GetA2AAddressResponse, error) {
+	response, err := c.getA2AAddress.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1410,13 +1434,18 @@ type GritzServiceHandler interface {
 	// ListA2AAgents lists the agents the calling task may send A2A messages
 	// to: the live agents its own agent's a2a_agents lists.
 	ListA2AAgents(context.Context, *v1.ListA2AAgentsRequest) (*v1.ListA2AAgentsResponse, error)
-	// SendA2AMessage sends a message from the calling task to another agent of
-	// its org: it starts an A2A task, or continues one the calling task
+	// SendA2AMessage sends a message from the calling task to another task of
+	// its org: it starts an A2A task, on a new gritz task of an agent or on
+	// the gritz task a context ID names, or continues one the calling task
 	// started. The message is recorded on the calling task's timeline. The
 	// calling task is woken when the A2A task needs input or ends: by the
 	// agent's report, as a message from the agent's task, and otherwise by an
 	// `a2a` `status` event.
 	SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error)
+	// GetA2AAddress returns what others need to send A2A work to the calling
+	// task: its context ID, and its agent's A2A endpoint when the agent is
+	// published over A2A. Called by the `get_a2a_address` tool.
+	GetA2AAddress(context.Context, *v1.GetA2AAddressRequest) (*v1.GetA2AAddressResponse, error)
 	// CancelA2ACall cancels an A2A task the calling task started: the A2A task
 	// becomes CANCELED, and a cancel event is added to the gritz task working
 	// on it, which the agent reads when its next run starts. That task carries
@@ -1641,6 +1670,12 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 		GritzServiceSendA2AMessageProcedure,
 		svc.SendA2AMessage,
 		connect.WithSchema(gritzServiceMethods.ByName("SendA2AMessage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gritzServiceGetA2AAddressHandler := connect.NewUnaryHandlerSimple(
+		GritzServiceGetA2AAddressProcedure,
+		svc.GetA2AAddress,
+		connect.WithSchema(gritzServiceMethods.ByName("GetA2AAddress")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gritzServiceCancelA2ACallHandler := connect.NewUnaryHandlerSimple(
@@ -1937,6 +1972,8 @@ func NewGritzServiceHandler(svc GritzServiceHandler, opts ...connect.HandlerOpti
 			gritzServiceListA2AAgentsHandler.ServeHTTP(w, r)
 		case GritzServiceSendA2AMessageProcedure:
 			gritzServiceSendA2AMessageHandler.ServeHTTP(w, r)
+		case GritzServiceGetA2AAddressProcedure:
+			gritzServiceGetA2AAddressHandler.ServeHTTP(w, r)
 		case GritzServiceCancelA2ACallProcedure:
 			gritzServiceCancelA2ACallHandler.ServeHTTP(w, r)
 		case GritzServiceGetA2ATaskProcedure:
@@ -2118,6 +2155,10 @@ func (UnimplementedGritzServiceHandler) ListA2AAgents(context.Context, *v1.ListA
 
 func (UnimplementedGritzServiceHandler) SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.SendA2AMessage is not implemented"))
+}
+
+func (UnimplementedGritzServiceHandler) GetA2AAddress(context.Context, *v1.GetA2AAddressRequest) (*v1.GetA2AAddressResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gritz.v1.GritzService.GetA2AAddress is not implemented"))
 }
 
 func (UnimplementedGritzServiceHandler) CancelA2ACall(context.Context, *v1.CancelA2ACallRequest) (*v1.CancelA2ACallResponse, error) {

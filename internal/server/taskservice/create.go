@@ -29,6 +29,10 @@ type CreateParams struct {
 	// Messages seed the task's stream, each written with the creating Actor's
 	// actor or its own.
 	Messages []Message
+	// TaskMessages, when set, returns more messages, written after Messages:
+	// those that name what only the created task has, such as its context
+	// ID.
+	TaskMessages func(task *model.Task) []Message
 	// ChannelMessage, when set, builds the created task's channel message in
 	// place of the default "Task N created on runner/workspace." line.
 	ChannelMessage func(task *model.Task) string
@@ -99,7 +103,11 @@ func (tx *Tx) Create(ctx context.Context, a Actor, p CreateParams) (*model.Task,
 	}
 	// Unless this is a draft, the task already starts via its start command;
 	// message events always wake.
-	for _, m := range p.Messages {
+	messages := p.Messages
+	if p.TaskMessages != nil {
+		messages = slices.Concat(messages, p.TaskMessages(task))
+	}
+	for _, m := range messages {
 		if m.To != (model.Actor{}) {
 			panic("taskservice: Create writes messages to the task; a Message's To is for Reply")
 		}

@@ -12,16 +12,19 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Call is a message from a gritz task, the caller, to an agent of its org.
+// Call is a message from a gritz task, the caller, to another task of its
+// org. Exactly one of AgentID, Message.ContextID and Message.TaskID says
+// where it goes, except that a message to an a2atask may also name the
+// a2atask's context.
 type Call struct {
 	// OrgID and TaskID name the caller task.
 	OrgID  int64
 	TaskID int64
-	// AgentID is the agent a new a2atask goes to. A message to an a2atask
-	// goes to the a2atask's agent, and needs none.
+	// AgentID is the agent a new gritz task is created of, for a new
+	// a2atask. 0 with Message.ContextID or Message.TaskID.
 	AgentID int64
-	// Message is the message. Its ContextID is one of the caller's own
-	// contexts with the agent: no outside client or other task shares it.
+	// Message is the message. Its ContextID is the context ID of any other
+	// unarchived task of the org.
 	Message Message
 }
 
@@ -32,29 +35,65 @@ func (s *Service) Callable(ctx context.Context, orgID, taskID int64) ([]*model.A
 	return s.store.ListCallableAgents(ctx, nil, orgID, taskID)
 }
 
-// Call sends the caller's message to the agent's task, from the caller's
-// agent and task, records it on the caller's own timeline, addressed to the
-// agent's task, and returns the a2atask.
+// Call sends the caller's message to another task of its org, from the
+// caller's agent and task, records it on the caller's own timeline,
+// addressed to that task, and returns the a2atask.
 //
-// A message to an a2atask the caller started goes to its gritz task, which
-// it resumes. It needs nothing of the agents' settings: work under way is
-// carried on whatever became of them. Any other message starts an a2atask at
-// Call.AgentID, which the caller's agent must list in its A2AAgents, and
-// goes to the unarchived gritz task already handling its context for the
-// caller, if there is one, and otherwise to a new gritz task of the agent.
-// The agent needn't have A2A on.
+//   - A message to an a2atask the caller started goes to its gritz task,
+//     which it resumes. It needs nothing of the agents' settings: work under
+//     way is carried on whatever became of them.
+//   - A message with a context ID starts an a2atask on the unarchived task
+//     of the org that has that context ID, of whatever agent, whoever
+//     created it. The context ID is all the caller needs: its agent's
+//     A2AAgents isn't consulted, and the task's agent needn't have A2A on.
+//   - A message with an agent creates a gritz task of the agent, which the
+//     caller's agent must list in its A2AAgents, and starts an a2atask on
+//     it.
 //
-// Call returns ErrNotCallable for an archived caller, whatever it names,
-// and for an agent the caller may not call, ErrNotFound for an a2atask the
-// caller didn't start, and Send's ErrInvalidContextID, ErrTerminal and
-// ErrContextMismatch.
+// Call returns ErrNotCallable for an archived caller and for an agent the
+// caller may not call, ErrContextNotFound for a context ID that isn't an
+// unarchived task of the org, ErrSelf for the caller's own context ID,
+// ErrNotFound for an a2atask the caller didn't start, and Send's ErrTerminal
+// and ErrContextMismatch.
 func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
+	if c.AgentID != 0 && (c.Message.ContextID != "" || c.Message.TaskID != uuid.Nil) {
+		panic("a2aservice: Call with an agent and a context or an a2atask")
+	}
+	// What the message names is read before any row is locked: it says
+	// which other task's row the transaction locks, and so in which order
+	// (see the package doc). Neither read can go stale in what it is used
+	// for: an a2atask's caller and task, and a context's task, never change.
+	var continued *model.A2ATask
+	var target *model.Task
+	var other int64
+	var err error
+	switch {
+	case c.Message.TaskID != uuid.Nil:
+		continued, err = s.getForCaller(ctx, c.OrgID, c.TaskID, c.Message.TaskID)
+		if err != nil {
+			return nil, err
+		}
+		other = continued.TaskID
+	case c.Message.ContextID != "":
+		target, err = s.resolveContext(ctx, c.OrgID, c.Message.ContextID)
+		if err != nil {
+			return nil, err
+		}
+		if target.ID == c.TaskID {
+			return nil, ErrSelf
+		}
+		other = target.ID
+	}
 	return s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.A2ATask, error) {
-		// The caller's row is locked first: its archiving must come wholly
-		// before this or after it, and the lock orders the caller's first
-		// messages in a context, as the context's lock does for an outside
-		// client. The responsible task's row is locked second, which is the
-		// order of their IDs (see the package doc).
+		// The other task's row is locked here only when it comes first.
+		// When it comes second, what delivers the message locks it.
+		if other != 0 && other < c.TaskID {
+			if _, err := s.store.GetTaskForUpdate(ctx, tx.SQL(), other, c.OrgID); err != nil {
+				return nil, fmt.Errorf("lock task %d: %w", other, err)
+			}
+		}
+		// The caller's row: its archiving must come wholly before this or
+		// after it.
 		caller, err := s.store.GetTaskForUpdate(ctx, tx.SQL(), c.TaskID, c.OrgID)
 		if err != nil {
 			return nil, fmt.Errorf("lock task %d: %w", c.TaskID, err)
@@ -63,15 +102,14 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 			return nil, fmt.Errorf("task %d is archived: %w", caller.ID, ErrNotCallable)
 		}
 		var t *model.A2ATask
-		if c.Message.TaskID != uuid.Nil {
-			// Read without a lock: continueTask locks the responsible
-			// task's row before the a2atask's, and rechecks its state.
-			t, err = s.getForCaller(ctx, tx.SQL(), c.OrgID, c.TaskID, c.Message.TaskID)
-			if err != nil {
-				return nil, err
+		switch {
+		case continued != nil:
+			t, err = s.continueTask(ctx, tx, continued, c.Message)
+		case target != nil:
+			if target, err = s.lockTarget(ctx, tx, target); err == nil {
+				t, err = s.startOnTask(ctx, tx, target, caller, c.Message.Text)
 			}
-			t, err = s.continueTask(ctx, tx, t, c.Message)
-		} else {
+		default:
 			t, err = s.startCall(ctx, tx, caller, c)
 		}
 		if err != nil {
@@ -91,7 +129,7 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 // a2atask the caller didn't start, and ErrTerminal for one in a terminal
 // state, which is every a2atask an archived caller started.
 func (s *Service) CancelCall(ctx context.Context, orgID, taskID int64, id uuid.UUID) (*model.A2ATask, error) {
-	t, err := s.getForCaller(ctx, nil, orgID, taskID, id)
+	t, err := s.getForCaller(ctx, orgID, taskID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -99,13 +137,12 @@ func (s *Service) CancelCall(ctx context.Context, orgID, taskID int64, id uuid.U
 }
 
 // getForCaller returns the a2atask id that the org's task taskID started,
-// read in tx, or outside any transaction when tx is nil, without a lock: an
-// a2atask's caller never changes. It returns ErrNotFound with one answer for
+// read without a lock: an a2atask's caller never changes. It returns ErrNotFound with one answer for
 // an a2atask that doesn't exist and one of another client: a task learns
 // nothing of work that isn't its own.
-func (s *Service) getForCaller(ctx context.Context, tx pgx.Tx, orgID, taskID int64, id uuid.UUID) (*model.A2ATask, error) {
+func (s *Service) getForCaller(ctx context.Context, orgID, taskID int64, id uuid.UUID) (*model.A2ATask, error) {
 	notFound := fmt.Errorf("task %d did not start an A2A task %s: %w", taskID, id, ErrNotFound)
-	t, err := s.store.GetA2ATask(ctx, tx, id, orgID)
+	t, err := s.store.GetA2ATask(ctx, nil, id, orgID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, notFound
 	}
@@ -118,11 +155,11 @@ func (s *Service) getForCaller(ctx context.Context, tx pgx.Tx, orgID, taskID int
 	return t, nil
 }
 
-// startCall starts the a2atask of c at c.AgentID, which the caller's agent
-// must list, and returns it. The caller of startCall holds the row of the
-// unarchived caller task, so the caller's agent is live: an agent can't be
-// deleted while an unarchived task belongs to it. It returns ErrNotCallable
-// and ErrInvalidContextID.
+// startCall creates a gritz task of the agent c.AgentID, which the caller's
+// agent must list, starts the a2atask of c on it, and returns the a2atask.
+// The caller of startCall holds the row of the unarchived caller task, so
+// the caller's agent is live: an agent can't be deleted while an unarchived
+// task belongs to it. It returns ErrNotCallable.
 func (s *Service) startCall(ctx context.Context, tx *taskservice.Tx, caller *model.Task, c Call) (*model.A2ATask, error) {
 	callerAgent, err := s.store.GetAgent(ctx, tx.SQL(), c.OrgID, caller.AgentID)
 	if err != nil {
@@ -140,14 +177,11 @@ func (s *Service) startCall(ctx context.Context, tx *taskservice.Tx, caller *mod
 	if err != nil {
 		return nil, fmt.Errorf("agent %d: %w", c.AgentID, err)
 	}
-	t, err := newA2ATask(agent, caller, c.Message)
-	if err != nil {
-		return nil, err
+	t, err := s.startOnNewTask(ctx, tx, agent, caller, c.Message.Text)
+	if errors.Is(err, taskservice.ErrAgentDeleted) {
+		return nil, notListed
 	}
-	if err := s.start(ctx, tx, agent, t); err != nil {
-		if errors.Is(err, taskservice.ErrAgentDeleted) {
-			return nil, notListed
-		}
+	if err != nil {
 		return nil, err
 	}
 	return t, nil

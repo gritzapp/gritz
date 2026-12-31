@@ -25,6 +25,7 @@ func TaskToProto(t *model.Task, baseURL string) *gritzv1.Task {
 		AutoArchive:  durationpb.New(t.AutoArchive),
 		ShellSession: t.ShellSession,
 		AgentId:      t.AgentID,
+		ContextId:    t.ContextID,
 		Variables:    t.Variables,
 		Features:     t.Features,
 		Actions: &gritzv1.TaskActions{
@@ -54,6 +55,7 @@ func TaskFromProto(pb *gritzv1.Task) *model.Task {
 		CreatedAt:    pb.CreatedAt.AsTime(),
 		UpdatedAt:    pb.UpdatedAt.AsTime(),
 		AgentID:      pb.AgentId,
+		ContextID:    pb.ContextId,
 		AutoArchive:  pb.AutoArchive.AsDuration(),
 		ShellSession: pb.ShellSession,
 		Variables:    pb.Variables,

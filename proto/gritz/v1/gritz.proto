@@ -47,13 +47,18 @@ service GritzService {
   // ListA2AAgents lists the agents the calling task may send A2A messages
   // to: the live agents its own agent's a2a_agents lists.
   rpc ListA2AAgents(ListA2AAgentsRequest) returns (ListA2AAgentsResponse);
-  // SendA2AMessage sends a message from the calling task to another agent of
-  // its org: it starts an A2A task, or continues one the calling task
+  // SendA2AMessage sends a message from the calling task to another task of
+  // its org: it starts an A2A task, on a new gritz task of an agent or on
+  // the gritz task a context ID names, or continues one the calling task
   // started. The message is recorded on the calling task's timeline. The
   // calling task is woken when the A2A task needs input or ends: by the
   // agent's report, as a message from the agent's task, and otherwise by an
   // `a2a` `status` event.
   rpc SendA2AMessage(SendA2AMessageRequest) returns (SendA2AMessageResponse);
+  // GetA2AAddress returns what others need to send A2A work to the calling
+  // task: its context ID, and its agent's A2A endpoint when the agent is
+  // published over A2A. Called by the `get_a2a_address` tool.
+  rpc GetA2AAddress(GetA2AAddressRequest) returns (GetA2AAddressResponse);
   // CancelA2ACall cancels an A2A task the calling task started: the A2A task
   // becomes CANCELED, and a cancel event is added to the gritz task working
   // on it, which the agent reads when its next run starts. That task carries
@@ -229,6 +234,13 @@ message Task {
   // and commands are added to the workspace's in its sandbox, and the last one
   // with an agent config replaces the workspace's. Can't be changed.
   repeated string features = 21;
+
+  // The task's A2A context ID: its permanent address for A2A work, a UUID
+  // the server generates when the task is created. It never changes and
+  // never names another task. A gritz task of the org sends work to the
+  // task with it (SendA2AMessage), and so does an outside A2A client through
+  // the endpoint of the task's agent, if the agent is published over A2A.
+  string context_id = 22;
 }
 
 message McpServer {
@@ -508,9 +520,8 @@ message A2ATask {
   string id = 1;
   // The agent the A2A client addressed.
   int64 agent_id = 2;
-  // The A2A context the task belongs to. Context IDs are chosen by whoever
-  // sends the work, so they are unique only within one agent and, for the
-  // A2A tasks a gritz task started, that task.
+  // The A2A context the task belongs to: the context ID of the gritz task
+  // responsible for it (Task.context_id).
   string context_id = 3;
   // The gritz task responsible for the A2A task: the one its first message
   // reached.
@@ -554,10 +565,8 @@ message ListA2ATasksRequest {
   int64 task_id = 3;
   // Only the A2A tasks of this agent; 0 for any.
   int64 agent_id = 4;
-  // Only the A2A tasks with this context ID; empty for any. Requires
-  // agent_id. A context belongs to whoever opened it, so one ID can match
-  // several contexts of the agent: its outside A2A clients', and each gritz
-  // task's that used the ID.
+  // Only the A2A tasks with this context ID, which are those one gritz task
+  // is responsible for; empty for any.
   string context_id = 5;
   // Only the A2A tasks this gritz task started; 0 for any.
   int64 caller_task_id = 6;
@@ -610,19 +619,40 @@ message ListA2AAgentsResponse {
 message SendA2AMessageRequest {
   // The calling task.
   int64 task_id = 1;
-  // The agent to send to, which the calling task's agent must list in its
-  // a2a_agents. Not needed with a2a_task_id.
+  // The agent to send to, to start a new gritz task of it: the calling
+  // task's agent must list it in its a2a_agents. Exactly one of agent_id,
+  // context_id and a2a_task_id says where the message goes.
   int64 agent_id = 2;
   // An open A2A task the calling task started, to continue it: an answer to
   // its question, or more to do. Empty starts a new A2A task.
   string a2a_task_id = 3;
-  // The context of a new A2A task: that of one of the calling task's earlier
-  // A2A tasks with the agent, to reach the gritz task that handled it. Empty
-  // starts a new context. Contexts are the calling task's own: no other task
-  // or A2A client shares them. With a2a_task_id, empty or the A2A task's
-  // own.
+  // The context ID of the gritz task to send to (Task.context_id), which
+  // starts a new A2A task on it. Any unarchived task of the org but the
+  // calling task itself, of any agent: a2a_agents doesn't limit it. Not
+  // allowed with agent_id. With a2a_task_id, empty or the A2A task's own.
   string context_id = 4;
   string text = 5;
+}
+
+message GetA2AAddressRequest {
+  // The calling task.
+  int64 task_id = 1;
+}
+
+// GetA2AAddressResponse is what a sender needs to reach the task over A2A.
+message GetA2AAddressResponse {
+  // The task's context ID (Task.context_id). A task of the org needs
+  // nothing else: it passes it to SendA2AMessage.
+  string context_id = 1;
+  // Whether the task's agent is published over A2A. When it isn't, no
+  // outside A2A client can reach the task, and url and card_url are empty.
+  bool a2a = 2;
+  // The A2A JSON-RPC endpoint of the task's agent. An outside client reaches
+  // the task with a message to it whose contextId is context_id,
+  // authenticated as an A2A client of the org.
+  string url = 3;
+  // The agent card of the task's agent.
+  string card_url = 4;
 }
 
 message SendA2AMessageResponse {

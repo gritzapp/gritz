@@ -135,8 +135,9 @@ export const updateA2ATask = GritzService.method.updateA2ATask;
 export const listA2AAgents = GritzService.method.listA2AAgents;
 
 /**
- * SendA2AMessage sends a message from the calling task to another agent of
- * its org: it starts an A2A task, or continues one the calling task
+ * SendA2AMessage sends a message from the calling task to another task of
+ * its org: it starts an A2A task, on a new gritz task of an agent or on
+ * the gritz task a context ID names, or continues one the calling task
  * started. The message is recorded on the calling task's timeline. The
  * calling task is woken when the A2A task needs input or ends: by the
  * agent's report, as a message from the agent's task, and otherwise by an
@@ -145,6 +146,15 @@ export const listA2AAgents = GritzService.method.listA2AAgents;
  * @generated from rpc gritz.v1.GritzService.SendA2AMessage
  */
 export const sendA2AMessage = GritzService.method.sendA2AMessage;
+
+/**
+ * GetA2AAddress returns what others need to send A2A work to the calling
+ * task: its context ID, and its agent's A2A endpoint when the agent is
+ * published over A2A. Called by the `get_a2a_address` tool.
+ *
+ * @generated from rpc gritz.v1.GritzService.GetA2AAddress
+ */
+export const getA2AAddress = GritzService.method.getA2AAddress;
 
 /**
  * CancelA2ACall cancels an A2A task the calling task started: the A2A task

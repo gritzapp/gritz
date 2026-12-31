@@ -380,10 +380,13 @@ func TestListA2AAgents_None(t *testing.T) {
 }
 
 func TestSendA2AMessage(t *testing.T) {
-	// Arrange
+	// Arrange - the server starts the work on a new task of the agent.
 	client := &gritzclient.ClientMock{
 		SendA2AMessageFunc: func(ctx context.Context, req *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
-			return &gritzv1.SendA2AMessageResponse{A2ATask: &gritzv1.A2ATask{Id: "6f1c0a52-0000-4000-8000-000000000000", ContextId: "c-1"}}, nil
+			return &gritzv1.SendA2AMessageResponse{A2ATask: &gritzv1.A2ATask{
+				Id:        "6f1c0a52-0000-4000-8000-000000000000",
+				ContextId: "0b9d4c1e-0000-4000-8000-000000000000",
+			}}, nil
 		},
 	}
 	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
@@ -391,20 +394,126 @@ func TestSendA2AMessage(t *testing.T) {
 	// Act
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name:      "send_a2a_message",
-		Arguments: map[string]any{"agent_id": 7, "message": "Review PR 7.", "context_id": "c-1"},
+		Arguments: map[string]any{"agent_id": 7, "message": "Review PR 7."},
 	})
 
-	// Assert - the result names the a2atask and its context.
+	// Assert - the result names the a2atask and the context of the task
+	// that has it.
 	assert.NilError(t, err)
 	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
 	text := mcptest.CallToolResultText(t, result)
 	assert.Assert(t, cmp.Contains(text, "a2a_task_id: 6f1c0a52-0000-4000-8000-000000000000"))
-	assert.Assert(t, cmp.Contains(text, "context_id: c-1"))
+	assert.Assert(t, cmp.Contains(text, "context_id: 0b9d4c1e-0000-4000-8000-000000000000"))
 	assert.DeepEqual(t,
 		testx.At(t, client.SendA2AMessageCalls(), 0).SendA2AMessageRequest,
-		&gritzv1.SendA2AMessageRequest{TaskId: 123, AgentId: 7, ContextId: "c-1", Text: "Review PR 7."},
+		&gritzv1.SendA2AMessageRequest{TaskId: 123, AgentId: 7, Text: "Review PR 7."},
 		protocmp.Transform(),
 	)
+}
+
+func TestSendA2AMessage_ContextID(t *testing.T) {
+	// Arrange
+	client := &gritzclient.ClientMock{
+		SendA2AMessageFunc: func(ctx context.Context, req *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
+			return &gritzv1.SendA2AMessageResponse{A2ATask: &gritzv1.A2ATask{
+				Id:        "6f1c0a52-0000-4000-8000-000000000000",
+				ContextId: "0b9d4c1e-0000-4000-8000-000000000000",
+			}}, nil
+		},
+	}
+	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
+
+	// Act - a message to a task, by its context ID alone.
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "send_a2a_message",
+		Arguments: map[string]any{"context_id": "0b9d4c1e-0000-4000-8000-000000000000", "message": "Review PR 7."},
+	})
+
+	// Assert - the request carries the context ID and no agent.
+	assert.NilError(t, err)
+	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+	assert.DeepEqual(t,
+		testx.At(t, client.SendA2AMessageCalls(), 0).SendA2AMessageRequest,
+		&gritzv1.SendA2AMessageRequest{TaskId: 123, ContextId: "0b9d4c1e-0000-4000-8000-000000000000", Text: "Review PR 7."},
+		protocmp.Transform(),
+	)
+}
+
+func TestGetA2AAddress(t *testing.T) {
+	tests := []struct {
+		name string
+		resp *gritzv1.GetA2AAddressResponse
+		want []string
+	}{
+		{
+			name: "published",
+			resp: &gritzv1.GetA2AAddressResponse{
+				ContextId: "0b9d4c1e-0000-4000-8000-000000000000",
+				A2A:       true,
+				Url:       "https://gritz.example/a2a/1/7",
+				CardUrl:   "https://gritz.example/a2a/1/7/.well-known/agent-card.json",
+			},
+			want: []string{
+				"Your context_id is 0b9d4c1e-0000-4000-8000-000000000000.",
+				"SendMessage to https://gritz.example/a2a/1/7 with this context_id",
+				"https://gritz.example/a2a/1/7/.well-known/agent-card.json",
+			},
+		},
+		{
+			name: "not published",
+			resp: &gritzv1.GetA2AAddressResponse{ContextId: "0b9d4c1e-0000-4000-8000-000000000000"},
+			want: []string{
+				"Your context_id is 0b9d4c1e-0000-4000-8000-000000000000.",
+				"Clients outside gritz cannot reach you: your agent is not published over A2A.",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			client := &gritzclient.ClientMock{
+				GetA2AAddressFunc: func(ctx context.Context, req *gritzv1.GetA2AAddressRequest) (*gritzv1.GetA2AAddressResponse, error) {
+					return tt.resp, nil
+				},
+			}
+			session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
+
+			// Act
+			result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_a2a_address"})
+
+			// Assert - the reply says how each kind of sender reaches the
+			// task, asked for the calling task.
+			assert.NilError(t, err)
+			assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+			text := mcptest.CallToolResultText(t, result)
+			for _, want := range tt.want {
+				assert.Assert(t, cmp.Contains(text, want))
+			}
+			assert.DeepEqual(t,
+				testx.At(t, client.GetA2AAddressCalls(), 0).GetA2AAddressRequest,
+				&gritzv1.GetA2AAddressRequest{TaskId: 123},
+				protocmp.Transform(),
+			)
+		})
+	}
+}
+
+func TestGetA2AAddress_Error(t *testing.T) {
+	// Arrange
+	client := &gritzclient.ClientMock{
+		GetA2AAddressFunc: func(ctx context.Context, req *gritzv1.GetA2AAddressRequest) (*gritzv1.GetA2AAddressResponse, error) {
+			return nil, errors.New("cannot call a2a agents")
+		},
+	}
+	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
+
+	// Act
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_a2a_address"})
+
+	// Assert
+	assert.NilError(t, err)
+	assert.Assert(t, result.IsError)
+	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), "cannot call a2a agents"))
 }
 
 func TestCancelA2ATask(t *testing.T) {

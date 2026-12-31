@@ -31,7 +31,7 @@ func TestGetA2ATask(t *testing.T) {
 	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 	created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+		ID: "m-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
 	}})
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
@@ -47,7 +47,7 @@ func TestGetA2ATask(t *testing.T) {
 		&gritzv1.A2ATask{
 			Id:           string(created.ID),
 			AgentId:      agent.Id,
-			ContextId:    "c-1",
+			ContextId:    created.ContextID,
 			TaskId:       task,
 			FirstMessage: "Fix the bug.",
 			State:        gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING,
@@ -85,7 +85,7 @@ func TestGetA2ATask(t *testing.T) {
 		&gritzv1.A2ATask{
 			Id:            string(created.ID),
 			AgentId:       agent.Id,
-			ContextId:     "c-1",
+			ContextId:     created.ContextID,
 			TaskId:        task,
 			FirstMessage:  "Fix the bug.",
 			State:         gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING,
@@ -98,7 +98,7 @@ func TestGetA2ATask(t *testing.T) {
 
 	// Arrange - a new a2atask in the context wakes the task for run 2.
 	a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-2", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Also fix the tests.")},
+		ID: "m-2", ContextID: created.ContextID, Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Also fix the tests.")},
 	}})
 	assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task}).Version, int64(2))
 
@@ -112,7 +112,7 @@ func TestGetA2ATask(t *testing.T) {
 		&gritzv1.A2ATask{
 			Id:            string(created.ID),
 			AgentId:       agent.Id,
-			ContextId:     "c-1",
+			ContextId:     created.ContextID,
 			TaskId:        task,
 			FirstMessage:  "Fix the bug.",
 			State:         gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING,
@@ -137,7 +137,7 @@ func TestGetA2ATask_NotFound(t *testing.T) {
 		A2A:       true,
 	}})
 	created := other.A2AAgent(agent.Id, other.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token).SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+		ID: "m-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
 	}})
 
 	// Act
@@ -170,13 +170,13 @@ func TestListA2ATasks(t *testing.T) {
 		A2A:       true,
 	}})
 	first := h.Org.A2AAgent(fixer.Id, token).SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+		ID: "m-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
 	}})
 	second := h.Org.A2AAgent(fixer.Id, token).SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-2", ContextID: "c-2", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix another bug.")},
+		ID: "m-2", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix another bug.")},
 	}})
 	third := h.Org.A2AAgent(reviewer.Id, token).SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-3", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Review the fix.")},
+		ID: "m-3", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Review the fix.")},
 	}})
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 3))
@@ -189,8 +189,8 @@ func TestListA2ATasks(t *testing.T) {
 	assert.DeepEqual(t,
 		page.A2ATasks,
 		[]*gritzv1.A2ATask{
-			{Id: string(third.ID), AgentId: reviewer.Id, ContextId: "c-1", TaskId: tasks[0].Id, FirstMessage: "Review the fix."},
-			{Id: string(second.ID), AgentId: fixer.Id, ContextId: "c-2", TaskId: tasks[1].Id, FirstMessage: "Fix another bug."},
+			{Id: string(third.ID), AgentId: reviewer.Id, ContextId: third.ContextID, TaskId: tasks[0].Id, FirstMessage: "Review the fix."},
+			{Id: string(second.ID), AgentId: fixer.Id, ContextId: second.ContextID, TaskId: tasks[1].Id, FirstMessage: "Fix another bug."},
 		},
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.A2ATask{}, "id", "agent_id", "context_id", "task_id", "first_message"),
@@ -204,14 +204,14 @@ func TestListA2ATasks(t *testing.T) {
 	assert.NilError(t, err)
 	assert.DeepEqual(t,
 		page.A2ATasks,
-		[]*gritzv1.A2ATask{{Id: string(first.ID), AgentId: fixer.Id, ContextId: "c-1", TaskId: tasks[2].Id}},
+		[]*gritzv1.A2ATask{{Id: string(first.ID), AgentId: fixer.Id, ContextId: first.ContextID, TaskId: tasks[2].Id}},
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.A2ATask{}, "id", "agent_id", "context_id", "task_id"),
 	)
 	assert.Equal(t, page.NextPageToken, "")
 
-	// Act - fixer's c-1, which isn't reviewer's.
-	byContext, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{AgentId: fixer.Id, ContextId: "c-1"})
+	// Act - the first task's context, which needs no agent.
+	byContext, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{ContextId: first.ContextID})
 
 	// Assert
 	assert.NilError(t, err)
@@ -221,6 +221,13 @@ func TestListA2ATasks(t *testing.T) {
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.A2ATask{}, "id"),
 	)
+
+	// Act - a context ID that isn't one.
+	noContext, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{ContextId: "c-1"})
+
+	// Assert
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Len(noContext.A2ATasks, 0))
 
 	// Act - the a2atasks of reviewer's task.
 	byTask, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{TaskId: tasks[0].Id})
@@ -235,8 +242,8 @@ func TestListA2ATasks(t *testing.T) {
 	)
 }
 
-// TestListA2ATasks_InvalidArgument asserts a context needs its agent, and a
-// page token is bound to the filters it was minted for.
+// TestListA2ATasks_InvalidArgument asserts a page token is bound to the
+// filters it was minted for.
 func TestListA2ATasks_InvalidArgument(t *testing.T) {
 	t.Parallel()
 	// Arrange - two a2atasks of one agent, so a page of one has a next one.
@@ -249,21 +256,19 @@ func TestListA2ATasks_InvalidArgument(t *testing.T) {
 	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 	a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+		ID: "m-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
 	}})
 	a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-2", ContextID: "c-2", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix another bug.")},
+		ID: "m-2", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix another bug.")},
 	}})
 	page, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{PageSize: 1, AgentId: agent.Id})
 	assert.NilError(t, err)
 	assert.Assert(t, page.NextPageToken != "")
 
 	// Act
-	_, noAgent := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{ContextId: "c-1"})
 	_, otherFilters := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{PageSize: 1, PageToken: page.NextPageToken})
 
 	// Assert
-	assert.Equal(t, connect.CodeOf(noAgent), connect.CodeInvalidArgument)
 	assert.Equal(t, connect.CodeOf(otherFilters), connect.CodeInvalidArgument)
 }
 
@@ -282,7 +287,7 @@ func TestCancelA2ATask(t *testing.T) {
 	}})
 	a := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token)
 	created := a.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+		ID: "m-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
 	}})
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
@@ -301,7 +306,7 @@ func TestCancelA2ATask(t *testing.T) {
 		&gritzv1.A2ATask{
 			Id:           string(created.ID),
 			AgentId:      agent.Id,
-			ContextId:    "c-1",
+			ContextId:    created.ContextID,
 			TaskId:       task,
 			FirstMessage: "Fix the bug.",
 			State:        gritzv1.A2ATaskState_A2A_TASK_STATE_CANCELED,
@@ -323,7 +328,7 @@ func TestCancelA2ATask(t *testing.T) {
 			TaskId: task,
 			Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 				Description: "A2A cancel",
-				Details:     map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1"},
+				Details:     map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID},
 				Source:      "a2a",
 				Type:        "cancel",
 			}},
@@ -356,7 +361,7 @@ func TestA2ATaskScopes(t *testing.T) {
 		A2A:       true,
 	}})
 	created := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token).SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+		ID: "m-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
 	}})
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
@@ -394,7 +399,7 @@ func TestUpdateA2ATask_Recorded(t *testing.T) {
 		A2A:       true,
 	}})
 	created := h.Org.A2AAgent(agent.Id, h.Org.CreateKey(&gritzv1.CreateKeyRequest{Name: "client"}).Token).SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
-		ID: "m-1", ContextID: "c-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
+		ID: "m-1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Fix the bug.")},
 	}})
 	tasks := h.Org.ListTasks(&gritzv1.ListTasksRequest{})
 	assert.Assert(t, cmp.Len(tasks, 1))
@@ -431,19 +436,19 @@ func TestUpdateA2ATask_Recorded(t *testing.T) {
 			{TaskId: task, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Fix the bug.",
 				Actor:   &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1"},
+				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID},
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "PR #42 is open, waiting for it to merge.",
 				Actor:   &gritzv1.Actor{Kind: "task"},
 				To:      &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1", "state": "waiting"},
+				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID, "state": "waiting"},
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "PR #42 merged.",
 				Actor:   &gritzv1.Actor{Kind: "task"},
 				To:      &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1", "state": "completed"},
+				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": created.ContextID, "state": "completed"},
 			}}},
 		},
 		protocmp.Transform(),
