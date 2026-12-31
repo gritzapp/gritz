@@ -26,10 +26,10 @@ func renderHeader(task *gritzv1.Task, a2aCard string) string {
 	b.WriteString("- Workspace: " + task.GetWorkspace() + "\n")
 	b.WriteString("- Task: " + task.GetUrl())
 	if id := task.GetContextId(); id != "" {
-		b.WriteString("\n- A2A context ID: " + id + " (this task's permanent address: another task in your org sends work to this task by passing it to gritz:send_a2a_message as context_id)")
+		b.WriteString("\n- A2A context ID: " + id)
 	}
 	if a2aCard != "" {
-		b.WriteString("\n- A2A card: " + a2aCard + " (a client outside gritz starts from this agent card, and sends work to this task with an A2A message whose contextId is the context ID above)")
+		b.WriteString("\n- A2A card: " + a2aCard)
 	}
 	return b.String()
 }

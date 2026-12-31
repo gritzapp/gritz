@@ -28,9 +28,9 @@ func TestStart_A2AAddress(t *testing.T) {
 	internalRun := h.Agent.WaitRun(internal.ID)
 
 	// Assert
-	assert.Assert(t, cmp.Contains(publishedRun.Prompt, "- A2A context ID: "+h.Org.GetTask(&gritzv1.GetTaskRequest{Id: published.ID}).ContextId+" "))
-	assert.Assert(t, cmp.Contains(publishedRun.Prompt, fmt.Sprintf("- A2A card: %s/a2a/%d/%d/.well-known/agent-card.json ", h.Server.URL, h.Org.ID, agent.Id)))
-	assert.Assert(t, cmp.Contains(internalRun.Prompt, "- A2A context ID: "+h.Org.GetTask(&gritzv1.GetTaskRequest{Id: internal.ID}).ContextId+" "))
+	assert.Assert(t, cmp.Contains(publishedRun.Prompt, "- A2A context ID: "+h.Org.GetTask(&gritzv1.GetTaskRequest{Id: published.ID}).ContextId+"\n"))
+	assert.Assert(t, cmp.Contains(publishedRun.Prompt, fmt.Sprintf("- A2A card: %s/a2a/%d/%d/.well-known/agent-card.json\n", h.Server.URL, h.Org.ID, agent.Id)))
+	assert.Assert(t, cmp.Contains(internalRun.Prompt, "- A2A context ID: "+h.Org.GetTask(&gritzv1.GetTaskRequest{Id: internal.ID}).ContextId+"\n"))
 	assert.Assert(t, !strings.Contains(internalRun.Prompt, "A2A card"), internalRun.Prompt)
 	publishedRun.Complete()
 	internalRun.Complete()
