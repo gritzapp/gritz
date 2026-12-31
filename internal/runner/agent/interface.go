@@ -228,12 +228,11 @@ func NewAgent(opts Options) (Agent, error) {
 			panic("gritzrpc agent: workspace validation guarantees gritzrpc.command")
 		}
 		return &GritzRPCAgent{
-			log:         log,
-			cwd:         cmp.Or(opts.Cwd, "."),
-			env:         opts.Env,
-			mcpServers:  opts.McpServers,
-			options:     opts.GritzRPC,
-			cancelGrace: gritzrpcCancelGrace,
+			log:        log,
+			cwd:        cmp.Or(opts.Cwd, "."),
+			env:        opts.Env,
+			mcpServers: opts.McpServers,
+			options:    opts.GritzRPC,
 		}, nil
 	case TypeDummy:
 		return &DummyAgent{

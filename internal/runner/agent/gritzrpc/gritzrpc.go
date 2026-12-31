@@ -1,8 +1,9 @@
-// Package gritzrpc defines the wire types of gritzrpc, the newline-delimited
-// JSON-RPC 2.0 protocol the driver speaks to a custom agent over its stdio.
+// Package gritzrpc runs a gritzrpc agent: one process per run, speaking
+// newline-delimited JSON-RPC 2.0 over its stdio (see Run), and defines the
+// protocol's wire types.
 //
 // The driver writes one run/start request to the agent's stdin and may later
-// send a run/cancel notification. The agent writes log notifications and its
+// send a run/cancel notification. The agent writes notifications and its
 // run/start response to stdout, one compact JSON object per line. The task,
 // events and links in run/start are protojson-encoded gritz.v1 messages.
 package gritzrpc
