@@ -218,7 +218,7 @@ per-process suffix the River queues use (`jobqueue`'s queue names).
    session mode (not PgBouncer's transaction mode). It keeps describing one
    server: the shell relay still needs a single replica. No operator page
    covers metrics, so the counters get no page. Depends on: (3). Verifiable by:
-   `cd docs && pnpm build`.
+   `cd docs && pnpm build`. Dropped as not needed (#2722).
 
 ## Trade-offs
 
