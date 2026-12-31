@@ -12,7 +12,9 @@ import (
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/x/mcptest"
+	"github.com/gritzapp/gritz/internal/x/testx"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/testing/protocmp"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gotest.tools/v3/assert"
@@ -328,4 +330,104 @@ func TestUpdateA2ATask_Registration(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	assert.Assert(t, cmp.Contains(names, "update_a2a_task"))
+}
+
+func TestListA2AAgents(t *testing.T) {
+	// Arrange
+	client := &gritzclient.ClientMock{
+		ListA2AAgentsFunc: func(ctx context.Context, req *gritzv1.ListA2AAgentsRequest) (*gritzv1.ListA2AAgentsResponse, error) {
+			return &gritzv1.ListA2AAgentsResponse{Agents: []*gritzv1.A2AAgent{{Id: 7, Name: "fixer"}}}, nil
+		},
+	}
+	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
+
+	// Act
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "list_a2a_agents"})
+
+	// Assert - the result carries each agent's id and name.
+	assert.NilError(t, err)
+	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+	var got gritzv1.ListA2AAgentsResponse
+	assert.NilError(t, protojson.Unmarshal([]byte(mcptest.CallToolResultText(t, result)), &got))
+	assert.DeepEqual(t,
+		&got,
+		&gritzv1.ListA2AAgentsResponse{Agents: []*gritzv1.A2AAgent{{Id: 7, Name: "fixer"}}},
+		protocmp.Transform(),
+	)
+	assert.DeepEqual(t,
+		testx.At(t, client.ListA2AAgentsCalls(), 0).ListA2AAgentsRequest,
+		&gritzv1.ListA2AAgentsRequest{TaskId: 123},
+		protocmp.Transform(),
+	)
+}
+
+func TestListA2AAgents_None(t *testing.T) {
+	// Arrange
+	client := &gritzclient.ClientMock{
+		ListA2AAgentsFunc: func(ctx context.Context, req *gritzv1.ListA2AAgentsRequest) (*gritzv1.ListA2AAgentsResponse, error) {
+			return &gritzv1.ListA2AAgentsResponse{}, nil
+		},
+	}
+	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
+
+	// Act
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "list_a2a_agents"})
+
+	// Assert - the tool says so, instead of returning an empty list.
+	assert.NilError(t, err)
+	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), "There are no agents you can send A2A messages to"))
+}
+
+func TestSendA2AMessage(t *testing.T) {
+	// Arrange
+	client := &gritzclient.ClientMock{
+		SendA2AMessageFunc: func(ctx context.Context, req *gritzv1.SendA2AMessageRequest) (*gritzv1.SendA2AMessageResponse, error) {
+			return &gritzv1.SendA2AMessageResponse{A2ATask: &gritzv1.A2ATask{Id: "6f1c0a52-0000-4000-8000-000000000000", ContextId: "c-1"}}, nil
+		},
+	}
+	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
+
+	// Act
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "send_a2a_message",
+		Arguments: map[string]any{"agent_id": 7, "message": "Review PR 7.", "context_id": "c-1"},
+	})
+
+	// Assert - the result names the a2atask and its context.
+	assert.NilError(t, err)
+	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+	text := mcptest.CallToolResultText(t, result)
+	assert.Assert(t, cmp.Contains(text, "a2a_task_id: 6f1c0a52-0000-4000-8000-000000000000"))
+	assert.Assert(t, cmp.Contains(text, "context_id: c-1"))
+	assert.DeepEqual(t,
+		testx.At(t, client.SendA2AMessageCalls(), 0).SendA2AMessageRequest,
+		&gritzv1.SendA2AMessageRequest{TaskId: 123, AgentId: 7, ContextId: "c-1", Text: "Review PR 7."},
+		protocmp.Transform(),
+	)
+}
+
+func TestCancelA2ATask(t *testing.T) {
+	// Arrange
+	client := &gritzclient.ClientMock{
+		CancelA2ACallFunc: func(ctx context.Context, req *gritzv1.CancelA2ACallRequest) (*gritzv1.CancelA2ACallResponse, error) {
+			return &gritzv1.CancelA2ACallResponse{}, nil
+		},
+	}
+	session := setupTestSession(t, NewServer(client, &model.Task{ID: 123}, nil))
+
+	// Act
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name:      "cancel_a2a_task",
+		Arguments: map[string]any{"a2a_task_id": "6f1c0a52-0000-4000-8000-000000000000"},
+	})
+
+	// Assert
+	assert.NilError(t, err)
+	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
+	assert.DeepEqual(t,
+		testx.At(t, client.CancelA2ACallCalls(), 0).CancelA2ACallRequest,
+		&gritzv1.CancelA2ACallRequest{TaskId: 123, A2ATaskId: "6f1c0a52-0000-4000-8000-000000000000"},
+		protocmp.Transform(),
+	)
 }
