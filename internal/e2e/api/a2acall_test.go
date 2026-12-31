@@ -20,61 +20,6 @@ import (
 	"gotest.tools/v3/assert/cmp"
 )
 
-// runTask reports a whole run of the task at version: started, then stopped.
-func runTask(h *harness.Harness, task, version int64) {
-	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{
-		Events: []*gritzv1.RunnerEvent{
-			{TaskId: task, Event: "started", Version: version},
-			{TaskId: task, Event: "stopped", Version: version},
-		},
-	})
-}
-
-// isA2AReport reports whether e is the message from the agent's task that
-// tells a caller its a2atask id is in state, with the agent's words.
-func isA2AReport(e *gritzv1.Event, id, state string) bool {
-	m := e.GetMessage()
-	return m.GetActor().GetKind() == model.ActorKindA2A &&
-		m.GetDetails()["a2a_task_id"] == id && m.GetDetails()["state"] == state
-}
-
-// isA2AStatus reports whether e is the a2a status event that tells a caller
-// its a2atask id ended in state without a report from its agent.
-func isA2AStatus(e *gritzv1.Event, id, state string) bool {
-	ext := e.GetExternal()
-	return ext.GetSource() == "a2a" && ext.GetType() == "status" &&
-		ext.GetDetails()["a2a_task_id"] == id && ext.GetDetails()["state"] == state
-}
-
-// a2aNotice is what a caller task was told of an a2atask it started.
-type a2aNotice struct {
-	A2ATaskID string
-	State     string
-	// Reported is whether it was told with the agent's message, rather than
-	// with an a2a status event.
-	Reported bool
-}
-
-// a2aNotices returns what the task was told of the a2atasks it started,
-// oldest first.
-func a2aNotices(h *harness.Harness, task int64) []a2aNotice {
-	var notices []a2aNotice
-	for _, e := range h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, PageSize: 200}) {
-		if m := e.GetMessage(); m.GetActor().GetKind() == model.ActorKindA2A && m.GetDetails()["state"] != "" {
-			notices = append(notices, a2aNotice{A2ATaskID: m.GetDetails()["a2a_task_id"], State: m.GetDetails()["state"], Reported: true})
-		}
-		if ext := e.GetExternal(); ext.GetSource() == "a2a" && ext.GetType() == "status" {
-			notices = append(notices, a2aNotice{A2ATaskID: ext.GetDetails()["a2a_task_id"], State: ext.GetDetails()["state"]})
-		}
-	}
-	return notices
-}
-
-// messages returns the task's message events, oldest first.
-func messages(h *harness.Harness, task int64) []*gritzv1.Event {
-	return h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: task, Types: []string{model.EventTypeMessage}, PageSize: 200})
-}
-
 // TestA2ACall is a whole conversation between a task and an agent that isn't
 // published over A2A: the task lists the agents it may call and sends one a
 // message, the agent's task asks a question that wakes the caller, the
@@ -144,7 +89,7 @@ func TestA2ACall(t *testing.T) {
 		return &gritzv1.Event{TaskId: task, Wake: wake, Payload: &gritzv1.Event_Message{Message: m}}
 	}
 	assert.DeepEqual(t,
-		messages(h, callee),
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: callee, Types: []string{model.EventTypeMessage}, PageSize: 200}),
 		[]*gritzv1.Event{
 			message(callee, true, &gritzv1.MessagePayload{Text: "You are the worker.", Actor: &gritzv1.Actor{Kind: model.ActorKindRouter}}),
 			message(callee, true, &gritzv1.MessagePayload{Text: "Review PR 7.", Actor: orchestratorActor, Details: details}),
@@ -155,7 +100,7 @@ func TestA2ACall(t *testing.T) {
 	// The caller's timeline has what it sent, addressed to the worker's
 	// task, and its run goes on undisturbed.
 	assert.DeepEqual(t,
-		messages(h, caller.ID),
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage}, PageSize: 200}),
 		[]*gritzv1.Event{
 			message(caller.ID, false, &gritzv1.MessagePayload{Text: "Review PR 7.", Actor: self, To: workerActor, Details: details}),
 		},
@@ -182,7 +127,10 @@ func TestA2ACall(t *testing.T) {
 
 	// Assert - the caller is woken by the worker's question, as a message
 	// from the worker's task.
-	question := h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool { return isA2AReport(e, sent.Id, "input-required") })
+	question := h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool {
+		m := e.GetMessage()
+		return m.GetActor().GetKind() == model.ActorKindA2A && m.GetDetails()["a2a_task_id"] == sent.Id && m.GetDetails()["state"] == "input-required"
+	})
 	asked := map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId, "state": "input-required"}
 	assert.DeepEqual(t,
 		question,
@@ -203,7 +151,10 @@ func TestA2ACall(t *testing.T) {
 	answered, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{
 		TaskId: caller.ID, A2ATaskId: sent.Id, Text: "gritzapp/gritz.",
 	})
-	runTask(h, caller.ID, 2)
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{
+		{TaskId: caller.ID, Event: "started", Version: 2},
+		{TaskId: caller.ID, Event: "stopped", Version: 2},
+	}})
 
 	// Assert - the same a2atask is working again, and the worker's task is
 	// woken by the answer.
@@ -227,24 +178,23 @@ func TestA2ACall(t *testing.T) {
 	})
 	assert.NilError(t, err)
 
-	// Assert - the caller is woken again, with the result, and was told
-	// each report once.
-	h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool { return isA2AReport(e, sent.Id, "completed") })
+	// Assert - the caller is woken again, with the result.
+	h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool {
+		m := e.GetMessage()
+		return m.GetActor().GetKind() == model.ActorKindA2A && m.GetDetails()["a2a_task_id"] == sent.Id && m.GetDetails()["state"] == "completed"
+	})
 	assert.DeepEqual(t,
 		caller.Get(),
 		&gritzv1.Task{Id: caller.ID, Status: gritzv1.TaskStatus_PENDING, Command: gritzv1.TaskCommand_START, Version: 3},
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "status", "command", "version"),
 	)
-	assert.DeepEqual(t, a2aNotices(h, caller.ID), []a2aNotice{
-		{A2ATaskID: sent.Id, State: "input-required", Reported: true},
-		{A2ATaskID: sent.Id, State: "completed", Reported: true},
-	})
 	// Both timelines have the whole conversation: on each, the task's own
 	// messages are addressed to the other, and the other's come from it.
+	// The caller was told of each report once, and has no a2a event.
 	completed := map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId, "state": "completed"}
 	assert.DeepEqual(t,
-		messages(h, caller.ID),
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage, model.EventTypeExternal}, PageSize: 200}),
 		[]*gritzv1.Event{
 			message(caller.ID, false, &gritzv1.MessagePayload{Text: "Review PR 7.", Actor: self, To: workerActor, Details: details}),
 			message(caller.ID, true, &gritzv1.MessagePayload{Text: "Which repo?", Actor: workerActor, Details: asked}),
@@ -255,7 +205,7 @@ func TestA2ACall(t *testing.T) {
 		ignoreEventIDs,
 	)
 	assert.DeepEqual(t,
-		messages(h, callee),
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: callee, Types: []string{model.EventTypeMessage}, PageSize: 200}),
 		[]*gritzv1.Event{
 			message(callee, true, &gritzv1.MessagePayload{Text: "You are the worker.", Actor: &gritzv1.Actor{Kind: model.ActorKindRouter}}),
 			message(callee, true, &gritzv1.MessagePayload{Text: "Review PR 7.", Actor: orchestratorActor, Details: details}),
@@ -483,7 +433,7 @@ func TestA2ACall_NotListed(t *testing.T) {
 	assert.Equal(t, connect.CodeOf(asListErr), connect.CodePermissionDenied)
 	assert.Equal(t, connect.CodeOf(asSendErr), connect.CodePermissionDenied)
 	assert.Equal(t, connect.CodeOf(asContinueErr), connect.CodePermissionDenied)
-	assert.Assert(t, cmp.Len(messages(h, sent.TaskId), 1))
+	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: sent.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200}), 1))
 }
 
 // TestA2ACall_Deleted asserts an agent deleted since it was listed can't be
@@ -552,7 +502,7 @@ func TestA2ACall_Archived(t *testing.T) {
 	assert.Equal(t, connect.CodeOf(newErr), connect.CodePermissionDenied)
 	assert.ErrorContains(t, newErr, fmt.Sprintf("task %d is archived", caller.ID))
 	assert.Equal(t, connect.CodeOf(continueErr), connect.CodePermissionDenied)
-	assert.Assert(t, cmp.Len(messages(h, sent.TaskId), 1))
+	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: sent.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200}), 1))
 }
 
 // TestA2ACall_OnlyOwn asserts a task can continue only the a2atasks it
@@ -637,7 +587,7 @@ func TestA2ACall_OnlyOwn(t *testing.T) {
 	got, err := h.Org.Client.GetA2ATask(t.Context(), &gritzv1.GetA2ATaskRequest{Id: sent.Id})
 	assert.NilError(t, err)
 	assert.Equal(t, got.A2ATask.State, gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING)
-	assert.Assert(t, cmp.Len(messages(h, sent.TaskId), 1))
+	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: sent.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200}), 1))
 }
 
 // TestSendA2AMessage_Invalid asserts the bad inputs of SendA2AMessage are
@@ -665,7 +615,10 @@ func TestSendA2AMessage_Invalid(t *testing.T) {
 		TaskId: ended.TaskId, A2ATaskId: ended.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: "Looks good.",
 	})
 	assert.NilError(t, err)
-	h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool { return isA2AReport(e, ended.Id, "completed") })
+	h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool {
+		m := e.GetMessage()
+		return m.GetActor().GetKind() == model.ActorKindA2A && m.GetDetails()["a2a_task_id"] == ended.Id && m.GetDetails()["state"] == "completed"
+	})
 	tasks := len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}))
 	tests := []struct {
 		name string
@@ -734,9 +687,9 @@ func TestSendA2AMessage_Invalid(t *testing.T) {
 	// first message and its report, and only the two first messages and the
 	// ended one's report on the caller's timeline.
 	assert.Assert(t, cmp.Len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}), tasks))
-	assert.Assert(t, cmp.Len(messages(h, open.TaskId), 1))
-	assert.Assert(t, cmp.Len(messages(h, ended.TaskId), 2))
-	assert.Assert(t, cmp.Len(messages(h, caller.ID), 3))
+	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: open.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200}), 1))
+	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: ended.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200}), 2))
+	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage}, PageSize: 200}), 3))
 }
 
 // TestSendA2AMessage_OwnContext asserts a message to an a2atask may name the
@@ -806,7 +759,10 @@ func TestA2ACall_CalleeEnds(t *testing.T) {
 			end: func(h *harness.Harness, callee int64) {
 				// Two reminders, then the stop check gives up.
 				for version := int64(1); version <= 3; version++ {
-					runTask(h, callee, version)
+					h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{
+						{TaskId: callee, Event: "started", Version: version},
+						{TaskId: callee, Event: "stopped", Version: version},
+					}})
 				}
 			},
 			want: "agent stopped without finishing",
@@ -833,13 +789,19 @@ func TestA2ACall_CalleeEnds(t *testing.T) {
 			sentResp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 7."})
 			assert.NilError(t, err)
 			sent := sentResp.A2ATask
-			runTask(h, caller.ID, 1)
+			h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{
+				{TaskId: caller.ID, Event: "started", Version: 1},
+				{TaskId: caller.ID, Event: "stopped", Version: 1},
+			}})
 
 			// Act
 			tt.end(h, sent.TaskId)
 
 			// Assert
-			failed := h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool { return isA2AStatus(e, sent.Id, "failed") })
+			failed := h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool {
+				ext := e.GetExternal()
+				return ext.GetSource() == "a2a" && ext.GetType() == "status" && ext.GetDetails()["a2a_task_id"] == sent.Id && ext.GetDetails()["state"] == "failed"
+			})
 			assert.DeepEqual(t,
 				failed,
 				&gritzv1.Event{TaskId: caller.ID, Wake: true, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
@@ -859,7 +821,22 @@ func TestA2ACall_CalleeEnds(t *testing.T) {
 				protocmp.Transform(),
 				protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
 			)
-			assert.DeepEqual(t, a2aNotices(h, caller.ID), []a2aNotice{{A2ATaskID: sent.Id, State: "failed"}})
+			// It is all the caller was told: its timeline has what it sent,
+			// and the event.
+			assert.DeepEqual(t,
+				h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage, model.EventTypeExternal}, PageSize: 200}),
+				[]*gritzv1.Event{
+					{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+						Text:    "Review PR 7.",
+						Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
+						To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: sent.TaskId},
+						Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId},
+					}}},
+					failed,
+				},
+				protocmp.Transform(),
+				protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+			)
 			// The agent's task has the failure on its own timeline, as before.
 			h.Org.WaitEvent(sent.TaskId, func(e *gritzv1.Event) bool {
 				return e.GetExternal().GetSource() == "a2a" && e.GetExternal().GetType() == "failed"
@@ -898,7 +875,10 @@ func TestA2ACall_Cancel(t *testing.T) {
 	sentResp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 7."})
 	assert.NilError(t, err)
 	sent := sentResp.A2ATask
-	runTask(h, caller.ID, 1)
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{
+		{TaskId: caller.ID, Event: "started", Version: 1},
+		{TaskId: caller.ID, Event: "stopped", Version: 1},
+	}})
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{{TaskId: sent.TaskId, Event: "started", Version: 1}}})
 	calleeToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: sent.TaskId})
 
@@ -909,7 +889,10 @@ func TestA2ACall_Cancel(t *testing.T) {
 	// names the agent and its task.
 	assert.NilError(t, err)
 	assert.Equal(t, resp.A2ATask.State, gritzv1.A2ATaskState_A2A_TASK_STATE_CANCELED)
-	canceled := h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool { return isA2AStatus(e, sent.Id, "canceled") })
+	canceled := h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool {
+		ext := e.GetExternal()
+		return ext.GetSource() == "a2a" && ext.GetType() == "status" && ext.GetDetails()["a2a_task_id"] == sent.Id && ext.GetDetails()["state"] == "canceled"
+	})
 	assert.DeepEqual(t,
 		canceled,
 		&gritzv1.Event{TaskId: caller.ID, Wake: true, Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
@@ -953,7 +936,20 @@ func TestA2ACall_Cancel(t *testing.T) {
 
 	// Assert - refused, and the caller was told of the cancel alone.
 	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)
-	assert.DeepEqual(t, a2aNotices(h, caller.ID), []a2aNotice{{A2ATaskID: sent.Id, State: "canceled"}})
+	assert.DeepEqual(t,
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage, model.EventTypeExternal}, PageSize: 200}),
+		[]*gritzv1.Event{
+			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Review PR 7.",
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: sent.TaskId},
+				Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId},
+			}}},
+			canceled,
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
 }
 
 // TestA2ACall_Waiting asserts a waiting report stays on the agent's task: it
@@ -979,7 +975,10 @@ func TestA2ACall_Waiting(t *testing.T) {
 	sentResp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 7."})
 	assert.NilError(t, err)
 	sent := sentResp.A2ATask
-	runTask(h, caller.ID, 1)
+	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{
+		{TaskId: caller.ID, Event: "started", Version: 1},
+		{TaskId: caller.ID, Event: "stopped", Version: 1},
+	}})
 	h.Org.SubmitRunnerEvents(&gritzv1.SubmitRunnerEventsRequest{Events: []*gritzv1.RunnerEvent{{TaskId: sent.TaskId, Event: "started", Version: 1}}})
 	calleeToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: sent.TaskId})
 
@@ -997,15 +996,35 @@ func TestA2ACall_Waiting(t *testing.T) {
 	// caller, and the caller was told of the question alone.
 	assert.NilError(t, waitErr)
 	assert.NilError(t, askErr)
-	h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool { return isA2AReport(e, sent.Id, "input-required") })
-	assert.DeepEqual(t, a2aNotices(h, caller.ID), []a2aNotice{{A2ATaskID: sent.Id, State: "input-required", Reported: true}})
+	h.Org.WaitEvent(caller.ID, func(e *gritzv1.Event) bool {
+		m := e.GetMessage()
+		return m.GetActor().GetKind() == model.ActorKindA2A && m.GetDetails()["a2a_task_id"] == sent.Id && m.GetDetails()["state"] == "input-required"
+	})
+	assert.DeepEqual(t,
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage, model.EventTypeExternal}, PageSize: 200}),
+		[]*gritzv1.Event{
+			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Review PR 7.",
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindTask},
+				To:      &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: sent.TaskId},
+				Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId},
+			}}},
+			{TaskId: caller.ID, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+				Text:    "Which repo?",
+				Actor:   &gritzv1.Actor{Kind: model.ActorKindA2A, Name: "worker", TaskId: sent.TaskId},
+				Details: map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId, "state": "input-required"},
+			}}},
+		},
+		protocmp.Transform(),
+		protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at"),
+	)
 	assert.DeepEqual(t,
 		waiting,
 		&gritzv1.Task{Id: caller.ID, Status: gritzv1.TaskStatus_COMPLETED, Command: gritzv1.TaskCommand_NONE, Version: 1},
 		protocmp.Transform(),
 		cmpx.OnlyProtoFields(&gritzv1.Task{}, "id", "status", "command", "version"),
 	)
-	calleeMessages := messages(h, sent.TaskId)
+	calleeMessages := h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: sent.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200})
 	assert.DeepEqual(t,
 		calleeMessages[len(calleeMessages)-2],
 		&gritzv1.Event{TaskId: sent.TaskId, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
@@ -1116,7 +1135,7 @@ func TestA2ACall_Self(t *testing.T) {
 	details := map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId}
 	ignoreEventIDs := protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at")
 	assert.DeepEqual(t,
-		messages(h, caller.ID),
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage}, PageSize: 200}),
 		[]*gritzv1.Event{
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Compute 1 + 1.",
@@ -1129,7 +1148,7 @@ func TestA2ACall_Self(t *testing.T) {
 		ignoreEventIDs,
 	)
 	assert.DeepEqual(t,
-		messages(h, callee),
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: callee, Types: []string{model.EventTypeMessage}, PageSize: 200}),
 		[]*gritzv1.Event{
 			{TaskId: callee, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Compute 1 + 1.",
@@ -1179,7 +1198,7 @@ func TestA2ACall_SendDoesNotWake(t *testing.T) {
 	workerActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: worker.Name, TaskId: sent.TaskId}
 	details := map[string]string{"a2a_task_id": sent.Id, "context_id": sent.ContextId}
 	assert.DeepEqual(t,
-		messages(h, caller.ID),
+		h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: caller.ID, Types: []string{model.EventTypeMessage}, PageSize: 200}),
 		[]*gritzv1.Event{
 			{TaskId: caller.ID, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text: "Review PR 7.", Actor: &gritzv1.Actor{Kind: model.ActorKindTask}, To: workerActor, Details: details,
@@ -1222,13 +1241,13 @@ func TestA2ACall_Mutual(t *testing.T) {
 		task  int64
 		token *harness.TaskToken
 		// agent is the task's agent, and peer the agent it calls.
-		agent, peer int64
+		agent, peer *gritzv1.Agent
 	}
 	pingTask := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "ping", AgentId: ping.Id})
 	pongTask := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "pong", AgentId: pong.Id})
 	sides := []*side{
-		{task: pingTask.ID, token: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: pingTask.ID}), agent: ping.Id, peer: pong.Id},
-		{task: pongTask.ID, token: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: pongTask.ID}), agent: pong.Id, peer: ping.Id},
+		{task: pingTask.ID, token: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: pingTask.ID}), agent: ping, peer: pong},
+		{task: pongTask.ID, token: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: pongTask.ID}), agent: pong, peer: ping},
 	}
 	const rounds = 8
 
@@ -1238,73 +1257,120 @@ func TestA2ACall_Mutual(t *testing.T) {
 	// caller sends it more; then it completes the work.
 	var wg sync.WaitGroup
 	errs := make(chan error, 1024)
-	// want is, by caller task, every report made on an a2atask it started.
+	// want is, by task, the messages each call that went through puts on
+	// the timelines of the two sides and of the tasks their work lands on.
 	var mu sync.Mutex
-	want := map[int64][]a2aNotice{}
-	reported := func(caller int64, id, state string) {
-		mu.Lock()
-		defer mu.Unlock()
-		want[caller] = append(want[caller], a2aNotice{A2ATaskID: id, State: state, Reported: true})
-	}
+	want := map[int64][]*gritzv1.Event{}
 	for _, s := range sides {
 		for round := range rounds {
 			wg.Go(func() {
 				ctx := t.Context()
-				sent, err := s.token.Client.SendA2AMessage(ctx, &gritzv1.SendA2AMessageRequest{
-					TaskId: s.task, AgentId: s.peer, ContextId: "shared", Text: fmt.Sprintf("Round %d.", round),
+				sentResp, err := s.token.Client.SendA2AMessage(ctx, &gritzv1.SendA2AMessageRequest{
+					TaskId: s.task, AgentId: s.peer.Id, ContextId: "shared", Text: fmt.Sprintf("Round %d.", round),
 				})
 				if err != nil {
 					errs <- err
 					return
 				}
-				callee := sent.A2ATask.TaskId
+				sent := sentResp.A2ATask
+				callee := sent.TaskId
+				self := &gritzv1.Actor{Kind: model.ActorKindTask}
+				sideActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: s.agent.Name, TaskId: s.task}
+				calleeActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: s.peer.Name, TaskId: callee}
+				details := map[string]string{"a2a_task_id": sent.Id, "context_id": "shared"}
+				mu.Lock()
+				want[s.task] = append(want[s.task], &gritzv1.Event{TaskId: s.task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text: fmt.Sprintf("Round %d.", round), Actor: self, To: calleeActor, Details: details,
+				}}})
+				want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text: fmt.Sprintf("Round %d.", round), Actor: sideActor, Details: details,
+				}}})
+				mu.Unlock()
 				calleeToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: callee})
 				var inner sync.WaitGroup
 				inner.Go(func() {
-					back, err := calleeToken.Client.SendA2AMessage(ctx, &gritzv1.SendA2AMessageRequest{
-						TaskId: callee, AgentId: s.agent, Text: "Back at you.",
+					backResp, err := calleeToken.Client.SendA2AMessage(ctx, &gritzv1.SendA2AMessageRequest{
+						TaskId: callee, AgentId: s.agent.Id, Text: "Back at you.",
 					})
 					if err != nil {
 						errs <- err
 						return
 					}
-					backToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: back.A2ATask.TaskId})
+					back := backResp.A2ATask
+					backActor := &gritzv1.Actor{Kind: model.ActorKindA2A, Name: s.agent.Name, TaskId: back.TaskId}
+					mu.Lock()
+					want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+						Text: "Back at you.", Actor: self, To: backActor,
+						Details: map[string]string{"a2a_task_id": back.Id, "context_id": back.ContextId},
+					}}})
+					mu.Unlock()
+					backToken := h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: back.TaskId})
 					_, err = backToken.Client.UpdateA2ATask(ctx, &gritzv1.UpdateA2ATaskRequest{
-						TaskId: back.A2ATask.TaskId, A2ATaskId: back.A2ATask.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_REJECTED, Message: "No.",
+						TaskId: back.TaskId, A2ATaskId: back.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_REJECTED, Message: "No.",
 					})
 					if err != nil {
 						errs <- err
 						return
 					}
-					reported(callee, back.A2ATask.Id, "rejected")
+					mu.Lock()
+					want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+						Text: "No.", Actor: backActor,
+						Details: map[string]string{"a2a_task_id": back.Id, "context_id": back.ContextId, "state": "rejected"},
+					}}})
+					mu.Unlock()
 				})
 				inner.Go(func() {
 					_, err := calleeToken.Client.UpdateA2ATask(ctx, &gritzv1.UpdateA2ATaskRequest{
-						TaskId: callee, A2ATaskId: sent.A2ATask.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_INPUT_REQUIRED, Message: "Why?",
+						TaskId: callee, A2ATaskId: sent.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_INPUT_REQUIRED, Message: "Why?",
 					})
 					if err != nil {
 						errs <- err
 						return
 					}
-					reported(s.task, sent.A2ATask.Id, "input-required")
+					asked := map[string]string{"a2a_task_id": sent.Id, "context_id": "shared", "state": "input-required"}
+					mu.Lock()
+					want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+						Text: "Why?", Actor: self, To: sideActor, Details: asked,
+					}}})
+					want[s.task] = append(want[s.task], &gritzv1.Event{TaskId: s.task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+						Text: "Why?", Actor: calleeActor, Details: asked,
+					}}})
+					mu.Unlock()
 				})
 				inner.Go(func() {
 					_, err := s.token.Client.SendA2AMessage(ctx, &gritzv1.SendA2AMessageRequest{
-						TaskId: s.task, A2ATaskId: sent.A2ATask.Id, Text: "Because.",
+						TaskId: s.task, A2ATaskId: sent.Id, Text: "Because.",
 					})
 					if err != nil {
 						errs <- err
+						return
 					}
+					mu.Lock()
+					want[s.task] = append(want[s.task], &gritzv1.Event{TaskId: s.task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+						Text: "Because.", Actor: self, To: calleeActor, Details: details,
+					}}})
+					want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+						Text: "Because.", Actor: sideActor, Details: details,
+					}}})
+					mu.Unlock()
 				})
 				inner.Wait()
 				_, err = calleeToken.Client.UpdateA2ATask(ctx, &gritzv1.UpdateA2ATaskRequest{
-					TaskId: callee, A2ATaskId: sent.A2ATask.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: fmt.Sprintf("Done %d.", round),
+					TaskId: callee, A2ATaskId: sent.Id, State: gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED, Message: fmt.Sprintf("Done %d.", round),
 				})
 				if err != nil {
 					errs <- err
 					return
 				}
-				reported(s.task, sent.A2ATask.Id, "completed")
+				completed := map[string]string{"a2a_task_id": sent.Id, "context_id": "shared", "state": "completed"}
+				mu.Lock()
+				want[callee] = append(want[callee], &gritzv1.Event{TaskId: callee, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text: fmt.Sprintf("Done %d.", round), Actor: self, To: sideActor, Details: completed,
+				}}})
+				want[s.task] = append(want[s.task], &gritzv1.Event{TaskId: s.task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
+					Text: fmt.Sprintf("Done %d.", round), Actor: calleeActor, Details: completed,
+				}}})
+				mu.Unlock()
 			})
 		}
 	}
@@ -1318,26 +1384,37 @@ func TestA2ACall_Mutual(t *testing.T) {
 	if t.Failed() {
 		t.FailNow()
 	}
-	// Each caller, the two sides and the task each one's work landed on, was
-	// told of every report on an a2atask it started, once, in whatever
-	// order, and is queued to run again.
+	// Four tasks have a side in it: the two sides, and the one task each
+	// side's work landed on. Each one's timeline has every message it sent
+	// and was sent, and one entry for every report on an a2atask it started,
+	// in whatever order, and nothing else. Each is queued to run again.
+	// Which entry carries the wake isn't compared: an entry wakes only a
+	// task that can start, and these tasks are pending throughout, so it
+	// depends on which message created the task.
 	assert.Assert(t, cmp.Len(want, 4))
-	byA2ATask := cmpopts.SortSlices(func(a, b a2aNotice) bool {
-		return a.A2ATaskID+a.State < b.A2ATaskID+b.State
-	})
-	for caller, notices := range want {
-		for _, n := range notices {
-			h.Org.WaitEvent(caller, func(e *gritzv1.Event) bool { return isA2AReport(e, n.A2ATaskID, n.State) })
+	for task, events := range want {
+		for _, w := range events {
+			h.Org.WaitEvent(task, func(e *gritzv1.Event) bool {
+				return e.GetMessage().GetText() == w.GetMessage().Text &&
+					e.GetMessage().GetDetails()["a2a_task_id"] == w.GetMessage().Details["a2a_task_id"]
+			})
 		}
-		assert.DeepEqual(t, a2aNotices(h, caller), notices, byA2ATask)
-		task := h.Org.GetTask(&gritzv1.GetTaskRequest{Id: caller})
-		assert.Equal(t, task.Command, gritzv1.TaskCommand_START, "task %d", caller)
+		assert.DeepEqual(t,
+			h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{
+				TaskId: task, Types: []string{model.EventTypeMessage, model.EventTypeExternal}, PageSize: 200,
+			}),
+			events,
+			protocmp.Transform(),
+			protocmp.IgnoreFields(&gritzv1.Event{}, "id", "created_at", "wake"),
+			cmpopts.SortSlices(func(a, b *gritzv1.Event) bool {
+				return a.GetMessage().GetDetails()["a2a_task_id"]+a.GetMessage().GetText() < b.GetMessage().GetDetails()["a2a_task_id"]+b.GetMessage().GetText()
+			}),
+		)
+		assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task}).Command, gritzv1.TaskCommand_START, "task %d", task)
 	}
 	// Every side's a2atasks in the shared context are completed, on one
-	// gritz task, and its timeline has both of its messages and both
-	// reports of each.
+	// gritz task.
 	for _, s := range sides {
-		assert.Assert(t, cmp.Len(want[s.task], 2*rounds))
 		started, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{CallerTaskId: s.task})
 		assert.NilError(t, err)
 		assert.Assert(t, cmp.Len(started.A2ATasks, rounds))
@@ -1347,6 +1424,5 @@ func TestA2ACall_Mutual(t *testing.T) {
 			assert.Equal(t, a.State, gritzv1.A2ATaskState_A2A_TASK_STATE_COMPLETED)
 		}
 		assert.Assert(t, cmp.Len(callees, 1))
-		assert.Assert(t, cmp.Len(messages(h, s.task), 4*rounds))
 	}
 }
