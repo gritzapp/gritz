@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	driverv1 "github.com/gritzapp/gritz/internal/proto/driver/v1"
 	"github.com/gritzapp/gritz/internal/runner/agent"
@@ -91,7 +92,7 @@ func NewExecutor(opts ExecutorOptions) (*Executor, error) {
 	close(e.done)
 	if e.newClient == nil {
 		e.newClient = func(serverURL, token string) gritzclient.Client {
-			return gritzclient.New(gritzclient.Options{BaseURL: serverURL, TokenSource: gritzclient.StaticToken(token)})
+			return gritzclient.New(gritzclient.Options{Component: compat.Driver, BaseURL: serverURL, TokenSource: gritzclient.StaticToken(token)})
 		}
 	}
 	rec, ok, crashed, err := runrecord.Reconcile(e.recordPath, time.Now())

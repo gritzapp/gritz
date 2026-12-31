@@ -189,12 +189,12 @@ func (s *Server) Handler() http.Handler {
 		s.log.Error("failed to create otelconnect interceptor", "err", err)
 	}
 	path, handler := gritzv1connect.NewGritzServiceHandler(s.api,
-		connect.WithInterceptors(otelInterceptor, RequestContextInterceptor(), compat.ServerInterceptor(), apiauth.RequireUserInterceptor(), apiauth.ObservabilityInterceptor()),
+		connect.WithInterceptors(otelInterceptor, RequestContextInterceptor(), compat.ServerInterceptor(s.log), apiauth.RequireUserInterceptor(), apiauth.ObservabilityInterceptor()),
 	)
 	mux.Handle(path, alice.New(s.auth.CheckAuth()).Then(handler))
 	// SSE endpoint (protected)
 	if s.notify != nil {
-		mux.Handle("/events", alice.New(compat.Middleware, s.auth.CheckAuth()).Then(s.notify.Handler()))
+		mux.Handle("/events", alice.New(compat.Middleware(s.log), s.auth.CheckAuth()).Then(s.notify.Handler()))
 	}
 	// GitHub App routes (conditionally registered)
 	if s.github != nil {
@@ -234,8 +234,8 @@ func (s *Server) Handler() http.Handler {
 	// So the attach route mirrors the /events SSE wiring — CheckAuth() populates
 	// the caller but does not redirect, so an unauthenticated WebSocket gets a
 	// clean pre-upgrade 401 rather than a 302 to the login page.
-	mux.Handle(shell.DriverRoute, alice.New(compat.Middleware, s.auth.RequireAuth()).Then(s.shell.DriverHandler()))
-	mux.Handle(shell.AttachRoute, alice.New(compat.Middleware, s.auth.CheckAuth()).Then(s.shell.AttachHandler()))
+	mux.Handle(shell.DriverRoute, alice.New(compat.Middleware(s.log), s.auth.RequireAuth()).Then(s.shell.DriverHandler()))
+	mux.Handle(shell.AttachRoute, alice.New(compat.Middleware(s.log), s.auth.CheckAuth()).Then(s.shell.AttachHandler()))
 	// MCP endpoint: an OAuth protected resource, so a request without a valid
 	// Bearer token gets a 401 whose WWW-Authenticate challenge points the MCP
 	// client at the protected resource metadata, not a login redirect.

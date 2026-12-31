@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/coder/websocket"
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/shell/shellwire"
 	"golang.org/x/oauth2"
 	"golang.org/x/term"
@@ -116,9 +117,11 @@ func Dial(ctx context.Context, opts DialOptions) (*websocket.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	header := http.Header{"Authorization": {"Bearer " + opts.Token}}
+	compat.SetHeaders(header, compat.CLI)
 	conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{
 		Subprotocols: []string{shellwire.Subprotocol},
-		HTTPHeader:   http.Header{"Authorization": {"Bearer " + opts.Token}},
+		HTTPHeader:   header,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to attach to shell: %w", err)

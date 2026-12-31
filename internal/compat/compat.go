@@ -5,6 +5,7 @@ package compat
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -44,6 +45,11 @@ type Compat struct {
 	Number    int
 }
 
+// Current returns c's current compat value, e.g. driver/3.
+func Current(c Component) Compat {
+	return Compat{Component: c, Number: Levels[c].Current}
+}
+
 // Parse parses "<component>/<number>"; an unknown component or a number that
 // is not a decimal integer is an error.
 func Parse(s string) (Compat, error) {
@@ -80,6 +86,18 @@ func (c Compat) Check() error {
 // Header is the request header carrying the client's Compat.
 const Header = "Gritz-Compat"
 
+// UserAgent returns the User-Agent for c, e.g. "gritz/v5.6.0 (cli)".
+func UserAgent(c Component) string {
+	return fmt.Sprintf("gritz/%s (%s)", version.String(), c)
+}
+
+// SetHeaders sets Gritz-Compat and User-Agent on h for a client of
+// component c.
+func SetHeaders(h http.Header, c Component) {
+	h.Set(Header, Current(c).String())
+	h.Set("User-Agent", UserAgent(c))
+}
+
 // Check applies the server's rule to a request's headers: it returns an
 // error for a Gritz-Compat below its component's minimum or a malformed
 // header, and nil otherwise, including for a request without the header.
@@ -95,31 +113,42 @@ func Check(h http.Header) error {
 	return c.Check()
 }
 
-// Middleware answers 400 with Check's message to a request that fails Check.
-// It guards the server's routes outside the Connect API that gritz binaries
-// call, and must run before any SSE stream or WebSocket upgrade starts so the
-// client can read the response.
-func Middleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := Check(r.Header); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+// check is Check, logging a rejection with the client's User-Agent.
+func check(ctx context.Context, log *slog.Logger, h http.Header) error {
+	err := Check(h)
+	if err != nil {
+		log.WarnContext(ctx, "rejected gritz client", "user_agent", h.Get("User-Agent"), "err", err)
+	}
+	return err
+}
+
+// Middleware answers 400 with Check's message to a request that fails Check,
+// and logs the rejection to log. It guards the server's routes outside the
+// Connect API that gritz binaries call, and must run before any SSE stream or
+// WebSocket upgrade starts so the client can read the response.
+func Middleware(log *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := check(r.Context(), log, r.Header); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // ServerInterceptor rejects Connect requests that fail Check with a
-// FailedPrecondition carrying Check's message.
-func ServerInterceptor() connect.Interceptor {
-	return interceptor{}
+// FailedPrecondition carrying Check's message, and logs the rejection to log.
+func ServerInterceptor(log *slog.Logger) connect.Interceptor {
+	return interceptor{log: log}
 }
 
-type interceptor struct{}
+type interceptor struct{ log *slog.Logger }
 
-func (interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+func (i interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		if err := Check(req.Header()); err != nil {
+		if err := check(ctx, i.log, req.Header()); err != nil {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 		}
 		return next(ctx, req)
@@ -130,9 +159,9 @@ func (interceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect
 	return next
 }
 
-func (interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+func (i interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
-		if err := Check(conn.RequestHeader()); err != nil {
+		if err := check(ctx, i.log, conn.RequestHeader()); err != nil {
 			return connect.NewError(connect.CodeFailedPrecondition, err)
 		}
 		return next(ctx, conn)

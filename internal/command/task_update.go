@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -73,6 +74,7 @@ var TaskUpdateCommand = &cli.Command{
 			req.AutoArchive = durationpb.New(cmd.Duration("auto-archive"))
 		}
 		client := gritzclient.New(gritzclient.Options{
+			Component:   compat.CLI,
 			BaseURL:     cfg.Server,
 			TokenSource: cfg.TokenSource(ctx),
 		})

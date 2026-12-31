@@ -14,6 +14,7 @@ import (
 	"github.com/cenkalti/backoff/v5"
 	"golang.org/x/oauth2"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	"github.com/gritzapp/gritz/internal/runner/backend"
@@ -148,6 +149,7 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 	// fallback poll.
 	wg.Go(func() {
 		nc := gritzclient.NewNotificationClient(gritzclient.NotificationClientOptions{
+			Component:   compat.Runner,
 			BaseURL:     opts.ServerURL,
 			Runner:      opts.RunnerID,
 			TokenSource: opts.TokenSource,

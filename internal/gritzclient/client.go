@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"golang.org/x/oauth2"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 )
 
@@ -40,17 +41,21 @@ type Options struct {
 	// Zero-valued fields fall back to their defaults; set MaxRetries to a
 	// negative value to disable retries entirely.
 	Retry RetryInterceptor
+	// Component names the client in Gritz-Compat and the User-Agent.
+	// Required.
+	Component compat.Component
 }
 
 // New returns a Connect client.
 func New(opts Options) Client {
-	transport := http.DefaultTransport
-	if opts.TokenSource != nil {
-		transport = &AuthTransport{
-			Transport: transport,
-			Source:    opts.TokenSource,
-			ClientID:  opts.ClientID,
-		}
+	if opts.Component == "" {
+		panic("gritzclient: Options.Component is required")
+	}
+	transport := &Transport{
+		Transport: http.DefaultTransport,
+		Source:    opts.TokenSource,
+		ClientID:  opts.ClientID,
+		Component: opts.Component,
 	}
 	httpClient := &http.Client{Transport: transport, Timeout: cmp.Or(opts.Timeout, DefaultTimeout)}
 	return gritzv1connect.NewGritzServiceClient(httpClient, opts.BaseURL,

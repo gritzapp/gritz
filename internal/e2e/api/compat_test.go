@@ -8,6 +8,7 @@ import (
 	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/e2e/harness"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
+	"github.com/gritzapp/gritz/internal/proto/gritz/v1/gritzv1connect"
 	"gotest.tools/v3/assert"
 )
 
@@ -15,11 +16,13 @@ func TestPingRejectsOutdatedCompat(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	h := harness.New(t, nil)
+	// A bare Connect client: gritzclient sets the current Gritz-Compat.
+	client := gritzv1connect.NewGritzServiceClient(http.DefaultClient, h.Server.URL)
 	ctx, call := connect.NewClientContext(t.Context())
 	call.RequestHeader().Set(compat.Header, "cli/0")
 
 	// Act
-	_, err := h.Org.Client.Ping(ctx, &gritzv1.PingRequest{})
+	_, err := client.Ping(ctx, &gritzv1.PingRequest{})
 
 	// Assert
 	assert.Equal(t, connect.CodeOf(err), connect.CodeFailedPrecondition)

@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/x/gitcredential"
 	"github.com/urfave/cli/v3"
@@ -27,6 +28,7 @@ var GitCredentialCommand = &cli.Command{
 	},
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		client := gritzclient.New(gritzclient.Options{
+			Component:   compat.Driver,
 			BaseURL:     cmd.String("server"),
 			TokenSource: gritzclient.StaticToken(cmd.String("token")),
 		})

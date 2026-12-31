@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/configfile"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -23,6 +24,7 @@ var TaskListCommand = &cli.Command{
 			return err
 		}
 		client := gritzclient.New(gritzclient.Options{
+			Component:   compat.CLI,
 			BaseURL:     cfg.Server,
 			TokenSource: cfg.TokenSource(ctx),
 		})

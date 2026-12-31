@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/x/githubmcp"
 	"github.com/urfave/cli/v3"
@@ -39,6 +40,7 @@ var GitHubMCPCommand = &cli.Command{
 	Action: func(ctx context.Context, cmd *cli.Command) error {
 		return githubmcp.New(githubmcp.Config{
 			Client: gritzclient.New(gritzclient.Options{
+				Component:   compat.Driver,
 				BaseURL:     cmd.String("server"),
 				TokenSource: gritzclient.StaticToken(cmd.String("token")),
 			}),
