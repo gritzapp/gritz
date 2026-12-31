@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	driverv1 "github.com/gritzapp/gritz/internal/proto/driver/v1"
 	"github.com/gritzapp/gritz/internal/proto/driver/v1/driverv1connect"
@@ -165,9 +166,9 @@ func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 
 // Run serves the runner's stream for one busy period. The first message
 // carries the spec runs are started with, or none to keep the one the driver
-// has; the server answers Hello with the id of the last event in its event
-// file, then stores every batch of events the runner sends and hands it to
-// the loop. Once it has the first batch, Run sends Idle and returns as soon
+// has; the server answers Hello with the driver's compat value and the id of
+// the last event in its event file, then stores every batch of events the
+// runner sends and hands it to the loop. Once it has the first batch, Run sends Idle and returns as soon
 // as the loop is idle. Runs' contexts are independent of the request's: a
 // dropped stream detaches and the run keeps going.
 func (s *Server) Run(ctx context.Context, stream *connect.BidiStream[driverv1.RunRequest, driverv1.RunResponse]) error {
@@ -183,7 +184,10 @@ func (s *Server) Run(ctx context.Context, stream *connect.BidiStream[driverv1.Ru
 	}
 	defer s.release()
 	if err := stream.Send(&driverv1.RunResponse{Msg: &driverv1.RunResponse_Hello{
-		Hello: &driverv1.Hello{LastEventId: s.events.LastID()},
+		Hello: &driverv1.Hello{
+			LastEventId: s.events.LastID(),
+			Compat:      compat.Current(compat.Driver).String(),
+		},
 	}}); err != nil {
 		return err
 	}

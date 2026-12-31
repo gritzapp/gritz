@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/cenkalti/backoff/v5"
 
+	"github.com/gritzapp/gritz/internal/compat"
 	"github.com/gritzapp/gritz/internal/model"
 	driverv1 "github.com/gritzapp/gritz/internal/proto/driver/v1"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
@@ -528,9 +529,10 @@ func (tr *TaskRunner) busy(ctx context.Context, h *handled, spec *driverv1.RunSp
 // A start that reaches the runner after the driver went idle is left to
 // RunLoop, which boots the sandbox again for it.
 //
-// A dropped stream is reopened with backoff. If the sandbox is gone, or the
-// driver cannot be reached for LostTimeout, drive reports the latest run
-// "failed" and returns its version; a gone sandbox's record is dropped.
+// A dropped stream is reopened with backoff. If the sandbox is gone, the
+// driver is too old for the runner, or it cannot be reached for LostTimeout,
+// drive reports the latest run "failed" and returns its version; a gone
+// sandbox's record is dropped.
 //
 // On shutdown drive returns ctx's cause. Any other error is a fatalError.
 func (tr *TaskRunner) drive(ctx context.Context, spec *driverv1.RunSpec) (int64, error) {
@@ -616,8 +618,8 @@ func (tr *TaskRunner) run(ctx context.Context, sbx backend.Sandbox, spec *driver
 // driver has the runner's readyTimeout for it. If the driver went idle on
 // that stream, ready returns its Idle; if the stream dropped after the Hello,
 // it returns neither Idle nor an error, and the caller reattaches. A sandbox
-// that is gone, or a driver that is not ready in time, is a *LostError; any
-// other error is ctx's cause.
+// that is gone, a driver that is not ready in time, or one too old for the
+// runner, is a *LostError; any other error is ctx's cause.
 func (tr *TaskRunner) ready(ctx context.Context, sbx backend.Sandbox, spec *driverv1.RunSpec) (*driverv1.Idle, error) {
 	opts := tr.opts
 	rctx, cancel := context.WithTimeout(ctx, opts.ReadyTimeout)
@@ -627,6 +629,9 @@ func (tr *TaskRunner) ready(ctx context.Context, sbx backend.Sandbox, spec *driv
 		idle, hello, err := tr.session(rctx, sbx, spec)
 		if idle != nil || hello {
 			return idle, nil
+		}
+		if lost, ok := errors.AsType[*LostError](err); ok {
+			return nil, lost
 		}
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
@@ -649,14 +654,14 @@ func (tr *TaskRunner) ready(ctx context.Context, sbx backend.Sandbox, spec *driv
 // cause. spec, if not nil, goes on every stream it opens, as on the first.
 //
 // A dropped stream is reopened, backing off exponentially. A sandbox that is
-// gone is lost at once. Reopening gives up once lostTimeout has passed
-// without a good message — a Hello — from the driver: attach suspends the
-// sandbox and reports the driver lost. That covers a sandbox that went down
-// under the stream too, which only happens when something outside the runner
-// fails: the runner never suspends a sandbox it holds a stream on. It returns
-// only once the suspend succeeded or the sandbox is gone, so the sandbox is
-// never up with no Run holding it; while the platform cannot suspend it,
-// attach keeps retrying.
+// gone, or a driver too old for the runner, is lost at once. Reopening gives
+// up once lostTimeout has passed without a good message — a Hello — from the
+// driver: attach suspends the sandbox and reports the driver lost. That
+// covers a sandbox that went down under the stream too, which only happens
+// when something outside the runner fails: the runner never suspends a
+// sandbox it holds a stream on. It returns only once the suspend succeeded or
+// the sandbox is gone, so the sandbox is never up with no Run holding it;
+// while the platform cannot suspend it, attach keeps retrying.
 func (tr *TaskRunner) attach(ctx context.Context, sbx backend.Sandbox, spec *driverv1.RunSpec) (*driverv1.Idle, error) {
 	opts, taskID := tr.opts, tr.opts.TaskID
 	lastGood := time.Now()
@@ -669,6 +674,9 @@ func (tr *TaskRunner) attach(ctx context.Context, sbx backend.Sandbox, spec *dri
 		}
 		if idle != nil {
 			return idle, nil
+		}
+		if lost, ok := errors.AsType[*LostError](err); ok {
+			return nil, lost
 		}
 		if hello {
 			// The stream was live until it dropped: the driver's idle watchdog
@@ -708,7 +716,8 @@ type runStream = connect.BidiStreamForClientSimple[driverv1.RunRequest, driverv1
 // Hello, it forwards the task's events after the driver's last stored one, as
 // the task's stream has them, until the stream ends. Otherwise it returns why
 // the stream ended; hello reports whether the driver answered Hello before it
-// did.
+// did. A driver whose Hello shows it too old for the runner is a *LostError,
+// returned before any event is forwarded.
 func (tr *TaskRunner) session(ctx context.Context, sbx backend.Sandbox, spec *driverv1.RunSpec) (idle *driverv1.Idle, hello bool, err error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -741,6 +750,14 @@ func (tr *TaskRunner) session(ctx context.Context, sbx backend.Sandbox, spec *dr
 	}
 	if msg.GetHello() == nil {
 		return nil, false, fmt.Errorf("unexpected first run response: %v", msg)
+	}
+	if c, err := compat.Parse(msg.GetHello().GetCompat()); err != nil || c.Check() != nil {
+		// The driver predates the runner's driver minimum, or the Hello's
+		// compat value altogether: a sandbox reset gives the task the
+		// runner's own driver.
+		return nil, false, &LostError{Reason: fmt.Sprintf(
+			"this sandbox's driver is too old for this runner (requires %s/%d): reset the task's sandbox",
+			compat.Driver, compat.Levels[compat.Driver].Min)}
 	}
 	var forwarding sync.WaitGroup
 	defer forwarding.Wait()
