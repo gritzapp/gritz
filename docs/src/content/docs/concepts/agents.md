@@ -1,6 +1,6 @@
 ---
 title: Agents
-description: How an agent defines a kind of task, how its triggers create tasks from events, how its link kinds decide which events reach its tasks, how claims stop two agents working on the same resource, and testing agents with a test event.
+description: How an agent defines a kind of task, how its triggers create tasks from events, how its link kinds decide which events reach its tasks, how claims stop two agents working on the same resource, which agents its tasks can call over A2A, and testing agents with a test event.
 sidebar:
   order: 5
 ---
@@ -26,9 +26,11 @@ The coding agent that runs in a task's sandbox, such as Claude Code or Codex, is
 set by the task's [workspace](/concepts/workspaces/), or by one of the
 [features](#the-template) the agent picks, not here.
 
-An agent can also be [published over A2A](/integrations/a2a/), so that other
-agents and platforms can hand it work. A2A clients' messages create and wake its
-tasks directly, without triggers or link kinds.
+An agent can also be [published over A2A](/integrations/a2a/), so that
+agents and platforms outside gritz can hand it work, and it can list the
+[agents its tasks can call](#calling-other-agents), which hand work to other
+agents of the organisation. A2A messages create and wake tasks directly,
+without triggers or link kinds.
 
 Agents are on the **Agents** page of the [Web UI](/using/web-ui/#agents).
 **+ Agent** creates one, clicking an agent's name opens it for editing, and its
@@ -319,6 +321,68 @@ or a link kind's event type that selects one and isn't, and the agent form keeps
   to the pusher, which is a bot for a bot's push.
 - PagerDuty events have no gritz member as their author. See
   [Which events reach your organisation](/integrations/pagerduty/#which-events-reach-your-organisation).
+
+## Calling other agents
+
+An agent's **Agents it can call**, in the **A2A** section of its form, lists the
+agents of the organisation its tasks can hand work to with
+[`send_a2a_message`](/using/agent-tools/#send_a2a_message). The list is empty by
+default, so its tasks can call no agent. With the MCP tools, it is
+[`put_agent`](/integrations/mcp/#agents)'s `a2a_agents`, a list of agent IDs.
+
+- A called agent doesn't need to be [published over A2A](/integrations/a2a/):
+  publishing is only for clients outside gritz.
+- An agent can list itself, so that its tasks fan work out to other tasks of
+  the same agent.
+- Saving an agent drops the agents on its list that have been deleted since,
+  and refuses an ID that isn't an agent of the organisation, or one listed
+  twice.
+- The list decides only who a task can start work with. Work already sent
+  carries on, and the task can still answer its questions, after the list
+  changes or either agent is unpublished or deleted.
+- Nothing limits how deep calls go: an agent can call one that calls it back,
+  and every new piece of work can create a task. The lists are the only bound.
+
+A task that calls an agent is the **caller**. Its message is an A2A task, as an
+outside client's is: it creates a task of the called agent, which starts with
+the agent's prompt and then the message, and that task reports on it with
+[`update_a2a_task`](/using/agent-tools/#update_a2a_task) and is held to it by
+the [stop check](/integrations/a2a/#when-the-agent-stops-without-reporting).
+More work in the same context goes to the same task while it isn't archived.
+A caller's contexts are its own: no other task or outside client reaches them,
+and an outside client can't see or cancel a call.
+
+The caller doesn't wait. It carries on or finishes, and is woken when the work
+needs it:
+
+- **A question or an outcome** from the called agent (`input-required`,
+  `completed`, `failed` or `rejected`) arrives as a message from the agent's
+  task, with the state, and wakes the caller. It answers a question with
+  `send_a2a_message` and the A2A task's ID. A `waiting` report doesn't reach
+  the caller.
+- **An end nobody wrote**, because the called task failed or was archived, the
+  stop check gave up, or a member cancelled the A2A task in the Web UI, arrives
+  as an `a2a` `status` event that names the agent, the state and the reason,
+  and wakes the caller.
+
+A message from the other side can arrive a moment after it was written, and
+two written close together can arrive in either order.
+
+The caller can cancel work it sent with
+[`cancel_a2a_task`](/using/agent-tools/#cancel_a2a_task). Archiving the caller
+cancels every A2A task it sent that is still open. Either way the called task
+gets an `a2a` `cancel` event and carries on, as with an outside client's
+[`CancelTask`](/integrations/a2a/#canceltask). A caller that fails or is
+cancelled keeps its calls open, and their outcomes still wake it.
+
+A caller that is itself serving an A2A task has to report `waiting` on it
+before it stops to wait for the agent it called, or the stop check reminds it.
+An idle caller is a finished task, so [auto-archive](/concepts/tasks/#auto-archive)
+counts down while it waits, and archiving it cancels the work: give the calling
+agent a delay longer than the work takes, or none.
+
+Both tasks show the call as one conversation on their timelines, and list it in
+the **A2A** section of their sidebars. See [the task page](/using/web-ui/#the-task-page).
 
 ## Testing with a test event
 

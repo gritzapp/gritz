@@ -1,6 +1,6 @@
 ---
 title: A2A
-description: Publish a gritz agent to A2A clients, so another agent or platform can hand it work over the Agent2Agent protocol and poll the outcome; the agent setting, the endpoint and agent card, which task each message reaches, and what happens to an A2A task as its gritz task runs.
+description: Publish a gritz agent to outside A2A clients, so an agent or platform outside gritz can hand it work over the Agent2Agent protocol and poll the outcome; the agent setting, the endpoint and agent card, which task each message reaches, and what happens to an A2A task as its gritz task runs.
 sidebar:
   order: 6
 ---
@@ -11,9 +11,14 @@ coding agent uses may change in ways that break existing clients and agents.
 :::
 
 gritz can serve an [agent](/concepts/agents/) over
-[A2A](https://a2a-protocol.org) (Agent2Agent) 1.0, so another agent or platform
-can hand it work and poll until it is done. A client's messages go straight to
-the agent's tasks: the agent's triggers and link kinds play no part.
+[A2A](https://a2a-protocol.org) (Agent2Agent) 1.0, so an agent or platform
+outside gritz can hand it work and poll until it is done. A client's messages
+go straight to the agent's tasks: the agent's triggers and link kinds play no
+part.
+
+This page is about those outside clients. Tasks of the organisation's own
+agents hand each other work with the same A2A tasks, without publishing; see
+[Calling other agents](/concepts/agents/#calling-other-agents).
 
 An A2A task and a gritz task are different things:
 
@@ -45,9 +50,9 @@ Open the agent on the **Agents** page, or add one with **+ Agent**, and turn on
   never. See [Archiving](#failing-cancelling-and-archiving-the-gritz-task).
 
 Save it, and the section shows the agent's **Agent card URL**, which you give to
-clients. The agent's triggers, link kinds and schedules keep working as usual,
-and its tasks all get the [`update_a2a_task`](/using/agent-tools/#update_a2a_task)
-tool, whatever created them.
+clients. The agent's triggers, link kinds and schedules keep working as usual.
+Its tasks report with the [`update_a2a_task`](/using/agent-tools/#update_a2a_task)
+tool, which every task has.
 
 With the [MCP tools](/integrations/mcp/#agents), `put_agent` takes the same
 setting as `a2a`:
@@ -64,10 +69,9 @@ setting as `a2a`:
 ```
 
 Turning the setting off unpublishes the agent: its card and endpoint answer
-`404`, and its tasks' later runs don't get `update_a2a_task`. Turn it off once
-the agent's A2A tasks are finished: one still open can no longer be reported
-on, and fails after the [stop check](#when-the-agent-stops-without-reporting)'s
-reminders.
+`404`, so its clients can no longer poll or answer the A2A tasks still open.
+Its tasks keep reporting on them. Other agents' tasks can call it whether it is
+published or not.
 
 ## 2. Connect a client
 
@@ -196,7 +200,8 @@ for. It is left out while there is none.
 ```
 
 `history` and `artifacts` are always empty, and `historyLength` is ignored. An
-A2A task is found only under the agent it was sent to.
+A2A task is found only under the agent it was sent to, and only if a client
+sent it: one that another agent's task sent answers `-32001`.
 
 ### `CancelTask`
 
@@ -249,7 +254,9 @@ again.
   prompt, followed by the client's message.
 
 Contexts belong to one agent: the same `contextId` sent to two agents names two
-separate contexts, each with its own task. Two first messages of a new context
+separate contexts, each with its own task. A context that a gritz task opens by
+calling the agent is that task's alone: a client's `contextId` never reaches
+it. Two first messages of a new context
 sent at once still reach one task.
 
 ## What the coding agent sees
@@ -332,10 +339,13 @@ state and status message, its whole first message, its context ID and how many
 reminders the agent has had. While the A2A task is open, **Cancel** cancels it
 as the client's [`CancelTask`](#canceltask) does: the gritz task carries on.
 
-On a gritz task's page, the **A2A tasks** section of the sidebar lists the A2A
-tasks it works on, and the timeline shows the client's messages, the agent's
-reports with the state they set, and the cancels, reminders and failures, each
-linked to its A2A task.
+The list also has the A2A tasks other agents' tasks sent, with the sending
+task in its **From** column, where a client's say **A2A client**.
+
+On a gritz task's page, the **A2A** section of the sidebar lists the A2A tasks
+it works on, and the timeline shows the client's messages, the agent's reports
+with the state they set, and the cancels, reminders and failures, each linked to
+its A2A task.
 
 ## Not supported
 

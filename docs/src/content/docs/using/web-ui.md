@@ -39,9 +39,16 @@ workspace, its three views, its created and updated times, its variables, the
 links it **Follows** with their [kind and claim](/concepts/agents/#link-kinds),
 and its actions. A link the agent [disabled](/using/agent-tools/#disable_link)
 is greyed out and marked **disabled**, with when in its tooltip. When the task
-serves [A2A](/integrations/a2a/) clients, an **A2A tasks** section under
-**Follows** lists those A2A tasks, each with its state and status message, and
-links to their [pages](#a2a-tasks).
+is on either side of an [A2A task](/integrations/a2a/), an **A2A** section under
+**Follows** lists them, newest first, each with its state, and its question
+while it waits for an answer:
+
+- work the task [sent to another agent](/concepts/agents/#calling-other-agents)
+  is a **child** card, and work another agent's task sent it a **parent** card.
+  Each is titled with the other task's name and shows that task's agent, and
+  opens the other task;
+- work from an outside A2A client is titled with the client's first message,
+  says **A2A client**, and opens the A2A task's [page](#a2a-tasks).
 
 - **Archive** or **Unarchive**. When an auto-archive delay is counting down, the
   time left shows next to it.
@@ -63,11 +70,18 @@ schedules, the agent's replies under the agent's name, links it created or
 disabled, and status changes with who caused them. It opens at the
 latest entry and loads older ones as you scroll up.
 
-For an agent published over [A2A](/integrations/a2a/), the timeline also shows
-the client's messages under **A2A client**, the agent's reports under
-**`<agent>` → A2A client** with the state it reported, and **A2A event** entries
-for a cancel, a reminder to report, and an A2A task that gritz failed. Each
-links to its [A2A task](#a2a-tasks).
+An [A2A task](/integrations/a2a/) reads as a conversation on the timeline,
+with the A2A icon. Messages from the other side are under its name, and the
+task's own messages and reports are addressed to it, each report with a badge
+of the state it reported, linking to the [A2A task](#a2a-tasks). The other side
+is **A2A client** for an outside client, which links to the A2A task, or the
+agent of the other task when one task
+[called another](/concepts/agents/#calling-other-agents), which links to that
+task. A call both tasks are on shows on both timelines. **A2A event** entries
+record a cancel, a reminder to report, and an A2A task that gritz failed. On the
+calling task, a call that ended without the other agent's message, because
+gritz failed it or a member cancelled it, is one line: the agent, the state and
+the reason.
 
 The box at the bottom sends a message: Enter sends it, Shift+Enter adds a
 new line. An archived task has no box. A finished task starts again with it; a running task picks it up when
@@ -126,9 +140,12 @@ has five sections:
   agent's schedules. A switched-on event type has its conditions, **Public**
   and **Wake**.
 - **A2A**: the **Publish over A2A** switch, which
-  [publishes the agent](/integrations/a2a/#1-publish-an-agent) to A2A clients.
-  Once it is saved on, the section shows the agent's **Agent card URL**, with a
-  copy button.
+  [publishes the agent](/integrations/a2a/#1-publish-an-agent) to outside A2A
+  clients. Once it is saved on, the section shows the agent's **Agent card
+  URL**, with a copy button. Below it, **Agents it can call** lists the
+  [agents its tasks can send work to](/concepts/agents/#calling-other-agents),
+  each with a button to remove it, and a picker adds another of the
+  organisation's agents, this one included. The two settings are independent.
 
 The bar at the bottom saves the agent, or discards the changes.
 
@@ -139,17 +156,20 @@ composes an event and shows what each agent would do with it, or fires it. See
 ## A2A tasks
 
 **A2A** lists the organisation's [A2A tasks](/integrations/a2a/), newest first:
-each one's title, the first line of its client's first message, with its latest
-status message beneath, its state, its agent, the gritz task working on it and
-when it was last updated. Click a row to open the A2A task's page, which shows
-the client's whole first message, its state and status message, how many
+each one's title, the first line of its first message, with its latest status
+message beneath, its state, who sent it under **From** (the sending task and its
+agent, or **A2A client**), its agent, the gritz task working on it and when it
+was last updated. Click a row to open the A2A task's page, which shows the whole
+first message, its state and status message, how many
 [reminders](/integrations/a2a/#when-the-agent-stops-without-reporting) the
-agent has had, its context ID, its agent and its gritz task. Both pages refresh
-every few seconds.
+agent has had, its context ID, its agent, who sent it under **Sent by** (the
+task that [called the agent](/concepts/agents/#calling-other-agents), or an
+outside A2A client) and its gritz task. Both pages refresh every few seconds.
 
 While the A2A task is open, its page has a **Cancel** button. It cancels the A2A
-task as the client's `CancelTask` does: the client sees it canceled, and the
-gritz task carries on and learns of the cancel when its next run starts. See
+task as the client's `CancelTask` does: the client sees it canceled, or the task
+that sent it is woken and told so, and the gritz task working on it carries on
+and learns of the cancel when its next run starts. See
 [`CancelTask`](/integrations/a2a/#canceltask).
 
 ## Events

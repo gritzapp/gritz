@@ -97,6 +97,7 @@ A workspace can ask for more permissions for its tasks' tokens with
 [capabilities](/operators/workspaces-yaml/#capabilities): `github_token` to get
 GitHub tokens through the organisation's GitHub App. The server doesn't issue
 these tokens yet, so agents get GitHub access from a token in their workspace's
-`secrets:` instead, such as `GH_TOKEN`. The tokens of an agent
-[published over A2A](/integrations/a2a/) can also report on the A2A tasks their
-task serves.
+`secrets:` instead, such as `GH_TOKEN`. Every task's token can also report on
+the [A2A tasks](/integrations/a2a/) its task serves, send A2A messages to the
+[agents its agent can call](/concepts/agents/#calling-other-agents), and cancel
+the A2A tasks its task sent.
