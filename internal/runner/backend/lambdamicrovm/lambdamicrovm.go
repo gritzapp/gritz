@@ -59,6 +59,9 @@ const (
 	// SUSPENDED, and statePollInterval is the pause between polls.
 	stateTimeout      = 5 * time.Minute
 	statePollInterval = time.Second
+	// callTimeout bounds a single control-plane call, retries included, so a
+	// call the service never answers fails instead of holding its caller.
+	callTimeout = 30 * time.Second
 )
 
 // Cloud is the subset of the AWS Lambda MicroVMs control plane the backend
@@ -86,6 +89,7 @@ type Backend struct {
 	idleTimeout   time.Duration
 	stateTimeout  time.Duration
 	stateInterval time.Duration
+	callTimeout   time.Duration
 }
 
 type Options struct {
@@ -114,7 +118,14 @@ func New(opts Options) (*Backend, error) {
 		idleTimeout:   driverclient.DefaultIdleTimeout,
 		stateTimeout:  stateTimeout,
 		stateInterval: statePollInterval,
+		callTimeout:   callTimeout,
 	}, nil
+}
+
+// call returns a context for one control-plane call, bounded by the backend's
+// callTimeout.
+func (b *Backend) call(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, b.callTimeout)
 }
 
 func (b *Backend) Close() error { return nil }
@@ -153,6 +164,8 @@ func (b *Backend) ValidateWorkspace(ws *workspace.Workspace) error {
 func (b *Backend) runVM(ctx context.Context, spec *backend.Spec) (*lambdamicrovms.RunMicrovmOutput, error) {
 	cfg := spec.Workspace.LambdaMicroVM
 	b.log.Info("running microvm", "task", spec.TaskID, "image", cfg.ImageIdentifier)
+	ctx, cancel := b.call(ctx)
+	defer cancel()
 	out, err := b.cloud.RunMicrovm(ctx, &lambdamicrovms.RunMicrovmInput{
 		// One token per launch, so a retried request cannot run a second VM.
 		ClientToken:             aws.String(uuid.NewString()),
@@ -176,14 +189,12 @@ func (b *Backend) runVM(ctx context.Context, spec *backend.Spec) (*lambdamicrovm
 // terminated or not found is backend.ErrGone, and one that is still suspending
 // is a plain error.
 func (b *Backend) boot(ctx context.Context, id string) (*lambdamicrovms.GetMicrovmOutput, error) {
-	out, err := b.cloud.GetMicrovm(ctx, &lambdamicrovms.GetMicrovmInput{
-		MicrovmIdentifier: aws.String(id),
-	})
-	if isNotFound(err) {
-		return nil, backend.ErrGone
-	}
+	out, err := b.get(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get microvm: %w", err)
+		return nil, err
+	}
+	if out == nil {
+		return nil, backend.ErrGone
 	}
 	switch state := out.State; {
 	case terminal(state):
@@ -194,9 +205,12 @@ func (b *Backend) boot(ctx context.Context, id string) (*lambdamicrovms.GetMicro
 		return out, nil
 	case state == types.MicrovmStateSuspended:
 		b.log.Info("resuming microvm", "microvm", id)
-		if _, err := b.cloud.ResumeMicrovm(ctx, &lambdamicrovms.ResumeMicrovmInput{
+		callCtx, cancel := b.call(ctx)
+		_, err := b.cloud.ResumeMicrovm(callCtx, &lambdamicrovms.ResumeMicrovmInput{
 			MicrovmIdentifier: aws.String(id),
-		}); err != nil {
+		})
+		cancel()
+		if err != nil {
 			if isNotFound(err) {
 				return nil, backend.ErrGone
 			}
@@ -217,14 +231,12 @@ func (b *Backend) await(ctx context.Context, id string, want types.MicrovmState)
 	defer cancel()
 	last := "unknown"
 	for {
-		out, err := b.cloud.GetMicrovm(ctx, &lambdamicrovms.GetMicrovmInput{
-			MicrovmIdentifier: aws.String(id),
-		})
+		out, err := b.get(ctx, id)
 		switch {
-		case isNotFound(err):
-			return nil, backend.ErrGone
 		case err != nil:
-			b.log.Warn("failed to get microvm", "microvm", id, "err", err)
+			b.log.Warn("failed to poll microvm", "microvm", id, "err", err)
+		case out == nil:
+			return nil, backend.ErrGone
 		case out.State == want:
 			return out, nil
 		case terminal(out.State):
@@ -253,6 +265,8 @@ func (b *Backend) newTokenTransport(id string) *tokenTransport {
 	return &tokenTransport{
 		base: b.transport,
 		mint: func(ctx context.Context) (string, error) {
+			ctx, cancel := b.call(ctx)
+			defer cancel()
 			out, err := b.cloud.CreateMicrovmAuthToken(ctx, &lambdamicrovms.CreateMicrovmAuthTokenInput{
 				MicrovmIdentifier:   aws.String(id),
 				ExpirationInMinutes: aws.Int32(int32(tokenLifetime / time.Minute)),
@@ -311,6 +325,8 @@ func (t *tokenTransport) get(ctx context.Context) (string, error) {
 
 // get returns the VM, or nil if it is not found.
 func (b *Backend) get(ctx context.Context, id string) (*lambdamicrovms.GetMicrovmOutput, error) {
+	ctx, cancel := b.call(ctx)
+	defer cancel()
 	out, err := b.cloud.GetMicrovm(ctx, &lambdamicrovms.GetMicrovmInput{
 		MicrovmIdentifier: aws.String(id),
 	})

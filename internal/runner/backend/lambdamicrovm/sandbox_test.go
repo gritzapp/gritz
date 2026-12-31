@@ -288,6 +288,21 @@ func TestSandbox_SuspendPollsUntilSuspended(t *testing.T) {
 	assert.Equal(t, cloud.state("mvm-9"), types.MicrovmStateSuspended)
 }
 
+// A SuspendMicrovm call the control plane never answers fails after the
+// backend's callTimeout rather than holding Suspend.
+func TestSandbox_SuspendCallTimeout(t *testing.T) {
+	be, cloud := newTestBackend(t)
+	be.callTimeout = 10 * time.Millisecond
+	cloud.add("mvm-9", types.MicrovmStateRunning, "")
+	cloud.suspendHang = true
+	sb := open(t, be, sandboxHandle("mvm-9", "vm.example.com"))
+
+	err := sb.Suspend(t.Context())
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.ErrorContains(t, err, "failed to suspend microvm")
+}
+
 func TestSandbox_Destroy(t *testing.T) {
 	be, cloud := newTestBackend(t)
 	cloud.add("mvm-9", types.MicrovmStateSuspended, "")

@@ -22,7 +22,8 @@ type fakeCloud struct {
 	vms      map[string]*lambdamicrovms.GetMicrovmOutput
 	lastRun  *lambdamicrovms.RunMicrovmInput
 
-	suspendErr error // if set, SuspendMicrovm returns it
+	suspendErr  error // if set, SuspendMicrovm returns it
+	suspendHang bool  // if set, SuspendMicrovm blocks until its context is done
 
 	suspended  []string // ids passed to SuspendMicrovm, in order
 	resumed    []string // ids passed to ResumeMicrovm, in order
@@ -87,11 +88,17 @@ func (f *fakeCloud) TerminateMicrovm(_ context.Context, in *lambdamicrovms.Termi
 	return &lambdamicrovms.TerminateMicrovmOutput{}, nil
 }
 
-func (f *fakeCloud) SuspendMicrovm(_ context.Context, in *lambdamicrovms.SuspendMicrovmInput, _ ...func(*lambdamicrovms.Options)) (*lambdamicrovms.SuspendMicrovmOutput, error) {
+func (f *fakeCloud) SuspendMicrovm(ctx context.Context, in *lambdamicrovms.SuspendMicrovmInput, _ ...func(*lambdamicrovms.Options)) (*lambdamicrovms.SuspendMicrovmOutput, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	id := aws.ToString(in.MicrovmIdentifier)
 	f.suspended = append(f.suspended, id)
+	if f.suspendHang {
+		f.mu.Unlock()
+		<-ctx.Done()
+		f.mu.Lock()
+		return nil, ctx.Err()
+	}
 	if f.suspendErr != nil {
 		return nil, f.suspendErr
 	}

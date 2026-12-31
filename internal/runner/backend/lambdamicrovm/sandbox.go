@@ -190,9 +190,11 @@ func (s *sandbox) Suspend(ctx context.Context) error {
 		}
 	}
 	s.b.log.Info("suspending microvm", "microvm", id)
-	_, err = s.b.cloud.SuspendMicrovm(ctx, &lambdamicrovms.SuspendMicrovmInput{
+	callCtx, cancel := s.b.call(ctx)
+	_, err = s.b.cloud.SuspendMicrovm(callCtx, &lambdamicrovms.SuspendMicrovmInput{
 		MicrovmIdentifier: aws.String(id),
 	})
+	cancel()
 	if isNotFound(err) {
 		return backend.ErrGone
 	}
@@ -208,9 +210,11 @@ func (s *sandbox) Suspend(ctx context.Context) error {
 func (s *sandbox) Destroy(ctx context.Context) error {
 	id := s.id()
 	s.b.log.Info("terminating microvm", "microvm", id)
-	_, err := s.b.cloud.TerminateMicrovm(ctx, &lambdamicrovms.TerminateMicrovmInput{
+	callCtx, cancel := s.b.call(ctx)
+	_, err := s.b.cloud.TerminateMicrovm(callCtx, &lambdamicrovms.TerminateMicrovmInput{
 		MicrovmIdentifier: aws.String(id),
 	})
+	cancel()
 	if err == nil || isNotFound(err) {
 		return nil
 	}
