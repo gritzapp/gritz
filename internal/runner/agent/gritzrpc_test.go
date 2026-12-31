@@ -4,10 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
+	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
 	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc"
 	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcv1"
+	"gotest.tools/v3/assert"
+	"gotest.tools/v3/assert/cmp"
 )
 
 // TestMain runs the test binary as a gritzrpc test agent when
@@ -58,4 +62,35 @@ func runTestAgent(scenario string) {
 		fail("read reply: %v %+v", err, reply)
 	}
 	_ = enc.Encode(gritzrpc.Message{JSONRPC: "2.0", ID: start.ID, Result: json.RawMessage(`{}`)})
+}
+
+func TestGritzRPCAgent_ProtocolV1(t *testing.T) {
+	t.Parallel()
+	// Arrange - the test binary as the ok gritzrpc agent, on protocol 1
+	exe, err := os.Executable()
+	assert.NilError(t, err)
+	out := filepath.Join(t.TempDir(), "start.json")
+	logPath := filepath.Join(t.TempDir(), "log")
+	log := OpenDriverLog(logPath, nil)
+	a := &GritzRPCAgent{
+		log:     log,
+		cwd:     t.TempDir(),
+		env:     []string{"GRITZRPC_TEST_AGENT=ok", "GRITZRPC_TEST_OUT=" + out},
+		options: &GritzRPCOptions{Command: exe, Protocol: 1},
+	}
+
+	// Act
+	err = a.Prompt(t.Context(), Turn{Task: &gritzv1.Task{Id: 1}})
+
+	// Assert - the agent received v1 params, and its log line reached the driver log
+	assert.NilError(t, err)
+	assert.NilError(t, log.Close())
+	data, err := os.ReadFile(out)
+	assert.NilError(t, err)
+	var got gritzrpcv1.StartParams
+	assert.NilError(t, json.Unmarshal(data, &got))
+	assert.Equal(t, got.ProtocolVersion, 1)
+	logData, err := os.ReadFile(logPath)
+	assert.NilError(t, err)
+	assert.Assert(t, cmp.Contains(string(logData), `level=WARN msg="step finished" agent=gritzrpc ms=1532 step=plan`))
 }

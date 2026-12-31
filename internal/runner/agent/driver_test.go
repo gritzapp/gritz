@@ -14,7 +14,7 @@ import (
 	"github.com/gritzapp/gritz/internal/gritzclient"
 	"github.com/gritzapp/gritz/internal/model"
 	gritzv1 "github.com/gritzapp/gritz/internal/proto/gritz/v1"
-	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcv1"
+	"github.com/gritzapp/gritz/internal/runner/agent/gritzrpc/gritzrpcv2"
 	"github.com/gritzapp/gritz/internal/runner/eventfile"
 	"github.com/gritzapp/gritz/internal/runner/logship"
 	"google.golang.org/protobuf/testing/protocmp"
@@ -520,38 +520,44 @@ func TestDriverRun_GritzRPC(t *testing.T) {
 		},
 		protocmp.Transform(),
 	)
-	// The agent received v1 params: the message as an instruction, the
-	// external event, the enabled first-run links, its cwd and the MCP servers
+	// The agent received v2 params: the message with its author, the external
+	// event, the enabled first-run links, its cwd and the MCP servers
 	data, err := os.ReadFile(out)
 	assert.NilError(t, err)
-	var got gritzrpcv1.StartParams
+	var got gritzrpcv2.StartParams
 	assert.NilError(t, json.Unmarshal(data, &got))
 	assert.DeepEqual(t,
 		got,
-		gritzrpcv1.StartParams{
-			ProtocolVersion: 1,
+		gritzrpcv2.StartParams{
+			ProtocolVersion: 2,
 			Cwd:             cwd,
-			Task:            gritzrpcv1.Task{ID: 1, Version: testTaskVersion},
-			Events: []gritzrpcv1.Event{
-				{ID: 5, Instruction: &gritzrpcv1.Instruction{Text: "do the thing"}},
-				{ID: 6, External: &gritzrpcv1.External{
-					URL:     "https://github.com/acme/repo/pull/1#discussion_r1",
-					Details: map[string]string{"path": "main.go"},
-					Source:  "github",
-					Type:    "pull_request_review_comment",
-				}},
+			Task:            gritzrpcv2.Task{ID: 1, Variables: map[string]string{}},
+			Events: []gritzrpcv2.Event{
+				{
+					ID: 5, CreatedAt: time.Unix(0, 0).UTC(), Type: gritzrpcv2.EventTypeMessage,
+					Message: &gritzrpcv2.Message{Text: "do the thing", From: &gritzrpcv2.From{Kind: "user", Name: "alice"}},
+				},
+				{
+					ID: 6, CreatedAt: time.Unix(0, 0).UTC(), Type: gritzrpcv2.EventTypeExternal,
+					External: &gritzrpcv2.External{
+						URL:     "https://github.com/acme/repo/pull/1#discussion_r1",
+						Details: map[string]string{"path": "main.go"},
+						Source:  "github",
+						Type:    "pull_request_review_comment",
+					},
+				},
 			},
-			Links: []gritzrpcv1.Link{
-				{ID: 881, TaskID: 1, Relevance: "PR", URL: "https://github.com/acme/repo/pull/1", Kind: "github.pr"},
+			Links: []gritzrpcv2.Link{
+				{ID: 881, Relevance: "PR", URL: "https://github.com/acme/repo/pull/1", Kind: "github.pr"},
 			},
-			McpServers: map[string]gritzrpcv1.McpServer{
+			McpServers: map[string]gritzrpcv2.McpServer{
 				"gritz": {Type: "stdio", Command: "gritz", Args: []string{"tool", "agent-mcp"}},
 			},
 		},
 	)
-	assert.Assert(t, cmp.Contains(string(data), `"id":"5"`), "ids are JSON strings: %s", data)
-	// The agent's log line reached the driver log
+	assert.Assert(t, cmp.Contains(string(data), `"id":5`), "ids are JSON numbers: %s", data)
+	// v2 has no log method: the agent's log notification is unknown
 	log, err := os.ReadFile(logPath)
 	assert.NilError(t, err)
-	assert.Assert(t, cmp.Contains(string(log), `level=WARN msg="step finished" agent=gritzrpc ms=1532 step=plan`))
+	assert.Assert(t, cmp.Contains(string(log), `level=WARN msg="gritzrpc agent: unknown notification" method=log`))
 }

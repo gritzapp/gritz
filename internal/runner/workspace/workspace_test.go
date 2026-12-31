@@ -60,7 +60,12 @@ func TestLoadConfig_GritzRPC(t *testing.T) {
 			file:    "gritzrpc.yaml",
 			options: &agent.GritzRPCOptions{Command: "node", Args: []string{"dist/agent.js"}},
 		},
+		{
+			file:    "gritzrpc-protocol-1.yaml",
+			options: &agent.GritzRPCOptions{Command: "node", Protocol: 1},
+		},
 		{file: "gritzrpc-no-command.yaml", err: `workspace "ws": agent: gritzrpc.command is required`},
+		{file: "gritzrpc-protocol-3.yaml", err: `workspace "ws": agent: gritzrpc.protocol must be 1 or 2, got 3`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {

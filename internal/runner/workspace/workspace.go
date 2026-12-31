@@ -373,6 +373,8 @@ type GritzRPCConfig struct {
 	Command string `yaml:"command"`
 	// Args are the arguments passed to Command.
 	Args []string `yaml:"args"`
+	// Protocol is the gritzrpc version the agent speaks, 1 or 2. Unset means 2.
+	Protocol int `yaml:"protocol"`
 }
 
 // DummyConfig contains Dummy-specific agent configuration.
@@ -444,6 +446,9 @@ func (a *Agent) Validate() error {
 	if a.Type == agent.TypeGritzRPC {
 		if a.GritzRPC == nil || a.GritzRPC.Command == "" {
 			return errors.New("gritzrpc.command is required")
+		}
+		if p := a.GritzRPC.Protocol; p != 0 && p != 1 && p != 2 {
+			return fmt.Errorf("gritzrpc.protocol must be 1 or 2, got %d", p)
 		}
 		if a.Prompt != "" {
 			return errors.New("prompt is not supported by the gritzrpc agent")
@@ -692,8 +697,9 @@ func (w *Workspace) AgentConfig() agent.Config {
 	}
 	if w.Agent.GritzRPC != nil {
 		cfg.GritzRPC = &agent.GritzRPCOptions{
-			Command: w.Agent.GritzRPC.Command,
-			Args:    w.Agent.GritzRPC.Args,
+			Command:  w.Agent.GritzRPC.Command,
+			Args:     w.Agent.GritzRPC.Args,
+			Protocol: w.Agent.GritzRPC.Protocol,
 		}
 	}
 	if w.Agent.Dummy != nil {

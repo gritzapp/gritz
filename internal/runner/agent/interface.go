@@ -137,6 +137,8 @@ type GritzRPCOptions struct {
 	Command string `json:"command"`
 	// Args are the arguments passed to Command.
 	Args []string `json:"args,omitempty"`
+	// Protocol is the gritzrpc version sent: 1, or 2 when zero.
+	Protocol int `json:"protocol,omitempty"`
 }
 
 // DummyOptions contains Dummy-specific agent options.
