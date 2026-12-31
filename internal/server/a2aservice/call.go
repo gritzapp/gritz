@@ -44,18 +44,11 @@ func (s *Service) Callable(ctx context.Context, orgID, taskID int64) ([]*model.A
 // caller, if there is one, and otherwise to a new gritz task of the agent.
 // The agent needn't have A2A on.
 //
-// Call returns ErrNotFound for an a2atask the caller didn't start,
-// ErrNotCallable for an agent the caller may not call and for an archived
-// caller, and Send's ErrInvalidContextID, ErrTerminal and ErrContextMismatch.
+// Call returns ErrNotCallable for an archived caller, whatever it names,
+// and for an agent the caller may not call, ErrNotFound for an a2atask the
+// caller didn't start, and Send's ErrInvalidContextID, ErrTerminal and
+// ErrContextMismatch.
 func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
-	var open *model.A2ATask
-	if c.Message.TaskID != uuid.Nil {
-		var err error
-		open, err = s.getCall(ctx, c.OrgID, c.TaskID, c.Message.TaskID)
-		if err != nil {
-			return nil, err
-		}
-	}
 	return s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.A2ATask, error) {
 		// The caller's row is locked first: its archiving must come wholly
 		// before this or after it, and the lock orders the caller's first
@@ -70,8 +63,14 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 			return nil, fmt.Errorf("task %d is archived: %w", caller.ID, ErrNotCallable)
 		}
 		var t *model.A2ATask
-		if open != nil {
-			t, err = s.continueTask(ctx, tx, open, c.Message)
+		if c.Message.TaskID != uuid.Nil {
+			// Read without a lock: continueTask locks the responsible
+			// task's row before the a2atask's, and rechecks its state.
+			t, err = s.getForCaller(ctx, tx.SQL(), c.OrgID, c.TaskID, c.Message.TaskID)
+			if err != nil {
+				return nil, err
+			}
+			t, err = s.continueTask(ctx, tx, t, c.Message)
 		} else {
 			t, err = s.startCall(ctx, tx, caller, c)
 		}
@@ -92,24 +91,29 @@ func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error) {
 // a2atask the caller didn't start, and ErrTerminal for one in a terminal
 // state, which is every a2atask an archived caller started.
 func (s *Service) CancelCall(ctx context.Context, orgID, taskID int64, id uuid.UUID) (*model.A2ATask, error) {
-	t, err := s.getCall(ctx, orgID, taskID, id)
+	t, err := s.getForCaller(ctx, nil, orgID, taskID, id)
 	if err != nil {
 		return nil, err
 	}
 	return s.cancelOpen(ctx, t, false)
 }
 
-// getCall returns the a2atask id that the org's task taskID started, read
-// without a lock: an a2atask's caller never changes. It returns ErrNotFound
-// with one answer for an a2atask that doesn't exist and one of another
-// client: a task learns nothing of work that isn't its own.
-func (s *Service) getCall(ctx context.Context, orgID, taskID int64, id uuid.UUID) (*model.A2ATask, error) {
-	t, err := s.store.GetA2ATask(ctx, nil, id, orgID)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && t.CallerTaskID != taskID {
-		return nil, fmt.Errorf("task %d did not start an A2A task %s: %w", taskID, id, ErrNotFound)
+// getForCaller returns the a2atask id that the org's task taskID started,
+// read in tx, or outside any transaction when tx is nil, without a lock: an
+// a2atask's caller never changes. It returns ErrNotFound with one answer for
+// an a2atask that doesn't exist and one of another client: a task learns
+// nothing of work that isn't its own.
+func (s *Service) getForCaller(ctx context.Context, tx pgx.Tx, orgID, taskID int64, id uuid.UUID) (*model.A2ATask, error) {
+	notFound := fmt.Errorf("task %d did not start an A2A task %s: %w", taskID, id, ErrNotFound)
+	t, err := s.store.GetA2ATask(ctx, tx, id, orgID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound
 	}
 	if err != nil {
 		return nil, err
+	}
+	if t.CallerTaskID != taskID {
+		return nil, notFound
 	}
 	return t, nil
 }
