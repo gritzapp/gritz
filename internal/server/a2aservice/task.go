@@ -182,11 +182,12 @@ func (s *Service) continueTask(ctx context.Context, tx *taskservice.Tx, t *model
 	return t, nil
 }
 
-// Cancel cancels t, for its A2A client or a user. Its gritz task gets a
-// cancel event that doesn't wake it: the task carries on, and its agent reads
-// the cancel when its next run starts. The event is delivered by a job
-// enqueued with the cancel, so a cancel locks only the a2atask's row and
-// never a task's. The caller has checked its access to t, which it read
+// Cancel cancels t, for its outside A2A client or a user. Its gritz task gets
+// a cancel event that doesn't wake it: the task carries on, and its agent
+// reads the cancel when its next run starts. A caller task, whose a2atask
+// only a user can cancel here, is told and woken. Both entries are delivered
+// by jobs enqueued with the cancel, so a cancel locks only the a2atask's row
+// and never a task's. The caller has checked its access to t, which it read
 // without a lock; Cancel checks t's state again under the row lock. Cancel
 // returns ErrTerminal for an a2atask in a terminal state.
 func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask, error) {
@@ -220,7 +221,7 @@ func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask,
 		}); err != nil {
 			return fmt.Errorf("deliver cancel to task %d: %w", t.TaskID, err)
 		}
-		return nil
+		return s.tellCaller(ctx, tx, t, false)
 	})
 	if err != nil {
 		return nil, err

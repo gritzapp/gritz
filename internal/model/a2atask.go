@@ -69,6 +69,18 @@ func (t *A2ATask) Details() map[string]string {
 	}
 }
 
+// ReportDetails returns the details of a report on the a2atask: Details and
+// the state the report is of, which is waiting for an a2atask with a wait
+// declared and its State otherwise.
+func (t *A2ATask) ReportDetails() map[string]string {
+	details := t.Details()
+	details["state"] = string(t.State)
+	if t.WaitingRun != 0 {
+		details["state"] = "waiting"
+	}
+	return details
+}
+
 // SetState moves the a2atask to state with a status message, as the agent or
 // the server reporting an outcome. It clears the wait and resets the
 // stop-check count: a report is what the stop check waits for. It panics on a

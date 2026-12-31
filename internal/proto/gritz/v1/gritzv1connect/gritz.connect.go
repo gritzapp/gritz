@@ -241,7 +241,10 @@ type GritzServiceClient interface {
 	ListA2AAgents(context.Context, *v1.ListA2AAgentsRequest) (*v1.ListA2AAgentsResponse, error)
 	// SendA2AMessage sends a message from the calling task to another agent of
 	// its org: it starts an A2A task, or continues one the calling task
-	// started. The message is recorded on the calling task's timeline.
+	// started. The message is recorded on the calling task's timeline. The
+	// calling task is woken when the A2A task needs input or ends: by the
+	// agent's report, as a message from the agent's task, and otherwise by an
+	// `a2a` `status` event.
 	SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error)
 	// GetA2ATask returns an A2A task of the caller's org.
 	GetA2ATask(context.Context, *v1.GetA2ATaskRequest) (*v1.GetA2ATaskResponse, error)
@@ -250,7 +253,8 @@ type GritzServiceClient interface {
 	// CancelA2ATask cancels an A2A task the way its A2A client's CancelTask
 	// does: the A2A task becomes CANCELED, and a cancel event is added to its
 	// gritz task, which the agent reads when its next run starts. The gritz
-	// task carries on.
+	// task carries on. A gritz task that started the A2A task with
+	// SendA2AMessage is woken by an `a2a` `status` event.
 	CancelA2ATask(context.Context, *v1.CancelA2ATaskRequest) (*v1.CancelA2ATaskResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
@@ -1384,7 +1388,10 @@ type GritzServiceHandler interface {
 	ListA2AAgents(context.Context, *v1.ListA2AAgentsRequest) (*v1.ListA2AAgentsResponse, error)
 	// SendA2AMessage sends a message from the calling task to another agent of
 	// its org: it starts an A2A task, or continues one the calling task
-	// started. The message is recorded on the calling task's timeline.
+	// started. The message is recorded on the calling task's timeline. The
+	// calling task is woken when the A2A task needs input or ends: by the
+	// agent's report, as a message from the agent's task, and otherwise by an
+	// `a2a` `status` event.
 	SendA2AMessage(context.Context, *v1.SendA2AMessageRequest) (*v1.SendA2AMessageResponse, error)
 	// GetA2ATask returns an A2A task of the caller's org.
 	GetA2ATask(context.Context, *v1.GetA2ATaskRequest) (*v1.GetA2ATaskResponse, error)
@@ -1393,7 +1400,8 @@ type GritzServiceHandler interface {
 	// CancelA2ATask cancels an A2A task the way its A2A client's CancelTask
 	// does: the A2A task becomes CANCELED, and a cancel event is added to its
 	// gritz task, which the agent reads when its next run starts. The gritz
-	// task carries on.
+	// task carries on. A gritz task that started the A2A task with
+	// SendA2AMessage is woken by an `a2a` `status` event.
 	CancelA2ATask(context.Context, *v1.CancelA2ATaskRequest) (*v1.CancelA2ATaskResponse, error)
 	ListExternalEvents(context.Context, *v1.ListExternalEventsRequest) (*v1.ListExternalEventsResponse, error)
 	GetEvent(context.Context, *v1.GetEventRequest) (*v1.GetEventResponse, error)
