@@ -137,7 +137,10 @@ export const listA2AAgents = GritzService.method.listA2AAgents;
 /**
  * SendA2AMessage sends a message from the calling task to another agent of
  * its org: it starts an A2A task, or continues one the calling task
- * started. The message is recorded on the calling task's timeline.
+ * started. The message is recorded on the calling task's timeline. The
+ * calling task is woken when the A2A task needs input or ends: by the
+ * agent's report, as a message from the agent's task, and otherwise by an
+ * `a2a` `status` event.
  *
  * @generated from rpc gritz.v1.GritzService.SendA2AMessage
  */
@@ -161,7 +164,8 @@ export const listA2ATasks = GritzService.method.listA2ATasks;
  * CancelA2ATask cancels an A2A task the way its A2A client's CancelTask
  * does: the A2A task becomes CANCELED, and a cancel event is added to its
  * gritz task, which the agent reads when its next run starts. The gritz
- * task carries on.
+ * task carries on. A gritz task that started the A2A task with
+ * SendA2AMessage is woken by an `a2a` `status` event.
  *
  * @generated from rpc gritz.v1.GritzService.CancelA2ATask
  */

@@ -130,6 +130,25 @@ func (q *Queries) GetAgent(ctx context.Context, arg GetAgentParams) (Agent, erro
 	return i, err
 }
 
+const getTaskAgentName = `-- name: GetTaskAgentName :one
+SELECT agents.name FROM tasks
+JOIN agents ON agents.id = tasks.agent_id
+WHERE tasks.id = $1 AND tasks.org_id = $2
+`
+
+type GetTaskAgentNameParams struct {
+	TaskID int64 `json:"task_id"`
+	OrgID  int64 `json:"org_id"`
+}
+
+// The name of the task's agent, deleted or not: a task keeps its agent's row.
+func (q *Queries) GetTaskAgentName(ctx context.Context, arg GetTaskAgentNameParams) (string, error) {
+	row := q.db.QueryRow(ctx, getTaskAgentName, arg.TaskID, arg.OrgID)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const listAgents = `-- name: ListAgents :many
 SELECT id, org_id, name, workspace, runner, prompt, auto_archive, variables, triggers, links, created_at, updated_at, deleted_at, features, monogram_hue, monogram_text, a2a, a2a_agents
 FROM agents

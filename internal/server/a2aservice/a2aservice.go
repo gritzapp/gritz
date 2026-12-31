@@ -16,6 +16,19 @@
 // the caller's agent and task (model.A2ATaskActor). An outside client is the
 // a2a actor with no task (model.A2AActor), and has no timeline.
 //
+// The responsible task's report is the same the other way round: its own
+// message on its timeline, addressed to the client, and on a caller's, a
+// message from the responsible task's agent and task that wakes it. A
+// waiting report isn't sent to the caller. An end nobody wrote a message
+// for (the server failed the a2atask, or a user canceled it) reaches the
+// caller as an a2a status event that wakes it.
+//
+// # Telling the caller
+//
+// What a caller is told is never written by the transaction that changed the
+// a2atask. That transaction enqueues a delivery job with the whole entry
+// (tellCaller), and the job writes it under the caller's row alone.
+//
 // # Locks
 //
 // Every transaction takes its locks in this order, and stops where it needs
@@ -36,7 +49,9 @@
 // the responsible task's: a context belongs to the caller that opened it, so
 // its responsible task was created by a message of that caller, after the
 // caller existed. Every other transaction of this package locks at most one
-// tasks row.
+// tasks row: a report or the task hook holds the responsible task's, and a
+// cancel none. Waking the caller from them would lock the caller's row
+// second, in descending order, which is why they owe it a delivery instead.
 package a2aservice
 
 import (
@@ -68,6 +83,11 @@ const (
 	// EventTypeFailed records the server failing the a2atask.
 	EventTypeFailed = "failed"
 )
+
+// EventTypeStatus tells a caller task that an a2atask it started ended
+// without a report from its agent. It is written to the caller, where the
+// types above are written to the responsible task.
+const EventTypeStatus = "status"
 
 // contextIDPattern is the form of a context ID, generated or client-supplied.
 var contextIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)

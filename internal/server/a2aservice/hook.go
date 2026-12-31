@@ -20,14 +20,16 @@ const (
 const maxStopChecks = 2
 
 // TaskChanged is the Service's taskservice.Hook. It reads and writes only
-// a2a_tasks, after the task's row lock.
+// a2a_tasks and the task's own events, after the task's row lock, and
+// enqueues what it owes other tasks: it never locks another task's row.
 //
 // When a run of the task just completed, it runs the stop check (see
 // stopCheck). When the task just failed or was just archived, it fails the
 // a2atasks the task is responsible for that are still open, working (waiting
 // or not) or input-required: no run of the task will report on them again,
 // and it returns no events. Every a2atask it fails is recorded on the task's
-// timeline. Any other change returns without a query.
+// timeline, and its caller task, if it has one, is told. Any other change
+// returns without a query.
 func (s *Service) TaskChanged(ctx context.Context, tx *taskservice.Tx, prev, task *model.Task) ([]*model.ExternalPayload, error) {
 	var message string
 	switch {
@@ -45,24 +47,33 @@ func (s *Service) TaskChanged(ctx context.Context, tx *taskservice.Tx, prev, tas
 		return nil, fmt.Errorf("list open a2a tasks of task %d: %w", task.ID, err)
 	}
 	for _, t := range open {
-		t.SetState(model.A2ATaskStateFailed, message)
-		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
-			return nil, fmt.Errorf("fail a2a task %s: %w", t.ID, err)
-		}
-		if err := s.failed(ctx, tx, t); err != nil {
-			return nil, fmt.Errorf("record a2a task %s: %w", t.ID, err)
+		if err := s.fail(ctx, tx, t, message); err != nil {
+			return nil, err
 		}
 	}
 	return nil, nil
 }
 
+// fail fails the open a2atask t of the task whose change tx is, with message
+// as the server's reason: it writes t, records the failure on the task's
+// timeline, and tells t's caller task, if it has one.
+func (s *Service) fail(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask, message string) error {
+	t.SetState(model.A2ATaskStateFailed, message)
+	if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
+		return fmt.Errorf("fail a2a task %s: %w", t.ID, err)
+	}
+	if err := s.failed(ctx, tx, t); err != nil {
+		return fmt.Errorf("record a2a task %s: %w", t.ID, err)
+	}
+	return s.tellCaller(ctx, tx, t, false)
+}
+
 // stopCheck checks the a2atasks of task, whose run at task.Version just
 // completed, for those the run said nothing about (model.A2ATask.Unreported).
-// One already checked maxStopChecks times fails, and is recorded on the
-// task's timeline; every other one has its count incremented. If any was
-// counted, it returns the events that restart the task: one for each counted
-// a2atask, and one for each a2atask waiting as of the completed run, whose
-// wait won't count for the next.
+// One already checked maxStopChecks times fails (see fail); every other one
+// has its count incremented. If any was counted, it returns the events that
+// restart the task: one for each counted a2atask, and one for each a2atask
+// waiting as of the completed run, whose wait won't count for the next.
 func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model.Task) ([]*model.ExternalPayload, error) {
 	open, err := s.store.ListOpenA2ATasksForUpdate(ctx, tx.SQL(), task.ID)
 	if err != nil {
@@ -95,10 +106,10 @@ func (s *Service) stopCheck(ctx context.Context, tx *taskservice.Tx, task *model
 				Details:     t.Details(),
 			})
 		default:
-			t.SetState(model.A2ATaskStateFailed, "agent stopped without finishing")
-			if err := s.failed(ctx, tx, t); err != nil {
-				return nil, fmt.Errorf("record a2a task %s: %w", t.ID, err)
+			if err := s.fail(ctx, tx, t, "agent stopped without finishing"); err != nil {
+				return nil, err
 			}
+			continue
 		}
 		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
 			return nil, fmt.Errorf("stop check a2a task %s: %w", t.ID, err)

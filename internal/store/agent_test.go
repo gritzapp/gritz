@@ -196,6 +196,34 @@ func TestListCallableAgents_OtherOrg(t *testing.T) {
 	assert.Assert(t, cmp.Len(got, 0))
 }
 
+func TestGetTaskAgentName(t *testing.T) {
+	t.Parallel()
+	// Arrange - an archived task whose agent was deleted since.
+	s := teststore.New(t)
+	org := teststore.CreateOrg(t, s, nil)
+	other := teststore.CreateOrg(t, s, nil)
+	ctx := t.Context()
+	agent := teststore.CreateAgent(t, s, org, &model.Agent{Name: "reviewer"})
+	task := teststore.CreateTask(t, s, org, &teststore.TaskOptions{AgentID: agent.ID})
+	task.Archived = true
+	assert.NilError(t, s.UpdateTask(ctx, nil, task))
+	assert.NilError(t, s.WithTx(ctx, nil, func(tx pgx.Tx) error {
+		if err := s.DeleteAgent(ctx, tx, org.OrgID, agent.ID); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}))
+
+	// Act - read in its org, and as another org
+	got, err := s.GetTaskAgentName(ctx, nil, org.OrgID, task.ID)
+	_, otherErr := s.GetTaskAgentName(ctx, nil, other.OrgID, task.ID)
+
+	// Assert
+	assert.NilError(t, err)
+	assert.Equal(t, got, "reviewer")
+	assert.ErrorIs(t, otherErr, pgx.ErrNoRows)
+}
+
 func TestGetAgent_OtherOrg(t *testing.T) {
 	t.Parallel()
 	// Arrange

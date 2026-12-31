@@ -23,6 +23,12 @@ WHERE tasks.id = sqlc.arg(task_id) AND tasks.org_id = sqlc.arg(org_id)
   AND callee.org_id = tasks.org_id AND callee.deleted_at IS NULL
 ORDER BY callee.name, callee.id;
 
+-- name: GetTaskAgentName :one
+-- The name of the task's agent, deleted or not: a task keeps its agent's row.
+SELECT agents.name FROM tasks
+JOIN agents ON agents.id = tasks.agent_id
+WHERE tasks.id = sqlc.arg(task_id) AND tasks.org_id = sqlc.arg(org_id);
+
 -- name: LockLiveAgent :one
 -- Share-locks a live agent until the transaction ends, so DeleteAgent (which
 -- locks it for update) can't delete it while a task of it is created or
