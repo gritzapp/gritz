@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// cancelText is the data of a cancel event. An A2A client or a gritz user
-// may have canceled the a2atask.
+// cancelText is the data of a cancel event. The a2atask's client or a gritz
+// user may have canceled it, or its caller task was archived.
 const cancelText = "This A2A task was canceled. Stop working on it: it can no longer be updated."
 
 // Message is a client's message to an agent, an outside client's or a
@@ -185,46 +185,70 @@ func (s *Service) continueTask(ctx context.Context, tx *taskservice.Tx, t *model
 // Cancel cancels t, for its outside A2A client or a user. Its gritz task gets
 // a cancel event that doesn't wake it: the task carries on, and its agent
 // reads the cancel when its next run starts. A caller task, whose a2atask
-// only a user can cancel here, is told and woken. Both entries are delivered
-// by jobs enqueued with the cancel, so a cancel locks only the a2atask's row
-// and never a task's. The caller has checked its access to t, which it read
-// without a lock; Cancel checks t's state again under the row lock. Cancel
-// returns ErrTerminal for an a2atask in a terminal state.
+// only a user can cancel here, is told and woken (its own cancel is
+// CancelCall). Both entries are delivered by jobs enqueued with the cancel,
+// so a cancel locks only the a2atask's row and never a task's. The caller
+// has checked its access to t, which it read without a lock; Cancel checks
+// t's state again under the row lock. Cancel returns ErrTerminal for an
+// a2atask in a terminal state.
 func (s *Service) Cancel(ctx context.Context, t *model.A2ATask) (*model.A2ATask, error) {
+	return s.cancelOpen(ctx, t, true)
+}
+
+// cancelOpen cancels t, which its client or a user read without a lock, in
+// a transaction of its own that locks only t's row. tell says whether t's
+// caller task, if it has one, is told: it is unless it is the one canceling.
+// It returns t as it wrote it, and ErrTerminal for an a2atask in a terminal
+// state.
+func (s *Service) cancelOpen(ctx context.Context, t *model.A2ATask, tell bool) (*model.A2ATask, error) {
 	if t.State.IsTerminal() {
 		return nil, ErrTerminal
 	}
-	err := s.tasks.InTx(ctx, func(tx *taskservice.Tx) error {
+	return s.tasks.InTxValue(ctx, func(tx *taskservice.Tx) (*model.A2ATask, error) {
 		// As in continueTask: check again under the lock.
-		var err error
-		t, err = s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
+		t, err := s.store.GetA2ATaskForUpdate(ctx, tx.SQL(), t.ID, t.OrgID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if t.State.IsTerminal() {
-			return ErrTerminal
+			return nil, ErrTerminal
 		}
-		t.SetState(model.A2ATaskStateCanceled, "")
-		if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
-			return err
+		if err := s.cancel(ctx, tx, t); err != nil {
+			return nil, err
 		}
-		if err := s.jobs.DeliverTx(ctx, tx.SQL(), jobqueue.DeliverArgs{
-			OrgID:  t.OrgID,
-			TaskID: t.TaskID,
-			Event: &model.ExternalPayload{
-				Source:      Source,
-				EventType:   EventTypeCancel,
-				Description: "A2A cancel",
-				Data:        cancelText,
-				Details:     t.Details(),
-			},
-		}); err != nil {
-			return fmt.Errorf("deliver cancel to task %d: %w", t.TaskID, err)
+		if !tell {
+			return t, nil
 		}
-		return s.tellCaller(ctx, tx, t, false)
+		if err := s.tellCaller(ctx, tx, t, false); err != nil {
+			return nil, err
+		}
+		return t, nil
 	})
-	if err != nil {
-		return nil, err
+}
+
+// cancel moves the open a2atask t, whose row tx holds, to canceled, and
+// enqueues the cancel event of its responsible task, which doesn't wake it.
+// Every cancel goes through it: a client's, a user's, and the archiving of
+// t's caller task. The event is delivered by a job because no cancel holds
+// the responsible task's row: an archiving caller holds its own, which comes
+// before it in the lock order.
+func (s *Service) cancel(ctx context.Context, tx *taskservice.Tx, t *model.A2ATask) error {
+	t.SetState(model.A2ATaskStateCanceled, "")
+	if err := s.store.UpdateA2ATask(ctx, tx.SQL(), t); err != nil {
+		return fmt.Errorf("cancel a2a task %s: %w", t.ID, err)
 	}
-	return t, nil
+	if err := s.jobs.DeliverTx(ctx, tx.SQL(), jobqueue.DeliverArgs{
+		OrgID:  t.OrgID,
+		TaskID: t.TaskID,
+		Event: &model.ExternalPayload{
+			Source:      Source,
+			EventType:   EventTypeCancel,
+			Description: "A2A cancel",
+			Data:        cancelText,
+			Details:     t.Details(),
+		},
+	}); err != nil {
+		return fmt.Errorf("deliver cancel of a2a task %s to task %d: %w", t.ID, t.TaskID, err)
+	}
+	return nil
 }

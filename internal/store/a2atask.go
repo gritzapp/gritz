@@ -83,6 +83,28 @@ func (s *Store) UpdateA2ATask(ctx context.Context, tx pgx.Tx, t *model.A2ATask) 
 	return nil
 }
 
+// ListOpenA2ATasksAndCallsForUpdate returns the non-terminal a2atasks taskID
+// is responsible for, and those it started, by ID, locking their rows in
+// that order.
+func (s *Store) ListOpenA2ATasksAndCallsForUpdate(ctx context.Context, tx pgx.Tx, taskID int64) ([]*model.A2ATask, error) {
+	if tx == nil {
+		panic("store: ListOpenA2ATasksAndCallsForUpdate outside a transaction")
+	}
+	rows, err := s.q(tx).ListOpenA2ATasksAndCallsForUpdate(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	var tasks []*model.A2ATask
+	for _, row := range rows {
+		t, err := toModelA2ATask(row)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, t)
+	}
+	return tasks, nil
+}
+
 // ListOpenA2ATasksForUpdate returns the non-terminal a2atasks taskID is
 // responsible for, by ID, locking their rows in that order.
 func (s *Store) ListOpenA2ATasksForUpdate(ctx context.Context, tx pgx.Tx, taskID int64) ([]*model.A2ATask, error) {

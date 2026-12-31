@@ -6,7 +6,8 @@
 // call the service instead of writing a2atasks to the store themselves.
 //
 // The client is an outside A2A client (Send, Get, Cancel) or a gritz task,
-// the a2atask's caller (Call). The agent's side is the same for both.
+// the a2atask's caller (Call, CancelCall). The agent's side is the same for
+// both.
 //
 // # Timelines
 //
@@ -21,7 +22,9 @@
 // message from the responsible task's agent and task that wakes it. A
 // waiting report isn't sent to the caller. An end nobody wrote a message
 // for (the server failed the a2atask, or a user canceled it) reaches the
-// caller as an a2a status event that wakes it.
+// caller as an a2a status event that wakes it. A caller is told nothing of
+// what it did itself: its own cancel, and the cancel of its open a2atasks
+// when it is archived.
 //
 // # Telling the caller
 //
@@ -49,9 +52,13 @@
 // the responsible task's: a context belongs to the caller that opened it, so
 // its responsible task was created by a message of that caller, after the
 // caller existed. Every other transaction of this package locks at most one
-// tasks row: a report or the task hook holds the responsible task's, and a
-// cancel none. Waking the caller from them would lock the caller's row
-// second, in descending order, which is why they owe it a delivery instead.
+// tasks row: a report holds the responsible task's, the task hook the row of
+// the task that changed, and a cancel none. Waking the caller from a report
+// or a failing would lock the caller's row second, in descending order,
+// which is why they owe it a delivery instead. An archived caller's hook
+// holds the caller's row and cancels the a2atasks it started, whose
+// responsible tasks get their cancel events by delivery too, as from every
+// cancel.
 package a2aservice
 
 import (

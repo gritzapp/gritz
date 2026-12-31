@@ -13,10 +13,10 @@ import (
 
 // client returns the actor of the open a2atask t's client: its caller task,
 // or the outside A2A client. The caller's row is read without a lock: only
-// its agent is needed, which never changes. The agent is live while the
-// caller is unarchived: an agent can't be deleted while an unarchived task
-// belongs to it. Nothing ends an archived caller's a2atasks yet, so a report
-// on one fails once the caller's agent is deleted.
+// its agent is needed, which never changes. The agent is live: an agent
+// can't be deleted while an unarchived task belongs to it, and archiving the
+// caller cancels its open a2atasks, under t's row lock, which the
+// transaction holds.
 func (s *Service) client(ctx context.Context, tx pgx.Tx, t *model.A2ATask) (model.Actor, error) {
 	if t.CallerTaskID == 0 {
 		return model.A2AActor, nil
