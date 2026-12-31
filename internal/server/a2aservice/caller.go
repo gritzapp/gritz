@@ -11,25 +11,37 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// taskActor returns the actor of the org's gritz task taskID as one side of
-// an a2atask: its agent's name and the task. The task's row is read without
-// a lock: only its agent's name is needed, and neither a task's agent nor an
-// a2atask's two tasks ever change.
-func (s *Service) taskActor(ctx context.Context, tx pgx.Tx, orgID, taskID int64) (model.Actor, error) {
-	name, err := s.store.GetTaskAgentName(ctx, tx, orgID, taskID)
-	if err != nil {
-		return model.Actor{}, fmt.Errorf("agent of task %d: %w", taskID, err)
-	}
-	return model.A2ATaskActor(name, taskID), nil
-}
-
-// client returns the actor of t's client: its caller task, or the outside
-// A2A client.
+// client returns the actor of the open a2atask t's client: its caller task,
+// or the outside A2A client. The caller's row is read without a lock: only
+// its agent is needed, which never changes. The agent is live while the
+// caller is unarchived: an agent can't be deleted while an unarchived task
+// belongs to it. Nothing ends an archived caller's a2atasks yet, so a report
+// on one fails once the caller's agent is deleted.
 func (s *Service) client(ctx context.Context, tx pgx.Tx, t *model.A2ATask) (model.Actor, error) {
 	if t.CallerTaskID == 0 {
 		return model.A2AActor, nil
 	}
-	return s.taskActor(ctx, tx, t.OrgID, t.CallerTaskID)
+	caller, err := s.store.GetTask(ctx, tx, t.CallerTaskID, t.OrgID)
+	if err != nil {
+		return model.Actor{}, fmt.Errorf("task %d: %w", t.CallerTaskID, err)
+	}
+	agent, err := s.store.GetAgent(ctx, tx, t.OrgID, caller.AgentID)
+	if err != nil {
+		return model.Actor{}, fmt.Errorf("agent %d: %w", caller.AgentID, err)
+	}
+	return model.A2ATaskActor(agent.Name, caller.ID), nil
+}
+
+// responsible returns the actor of t's responsible task, for an a2atask
+// that was open when the transaction locked it. Its agent is live: an agent
+// can't be deleted while an unarchived task belongs to it, and archiving
+// the responsible task fails its open a2atasks.
+func (s *Service) responsible(ctx context.Context, tx pgx.Tx, t *model.A2ATask) (model.Actor, error) {
+	agent, err := s.store.GetAgent(ctx, tx, t.OrgID, t.AgentID)
+	if err != nil {
+		return model.Actor{}, fmt.Errorf("agent %d: %w", t.AgentID, err)
+	}
+	return model.A2ATaskActor(agent.Name, t.TaskID), nil
 }
 
 // tellCaller enqueues, in tx, the entry that tells t's caller task of the
@@ -54,15 +66,13 @@ func (s *Service) tellCaller(ctx context.Context, tx *taskservice.Tx, t *model.A
 	if t.CallerTaskID == 0 {
 		return nil
 	}
-	from, err := s.taskActor(ctx, tx.SQL(), t.OrgID, t.TaskID)
+	from, err := s.responsible(ctx, tx.SQL(), t)
 	if err != nil {
 		return err
 	}
 	args := jobqueue.DeliverArgs{OrgID: t.OrgID, TaskID: t.CallerTaskID, Wake: true}
 	if reported {
-		details := t.Details()
-		details["state"] = string(t.State)
-		args.Message = &model.MessagePayload{Actor: from, Text: t.StatusMessage, Details: details}
+		args.Message = &model.MessagePayload{Actor: from, Text: t.StatusMessage, Details: t.ReportDetails()}
 	} else {
 		args.Event = statusEvent(t, from)
 	}
@@ -87,8 +97,7 @@ func statusEvent(t *model.A2ATask, from model.Actor) *model.ExternalPayload {
 	default:
 		panic("a2aservice: a status event of a " + string(t.State) + " a2atask")
 	}
-	details := t.Details()
-	details["state"] = string(t.State)
+	details := t.ReportDetails()
 	details["agent_id"] = strconv.FormatInt(t.AgentID, 10)
 	details["agent_name"] = from.Name
 	details["task_id"] = strconv.FormatInt(t.TaskID, 10)

@@ -100,13 +100,6 @@ func (s *Store) ListCallableAgents(ctx context.Context, tx pgx.Tx, orgID, taskID
 	return agents, nil
 }
 
-// GetTaskAgentName returns the name of the agent of the org's task taskID,
-// which the agent keeps when it is deleted. It returns pgx.ErrNoRows when the
-// org has no such task.
-func (s *Store) GetTaskAgentName(ctx context.Context, tx pgx.Tx, orgID, taskID int64) (string, error) {
-	return s.q(tx).GetTaskAgentName(ctx, sqlc.GetTaskAgentNameParams{OrgID: orgID, TaskID: taskID})
-}
-
 // ListAgents returns the org's live agents with their schedules, ordered by
 // name and ID.
 func (s *Store) ListAgents(ctx context.Context, tx pgx.Tx, orgID int64) ([]*model.Agent, error) {

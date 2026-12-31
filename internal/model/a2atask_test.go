@@ -151,3 +151,46 @@ func TestA2ATaskDetails(t *testing.T) {
 	// Assert
 	assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String(), "context_id": "c-1"})
 }
+
+func TestA2ATaskReportDetails(t *testing.T) {
+	id := uuid.New()
+	tests := []struct {
+		name    string
+		a2atask model.A2ATask
+		state   string
+	}{
+		{
+			name:    "input required",
+			a2atask: model.A2ATask{State: model.A2ATaskStateInputRequired},
+			state:   "input-required",
+		},
+		{
+			name:    "completed",
+			a2atask: model.A2ATask{State: model.A2ATaskStateCompleted},
+			state:   "completed",
+		},
+		{
+			name:    "working without a wait",
+			a2atask: model.A2ATask{State: model.A2ATaskStateWorking},
+			state:   "working",
+		},
+		{
+			name:    "wait declared",
+			a2atask: model.A2ATask{State: model.A2ATaskStateWorking, WaitingRun: 3},
+			state:   "waiting",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			tt.a2atask.ID = id
+			tt.a2atask.ContextID = "c-1"
+
+			// Act
+			got := tt.a2atask.ReportDetails()
+
+			// Assert
+			assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String(), "context_id": "c-1", "state": tt.state})
+		})
+	}
+}

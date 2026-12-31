@@ -596,10 +596,6 @@ Queries that change:
   which of those are deleted, in one query. The save validation uses it.
 - `ListCallableAgents` returns the live agents a task's agent lists, in one
   query, for `Callable`.
-- `GetTaskAgentName` returns the name of a task's agent, deleted or not, in
-  one query. It names the other side of a call: the responsible task in the
-  caller's entry, and the caller in the report on the responsible task's
-  timeline, whose agent may have been deleted once the caller is archived.
 
 Delivery jobs live in River's own tables.
 

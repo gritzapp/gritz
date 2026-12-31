@@ -151,11 +151,7 @@ func (s *Service) failed(ctx context.Context, tx *taskservice.Tx, t *model.A2ATa
 			EventType:   EventTypeFailed,
 			Description: "A2A task failed",
 			Data:        t.StatusMessage,
-			Details: map[string]string{
-				"a2a_task_id": t.ID.String(),
-				"context_id":  t.ContextID,
-				"state":       string(t.State),
-			},
+			Details:     t.ReportDetails(),
 		},
 	})
 }
