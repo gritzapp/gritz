@@ -315,8 +315,9 @@ from reading the code.
    `lockTasks` in `a2aservice`, the four errors and their mapping in
    `a2aserver.toError` and `apiserver.SendA2AMessage`, the `agent_id`
    exclusivity check, `ListA2ATasks` without the `agent_id` requirement, the
-   proto comments, the `send_a2a_message` and `put_agent` descriptions, and
-   the package doc's lock order. It removes the advisory lock, the context
+   proto comments (including `Task.context_id`'s, which layer 2 writes
+   without the routing it doesn't have yet), the `send_a2a_message` and
+   `put_agent` descriptions, and the package doc's lock order. It removes the advisory lock, the context
    lookup and `contextIDPattern`. From the prototype: `a2aservice/{a2aservice,call,task}.go`,
    `a2aserver/handler.go`, `apiserver/a2a.go`, `agentmcp/xmcp.go`,
    `mcpserver/agent.go`, `a2atask.sql`, `store/a2atask.go`. Depends on: (2).

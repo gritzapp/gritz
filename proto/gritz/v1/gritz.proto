@@ -229,6 +229,10 @@ message Task {
   // and commands are added to the workspace's in its sandbox, and the last one
   // with an agent config replaces the workspace's. Can't be changed.
   repeated string features = 21;
+
+  // The task's A2A context ID: a UUID the server generates when it creates
+  // the task, which never changes.
+  string context_id = 22;
 }
 
 message McpServer {

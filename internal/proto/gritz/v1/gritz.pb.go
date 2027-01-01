@@ -546,7 +546,10 @@ type Task struct {
 	// agent when the task was created. Their environment, secrets, MCP servers
 	// and commands are added to the workspace's in its sandbox, and the last one
 	// with an agent config replaces the workspace's. Can't be changed.
-	Features      []string `protobuf:"bytes,21,rep,name=features,proto3" json:"features,omitempty"`
+	Features []string `protobuf:"bytes,21,rep,name=features,proto3" json:"features,omitempty"`
+	// The task's A2A context ID: a UUID the server generates when it creates
+	// the task, which never changes.
+	ContextId     string `protobuf:"bytes,22,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -705,6 +708,13 @@ func (x *Task) GetFeatures() []string {
 		return x.Features
 	}
 	return nil
+}
+
+func (x *Task) GetContextId() string {
+	if x != nil {
+		return x.ContextId
+	}
+	return ""
 }
 
 type McpServer struct {
@@ -9743,7 +9753,7 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\arestart\x18\x03 \x01(\bR\arestart\x12\x14\n" +
 	"\x05start\x18\x04 \x01(\bR\x05start\x12\x1c\n" +
 	"\tunarchive\x18\x05 \x01(\bR\tunarchive\x12\x14\n" +
-	"\x05reset\x18\x06 \x01(\bR\x05reset\"\xf2\x05\n" +
+	"\x05reset\x18\x06 \x01(\bR\x05reset\"\x91\x06\n" +
 	"\x04Task\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -9765,7 +9775,9 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\tbadge_url\x18\x12 \x01(\tR\bbadgeUrl\x12;\n" +
 	"\tvariables\x18\x13 \x03(\v2\x1d.gritz.v1.Task.VariablesEntryR\tvariables\x12\x19\n" +
 	"\bagent_id\x18\x14 \x01(\x03R\aagentId\x12\x1a\n" +
-	"\bfeatures\x18\x15 \x03(\tR\bfeatures\x1a<\n" +
+	"\bfeatures\x18\x15 \x03(\tR\bfeatures\x12\x1d\n" +
+	"\n" +
+	"context_id\x18\x16 \x01(\tR\tcontextId\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x03\x10\x04J\x04\b\x06\x10\aJ\x04\b\x11\x10\x12\"\xb5\x01\n" +

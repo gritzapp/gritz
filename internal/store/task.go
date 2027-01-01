@@ -25,7 +25,7 @@ func (s *Store) CreateTask(ctx context.Context, tx pgx.Tx, task *model.Task) err
 	if err != nil {
 		return err
 	}
-	id, err := s.q(tx).CreateTask(ctx, sqlc.CreateTaskParams{
+	row, err := s.q(tx).CreateTask(ctx, sqlc.CreateTaskParams{
 		Name:         task.Name,
 		Runner:       task.Runner,
 		Workspace:    task.Workspace,
@@ -45,7 +45,8 @@ func (s *Store) CreateTask(ctx context.Context, tx pgx.Tx, task *model.Task) err
 	if err != nil {
 		return err
 	}
-	task.ID = id
+	task.ID = row.ID
+	task.ContextID = row.ContextID
 	task.CreatedAt = now
 	task.UpdatedAt = now
 	return nil
@@ -255,6 +256,7 @@ func toModelTask(row sqlc.Task) (*model.Task, error) {
 		AutoArchive:  time.Duration(row.AutoArchive) * time.Microsecond,
 		ShellSession: row.ShellSession,
 		AgentID:      row.AgentID,
+		ContextID:    row.ContextID,
 		Variables:    variables,
 		Features:     features,
 	}, nil
