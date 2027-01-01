@@ -1,0 +1,99 @@
+# Agent tools
+
+gritz adds an MCP server named `gritz` to every agent it runs, alongside the MCP
+servers in the task's [workspace](/concepts/workspaces/). Its tools let the
+agent read and update its own task, and nothing else: they work with a token
+that only grants access to that task (see
+[Task tokens](/concepts/orgs-members-keys/#task-tokens)).
+
+## What agents are told
+
+On a task's first run, before your messages, gritz tells the agent to:
+
+- name the task with `update_my_task` if it has no name;
+- create a link with the fitting link kind of the task's agent for each
+  resource it creates, such as a pull request, an issue or a comment, so replies
+  reach the task even after it finishes. Every link needs a kind. gritz lists
+  the agent's link kinds, each with its link type, claim and
+  [description](/concepts/agents/#link-kinds), or says the agent has none and
+  so can't create links;
+- prefer URLs a person can open over API URLs;
+- use `reply` for anything you should see, since its text responses aren't
+  shown;
+- answer questions or problems on the platform the latest event came from, such
+  as the pull request, and say which task it is from.
+
+Then it gives the agent the task: its messages, events and links, each link
+with its ID, so it doesn't need a tool call to start. On later runs the agent
+gets only what is new. See [Messages and runs](/concepts/tasks/#messages-and-runs).
+
+## Tools
+
+### `update_my_task`
+
+Renames the task. It takes `name`, the new name. Agents can't change anything
+else about their task, including its auto-archive delay.
+
+### `create_link`
+
+Links the task to an external resource, and appears on the task's timeline and
+in its sidebar.
+
+| Parameter | |
+| --- | --- |
+| `url` | The resource's URL. |
+| `relevance` | How the resource relates to the task, such as "PR implementing the fix". |
+| `title` | Optional. A title to show for the link. |
+| `kind` | A link kind of the task's agent, such as `owned-pr`. The link receives the events that kind lists. |
+
+A link is how a task hears about review comments on its pull request,
+or replies on its Jira issue. Which events reach it is up to the kind, as
+defined on the task's [agent](/concepts/agents/#link-kinds). The URL must be a
+resource of the kind's link type, such as a pull request for a `github.pr` kind,
+and the link stores the resource's own URL; a missing or unknown kind fails,
+listing the agent's kinds. The reply gives the link's ID, which `disable_link`
+takes. See [Events and links](/concepts/events-and-links/).
+
+### `disable_link`
+
+Stops one of the task's links, given its `link_id`: the link receives no more
+events and gives up its [claim](/concepts/agents/#claims), so other agents'
+triggers that yield to it can act on the resource again. The link stays on the
+task, shown as disabled. Disabling can't be undone: to receive the resource's
+events again, `create_link` adds a new link to it. An unknown or already disabled ID fails.
+
+### `reply`
+
+Posts `text` to the task's timeline as a reply from the task. This is how an
+agent tells you what it did, what it found or what is blocking it: the agent's
+own text responses only appear in the task's log. A reply doesn't wake the
+task.
+
+### `get_github_token`
+
+Meant to return a short-lived GitHub token for the organisation's GitHub App
+installation. Only tasks whose workspace has the `github_token`
+[capability](/operators/workspaces-yaml/#capabilities) get this tool, and the
+server doesn't issue these tokens yet, so the tool always fails.
+
+Agents get GitHub access today from their workspace instead: a token under
+`secrets:`, such as `GH_TOKEN`, which `gh`, git and the GitHub MCP server can
+use. See [`secrets`](/operators/secrets/).
+
+## Writing messages that use them
+
+The agent already uses these tools as above without being asked. Mention them
+when you want something specific:
+
+- **To get a summary where you'll see it**: "When you're done, reply with a
+  summary of the changes and anything you couldn't do."
+- **To keep a task listening**: "Open a draft pull request and link it with
+  the `owned-pr` kind." The task finishes, and a review comment on the pull
+  request wakes it if the kind lists that event.
+- **To let go of a resource**: "Once the pull request is merged, disable its
+  link." Other agents that yield to its claim can then pick the resource up.
+- **To name it predictably**: "Name this task `deps: bump <package>`."
+
+The agent's other tools, such as for GitHub or Jira, come from the MCP servers
+and credentials in its workspace. Ask your operator what a workspace provides,
+or see [`workspaces.yaml`](/operators/workspaces-yaml/).

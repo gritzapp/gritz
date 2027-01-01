@@ -1,0 +1,773 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-5x2k4ple"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Upgrading from v5 to v6 | gritz</title><link rel="canonical" href="https://docs.gritz.dev/operators/upgrading-v5-to-v6/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon.png" type="image/png"/><meta name="generator" content="Astro v7.4.7"/><meta name="generator" content="Starlight v0.42.10"/><meta property="og:title" content="Upgrading from v5 to v6"/><meta property="og:type" content="article"/><meta property="og:url" content="https://docs.gritz.dev/operators/upgrading-v5-to-v6/"/><meta property="og:locale" content="en"/><meta property="og:description" content="How to upgrade a gritz deployment from v5.10.0 to v6, exporting the agent definitions, upgrading the server and runners, and restoring the definitions, with every breaking change, how to tell whether it affects you, and what to do about it."/><meta property="og:site_name" content="gritz"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="How to upgrade a gritz deployment from v5.10.0 to v6, exporting the agent definitions, upgrading the server and runners, and restoring the definitions, with every breaking change, how to tell whether it affects you, and what to do about it."/><link rel="alternate" type="text/markdown" href="/operators/upgrading-v5-to-v6.md"><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/_astro/common.D-WUtj-1.css"><script type="module" src="/_astro/page.D6mZrfx0.js"></script></head><body class="astro-5x2k4ple"><a class="sl-skip-link astro-dw3twjds" href="#_top">Skip to content</a><div class="page sl-flex astro-l65recf6"><header class="header astro-l65recf6"><div class="header astro-p4v3khkj"><div class="title-wrapper sl-flex astro-p4v3khkj"><a href="/" class="site-title sl-flex astro-nf6cllwp"><img class="light:sl-hidden print:hidden astro-nf6cllwp" alt src="/_astro/logo-dark.ZRyBytxz.png" width="161" height="161"><img class="dark:sl-hidden print:block astro-nf6cllwp" alt src="/_astro/logo-light.BVnSNNPN.png" width="161" height="161"><span class="astro-nf6cllwp" translate="no">gritz</span></a></div><div class="sl-flex print:hidden astro-p4v3khkj"><site-search class="astro-p4v3khkj astro-szh3x5nu" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-szh3x5nu"><svg aria-hidden="true" class="astro-szh3x5nu astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-szh3x5nu" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-szh3x5nu" style="display: none"><kbd class="astro-szh3x5nu">Ctrl</kbd><kbd class="astro-szh3x5nu">K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" class="astro-szh3x5nu"><div class="dialog-frame sl-flex astro-szh3x5nu"><button data-close-modal class="sl-flex md:sl-hidden astro-szh3x5nu">Cancel</button><div class="search-container astro-szh3x5nu"><div id="starlight__search" class="astro-szh3x5nu"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.y6iDvYgE.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-p4v3khkj"><div class="sl-flex social-icons astro-p4v3khkj"><a href="https://github.com/gritzapp/gritz" rel="me" class="sl-flex astro-rfzcmob2"><span class="sr-only astro-rfzcmob2">GitHub</span><svg aria-hidden="true" class="astro-rfzcmob2 astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-iqwwpeju"><span class="sr-only astro-iqwwpeju">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-iqwwpeju astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-iqwwpeju"><option value="dark" class="astro-iqwwpeju">Dark</option><option value="light" class="astro-iqwwpeju">Light</option><option value="auto" selected class="astro-iqwwpeju">Auto</option></select><svg aria-hidden="true" class="icon caret astro-iqwwpeju astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-l65recf6" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-fp7a3s3j"><svg aria-hidden="true" class="open-menu astro-fp7a3s3j astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-fp7a3s3j astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-fp7a3s3j">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-l65recf6"><div class="sidebar-content sl-flex astro-l65recf6"><sl-sidebar-state-persist data-hash="1wwxzur" class="astro-7hhee7iz"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-vfgkxefn"><li class="astro-vfgkxefn"><details open class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Start here</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">What is gritz?</span></a></li><li class="astro-vfgkxefn"><a href="/getting-started/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Getting started</span></a></li></ul></details></li><li class="astro-vfgkxefn"><details open class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Concepts</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/concepts/tasks/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Tasks</span></a></li><li class="astro-vfgkxefn"><a href="/concepts/workspaces/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Workspaces</span></a></li><li class="astro-vfgkxefn"><a href="/concepts/runners/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Runners</span></a></li><li class="astro-vfgkxefn"><a href="/concepts/events-and-links/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Events and links</span></a></li><li class="astro-vfgkxefn"><a href="/concepts/agents/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Agents</span></a></li><li class="astro-vfgkxefn"><a href="/concepts/schedules/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Schedules</span></a></li><li class="astro-vfgkxefn"><a href="/concepts/orgs-members-keys/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Orgs, members and keys</span></a></li></ul></details></li><li class="astro-vfgkxefn"><details open class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Using gritz</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/using/web-ui/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Web UI</span></a></li><li class="astro-vfgkxefn"><a href="/using/cli/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">CLI</span></a></li><li class="astro-vfgkxefn"><a href="/using/agent-tools/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Agent tools</span></a></li></ul></details></li><li class="astro-vfgkxefn"><details open class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Integrations</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/integrations/github/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">GitHub</span></a></li><li class="astro-vfgkxefn"><a href="/integrations/jira/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Jira</span></a></li><li class="astro-vfgkxefn"><a href="/integrations/pagerduty/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">PagerDuty</span></a></li><li class="astro-vfgkxefn"><a href="/integrations/custom-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Custom events</span></a></li><li class="astro-vfgkxefn"><a href="/integrations/mcp/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">MCP</span></a></li><li class="astro-vfgkxefn"><a href="/integrations/a2a/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">A2A</span></a></li></ul></details></li><li class="astro-vfgkxefn"><details open class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Reference</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/reference/custom-event-envelope/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Custom event envelope</span></a></li><li class="astro-vfgkxefn"><a href="/reference/event-types/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Event types</span></a></li><li class="astro-vfgkxefn"><a href="/reference/cli/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">CLI</span></a></li><li class="astro-vfgkxefn"><a href="/reference/api/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">API</span></a></li><li class="astro-vfgkxefn"><a href="/reference/gritzrpc/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">gritzrpc</span></a></li></ul></details></li><li class="astro-vfgkxefn"><details open class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Operators</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/operators/overview/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Overview</span></a></li><li class="astro-vfgkxefn"><a href="/operators/server/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Server</span></a></li><li class="astro-vfgkxefn"><a href="/operators/runner/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Runner</span></a></li><li class="astro-vfgkxefn"><a href="/operators/backends/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Backends</span></a></li><li class="astro-vfgkxefn"><a href="/operators/workspaces-yaml/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">workspaces.yaml</span></a></li><li class="astro-vfgkxefn"><a href="/operators/secrets/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Secrets</span></a></li><li class="astro-vfgkxefn"><a href="/operators/deployment/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Deployment</span></a></li><li class="astro-vfgkxefn"><a href="/operators/debugging/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Debugging</span></a></li><li class="astro-vfgkxefn"><a href="/operators/upgrading-v5-to-v6/" aria-current="page" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Upgrading from v5 to v6</span></a></li></ul></details></li><li class="astro-vfgkxefn"><details open class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Diagrams</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/diagrams/create-task/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Create task</span></a></li><li class="astro-vfgkxefn"><details open class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Proposals</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/diagrams/proposals/event-workflows/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Event workflows</span></a></li><li class="astro-vfgkxefn"><a href="/diagrams/proposals/fake-runner-backend/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Fake runner backend</span></a></li><li class="astro-vfgkxefn"><a href="/diagrams/proposals/runner-event-replica/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Runner event replica</span></a></li><li class="astro-vfgkxefn"><a href="/diagrams/proposals/taskrunner-owns-sandbox/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Taskrunner owns sandbox</span></a></li></ul></details></li></ul></details></li><li class="astro-vfgkxefn"><details open class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Proposals</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/proposals/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">About proposals</span></a></li><li class="astro-vfgkxefn"><details class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Draft</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="9"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/proposals/draft/a2a-agents-calling-agents/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Agents calling agents over A2A</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/a2a-external-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Experimental A2A server</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/admin-org-role/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Admin org role</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/autolink/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Autolink</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/firecracker-backend/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Firecracker Backend for the Runner</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/nomad-backend/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Nomad Backend for the Runner</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/runner-event-stream/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Stream runner events instead of pull + SSE wake</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/server-managed-workspaces/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Server-Managed Workspace Configurations</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/split-github-app/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Optional Runner-Local GitHub App</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/task-state-machine/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Model tasks as a state machine of transition events</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/draft/webui-pwa/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Web UI as a Progressive Web App</span></a></li></ul></details></li><li class="astro-vfgkxefn"><details class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Implemented</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="10"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/proposals/implemented/a2a-task-context-id/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">A2A context ID for every task</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/agent-config-store/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Inject the Agent Config Location via a `ConfigStore`</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/agent-schedules/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Schedules as part of their agent</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/agents/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Agents</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/api-reference-docs/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">API reference docs from the proto</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/atlassian-label-routing-rule/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Atlassian Routing Rule for Jira Label Added</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/attribute-based-event-matching/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Attribute-Based Event Representation and Rule Matching</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/auto-archive-tasks/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Auto-Archive Tasks After Configurable Timeout</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/auto-repair-stale-network/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Auto-Repair Stale Container Network Attachment</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/auto-reset-gone-sandbox/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Auto-reset a gone sandbox</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/backend-wait-per-handle/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Per-handle `Backend.Wait` (task-oriented exit observation)</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/cache-installation-tokens/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">A Reusable GitHub App Token Cache (`githubx.AppTokenCache`)</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/channel-mute-tools/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">`channel_mute` / `channel_unmute` / `channel_muted`: per-task mute for the channel bridge</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/claude-code-channels/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Claude Code Channels for a local gritz MCP bridge</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/cli-installation/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">CLI installation</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/cli-oauth-login/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">CLI OAuth tokens instead of API keys</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/create-empty-task/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Create empty task</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/custom-external-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Custom External Events</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/disable-link/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">disable_link agent tool</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/docker-image-publishing/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Publish Docker Images for Server and Runner</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/docs-site/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">docs.gritz.dev docs site</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/driver-logs-to-sandbox/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">In-sandbox driver logs at /gritz/log</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/driver-owned-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Driver-Owned Runner Events</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/driver-reverse-shell/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Driver reverse shell</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/driver-server/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Driver as a Server</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/e2e-harness/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">End-to-end tests on a local backend</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/eliminate-runner-socket-proxy/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Direct driver–server connection: eliminate the runner socket proxy</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/event-native-mcp-tools/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Event-native MCP tool surfaces</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/event-queue/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Route events through a durable queue</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/eventrouter-non-member-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Eventrouter: support events from non-org-member users</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/fake-runner-backend/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Fake runner backend</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/first-run-brief-injection/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Inject the Full Task Brief Into the First-Run Prompt</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/generic-durable-outbox/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Generic Durable Outbox</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/github-app-installation-tokens/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">GitHub App Installation Token API</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/github-comment-reactions/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Emoji Reactions for Matched GitHub Comments</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/github-push-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">GitHub push events with glob path matching</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/gritzrpc/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">gritzrpc: a protocol for custom agents</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/gritzrpc-v2/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">gritzrpc protocol v2</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/hybrid-prompt-rendering/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Hybrid Prompt Rendering: Converge Init/Wake, Render Events as Markdown</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/idempotent-restart-handling/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Idempotent restart handling</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/include-archived-tasks/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Include Archived Tasks in the Task List</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/jira-issue-created-event/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Jira: Issue Created Event</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/jira-priority-reporter-conditions/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Jira priority and reporter conditions</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/lambda-microvm-backend/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">AWS Lambda MicroVMs Backend for the Runner</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/lambda-validate-script/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Run an image script in the Lambda MicroVM validate hook</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/link-routing-url/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Link Routing URL</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/listen-notify-pubsub/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">LISTEN/NOTIFY pubsub</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/max-orgs-per-user/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Maximum Orgs Per User</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/mcp-admin-tools/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">MCP admin tools and fuller task management</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/mcp-oauth/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">OAuth 2.1 for MCP endpoint</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/minimum-client-version/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Minimum client version</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/multi-org-cli-auth/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Multi-org CLI auth and default org config</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/multi-org-mcp/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Multi-org gritz mcp</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/n8n-community-node/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">n8n Community Node for gritz</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/opencode-agent/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">OpenCode Agent</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/org-level-event-routing/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Org-Level Event Routing Configuration</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/org-query-param-deep-linking/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Org query param for deep linking</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/pagerduty-integration/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">PagerDuty integration</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/per-tab-client-id-sse/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Per-Tab Client ID for SSE Notifications</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/pr-review-comment-code-location/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Enrich GitHub PR review-comment events with code location</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/remove-get-task-details/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Remove `GetTaskDetails`; consumers compose from the primitives</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/reset-task-sandbox/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Reset a task&#39;s sandbox</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/resume-setup-from-failed-command/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Resume Setup From Failed Command</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/richer-lifecycle-event-context/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Richer Lifecycle Event Context</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/richer-tool-call-logs/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Richer tool-call log output</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/route-ci-results/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Route GitHub CI results to tasks</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/routing-rules-assignment/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Assignment-Triggered Routing Rules</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/routing-rules-create-tasks/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Routing Rules That Create Tasks</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/run-schedule-now/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Run a Schedule Now (Manual Trigger)</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/runner-backend-interface/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Runner Backend Interface</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/runner-event-replica/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Runner and driver as replicas of the task event log</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/runner-sse-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Runner SSE Subscription Instead of Polling</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/schedule-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Schedules as an event source</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/scheduled-tasks/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Recurring Scheduled Tasks</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/scope-based-permissions/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Unified scope-based (capability) permission model</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/secret-hygiene-for-shipped-driver-logs/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Secret hygiene for shipped driver logs</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/server-mcp-update-task/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Add `update_task` tool to server MCP</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/server-side-atlassian-integration/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Server-Side Jira Integration</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/server-wiring-fx/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Wire the server with fx</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/setup-command-retries/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Retry setup commands</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/share-github-installation-across-orgs/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Share a GitHub Installation Across Multiple gritz Orgs</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/shared-runner-taskstate/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Shared Runner-Local Taskstate Store</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/shell-run-environment/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Run environment for gritz shell</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/ship-driver-logs-to-server/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Ship driver logs to the server</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/show-version-in-frontend/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Show Server Version in the Frontend</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/simplify-bearer-auth-dispatch/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Simplify HTTP authentication dispatch</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/sqlite-runner-state/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">SQLite runner state</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/summary-gated-channel-notifications/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Channel-Message-Gated Notifications</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/task-event-pagination/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Task Event Pagination</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/task-links-subscriptions-ui/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Task links tab (read-only)</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/task-messages/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Unify instructions and reports as messages</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/task-namespaces/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Task Namespaces for Routing Rules</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/task-pagination/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Task Pagination</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/task-run-versions/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Task Version as Run Counter (Run-Versions)</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/task-variables/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Task variables in the sandbox environment</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/taskrunner-owns-sandbox/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">TaskRunner owns its sandbox lifecycle</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/taskservice/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Service packages, starting with taskservice</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/test-event-injection/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Test Event Injection for Routing Rules</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/unified-task-event-stream/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Restructure tasks as a unified event stream</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/version-stamped-runner-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Version-Stamped Runner and Driver Events</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/wake-prompt-event-injection/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Inject New Events Into the Wake Prompt via a Saved Cursor</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/websocket-org-subscriptions/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">WebSocket endpoint for real-time org change notifications</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/websocket-to-sse/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Switch from WebSockets to Server-Sent Events (SSE)</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/webui-shell/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Web UI task shell</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/implemented/workspace-features/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Workspace features</span></a></li></ul></details></li><li class="astro-vfgkxefn"><details class="astro-vfgkxefn"><summary class="astro-vfgkxefn"><span class="group-label astro-vfgkxefn"><span class="large astro-vfgkxefn">Rejected</span></span><svg aria-hidden="true" class="caret astro-vfgkxefn astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="11"></sl-sidebar-restore><ul class="astro-vfgkxefn"><li class="astro-vfgkxefn"><a href="/proposals/rejected/agent-core-backend/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Bedrock AgentCore Backend for the Runner</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/agent-skills-discovery/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Agent Skills Discovery</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/agent-to-agent-task-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Agent-to-agent through task events</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/event-workflows/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Event Workflows</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/generic-shim/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Generic Standalone Shim Binary</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/org-mcp-auto-archive-default/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Org-level default auto-archive for the HTTP MCP</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/ory-network-auth/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Switch auth provider from Zitadel Cloud to Ory Network</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/provider-agnostic-oidc/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Provider-agnostic OIDC auth</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/run-scoped-runner-events/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Run-Scoped Runner Events with Explicit Rejection</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/server-side-taskstate/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Server-side taskstate: durable task→sandbox-handle mapping</span></a></li><li class="astro-vfgkxefn"><a href="/proposals/rejected/slack-integration/" class="astro-vfgkxefn"><span class="astro-vfgkxefn">Slack Integration</span></a></li></ul></details></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-jo46d26u"><div class="social-icons astro-jo46d26u"><a href="https://github.com/gritzapp/gritz" rel="me" class="sl-flex astro-rfzcmob2"><span class="sr-only astro-rfzcmob2">GitHub</span><svg aria-hidden="true" class="astro-rfzcmob2 astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-iqwwpeju"><span class="sr-only astro-iqwwpeju">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-iqwwpeju astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-iqwwpeju"><option value="dark" class="astro-iqwwpeju">Dark</option><option value="light" class="astro-iqwwpeju">Light</option><option value="auto" selected class="astro-iqwwpeju">Auto</option></select><svg aria-hidden="true" class="icon caret astro-iqwwpeju astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-l65recf6"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-ncb2fjae"><aside class="right-sidebar-container print:hidden astro-ncb2fjae"><div class="right-sidebar astro-ncb2fjae"><div class="lg:sl-hidden astro-jle4cftu"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-z5ffooxo"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-z5ffooxo"><details id="starlight__mobile-toc" class="astro-z5ffooxo"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-z5ffooxo"><span class="toggle sl-flex astro-z5ffooxo">On this page<svg aria-hidden="true" class="caret astro-z5ffooxo astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-z5ffooxo"></span></summary><div class="dropdown astro-z5ffooxo"><ul class="isMobile astro-xv4y26l2" style="--depth: 0;"><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#_top" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Overview</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#what-breaks-at-a-glance" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">What breaks, at a glance</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#the-procedure" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">The procedure</span></a><ul class="isMobile astro-xv4y26l2" style="--depth: 1;"><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#1-before-the-upgrade" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">1. Before the upgrade</span></a></li><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#2-upgrade" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">2. Upgrade</span></a></li><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#3-after-the-upgrade" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">3. After the upgrade</span></a></li></ul></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#schedules" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Schedules</span></a><ul class="isMobile astro-xv4y26l2" style="--depth: 1;"><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#dont-restore-a-v5-definition-unchanged" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">Don’t restore a v5 definition unchanged</span></a></li></ul></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#agent-tools" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Agent tools</span></a><ul class="isMobile astro-xv4y26l2" style="--depth: 1;"><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#prompts" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">Prompts</span></a></li></ul></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#instructions-and-reports-are-messages" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Instructions and reports are messages</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#existing-tasks-and-their-sandboxes" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Existing tasks and their sandboxes</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#task-tokens" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Task tokens</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#workspacesyaml" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">workspaces.yaml</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#events-and-webhooks" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Events and webhooks</span></a><ul class="isMobile astro-xv4y26l2" style="--depth: 1;"><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#which-organisations-an-event-reaches" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">Which organisations an event reaches</span></a></li><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#webhook-responses" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">Webhook responses</span></a></li></ul></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#mcp-tools" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">MCP tools</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#cli" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">CLI</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#server-runner-and-cli-versions" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Server, runner and CLI versions</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#api" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">API</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#server" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Server</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#after-the-upgrade-a-checklist" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">After the upgrade: a checklist</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-jle4cftu"><div class="sl-container astro-jle4cftu"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-xv4y26l2" style="--depth: 0;"><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#_top" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Overview</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#what-breaks-at-a-glance" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">What breaks, at a glance</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#the-procedure" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">The procedure</span></a><ul class="astro-xv4y26l2" style="--depth: 1;"><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#1-before-the-upgrade" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">1. Before the upgrade</span></a></li><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#2-upgrade" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">2. Upgrade</span></a></li><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#3-after-the-upgrade" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">3. After the upgrade</span></a></li></ul></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#schedules" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Schedules</span></a><ul class="astro-xv4y26l2" style="--depth: 1;"><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#dont-restore-a-v5-definition-unchanged" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">Don’t restore a v5 definition unchanged</span></a></li></ul></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#agent-tools" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Agent tools</span></a><ul class="astro-xv4y26l2" style="--depth: 1;"><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#prompts" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">Prompts</span></a></li></ul></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#instructions-and-reports-are-messages" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Instructions and reports are messages</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#existing-tasks-and-their-sandboxes" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Existing tasks and their sandboxes</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#task-tokens" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Task tokens</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#workspacesyaml" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">workspaces.yaml</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#events-and-webhooks" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Events and webhooks</span></a><ul class="astro-xv4y26l2" style="--depth: 1;"><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#which-organisations-an-event-reaches" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">Which organisations an event reaches</span></a></li><li style="--depth: 1;" class="astro-xv4y26l2"><a href="#webhook-responses" style="--depth: 1;" class="astro-xv4y26l2"><span style="--depth: 1;" class="astro-xv4y26l2">Webhook responses</span></a></li></ul></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#mcp-tools" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">MCP tools</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#cli" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">CLI</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#server-runner-and-cli-versions" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Server, runner and CLI versions</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#api" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">API</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#server" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">Server</span></a></li><li style="--depth: 0;" class="astro-xv4y26l2"><a href="#after-the-upgrade-a-checklist" style="--depth: 0;" class="astro-xv4y26l2"><span style="--depth: 0;" class="astro-xv4y26l2">After the upgrade: a checklist</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-ncb2fjae"><main data-pagefind-body class="astro-5x2k4ple" lang="en" dir="ltr"><div class="content-panel astro-bzpcdevi"><div class="sl-container astro-bzpcdevi"><h1 id="_top" class="astro-2ooisx4g">Upgrading from v5 to v6</h1></div></div><div class="content-panel astro-bzpcdevi"><div class="sl-container astro-bzpcdevi"><div class="sl-markdown-content"><p>This page takes a deployment from v5.10.0, the last v5 release, to v6. It is
+written for whoever carries out the upgrade, a person or an agent: follow
+<a href="#the-procedure">the procedure</a>, and use the sections after it to work out
+which of your agent definitions, prompts, workspaces, scripts and clients need
+changing.</p>
+<p>The server, runners and CLI must all move to v6 together. Nothing from v5
+keeps talking to a v6 server: see <a href="#server-runner-and-cli-versions">Server, runner and CLI versions</a>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-breaks-at-a-glance">What breaks, at a glance</h2><a class="sl-anchor-link" href="#what-breaks-at-a-glance"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What breaks, at a glance”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Change</th>
+<th>Affects you if</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#schedules">Schedules</a></td>
+<td>A schedule no longer creates tasks or has a prompt. It emits a <code dir="auto">schedule.fired</code> event, and a trigger of its agent creates the task.</td>
+<td>An agent has schedules, above all several with different prompts.</td>
+</tr>
+<tr>
+<td><a href="#agent-tools">Agent tools</a></td>
+<td><code dir="auto">get_my_task</code> is removed, and <code dir="auto">report</code> is replaced by <code dir="auto">reply</code>.</td>
+<td>A prompt or a <code dir="auto">dummy</code> agent names either tool.</td>
+</tr>
+<tr>
+<td><a href="#instructions-and-reports-are-messages">Instructions and reports</a></td>
+<td>Both are now messages, everywhere: the agent’s prompt, the API, the MCP tools, the CLI. An instruction’s URL is gone.</td>
+<td>You create or update tasks from scripts, or read task timelines.</td>
+</tr>
+<tr>
+<td><a href="#existing-tasks-and-their-sandboxes">Existing tasks</a></td>
+<td>A sandbox created by v5 fails every run until it is reset.</td>
+<td>Any unarchived task has a sandbox.</td>
+</tr>
+<tr>
+<td><a href="#task-tokens">Task tokens</a></td>
+<td>A run’s token expires after 8 hours.</td>
+<td>Runs last longer than that, or something in a sandbox keeps the token.</td>
+</tr>
+<tr>
+<td><a href="#workspacesyaml"><code dir="auto">workspaces.yaml</code></a></td>
+<td>A <code dir="auto">type: gritzrpc</code> agent gets protocol version 2 unless the workspace says otherwise.</td>
+<td>A workspace has a <code dir="auto">gritzrpc</code> agent.</td>
+</tr>
+<tr>
+<td><a href="#events-and-webhooks">Events</a></td>
+<td>GitHub and Jira events reach only the organisations the delivery belongs to. Webhooks answer <code dir="auto">202</code>, and custom events no longer return <code dir="auto">routed</code>.</td>
+<td>Members’ events reached an organisation that hasn’t linked the installation, or a sender reads the custom event response.</td>
+</tr>
+<tr>
+<td><a href="#mcp-tools">MCP tools</a></td>
+<td><code dir="auto">create_task</code> and <code dir="auto">update_task</code> take <code dir="auto">message</code>; schedules have no <code dir="auto">prompt</code>.</td>
+<td>An MCP client or its prompts use the old parameters.</td>
+</tr>
+<tr>
+<td><a href="#cli">CLI</a></td>
+<td><code dir="auto">--instruction</code> and <code dir="auto">--add-instruction</code> are now <code dir="auto">--message</code>.</td>
+<td>Scripts call <code dir="auto">gritz task create</code> or <code dir="auto">gritz task update</code>.</td>
+</tr>
+<tr>
+<td><a href="#api">API</a></td>
+<td>Renamed and removed fields and one removed procedure. JSON requests with the old field names are accepted and the fields ignored.</td>
+<td>You call the API directly.</td>
+</tr>
+<tr>
+<td><a href="#server">Server</a></td>
+<td>The database user must be able to create a schema, and the server needs session-level database connections.</td>
+<td>Your database user is restricted, or a transaction-mode pooler sits in front of Postgres.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="the-procedure">The procedure</h2><a class="sl-anchor-link" href="#the-procedure"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The procedure”</span></a></div>
+<p>The upgrade keeps your agents, tasks and events: the server converts the
+database when it starts. Two things are lost in that conversion and can only be
+put back from an export made before it:</p>
+<ul>
+<li><strong>Schedule prompts.</strong> Each agent that has schedules gets one new trigger,
+which carries the prompt of the agent’s first schedule. The prompts of its
+other schedules are dropped.</li>
+<li><strong>Instruction URLs.</strong> The URL an instruction could carry is dropped from
+every task’s timeline. Nothing restores it; the export is only a record.</li>
+</ul>
+<p>There is no downgrade. Back up the database before you start.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="1-before-the-upgrade">1. Before the upgrade</h3><a class="sl-anchor-link" href="#1-before-the-upgrade"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “1. Before the upgrade”</span></a></div>
+<p>Do these on v5, with the v5 CLI:</p>
+<ol>
+<li><strong>Export every agent</strong>, in every organisation. With an MCP client, call
+<code dir="auto">list_agents</code> and save the result as it is; over the API, call <code dir="auto">ListAgents</code>.
+Either returns each agent whole: its prompt, triggers, link kinds and
+schedules, with every schedule’s <code dir="auto">prompt</code>. An API key and an MCP connection
+act in one organisation, so repeat it for each (<code dir="auto">switch_org</code> with
+<code dir="auto">gritz mcp</code>). Keep the files: step 3 reads them.</li>
+<li><strong>Set <code dir="auto">protocol: 1</code></strong> on every <code dir="auto">type: gritzrpc</code> workspace whose program was
+written for v5, in <code dir="auto">workspaces.yaml</code>. The v5 runner ignores the field, so it
+is safe to add now. See <a href="#workspacesyaml"><code dir="auto">workspaces.yaml</code></a>.</li>
+<li><strong>Let running tasks finish, or cancel them.</strong> A run in flight during the
+upgrade loses its connection to the server and fails.</li>
+<li><strong>Save what tasks have in their sandboxes.</strong> Every unarchived task’s sandbox
+has to be reset after the upgrade, which deletes its files and the agent’s
+session. Have tasks push their branches, and archive the tasks you no longer
+need. See <a href="#existing-tasks-and-their-sandboxes">Existing tasks</a>.</li>
+<li><strong>Back up the database.</strong></li>
+</ol>
+<div class="sl-heading-wrapper level-h3"><h3 id="2-upgrade">2. Upgrade</h3><a class="sl-anchor-link" href="#2-upgrade"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “2. Upgrade”</span></a></div>
+<ol>
+<li>Check the <a href="#server">server</a> requirements, then upgrade the server. It
+converts the database when it starts.</li>
+<li>Upgrade every runner. A runner that installed driver binaries with
+<code dir="auto">gritz download</code> downloads them again; for the Lambda MicroVMs backend,
+rebuild the image with the v6 <code dir="auto">gritz</code> binary. See
+<a href="/operators/deployment/#upgrades">Upgrades</a>.</li>
+<li>Upgrade the <code dir="auto">gritz</code> CLI wherever it runs: your machine, CI, and any
+<code dir="auto">gritz mcp</code> or <code dir="auto">gritz notify</code> still running the old binary.</li>
+</ol>
+<div class="sl-heading-wrapper level-h3"><h3 id="3-after-the-upgrade">3. After the upgrade</h3><a class="sl-anchor-link" href="#3-after-the-upgrade"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “3. After the upgrade”</span></a></div>
+<p>The agents are already in the database, converted. Don’t write the export back
+as it is: <a href="#dont-restore-a-v5-definition-unchanged">restoring a v5 definition unchanged</a>
+either fails or silently removes the triggers the upgrade added. Instead, for
+each agent, read the upgraded agent with <code dir="auto">get_agent</code>, change it, and save it
+with <a href="/integrations/mcp/#agents"><code dir="auto">put_agent</code></a>:</p>
+<ol>
+<li><strong>Schedules.</strong> If the export shows schedules with different prompts, or
+some with a prompt and some without, give each its own trigger. See
+<a href="#schedules">Schedules</a>.</li>
+<li><strong>Prompts.</strong> Search the agent’s prompt, its triggers’ prompts and its link
+kinds’ descriptions for <code dir="auto">get_my_task</code>, <code dir="auto">report</code> and the other names in
+<a href="#prompts">Prompts</a>, and rewrite what you find. Do the same for the <code dir="auto">prompt</code>
+of each workspace’s <code dir="auto">agent:</code> in <code dir="auto">workspaces.yaml</code>.</li>
+<li><strong>Check a schedule.</strong> Call <code dir="auto">fire_schedule</code> with one schedule’s ID, or use
+<strong>Fire now</strong> in the agent form: it returns the task the schedule’s trigger
+created. No task means no trigger matched.</li>
+<li><strong>Reset the sandbox</strong> of each unarchived task you kept, with <strong>Reset
+sandbox</strong> or the <code dir="auto">reset_sandbox</code> MCP tool.</li>
+</ol>
+<p>Then update what lives outside gritz: scripts that use the <a href="#cli">CLI</a>,
+<a href="#mcp-tools">MCP</a> clients, <a href="#api">API</a> clients, and custom event senders.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="schedules">Schedules</h2><a class="sl-anchor-link" href="#schedules"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Schedules”</span></a></div>
+<p>In v5 a schedule created a task itself, named after the schedule, with the
+agent’s prompt and then the schedule’s own. In v6 a
+<a href="/concepts/schedules/">schedule</a> only emits a <code dir="auto">schedule.fired</code> event, and a
+<a href="/concepts/agents/#triggers">trigger</a> of the same agent on that event creates
+the task.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>v5</th>
+<th>v6</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What creates the task</td>
+<td>The schedule.</td>
+<td>A trigger of the agent with source <code dir="auto">gritz</code> and type <code dir="auto">schedule.fired</code>. Without one, the schedule fires and creates nothing.</td>
+</tr>
+<tr>
+<td>The schedule’s prompt</td>
+<td>The schedule’s <code dir="auto">prompt</code>.</td>
+<td>The trigger’s <code dir="auto">prompt</code>. A schedule has no <code dir="auto">prompt</code>.</td>
+</tr>
+<tr>
+<td>The schedule’s name</td>
+<td>The name of every task it creates.</td>
+<td>The event’s <code dir="auto">name</code> attribute, which a trigger’s condition can match.</td>
+</tr>
+<tr>
+<td>The task’s name</td>
+<td>The schedule’s name.</td>
+<td>Empty. gritz tells the coding agent to name an unnamed task with <code dir="auto">update_my_task</code>.</td>
+</tr>
+<tr>
+<td>The task’s first events</td>
+<td>The prompts.</td>
+<td>The <code dir="auto">schedule.fired</code> event, then the prompts.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What the upgrade does.</strong> Every agent with at least one schedule gets one
+trigger on <code dir="auto">schedule.fired</code>, with no conditions, placed first. Its prompt is
+the prompt of the agent’s first schedule, or none if that schedule had none.
+The schedules keep their IDs, names, cron expressions, timezones, enabled
+state and next runs.</p>
+<p><strong>Whether you’re affected.</strong> In the export, look at each agent’s <code dir="auto">schedules</code>:</p>
+<ul>
+<li>One schedule, or several with the same <code dir="auto">prompt</code>: nothing to do. The trigger
+the upgrade added gives every run the same prompt as before.</li>
+<li>Several schedules whose <code dir="auto">prompt</code> differs, including some with one and some
+without: after the upgrade they all get the first schedule’s prompt. Fix it
+as below.</li>
+</ul>
+<p><strong>What to do.</strong> Replace the trigger the upgrade added with one per schedule,
+each with a condition on <code dir="auto">name</code> and that schedule’s prompt from the export:</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.w36nc.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">{</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#096E72">"triggers"</span><span style="--0:#D6DEEB;--1:#403F53">: [</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">{</span></div></div><div class="ec-line"><div class="code"><span class="indent">      </span><span style="--0:#7FDBCA;--1:#096E72">"source"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">gritz</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">      </span><span style="--0:#7FDBCA;--1:#096E72">"type"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">schedule.fired</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">      </span><span style="--0:#7FDBCA;--1:#096E72">"conditions"</span><span style="--0:#D6DEEB;--1:#403F53">: [{</span><span style="--0:#7FDBCA;--1:#096E72">"attr"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">name</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"op"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">equals</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"value"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">bump deps</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">}],</span></div></div><div class="ec-line"><div class="code"><span class="indent">      </span><span style="--0:#7FDBCA;--1:#096E72">"prompt"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">Bump the dependencies.</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">},</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">{</span></div></div><div class="ec-line"><div class="code"><span class="indent">      </span><span style="--0:#7FDBCA;--1:#096E72">"source"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">gritz</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">      </span><span style="--0:#7FDBCA;--1:#096E72">"type"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">schedule.fired</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span></div></div><div class="ec-line"><div class="code"><span class="indent">      </span><span style="--0:#7FDBCA;--1:#096E72">"conditions"</span><span style="--0:#D6DEEB;--1:#403F53">: [{</span><span style="--0:#7FDBCA;--1:#096E72">"attr"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">name</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"op"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">equals</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"value"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">weekly report</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">}],</span></div></div><div class="ec-line"><div class="code"><span class="indent">      </span><span style="--0:#7FDBCA;--1:#096E72">"prompt"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">Write the weekly report.</span><span style="--0:#D9F5DD;--1:#111111">"</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">},</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">{</span><span style="--0:#7FDBCA;--1:#096E72">"source"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">gritz</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"type"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">schedule.fired</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">  </span></span><span style="--0:#D6DEEB;--1:#403F53">]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="{  &quot;triggers&quot;: [    {      &quot;source&quot;: &quot;gritz&quot;,      &quot;type&quot;: &quot;schedule.fired&quot;,      &quot;conditions&quot;: [{&quot;attr&quot;: &quot;name&quot;, &quot;op&quot;: &quot;equals&quot;, &quot;value&quot;: &quot;bump deps&quot;}],      &quot;prompt&quot;: &quot;Bump the dependencies.&quot;    },    {      &quot;source&quot;: &quot;gritz&quot;,      &quot;type&quot;: &quot;schedule.fired&quot;,      &quot;conditions&quot;: [{&quot;attr&quot;: &quot;name&quot;, &quot;op&quot;: &quot;equals&quot;, &quot;value&quot;: &quot;weekly report&quot;}],      &quot;prompt&quot;: &quot;Write the weekly report.&quot;    },    {&quot;source&quot;: &quot;gritz&quot;, &quot;type&quot;: &quot;schedule.fired&quot;}  ]}"><div></div></button></div></figure></div>
+<ul>
+<li>The agent’s first matching trigger wins, so put the triggers with conditions
+before one without.</li>
+<li>A schedule that no trigger matches creates no task. Keep a last trigger
+without conditions, as above, for the schedules that had no prompt: their
+tasks start with the agent’s prompt alone, as in v5.</li>
+<li>Schedules told apart by <code dir="auto">name</code> need distinct, non-empty names. Renaming a
+schedule is safe: the name no longer names tasks. Keep each schedule’s <code dir="auto">id</code>
+when you save, or the schedule is deleted and added again and loses its last
+run.</li>
+<li>Leave the agent’s other triggers as they are. A trigger on <code dir="auto">schedule.fired</code>
+only ever matches the schedules of its own agent.</li>
+</ul>
+<p>If something depended on a scheduled task being named after its schedule, such
+as a script that finds tasks by name, say so in the trigger’s prompt: “Name
+this task <code dir="auto">nightly bump</code> with <code dir="auto">update_my_task</code>.”</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="dont-restore-a-v5-definition-unchanged">Don’t restore a v5 definition unchanged</h3><a class="sl-anchor-link" href="#dont-restore-a-v5-definition-unchanged"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Don’t restore a v5 definition unchanged”</span></a></div>
+<p>Saving an agent replaces it whole, triggers included. A v5 export has
+<code dir="auto">prompt</code> on its schedules and no trigger on <code dir="auto">schedule.fired</code>, so:</p>
+<ul>
+<li><strong><code dir="auto">put_agent</code> rejects it</strong> with <code dir="auto">invalid agent: … unknown field "prompt"</code>.</li>
+<li><strong>The API accepts it as JSON and ignores the schedules’ <code dir="auto">prompt</code>.</strong> The save
+removes the trigger the upgrade added, and the agent’s schedules then fire
+without creating tasks.</li>
+</ul>
+<p>Start from the upgraded agent, as <code dir="auto">get_agent</code> returns it, and take only the
+schedule prompts from the export.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="agent-tools">Agent tools</h2><a class="sl-anchor-link" href="#agent-tools"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Agent tools”</span></a></div>
+<p>The tools gritz gives the coding agent in every task changed. The
+<a href="/using/agent-tools/">agent tools</a> page has the full v6 list.</p>
+<table>
+<thead>
+<tr>
+<th>v5</th>
+<th>v6</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">get_my_task</code></td>
+<td>Removed, with no replacement. The agent gets its whole task at the start of its first run and what is new at the start of each later run, and cannot fetch it again during a run.</td>
+</tr>
+<tr>
+<td><code dir="auto">report</code>, with <code dir="auto">message</code></td>
+<td><code dir="auto">reply</code>, with <code dir="auto">text</code>. It posts to the task’s timeline, as <code dir="auto">report</code> did.</td>
+</tr>
+<tr>
+<td><code dir="auto">create_link</code></td>
+<td>Unchanged, and its result now ends with the link’s ID.</td>
+</tr>
+<tr>
+<td><code dir="auto">update_my_task</code>, <code dir="auto">get_github_token</code></td>
+<td>Unchanged.</td>
+</tr>
+</tbody>
+</table>
+<p>A call to a removed tool fails with <code dir="auto">unknown tool "report"</code>. For a coding agent
+that is an error it reads and may recover from. For a workspace with a
+<code dir="auto">type: dummy</code> agent, whose <code dir="auto">tool_calls</code> are fixed, it fails the run: rename
+<code dir="auto">report</code> to <code dir="auto">reply</code> with a <code dir="auto">text</code> argument, and delete calls to <code dir="auto">get_my_task</code>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="prompts">Prompts</h3><a class="sl-anchor-link" href="#prompts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Prompts”</span></a></div>
+<p>gritz’s own instructions to the agent now name the new tools, but your prompts
+are not rewritten. A prompt that names a removed tool sends the agent looking
+for something that isn’t there. Search these for the names below:</p>
+<ul>
+<li>each agent’s <code dir="auto">prompt</code>;</li>
+<li>each trigger’s <code dir="auto">prompt</code>;</li>
+<li>each link kind’s <code dir="auto">description</code>;</li>
+<li>the <code dir="auto">prompt</code> of each workspace’s <code dir="auto">agent:</code> in <code dir="auto">workspaces.yaml</code>;</li>
+<li>prompts and skills of MCP clients that drive gritz, and the messages your
+scripts send to tasks.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Search for</th>
+<th>Replace with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">get_my_task</code></td>
+<td>Nothing: remove the sentence. If the prompt used it to re-read the task’s links, they are in the first run’s prompt, each with its ID.</td>
+</tr>
+<tr>
+<td><code dir="auto">report</code>, <code dir="auto">gritz:report</code></td>
+<td><code dir="auto">reply</code>, <code dir="auto">gritz:reply</code>.</td>
+</tr>
+<tr>
+<td>“instruction”, “instructions”</td>
+<td>“message”, “messages”. The agent sees each one under a <code dir="auto">### Message from &lt;author&gt;</code> heading, not <code dir="auto">### Instruction</code>.</td>
+</tr>
+<tr>
+<td>“the instruction’s URL”, “Source:”</td>
+<td>Nothing: a message has no URL. Put the URL in the message’s text.</td>
+</tr>
+<tr>
+<td>“the schedule’s prompt”, “named after the schedule”</td>
+<td>See <a href="#schedules">Schedules</a>.</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="instructions-and-reports-are-messages">Instructions and reports are messages</h2><a class="sl-anchor-link" href="#instructions-and-reports-are-messages"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Instructions and reports are messages”</span></a></div>
+<p>v5 had two kinds of text on a task: instructions, written to the agent, and
+reports, written by it. v6 has one, the message. A message from a user, a
+trigger or a schedule’s trigger goes to the agent; a message from the task
+itself is the agent’s reply.</p>
+<ul>
+<li>The upgrade converts every stored instruction and report. A converted
+instruction has no author. A report becomes a reply from the task.</li>
+<li>An instruction could carry a <code dir="auto">url</code>. A message can’t, and the upgrade drops
+the URLs of stored instructions.</li>
+<li>New messages record who wrote them: a user by name, or the trigger.</li>
+<li>In the agent’s prompt, a message is headed <code dir="auto">### Message from &lt;author&gt;</code>, or
+<code dir="auto">### Message</code> when it has no author, where v5 wrote <code dir="auto">### Instruction</code>.
+The <code dir="auto">Source: &lt;url&gt;</code> line is gone. Each link is now shown with its ID.</li>
+</ul>
+<p>The rename runs through the <a href="#mcp-tools">MCP tools</a>, the <a href="#cli">CLI</a> and the
+<a href="#api">API</a>, below.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="existing-tasks-and-their-sandboxes">Existing tasks and their sandboxes</h2><a class="sl-anchor-link" href="#existing-tasks-and-their-sandboxes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Existing tasks and their sandboxes”</span></a></div>
+<p>A sandbox keeps the gritz driver it was created with, and a v5 driver cannot
+work with a v6 runner or server.</p>
+<ul>
+<li><strong>Runs in flight during the upgrade fail.</strong> Their tools can no longer reach
+the server.</li>
+<li><strong>Every sandbox created by v5 fails its next run</strong>, with “this sandbox’s
+driver is too old for this runner (requires driver/1): reset the task’s
+sandbox” on the task’s timeline. The task still receives messages and
+events, and each one that wakes it fails the same way.</li>
+<li><strong><a href="/concepts/tasks/#resetting-the-sandbox">Resetting the sandbox</a> fixes it.</strong>
+The next run gets a new sandbox with the v6 driver, runs the workspace’s
+setup commands again, and starts a new agent session with the whole task.
+The task keeps its messages, events and links.</li>
+</ul>
+<p>A reset deletes the files in the sandbox and the agent’s session, so anything
+a task hasn’t pushed or posted is lost: step 1 of the procedure is the time to
+save it. A task that is archived needs nothing. A task that has never run has
+no sandbox and needs nothing either.</p>
+<p>If a new sandbox also fails with that error, the runner is still handing out
+v5 driver binaries: run <code dir="auto">gritz download</code> again, or rebuild the MicroVM image.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="task-tokens">Task tokens</h2><a class="sl-anchor-link" href="#task-tokens"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Task tokens”</span></a></div>
+<p>In v5 the token a run used to call gritz never expired while the task was
+unarchived. In v6 it expires 8 hours after the run starts. Each run gets a new
+one.</p>
+<ul>
+<li><strong>Affected:</strong> a run that lasts longer than 8 hours. After that its gritz
+tools fail, including <code dir="auto">reply</code>, <code dir="auto">create_link</code> and <code dir="auto">get_github_token</code>. So
+does anything in a sandbox that saved a token and uses it after the run
+that got it.</li>
+<li><strong>What to do:</strong> split work that runs longer than 8 hours across runs, such
+as by ending the run and letting an event or a schedule wake the task.</li>
+</ul>
+<p>A task’s token can also no longer add messages to its own task: only <code dir="auto">reply</code>
+writes from the task.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="workspacesyaml"><code dir="auto">workspaces.yaml</code></h2><a class="sl-anchor-link" href="#workspacesyaml"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “workspaces.yaml”</span></a></div>
+<p>One change, and only for workspaces whose agent is
+<a href="/operators/workspaces-yaml/#gritzrpc-agent"><code dir="auto">type: gritzrpc</code></a>.</p>
+<p>v6 has two versions of the <a href="/reference/gritzrpc/">gritzrpc</a> protocol and sends
+version 2 unless the workspace sets <code dir="auto">gritzrpc.protocol</code>. Version 1 is what v5
+sent. A program written for v5 that receives version 2 reads a <code dir="auto">run/start</code> it
+doesn’t understand.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="yaml"><code><div class="ec-line"><div class="code"><span style="--0:#7FDBCA;--1:#111111">agent</span><span style="--0:#D6DEEB;--1:#403F53">:</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#111111">type</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#3B61B0">gritzrpc</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#7FDBCA;--1:#111111">gritzrpc</span><span style="--0:#D6DEEB;--1:#403F53">:</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#7FDBCA;--1:#111111">command</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#3B61B0">/usr/local/bin/my-agent</span></div></div><div class="ec-line"><div class="code"><span class="indent">    </span><span style="--0:#7FDBCA;--1:#111111">protocol</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#F78C6C;--1:#AA0982">1</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="agent:  type: gritzrpc  gritzrpc:    command: /usr/local/bin/my-agent    protocol: 1"><div></div></button></div></figure></div>
+<p>Set <code dir="auto">protocol: 1</code> before the upgrade, then move the program to version 2 when
+you choose to. Version 2 differs from version 1 in these ways:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Version 1</th>
+<th>Version 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">protocolVersion</code></td>
+<td><code dir="auto">1</code></td>
+<td><code dir="auto">2</code></td>
+</tr>
+<tr>
+<td>IDs</td>
+<td>JSON strings</td>
+<td>JSON numbers</td>
+</tr>
+<tr>
+<td><code dir="auto">task</code></td>
+<td>Every field of the API’s task.</td>
+<td><code dir="auto">id</code>, <code dir="auto">name</code>, <code dir="auto">url</code> and <code dir="auto">variables</code> only.</td>
+</tr>
+<tr>
+<td>An event’s kind</td>
+<td>The one key it carries: <code dir="auto">instruction</code> or <code dir="auto">external</code>.</td>
+<td>A <code dir="auto">type</code> field, <code dir="auto">message</code> or <code dir="auto">external</code>, and the key of that name.</td>
+</tr>
+<tr>
+<td>Text written to the task</td>
+<td><code dir="auto">instruction</code>, with <code dir="auto">text</code>.</td>
+<td><code dir="auto">message</code>, with <code dir="auto">text</code>, <code dir="auto">from</code> and <code dir="auto">details</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">links</code> entries</td>
+<td>Every field of the API’s link.</td>
+<td><code dir="auto">id</code>, <code dir="auto">kind</code>, <code dir="auto">url</code>, <code dir="auto">title</code> and <code dir="auto">relevance</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">log</code> notifications</td>
+<td>Written to the task’s log.</td>
+<td>Ignored, with a warning in the task’s log. Write to stderr.</td>
+</tr>
+</tbody>
+</table>
+<p>Even with <code dir="auto">protocol: 1</code>, three things differ from v5:</p>
+<ul>
+<li>An <code dir="auto">instruction</code> never has a <code dir="auto">url</code>.</li>
+<li>A program that called <code dir="auto">get_my_task</code> or <code dir="auto">report</code> through the <code dir="auto">gritz</code> MCP
+server has to stop calling the first and call <code dir="auto">reply</code> for the second. On a
+resumed run <code dir="auto">links</code> is absent, and nothing fetches them again: keep them
+from the first run.</li>
+<li>A task created by a schedule starts with an <code dir="auto">external</code> event of source
+<code dir="auto">gritz</code> and type <code dir="auto">schedule.fired</code>, and has an empty <code dir="auto">name</code>.</li>
+</ul>
+<p>Every other field of <code dir="auto">workspaces.yaml</code> means what it did in v5. Review the
+<code dir="auto">prompt</code> of each <code dir="auto">agent:</code> and the <code dir="auto">tool_calls</code> of <code dir="auto">dummy</code> agents as described
+under <a href="#agent-tools">Agent tools</a>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="events-and-webhooks">Events and webhooks</h2><a class="sl-anchor-link" href="#events-and-webhooks"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Events and webhooks”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="which-organisations-an-event-reaches">Which organisations an event reaches</h3><a class="sl-anchor-link" href="#which-organisations-an-event-reaches"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Which organisations an event reaches”</span></a></div>
+<p>In v5, an event caused by someone with a linked GitHub or Atlassian account was
+routed in every organisation that person was a member of, on top of the
+organisations the delivery belonged to. In v6 an event is routed only in:</p>
+<ul>
+<li><strong>GitHub:</strong> the organisations that linked the GitHub App installation the
+event came through.</li>
+<li><strong>Jira:</strong> the organisation whose webhook URL received it.</li>
+</ul>
+<p>Linking an account still decides whether the person counts as a member there,
+and so whether member-only triggers and link kinds act on the event.</p>
+<ul>
+<li><strong>Affected:</strong> an organisation whose agents reacted to its members’ GitHub
+activity in repositories whose installation it never linked, or to Jira
+events sent to another organisation’s webhook. After the upgrade those
+events never arrive: no task is created or woken, and nothing shows on the
+<strong>Events</strong> page.</li>
+<li><strong>What to do:</strong> link the installation in that organisation, on <strong>Settings →
+Organisation</strong>; several organisations can link the same one. For Jira, add
+that organisation’s own webhook.</li>
+</ul>
+<p>PagerDuty and custom events already reached only the organisation they were
+sent to.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="webhook-responses">Webhook responses</h3><a class="sl-anchor-link" href="#webhook-responses"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Webhook responses”</span></a></div>
+<p>The server now queues each delivery and routes it right after, so every
+webhook answers before routing happens.</p>
+<table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>v5</th>
+<th>v6</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/integrations/custom-events/">Custom events</a></td>
+<td><code dir="auto">200</code> with <code dir="auto">{"routed": n}</code></td>
+<td><code dir="auto">202</code> with an empty body</td>
+</tr>
+<tr>
+<td>GitHub, Jira, PagerDuty</td>
+<td><code dir="auto">200</code></td>
+<td><code dir="auto">202</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Affected:</strong> a custom event sender that checks for status <code dir="auto">200</code>, parses the
+response as JSON, or reads <code dir="auto">routed</code> to learn whether a task picked the event
+up.</li>
+<li><strong>What to do:</strong> treat any <code dir="auto">2xx</code> as accepted and don’t read the body. To see
+which tasks an event reached, open the <strong>Events</strong> page or call <code dir="auto">list_events</code>.</li>
+</ul>
+<p>The envelope a sender posts is unchanged, and so are the built-in event types
+and their attributes.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="mcp-tools">MCP tools</h2><a class="sl-anchor-link" href="#mcp-tools"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “MCP tools”</span></a></div>
+<p>For clients that drive gritz over <a href="/integrations/mcp/">MCP</a>, at <code dir="auto">/mcp</code> or with
+<code dir="auto">gritz mcp</code>. A call with a parameter the tool no longer has fails; nothing is
+silently ignored here.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>v5</th>
+<th>v6</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">create_task</code></td>
+<td><code dir="auto">instruction</code></td>
+<td><code dir="auto">message</code></td>
+</tr>
+<tr>
+<td><code dir="auto">update_task</code></td>
+<td><code dir="auto">instruction</code>, <code dir="auto">url</code></td>
+<td><code dir="auto">message</code>. There is no <code dir="auto">url</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">get_task</code></td>
+<td><code dir="auto">event_types</code> takes <code dir="auto">instruction</code> and <code dir="auto">report</code>. Timeline entries are <code dir="auto">instruction</code> and <code dir="auto">report</code>.</td>
+<td><code dir="auto">event_types</code> takes <code dir="auto">message</code> for both. Timeline entries are <code dir="auto">message</code>, with an <code dir="auto">actor</code> whose <code dir="auto">kind</code> is <code dir="auto">task</code> for the agent’s replies.</td>
+</tr>
+<tr>
+<td><code dir="auto">put_agent</code>, <code dir="auto">get_agent</code>, <code dir="auto">list_agents</code></td>
+<td>Schedules have <code dir="auto">prompt</code>.</td>
+<td>Schedules have no <code dir="auto">prompt</code>; <code dir="auto">put_agent</code> rejects one. See <a href="#schedules">Schedules</a>.</td>
+</tr>
+</tbody>
+</table>
+<p><code dir="auto">fire_schedule</code> is new and is the quickest check that a schedule still creates
+a task.</p>
+<ul>
+<li><strong>Affected:</strong> prompts, skills and scripts that call these tools with the old
+parameter names, and anything that reads a task’s timeline for <code dir="auto">instruction</code>
+or <code dir="auto">report</code> entries.</li>
+<li><strong>What to do:</strong> rename the parameters. An MCP client lists the tools when it
+connects, so an interactive agent picks up the new names by itself once it
+reconnects; text you wrote that names the old ones needs editing.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="cli">CLI</h2><a class="sl-anchor-link" href="#cli"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “CLI”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>v5</th>
+<th>v6</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">gritz task create</code></td>
+<td><code dir="auto">--instruction</code>, <code dir="auto">-i</code></td>
+<td><code dir="auto">--message</code>, <code dir="auto">-m</code></td>
+</tr>
+<tr>
+<td><code dir="auto">gritz task update</code></td>
+<td><code dir="auto">--add-instruction</code>, <code dir="auto">-i</code></td>
+<td><code dir="auto">--message</code>, <code dir="auto">-m</code></td>
+</tr>
+</tbody>
+</table>
+<p>The old flags are gone: a command that uses one exits with an error. Every
+other command and flag is unchanged, and <code dir="auto">.gritz.yml</code> files work as they are.
+<code dir="auto">gritz task wait</code> is new: see the <a href="/reference/cli/">CLI reference</a>.</p>
+<p>The v5 <code dir="auto">gritz</code> binary itself stops working against a v6 server: see below.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="server-runner-and-cli-versions">Server, runner and CLI versions</h2><a class="sl-anchor-link" href="#server-runner-and-cli-versions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Server, runner and CLI versions”</span></a></div>
+<p>A v6 server turns away every v5 gritz binary:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">this gritz client is too old for the server (v6.0.0, requires a client that sends Gritz-Compat): upgrade gritz</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="this gritz client is too old for the server (v6.0.0, requires a client that sends Gritz-Compat): upgrade gritz"><div></div></button></div></figure></div>
+<table>
+<thead>
+<tr>
+<th>v5 component</th>
+<th>What happens against a v6 server</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">gritz runner</code></td>
+<td>Logs the error and keeps retrying. It starts no tasks until it is upgraded.</td>
+</tr>
+<tr>
+<td><code dir="auto">gritz task</code>, <code dir="auto">gritz logs</code>, <code dir="auto">gritz shell</code>, <code dir="auto">gritz login</code></td>
+<td>The command fails with the error.</td>
+</tr>
+<tr>
+<td><code dir="auto">gritz mcp</code></td>
+<td>Every tool returns the error. Restart it after updating the binary.</td>
+</tr>
+<tr>
+<td><code dir="auto">gritz notify</code></td>
+<td>Logs the error and keeps retrying. Restart it after updating the binary.</td>
+</tr>
+<tr>
+<td>The driver and tools inside a v5 sandbox</td>
+<td>See <a href="#existing-tasks-and-their-sandboxes">Existing tasks</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>MCP clients connected over HTTP to <code dir="auto">/mcp</code> and browsers are not gritz binaries
+and keep working.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="api">API</h2><a class="sl-anchor-link" href="#api"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “API”</span></a></div>
+<p>For clients that call the <a href="/reference/api/">API</a> directly. Regenerate clients
+from the v6 definition.</p>
+<p><strong>Renamed fields are not rejected in JSON.</strong> A JSON request that still uses a
+v5 field name succeeds, and the field is ignored. <code dir="auto">CreateTask</code> with
+<code dir="auto">instructions</code> creates and starts a task with no message. <code dir="auto">UpdateAgent</code> with a
+schedule’s <code dir="auto">prompt</code> saves the agent without it. Check every JSON request you
+build by hand against the table.</p>
+<table>
+<thead>
+<tr>
+<th>v5</th>
+<th>v6</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">CreateTaskRequest.instructions</code></td>
+<td><code dir="auto">messages</code>. Each has <code dir="auto">text</code> only: <code dir="auto">url</code> is removed.</td>
+</tr>
+<tr>
+<td><code dir="auto">UpdateTaskRequest.add_instructions</code></td>
+<td><code dir="auto">add_messages</code>, likewise.</td>
+</tr>
+<tr>
+<td><code dir="auto">Event.instruction</code>, <code dir="auto">Event.report</code></td>
+<td><code dir="auto">Event.message</code>, with <code dir="auto">text</code> and <code dir="auto">actor</code>. The actor’s <code dir="auto">kind</code> is <code dir="auto">task</code> for the agent’s replies, <code dir="auto">user</code> or <code dir="auto">router</code> for messages to it, and empty for instructions converted by the upgrade.</td>
+</tr>
+<tr>
+<td><code dir="auto">ListEventsByTaskRequest.types</code> values <code dir="auto">instruction</code>, <code dir="auto">report</code></td>
+<td><code dir="auto">message</code> for both. The old values match nothing and return no events.</td>
+</tr>
+<tr>
+<td><code dir="auto">UploadLogs</code></td>
+<td>Removed. A task’s own token calls <code dir="auto">Reply</code>, with <code dir="auto">text</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">AgentSchedule.prompt</code></td>
+<td>Removed. Use the <code dir="auto">prompt</code> of a trigger on <code dir="auto">schedule.fired</code>.</td>
+</tr>
+<tr>
+<td><code dir="auto">AgentSchedule.name</code>: the name of the tasks it creates</td>
+<td>The <code dir="auto">name</code> attribute of its events.</td>
+</tr>
+<tr>
+<td><code dir="auto">AgentSchedule.last_task_id</code></td>
+<td>Unset when a run created no task.</td>
+</tr>
+<tr>
+<td><code dir="auto">TestEventAgent.created_event_id</code></td>
+<td>Removed.</td>
+</tr>
+<tr>
+<td>Lifecycle events: <code dir="auto">fields</code> contains <code dir="auto">instructions</code></td>
+<td><code dir="auto">messages</code>. Stored events are converted.</td>
+</tr>
+<tr>
+<td>Lifecycle events: actor <code dir="auto">kind</code> <code dir="auto">schedule</code> on a scheduled task’s creation</td>
+<td><code dir="auto">router</code>, as for any task a trigger creates.</td>
+</tr>
+<tr>
+<td><code dir="auto">ArchiveTask</code>, <code dir="auto">UnarchiveTask</code>, <code dir="auto">CancelTask</code> and <code dir="auto">RestartTask</code> on a task whose status doesn’t allow it: <code dir="auto">internal</code></td>
+<td><code dir="auto">failed_precondition</code></td>
+</tr>
+</tbody>
+</table>
+<p>Three more changes apply to every client:</p>
+<ul>
+<li><strong>Go clients built on connect-go must set a <code dir="auto">User-Agent</code>.</strong> The server takes
+a request with connect-go’s default <code dir="auto">User-Agent</code> and no <code dir="auto">Gritz-Compat</code>
+header for a v5 gritz binary and rejects it with <code dir="auto">failed_precondition</code>. Any
+other <code dir="auto">User-Agent</code> is accepted.</li>
+<li><strong><code dir="auto">UpdateTask</code> with <code dir="auto">add_messages</code> from a task’s own token</strong> is rejected with
+<code dir="auto">permission_denied</code>.</li>
+<li><strong>Task tokens expire.</strong> See <a href="#task-tokens">Task tokens</a>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="server">Server</h2><a class="sl-anchor-link" href="#server"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Server”</span></a></div>
+<p>The <code dir="auto">gritz server</code> flags and environment variables of v5 all still exist with
+the same meaning and defaults. Two were added, both optional:
+<a href="/operators/server/#authentication"><code dir="auto">--auth-session-max-age</code></a> and
+<a href="/operators/server/#background-jobs"><code dir="auto">--jobs-workers</code></a>. What changed is what
+the server needs from its database:</p>
+<ul>
+<li><strong>The database user must be allowed to create a schema.</strong> On its first start
+v6 creates a schema named <code dir="auto">river</code> in the same database for its job queue,
+next to its own tables. A user that can’t fails the start: grant it
+<code dir="auto">CREATE</code> on the database.</li>
+<li><strong>The server needs session-level connections to Postgres.</strong> It holds
+connections open to listen for notifications and takes a lock for the length
+of its migrations. Connect it to Postgres directly, or through a pooler in
+session mode. A pooler in transaction mode breaks both.</li>
+<li><strong>Back up before starting v6.</strong> The conversion of schedules, instructions
+and reports happens on the first start and is not undone by starting v5
+again.</li>
+</ul>
+<p>Web UI sessions are now stored in the database and last 30 days by default.
+Everyone signs in once after the upgrade, as after any v5 restart.</p>
+<p>Runners need nothing new in their configuration: the <code dir="auto">gritz runner</code> flags and
+the runner’s state are unchanged. Upgrade them with the server, as in
+<a href="/operators/deployment/#upgrades">Upgrades</a>.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="after-the-upgrade-a-checklist">After the upgrade: a checklist</h2><a class="sl-anchor-link" href="#after-the-upgrade-a-checklist"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “After the upgrade: a checklist”</span></a></div>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" disabled> Every runner is on v6 and shows its workspaces under <strong>Workspaces</strong>.</li>
+<li class="task-list-item"><input type="checkbox" disabled> Each agent with schedules has a trigger on <code dir="auto">schedule.fired</code> for every
+schedule that should create tasks, and <strong>Fire now</strong> on one returns a
+task.</li>
+<li class="task-list-item"><input type="checkbox" disabled> No agent prompt, trigger prompt, link kind description or workspace
+prompt names <code dir="auto">get_my_task</code> or <code dir="auto">report</code>.</li>
+<li class="task-list-item"><input type="checkbox" disabled> Each <code dir="auto">gritzrpc</code> workspace sets <code dir="auto">protocol: 1</code>, or its program speaks
+version 2.</li>
+<li class="task-list-item"><input type="checkbox" disabled> Every unarchived task you kept has had its sandbox reset.</li>
+<li class="task-list-item"><input type="checkbox" disabled> Scripts use <code dir="auto">--message</code>, MCP clients use <code dir="auto">message</code>, and API clients use
+<code dir="auto">messages</code> and <code dir="auto">add_messages</code>.</li>
+<li class="task-list-item"><input type="checkbox" disabled> Custom event senders accept <code dir="auto">202</code> with an empty body.</li>
+<li class="task-list-item"><input type="checkbox" disabled> Each organisation that should receive GitHub events has linked the
+installation.</li>
+</ul>
+</div><footer class="sl-flex astro-kzhqao4g"><div class="meta sl-flex astro-kzhqao4g"><a href="https://github.com/gritzapp/gritz/edit/master/docs/src/content/docs/operators/upgrading-v5-to-v6.md" class="sl-flex print:hidden astro-mhgz6trh"><svg aria-hidden="true" class="astro-mhgz6trh astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden astro-n4c7kgxf" dir="ltr"><a href="/operators/debugging/" rel="prev" class="astro-n4c7kgxf"><svg aria-hidden="true" class="astro-n4c7kgxf astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-n4c7kgxf">Previous<br class="astro-n4c7kgxf"><span class="link-title astro-n4c7kgxf">Debugging</span></span></a><a href="/diagrams/create-task/" rel="next" class="astro-n4c7kgxf"><svg aria-hidden="true" class="astro-n4c7kgxf astro-yajtf6qh" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-n4c7kgxf">Next<br class="astro-n4c7kgxf"><span class="link-title astro-n4c7kgxf">Create task</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
