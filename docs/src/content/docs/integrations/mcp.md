@@ -292,7 +292,7 @@ agent; `get_agent` takes an agent's `id` and returns it in full:
 | `links` | The kinds of subscribed link its tasks may create, and the events each delivers. |
 | `schedules` | Each emits a `schedule.fired` event whenever its cron expression matches, which the agent's triggers turn into tasks. |
 | `a2a` | Whether the agent is [published over A2A](/integrations/a2a/) to outside clients. Leaving it out turns it off. |
-| `a2a_agents` | The IDs of the [agents its tasks can call](/concepts/agents/#calling-other-agents) over A2A, published or not, its own included. A save drops agents deleted since, and refuses an ID that isn't an agent of the organisation or is listed twice. Leaving it out lets its tasks call no agent. |
+| `a2a_agents` | The IDs of the [agents its tasks can call](/concepts/agents/#calling-other-agents): the agents, published or not, its own included, that its tasks can create new tasks of over A2A. It doesn't limit sending to an existing task by its context ID. A save drops agents deleted since, and refuses an ID that isn't an agent of the organisation or is listed twice. Leaving it out lets its tasks call no agent. |
 | `monogram_hue` | The hue of the agent's monogram in the Web UI, an angle in degrees. Unset derives it from the name. |
 | `monogram_text` | Shown in the agent's monogram in place of its initials, such as an emoji. Empty shows the initials. |
 

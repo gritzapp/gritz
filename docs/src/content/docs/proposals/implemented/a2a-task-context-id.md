@@ -155,14 +155,6 @@ which it has from its prompt. The caller gets the target's context ID in the
 tool result. The receiver isn't told the sender's context ID: a sender that
 wants work sent back can put its own context ID in the message text.
 
-### Web UI
-
-The task page shows the task's context ID with a copy button, next to the
-task's other details in the sidebar. This matters most for tasks that had
-their first run before the change, and for any task whose agent needs to be
-told its address. The A2A task page already shows a context ID with a copy
-button, and this follows that pattern.
-
 ### Proto
 
 ```proto
@@ -309,16 +301,11 @@ from reading the code.
    line. Depends on: (3), so the address in the prompt actually routes.
    Verifiable by: the updated prompt goldens, and one run with a real agent
    (see below).
-5. **Web UI.** Delivers: the context ID with a `CopyButton` on the task page's
-   sidebar, and the agent form's A2A hint rewritten for the new behaviour. The
-   prototype has neither: it only regenerated types. Depends on: (2) for the
-   field, (3) for the hint. Verifiable by: `pnpm lint`, and looking at a
-   task's page on `mise run dev`.
-6. **Docs.** Delivers: `integrations/a2a` (contexts, `SendMessage`'s
+5. **Docs.** Delivers: `integrations/a2a` (contexts, `SendMessage`'s
    `contextId`, "Which task a message reaches", errors), `using/agent-tools`
-   (`send_a2a_message`), `concepts/agents` (`a2a_agents` and contexts), and
-   `using/web-ui` (the context ID on the task page). Depends on: (1)–(5).
-   Verifiable by: `cd docs && pnpm build`.
+   (`send_a2a_message`), `concepts/agents` (`a2a_agents` and contexts),
+   `integrations/mcp` (`a2a_agents`) and `reference/gritzrpc` (message
+   details). Depends on: (1)–(4). Verifiable by: `cd docs && pnpm build`.
 
 ### What the real PRs have to settle
 
@@ -332,16 +319,13 @@ from reading the code.
   without an index on `context_id`, listing by context scans the whole
   org's a2atasks. Listing by `agent_id` also used the old index, and is as
   fast with `idx_a2a_tasks_org_created`.
-- **The agent form's A2A hint** (`webui/src/components/agent-form.tsx`) still
-  says a client's message "wakes the task already handling that A2A task or
-  context". The prototype left it unchanged. Layer 5 rewrites it, and
-  `A2AAgentsEditor`'s hint should say that the list doesn't limit sending by
-  context ID.
 - **Wording with a real agent.** The prototype never ran a model. In layer 4,
   run a real agent on `mise run dev` with two tasks: have one learn its context
   ID from the prompt header and pass it to the other, and have the other send
   work back with `send_a2a_message`. Adjust the header label and the tool
-  description if the agent misreads them.
+  description if the agent misreads them. Layer 4 didn't run it: its sandbox
+  had no model credentials, so the wording is still unchecked against a real
+  model.
 
 ## Trade-offs
 
@@ -350,8 +334,16 @@ Rejected along the way, in the prototype or its review:
 - **A `get_a2a_address` tool and `GetA2AAddress` RPC.** The first revision
   gave agents a tool to look up their own address. Putting it in the prompt
   header, next to the task's ID and URL, costs no tool and no RPC. The cost is
-  that a task whose first run came before the change never sees it, which the
-  web UI covers.
+  that a task whose first run came before the change never sees it: its
+  context ID is only in the API's `Task.context_id`.
+- **The context ID on the task page, and new A2A hints in the agent form.**
+  The plan had a web UI layer: the task page would show the context ID with a
+  copy button, and the agent form's A2A hints would describe sending by
+  context ID. It was dropped. The task page doesn't show the context ID, and
+  the agent form's hints are unchanged, so the **A2A** section's hint still
+  says a client's message wakes "the task already handling that A2A task or
+  context". A task that had its first run before the change gets its context
+  ID only from the API.
 - **An `A2A card` line in the prompt header**, with the URL of the card of
   the task's agent when the agent has A2A on. The prototype had it. It needed
   a `GetTaskResponse.a2a_card_url` field, an agent lookup on every `GetTask`

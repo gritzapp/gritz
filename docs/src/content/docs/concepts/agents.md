@@ -325,9 +325,9 @@ or a link kind's event type that selects one and isn't, and the agent form keeps
 ## Calling other agents
 
 An agent's **Agents it can call**, in the **A2A** section of its form, lists the
-agents of the organisation its tasks can hand work to with
+agents of the organisation its tasks can create new tasks of with
 [`send_a2a_message`](/using/agent-tools/#send_a2a_message). The list is empty by
-default, so its tasks can call no agent. With the MCP tools, it is
+default, so its tasks can create tasks of no agent. With the MCP tools, it is
 [`put_agent`](/integrations/mcp/#agents)'s `a2a_agents`, a list of agent IDs.
 
 - A called agent doesn't need to be [published over A2A](/integrations/a2a/):
@@ -337,9 +337,10 @@ default, so its tasks can call no agent. With the MCP tools, it is
 - Saving an agent drops the agents on its list that have been deleted since,
   and refuses an ID that isn't an agent of the organisation, or one listed
   twice.
-- The list decides only who a task can start work with. Work already sent
-  carries on, and the task can still answer its questions, after the list
-  changes or either agent is unpublished or deleted.
+- The list decides only which agents a task can create new tasks of. It
+  doesn't limit sending work to an existing task by its context ID (below).
+  Work already sent carries on, and the task can still answer its questions,
+  after the list changes or either agent is unpublished or deleted.
 - Nothing limits how deep calls go: an agent can call one that calls it back,
   and every new piece of work can create a task. The lists are the only bound.
 
@@ -348,9 +349,16 @@ outside client's is: it creates a task of the called agent, which starts with
 the agent's prompt and then the message, and that task reports on it with
 [`update_a2a_task`](/using/agent-tools/#update_a2a_task) and is held to it by
 the [stop check](/integrations/a2a/#when-the-agent-stops-without-reporting).
-More work in the same context goes to the same task while it isn't archived.
-A caller's contexts are its own: no other task or outside client reaches them,
-and an outside client can't see or cancel a call.
+
+Every task has a **context ID**, its address for A2A work, which never changes.
+A caller can send new work to any other unarchived task of the organisation by
+its context ID instead, whatever its agent and whatever the lists say: the task
+gets the message as it would from an outside client, without restarting from
+the agent's prompt. A task's coding agent finds its own context ID in its
+prompt, and can pass it on to a task that should send it work; the reply to a
+message that creates a task gives the new task's. A context ID gives no hold on
+work somebody else started: only the caller that started an A2A task can
+continue or cancel it, and an outside client can't see or cancel a call.
 
 The caller doesn't wait. It carries on or finishes, and is woken when the work
 needs it:
