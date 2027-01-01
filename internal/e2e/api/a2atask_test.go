@@ -323,7 +323,7 @@ func TestCancelA2ATask(t *testing.T) {
 			TaskId: task,
 			Payload: &gritzv1.Event_External{External: &gritzv1.ExternalPayload{
 				Description: "A2A cancel",
-				Details:     map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1"},
+				Details:     map[string]string{"a2a_task_id": string(created.ID)},
 				Source:      "a2a",
 				Type:        "cancel",
 			}},
@@ -431,19 +431,19 @@ func TestUpdateA2ATask_Recorded(t *testing.T) {
 			{TaskId: task, Wake: true, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "Fix the bug.",
 				Actor:   &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1"},
+				Details: map[string]string{"a2a_task_id": string(created.ID)},
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "PR #42 is open, waiting for it to merge.",
 				Actor:   &gritzv1.Actor{Kind: "task"},
 				To:      &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1", "state": "waiting"},
+				Details: map[string]string{"a2a_task_id": string(created.ID), "state": "waiting"},
 			}}},
 			{TaskId: task, Payload: &gritzv1.Event_Message{Message: &gritzv1.MessagePayload{
 				Text:    "PR #42 merged.",
 				Actor:   &gritzv1.Actor{Kind: "task"},
 				To:      &gritzv1.Actor{Kind: "a2a"},
-				Details: map[string]string{"a2a_task_id": string(created.ID), "context_id": "c-1", "state": "completed"},
+				Details: map[string]string{"a2a_task_id": string(created.ID), "state": "completed"},
 			}}},
 		},
 		protocmp.Transform(),

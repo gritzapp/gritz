@@ -109,7 +109,7 @@ func TestStopCheck(t *testing.T) {
 					[]*model.ExternalPayload{{
 						Source:    "a2a",
 						EventType: "unreported",
-						Details:   map[string]string{"a2a_task_id": a.ID.String(), "context_id": "c-1"},
+						Details:   map[string]string{"a2a_task_id": a.ID.String()},
 					}},
 					cmpopts.IgnoreFields(model.ExternalPayload{}, "Description", "Data"),
 				)
@@ -164,12 +164,12 @@ func TestStopCheck_Lapsed(t *testing.T) {
 		{
 			Source:    "a2a",
 			EventType: "unreported",
-			Details:   map[string]string{"a2a_task_id": unreported.ID.String(), "context_id": "c-1"},
+			Details:   map[string]string{"a2a_task_id": unreported.ID.String()},
 		},
 		{
 			Source:    "a2a",
 			EventType: "unreported",
-			Details:   map[string]string{"a2a_task_id": waiting.ID.String(), "context_id": "c-2"},
+			Details:   map[string]string{"a2a_task_id": waiting.ID.String()},
 		},
 	}
 	if waiting.ID.String() < unreported.ID.String() {

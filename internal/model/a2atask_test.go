@@ -149,7 +149,7 @@ func TestA2ATaskDetails(t *testing.T) {
 	got := a.Details()
 
 	// Assert
-	assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String(), "context_id": "c-1"})
+	assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String()})
 }
 
 func TestA2ATaskReportDetails(t *testing.T) {
@@ -190,7 +190,7 @@ func TestA2ATaskReportDetails(t *testing.T) {
 			got := tt.a2atask.ReportDetails()
 
 			// Assert
-			assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String(), "context_id": "c-1", "state": tt.state})
+			assert.DeepEqual(t, got, map[string]string{"a2a_task_id": id.String(), "state": tt.state})
 		})
 	}
 }
