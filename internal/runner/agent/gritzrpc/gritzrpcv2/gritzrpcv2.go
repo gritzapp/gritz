@@ -64,7 +64,7 @@ type Message struct {
 	// From is who wrote it; nil when gritz didn't record an author.
 	From *From `json:"from,omitempty"`
 	// Details is extra context from whoever wrote it. A message of an A2A
-	// task carries a2a_task_id and context_id.
+	// task carries a2a_task_id.
 	Details map[string]string `json:"details,omitempty"`
 }
 

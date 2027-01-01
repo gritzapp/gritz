@@ -54,6 +54,7 @@ func TestRenderGolden(t *testing.T) {
 		Workspace: "gritz",
 		Url:       "https://gritz.dev/ui/tasks/1302?org=12",
 		BadgeUrl:  "https://img.shields.io/endpoint?url=https://gritz.dev/badge/1302.json",
+		ContextId: "0b9d4c1e-0000-4000-8000-000000000000",
 	}
 	// A field-complete brief: named task with url, a message,
 	// an external event, an enabled link and a disabled one. Exercises every field the first-run brief
