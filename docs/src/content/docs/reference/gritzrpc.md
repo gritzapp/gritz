@@ -142,7 +142,7 @@ sent to it.
 | `from.kind` | `user`, `router` for the prompts of the trigger that created the task, or `a2a` for an A2A caller. Skip a kind you don't know. |
 | `from.name` | The user's name. Only for `user`. |
 | `from.taskId`, `from.agentId` | The calling gritz task and its agent. Only for an `a2a` caller that is a gritz task. |
-| `details` | Extra context from whoever wrote it, string to string. A message of an A2A task carries `a2a_task_id`, which the [`update_a2a_task`](/using/agent-tools/#update_a2a_task) tool takes, and `context_id`. Omitted when there is none. |
+| `details` | Extra context from whoever wrote it, string to string. A message of an A2A task carries `a2a_task_id`, which the [`update_a2a_task`](/using/agent-tools/#update_a2a_task) tool takes. Omitted when there is none. |
 
 ##### `external`
 

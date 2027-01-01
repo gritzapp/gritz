@@ -116,15 +116,16 @@ serves.
 
 ### `list_a2a_agents`
 
-Lists the agents the task can send work to with `send_a2a_message`, each with
-its ID and name: the agents on its agent's list of
+Lists the agents the task can create new tasks of with `send_a2a_message`,
+each with its ID and name: the agents on its agent's list of
 [agents it can call](/concepts/agents/#calling-other-agents). An empty list
-means the task can call no agent.
+means the task can create no new tasks, though it can still send work to a task
+by its context ID.
 
 ### `send_a2a_message`
 
-Hands work to another agent of the organisation, as an A2A message. The called
-agent works on it in a task of its own, and the calling task doesn't wait: it
+Hands work to another task of the organisation, as an A2A message. The called
+agent works on it in its own task, and the calling task doesn't wait: it
 carries on or finishes, and is woken when the agent asks a question, finishes,
 fails or rejects the work, or when the work ends without a word from it. See
 [Calling other agents](/concepts/agents/#calling-other-agents).
@@ -132,22 +133,29 @@ fails or rejects the work, or when the work ends without a word from it. See
 | Parameter | |
 | --- | --- |
 | `message` | Required. The work, with everything the agent needs to know; an answer to its question; or a follow-up. |
-| `agent_id` | The agent to send to, from `list_a2a_agents`. Not needed with `a2a_task_id`. |
+| `agent_id` | An agent from `list_a2a_agents`, to start new work in a new task of it. |
+| `context_id` | The context ID of an existing task, to send it new work. |
 | `a2a_task_id` | An open A2A task the task started, to answer its question or add to it. |
-| `context_id` | The context of an earlier A2A task the task started with the agent, to send new work to the task that did it. |
 
-- **`agent_id` and `message`** start new work, in a new task of the agent. The
-  reply gives the A2A task's `a2a_task_id` and `context_id`.
-- **`a2a_task_id` and `message`** continue open work the task started, and set
-  it working again. The agents' lists don't matter here.
-- **`agent_id`, `message` and `context_id`** follow up on work that has ended:
-  the new A2A task goes to the task that did the earlier work, which still has
-  its session, unless it is archived.
+Pass `message` and exactly one of the other three:
+
+- **`agent_id`** starts new work in a new task of the agent. The reply gives
+  the A2A task's `a2a_task_id` and the new task's `context_id`.
+- **`context_id`** starts new work on the task with that context ID, which
+  still has its session: one that did earlier work, from an earlier reply, or
+  one whose context ID the task was given, such as in a message. It can be any
+  unarchived task of the organisation but the task itself, of any agent; the
+  agents' lists don't matter here.
+- **`a2a_task_id`** continues open work the task started, and sets it working
+  again. The agents' lists don't matter here either.
+
+A task's coding agent finds its own context ID in its prompt, and can put it in
+a message to a task that should send it work.
 
 The message shows on the task's own timeline, addressed to the agent's task. It
-fails for an agent the task's agent doesn't list, for an A2A task the task
-didn't start or that is already finished, and for a `context_id` that isn't
-the A2A task's.
+fails for an agent the task's agent doesn't list, for a `context_id` that is no
+task's, the task's own or an archived task's, and for an A2A task the task
+didn't start or that is already finished.
 
 ### `cancel_a2a_task`
 

@@ -25,7 +25,7 @@ An A2A task and a gritz task are different things:
 | A2A | gritz |
 | --- | --- |
 | Agent | A gritz agent with **Publish over A2A** on. |
-| Context (`contextId`) | A conversation with one agent. Its A2A tasks go to the same gritz task while that task isn't archived. |
+| Context (`contextId`) | A gritz task. Every gritz task has a context ID, which gritz gives it when the task is created and which never changes. |
 | Task (`id`) | An **A2A task**: one unit of work in a context, with its own state. One gritz task works on it, and its coding agent reports on it. |
 | Message | A message from the **A2A client** on the gritz task. |
 | `CancelTask` | An `a2a` `cancel` event on the gritz task. |
@@ -127,7 +127,6 @@ curl https://gritz.dev/a2a/12/34 \
     "params": {
       "message": {
         "messageId": "m-1",
-        "contextId": "fix-login",
         "role": "ROLE_USER",
         "parts": [{"text": "Fix the login redirect bug in example/app."}]
       }
@@ -142,7 +141,7 @@ curl https://gritz.dev/a2a/12/34 \
   "result": {
     "task": {
       "id": "f14e1b8c-faf5-4cca-8ba5-f016db5a67f4",
-      "contextId": "fix-login",
+      "contextId": "0b9d4c1e-5a7f-4c3e-9d2b-6f1e8a4c7b35",
       "status": {"state": "TASK_STATE_WORKING", "timestamp": "2026-12-29T22:34:38.979Z"}
     }
   }
@@ -150,11 +149,12 @@ curl https://gritz.dev/a2a/12/34 \
 ```
 
 - `messageId` and `role` `ROLE_USER` are required.
-- `contextId` is optional. Without one, gritz makes one up and returns it. One
-  you give must be 1 to 128 letters, digits, `.`, `_` or `-`.
+- `contextId` is optional. Without one, the message creates a gritz task, and
+  the response carries that task's context ID. With one, it goes to the task
+  with that context ID. Clients can't choose context IDs: gritz generates them.
 - Only `text` parts are accepted. Several are joined with blank lines into the
   message's text.
-- The message reaches the context's task, or creates one, before the response
+- The message reaches its task, or creates one, before the response
   is sent. See [Which task a message reaches](#which-task-a-message-reaches).
 
 `SendMessage` returns at once, in `TASK_STATE_WORKING`, whatever the client asks
@@ -183,12 +183,12 @@ for. It is left out while there is none.
   "id": 2,
   "result": {
     "id": "f14e1b8c-faf5-4cca-8ba5-f016db5a67f4",
-    "contextId": "fix-login",
+    "contextId": "0b9d4c1e-5a7f-4c3e-9d2b-6f1e8a4c7b35",
     "status": {
       "state": "TASK_STATE_INPUT_REQUIRED",
       "message": {
         "messageId": "ce2f203b-b69a-4d7f-b76d-c684e32a9eb6",
-        "contextId": "fix-login",
+        "contextId": "0b9d4c1e-5a7f-4c3e-9d2b-6f1e8a4c7b35",
         "taskId": "f14e1b8c-faf5-4cca-8ba5-f016db5a67f4",
         "role": "ROLE_AGENT",
         "parts": [{"text": "Which branch should the fix go on?"}]
@@ -246,24 +246,27 @@ again.
 
 - **A message that continues an A2A task**, with its `taskId`, goes to the
   gritz task working on that A2A task.
-- **A message that starts an A2A task** goes to the gritz task already handling
-  its context: the one working on the context's newest A2A task, unless that
-  task is archived.
-- **Any other message**, the first of a context or the first after its task was
-  archived, creates a task of the agent. The task starts with the agent's
-  prompt, followed by the client's message.
+- **A message that starts an A2A task with a `contextId`** goes to the gritz
+  task with that context ID. It has to be an unarchived task of the agent the
+  message is sent to; any other `contextId` is refused with `-32602`, and
+  nothing changes.
+- **A message without a `contextId`** creates a task of the agent. The task
+  starts with the agent's prompt, followed by the client's message.
 
-Contexts belong to one agent: the same `contextId` sent to two agents names two
-separate contexts, each with its own task. A context that a gritz task opens by
-calling the agent is that task's alone: a client's `contextId` never reaches
-it. Two first messages of a new context
-sent at once still reach one task.
+A `contextId` reaches any unarchived task of the agent, however it was
+created: by a client, by hand, by a trigger, from a schedule or by another
+task's call. A client learns a task's context ID from the response to the
+message that created it, or from someone who has it: the task's coding agent
+finds it in its prompt and can pass it on, and the [API](/reference/api/)
+returns it as the task's `context_id`. Knowing a context ID gives no hold on
+A2A tasks somebody else started: `GetTask`, `CancelTask` and messages with a
+`taskId` reach only A2A tasks that clients of the agent sent.
 
 ## What the coding agent sees
 
 Each client message arrives on the gritz task as a message from the A2A client,
 shown on its timeline and in the coding agent's prompt with the A2A task's
-`a2a_task_id` and the `context_id` in its details. A cancel arrives as an `a2a`
+`a2a_task_id` in its details. A cancel arrives as an `a2a`
 `cancel` event with the same details. The coding agent reports on each A2A task
 with [`update_a2a_task`](/using/agent-tools/#update_a2a_task): `completed`,
 `failed`, `rejected` or `input-required`, or `waiting`, each with a message for
@@ -271,8 +274,9 @@ the client. Each report shows on the task's timeline.
 
 Each A2A task has one gritz task working on it, the one its first message
 reached, and it never moves to another. Only that task can report on it, is
-restarted for it, or fails it, as described below. A task created another way,
-such as by hand, by a trigger or from a schedule, serves no A2A task.
+restarted for it, or fails it, as described below. A task serves only the A2A
+tasks sent to it: one created by hand, by a trigger or from a schedule serves
+none until a message names its context ID.
 
 ### Waiting
 
@@ -375,6 +379,6 @@ as `TASK_NOT_FOUND`, and the domain `a2a-protocol.org`.
 | `-32004` | `SendMessage` to a finished A2A task, or a method gritz doesn't support. |
 | `-32005` | A part that isn't text. |
 | `-32009` | No `A2A-Version: 1.0` header. |
-| `-32602` | A message without parts or `messageId`, with a role other than `ROLE_USER`, a malformed `contextId`, or a `contextId` that isn't its A2A task's. |
+| `-32602` | A message without parts or `messageId`, with a role other than `ROLE_USER`, or with a `contextId` that is no task's, is an archived task's or another agent's task's, or isn't its A2A task's. |
 | `-32603` | An internal error. Nothing was changed. |
 | `-32700`, `-32600`, `-32601` | The standard JSON-RPC errors: a body that isn't JSON, a request that isn't JSON-RPC 2.0, an unknown method. |
