@@ -14,6 +14,11 @@ FROM tasks
 WHERE id = $1 AND org_id = $2
 FOR UPDATE;
 
+-- name: GetTaskByContextID :one
+SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features, context_id
+FROM tasks
+WHERE context_id = $1 AND org_id = $2;
+
 -- name: ListTasks :many
 SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features, context_id
 FROM tasks

@@ -239,10 +239,11 @@ type GritzServiceClient interface {
 	// Called by the `update_a2a_task` tool, which every task has, with the
 	// task's token.
 	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
-	// ListA2AAgents lists the agents the calling task may send A2A messages
-	// to: the live agents its own agent's a2a_agents lists.
+	// ListA2AAgents lists the agents the calling task may start new tasks of
+	// over A2A: the live agents its own agent's a2a_agents lists. It doesn't
+	// limit sending to an existing task by its context ID.
 	ListA2AAgents(context.Context, *v1.ListA2AAgentsRequest) (*v1.ListA2AAgentsResponse, error)
-	// SendA2AMessage sends a message from the calling task to another agent of
+	// SendA2AMessage sends a message from the calling task to another task of
 	// its org: it starts an A2A task, or continues one the calling task
 	// started. The message is recorded on the calling task's timeline. The
 	// calling task is woken when the A2A task needs input or ends: by the
@@ -1407,10 +1408,11 @@ type GritzServiceHandler interface {
 	// Called by the `update_a2a_task` tool, which every task has, with the
 	// task's token.
 	UpdateA2ATask(context.Context, *v1.UpdateA2ATaskRequest) (*v1.UpdateA2ATaskResponse, error)
-	// ListA2AAgents lists the agents the calling task may send A2A messages
-	// to: the live agents its own agent's a2a_agents lists.
+	// ListA2AAgents lists the agents the calling task may start new tasks of
+	// over A2A: the live agents its own agent's a2a_agents lists. It doesn't
+	// limit sending to an existing task by its context ID.
 	ListA2AAgents(context.Context, *v1.ListA2AAgentsRequest) (*v1.ListA2AAgentsResponse, error)
-	// SendA2AMessage sends a message from the calling task to another agent of
+	// SendA2AMessage sends a message from the calling task to another task of
 	// its org: it starts an A2A task, or continues one the calling task
 	// started. The message is recorded on the calling task's timeline. The
 	// calling task is woken when the A2A task needs input or ends: by the

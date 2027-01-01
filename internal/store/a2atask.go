@@ -127,33 +127,6 @@ func (s *Store) ListOpenA2ATasksForUpdate(ctx context.Context, tx pgx.Tx, taskID
 	return tasks, nil
 }
 
-// LockA2AContext takes the lock of the agent's context agentID and
-// contextID among outside clients, held until tx ends. Whoever holds it
-// decides which gritz task handles the context. A caller task's contexts
-// have no lock of their own: its row lock orders its messages.
-func (s *Store) LockA2AContext(ctx context.Context, tx pgx.Tx, agentID int64, contextID string) error {
-	if tx == nil {
-		panic("store: LockA2AContext outside a transaction")
-	}
-	return s.q(tx).LockA2AContext(ctx, sqlc.LockA2AContextParams{AgentID: agentID, ContextID: contextID})
-}
-
-// GetA2AContextTaskForUpdate returns the unarchived gritz task that handles the
-// agent's context, the task of its newest a2atask, and locks its row. It
-// returns pgx.ErrNoRows when there is none. A context belongs to who opened
-// it: callerTaskID's own, or outside clients' for 0, and the same context ID
-// from another names another context.
-func (s *Store) GetA2AContextTaskForUpdate(ctx context.Context, tx pgx.Tx, agentID, callerTaskID int64, contextID string) (int64, error) {
-	if tx == nil {
-		panic("store: GetA2AContextTaskForUpdate outside a transaction")
-	}
-	return s.q(tx).GetA2AContextTaskForUpdate(ctx, sqlc.GetA2AContextTaskForUpdateParams{
-		AgentID:      agentID,
-		ContextID:    contextID,
-		CallerTaskID: pgtype.Int8{Int64: callerTaskID, Valid: callerTaskID != 0},
-	})
-}
-
 // A2ATaskEntry is an a2atask read with the version of its responsible task,
 // which tells whether it is waiting (model.A2ATask.Waiting).
 type A2ATaskEntry struct {

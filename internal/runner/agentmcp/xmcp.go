@@ -72,7 +72,7 @@ func (s *Server) AddTools(server *mcp.Server) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_a2a_agents",
-		Description: "List the agents you can hand work to with send_a2a_message, with their ids and descriptions. An agent's description says what it does: use it to choose the agent that fits the work, and go by the name when an agent has none. An empty list means there is no agent you can send to.",
+		Description: "List the agents you can start new tasks of with send_a2a_message's agent_id, with their ids and descriptions. An agent's description says what it does: use it to choose the agent that fits the work, and go by the name when an agent has none. An empty list means you can start no new task, though you can still send to a task whose context_id you have.",
 	}, s.listA2AAgents)
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -219,11 +219,13 @@ func (s *Server) updateA2ATask(ctx context.Context, _ *mcp.CallToolRequest, inpu
 	return textResult("A2A task %s: %s", input.A2ATaskID, input.State), nil, nil
 }
 
-const sendA2AMessageDescription = `Hand work to another agent, as an A2A message. The agent works on it in its own task, and you do not wait for it: carry on, or stop. You are woken with a message from the agent, marked with the A2A task's state and carrying its a2a_task_id, when the agent completes, fails or rejects the work, or needs your input (input-required). If the work ends without a word from the agent, because its task failed or someone canceled it, you are woken with an a2a status event instead.
+const sendA2AMessageDescription = `Hand work to another agent's task, as an A2A message. The agent works on it in its own task, and you do not wait for it: carry on, or stop. You are woken with a message from the agent, marked with the A2A task's state and carrying its a2a_task_id, when the agent completes, fails or rejects the work, or needs your input (input-required). If the work ends without a word from the agent, because its task failed or someone canceled it, you are woken with an a2a status event instead.
 
-- To start work, pass agent_id and message. You can send only to the agents list_a2a_agents returns; if it returns none, you cannot use this tool. The result names the new A2A task: keep its a2a_task_id.
-- To answer the agent's question, or to add to work that is still open, pass a2a_task_id and message. It must be an A2A task you started: you cannot send to one you are serving, which you answer with update_a2a_task.
-- To follow up on work that has ended, pass agent_id, message and the earlier A2A task's context_id: the new A2A task goes to the task that did the earlier work, which still has its context.
+Pass message and exactly one of agent_id, context_id and a2a_task_id:
+
+- agent_id starts work in a new task of that agent. You can start tasks only of the agents list_a2a_agents returns. The result names the new A2A task and the context_id of the task that has it: keep both.
+- context_id sends new work to the existing task that has that context_id: one you were given (every task has its own, and can share it), or one from an earlier result, to follow up with the task that did earlier work and still has its context. It can be any task in your org that is not archived, of any agent, whether or not list_a2a_agents lists the agent. You cannot send to your own context_id.
+- a2a_task_id answers the agent's question, or adds to work that is still open. It must be an A2A task you started: you cannot send to one you are serving, which you answer with update_a2a_task.
 
 The agent only knows what your messages say. If you are yourself serving an A2A task (update_a2a_task), report waiting on it before you stop to wait for the agent.`
 
@@ -235,16 +237,16 @@ func (s *Server) listA2AAgents(ctx context.Context, _ *mcp.CallToolRequest, _ li
 		return mcpx.ErrorResult("failed to list a2a agents: %v", err), nil, nil
 	}
 	if len(resp.GetAgents()) == 0 {
-		return textResult("There are no agents you can send A2A messages to: your agent's list of agents it can call is empty."), nil, nil
+		return textResult("There are no agents you can start new tasks of: your agent's list of agents it can call is empty. You can still send to a task whose context_id you have."), nil, nil
 	}
 	return mcpx.ProtoJSONResult(resp), nil, nil
 }
 
 type sendA2AMessageInput struct {
-	AgentID   int64  `json:"agent_id,omitempty" jsonschema:"The id of the agent to send to, from list_a2a_agents. Not needed with a2a_task_id"`
+	AgentID   int64  `json:"agent_id,omitempty" jsonschema:"The id of an agent from list_a2a_agents, to start a new task of it. Leave out with context_id or a2a_task_id"`
 	Message   string `json:"message" jsonschema:"The message: the work to do with everything the agent needs to know, your answer to its question, or a follow-up"`
 	A2ATaskID string `json:"a2a_task_id,omitempty" jsonschema:"An open A2A task you started, to answer its question or add to it. Leave out to start a new A2A task"`
-	ContextID string `json:"context_id,omitempty" jsonschema:"The context_id of an earlier A2A task you started with this agent, to send new work to the task that handled it. Leave out to start fresh"`
+	ContextID string `json:"context_id,omitempty" jsonschema:"The context_id of the task to send new work to: any other unarchived task in your org. Leave out with agent_id"`
 }
 
 func (s *Server) sendA2AMessage(ctx context.Context, _ *mcp.CallToolRequest, input sendA2AMessageInput) (*mcp.CallToolResult, any, error) {

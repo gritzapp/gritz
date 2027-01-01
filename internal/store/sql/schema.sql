@@ -626,17 +626,17 @@ ALTER TABLE ONLY public.workspaces
 
 
 --
--- Name: idx_a2a_tasks_agent_context; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_a2a_tasks_agent_context ON public.a2a_tasks USING btree (agent_id, context_id, created_at DESC);
-
-
---
 -- Name: idx_a2a_tasks_caller; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_a2a_tasks_caller ON public.a2a_tasks USING btree (caller_task_id, created_at DESC, id DESC) WHERE (caller_task_id IS NOT NULL);
+
+
+--
+-- Name: idx_a2a_tasks_context; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_a2a_tasks_context ON public.a2a_tasks USING btree (context_id, created_at DESC, id DESC);
 
 
 --
@@ -1119,4 +1119,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20270102000001'),
     ('20270103000001'),
     ('20270104000001'),
-    ('20270105000001');
+    ('20270105000001'),
+    ('20270106000001');
