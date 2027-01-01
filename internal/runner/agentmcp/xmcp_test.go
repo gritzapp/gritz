@@ -376,7 +376,7 @@ func TestListA2AAgents_None(t *testing.T) {
 	// Assert - the tool says so, instead of returning an empty list.
 	assert.NilError(t, err)
 	assert.Assert(t, !result.IsError, mcptest.CallToolResultText(t, result))
-	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), "There are no agents you can send A2A messages to"))
+	assert.Assert(t, cmp.Contains(mcptest.CallToolResultText(t, result), "There are no agents you can start new tasks of"))
 }
 
 func TestSendA2AMessage(t *testing.T) {

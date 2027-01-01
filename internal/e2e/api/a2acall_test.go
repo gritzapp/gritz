@@ -2,6 +2,8 @@ package api_test
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -221,7 +223,7 @@ func TestA2ACall(t *testing.T) {
 
 	// Act - the caller follows up in the context of the finished work.
 	followUp, err := token.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{
-		TaskId: caller.ID, AgentId: worker.Id, ContextId: sent.ContextId, Text: "Review PR 8 too.",
+		TaskId: caller.ID, ContextId: sent.ContextId, Text: "Review PR 8 too.",
 	})
 
 	// Assert - a new a2atask, on the gritz task that did the earlier work.
@@ -514,9 +516,10 @@ func TestA2ACall_Archived(t *testing.T) {
 }
 
 // TestA2ACall_OnlyOwn asserts a task can continue and cancel only the
-// a2atasks it started, that the same context ID from another task or from an outside
-// client is another context, and that an outside client of the agent can't
-// read, message or cancel a task's a2atask.
+// a2atasks it started, that another task or an outside client that sends to
+// the a2atask's context ID reaches the same gritz task with an a2atask of
+// its own, and that an outside client of the agent can't read, message or
+// cancel a task's a2atask.
 func TestA2ACall_OnlyOwn(t *testing.T) {
 	t.Parallel()
 	// Arrange - the worker is also published to outside clients.
@@ -582,20 +585,28 @@ func TestA2ACall_OnlyOwn(t *testing.T) {
 	// Act - the sibling and an outside client each use the a2atask's
 	// context ID.
 	siblingSent, err := siblingToken.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{
-		TaskId: sibling.ID, AgentId: worker.Id, ContextId: sent.ContextId, Text: "Same context?",
+		TaskId: sibling.ID, ContextId: sent.ContextId, Text: "Same context?",
 	})
 	assert.NilError(t, err)
 	outsideSent := outside.SendMessage(&a2a.SendMessageRequest{Message: &a2a.Message{
 		ID: "m-1", ContextID: sent.ContextId, Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Same context?")},
 	}})
 
-	// Assert - each gets a context of its own, on its own gritz task.
+	// Assert - each gets an a2atask of its own, on the context's gritz
+	// task.
 	outsideTask, err := h.Org.Client.GetA2ATask(t.Context(), &gritzv1.GetA2ATaskRequest{Id: string(outsideSent.ID)})
 	assert.NilError(t, err)
-	assert.Assert(t, siblingSent.A2ATask.TaskId != sent.TaskId)
-	assert.Assert(t, outsideTask.A2ATask.TaskId != sent.TaskId)
-	assert.Assert(t, outsideTask.A2ATask.TaskId != siblingSent.A2ATask.TaskId)
-	assert.Equal(t, outsideTask.A2ATask.CallerTaskId, int64(0))
+	assert.DeepEqual(t,
+		[]*gritzv1.A2ATask{siblingSent.A2ATask, outsideTask.A2ATask},
+		[]*gritzv1.A2ATask{
+			{Id: siblingSent.A2ATask.Id, ContextId: sent.ContextId, TaskId: sent.TaskId, CallerTaskId: sibling.ID},
+			{Id: string(outsideSent.ID), ContextId: sent.ContextId, TaskId: sent.TaskId},
+		},
+		protocmp.Transform(),
+		cmpx.OnlyProtoFields(&gritzv1.A2ATask{}, "id", "context_id", "task_id", "caller_task_id"),
+	)
+	assert.Assert(t, siblingSent.A2ATask.Id != sent.Id)
+	assert.Assert(t, string(outsideSent.ID) != sent.Id)
 
 	// Act - the outside client reads, messages and cancels the caller's
 	// a2atask.
@@ -605,15 +616,15 @@ func TestA2ACall_OnlyOwn(t *testing.T) {
 		ID: "m-2", TaskID: a2a.TaskID(sent.Id), Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("Mine now.")},
 	}})
 
-	// Assert - it has no such task, and the a2atask and its task are
-	// untouched.
+	// Assert - it has no such task, and the a2atask is untouched: its task
+	// has its first message and the two sent to its context, and no other.
 	assert.ErrorIs(t, getErr, a2a.ErrTaskNotFound)
 	assert.ErrorIs(t, cancelErr, a2a.ErrTaskNotFound)
 	assert.ErrorIs(t, sendErr, a2a.ErrTaskNotFound)
 	got, err := h.Org.Client.GetA2ATask(t.Context(), &gritzv1.GetA2ATaskRequest{Id: sent.Id})
 	assert.NilError(t, err)
 	assert.Equal(t, got.A2ATask.State, gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING)
-	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: sent.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200}), 1))
+	assert.Assert(t, cmp.Len(h.Org.ListEventsByTask(&gritzv1.ListEventsByTaskRequest{TaskId: sent.TaskId, Types: []string{model.EventTypeMessage}, PageSize: 200}), 3))
 }
 
 // TestSendA2AMessage_Invalid asserts the bad inputs of SendA2AMessage are
@@ -645,6 +656,11 @@ func TestSendA2AMessage_Invalid(t *testing.T) {
 		m := e.GetMessage()
 		return m.GetActor().GetKind() == model.ActorKindA2A && m.GetDetails()["a2a_task_id"] == ended.Id && m.GetDetails()["state"] == "completed"
 	})
+	archived := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "Archived"})
+	h.Org.CancelTask(&gritzv1.CancelTaskRequest{Id: archived.ID})
+	h.Org.ArchiveTask(&gritzv1.ArchiveTaskRequest{Id: archived.ID})
+	otherOrg := h.Server.CreateOrg()
+	otherOrgs := otherOrg.CreateTask(&gritzv1.CreateTaskRequest{Name: "Another org's"})
 	tasks := len(h.Org.ListTasks(&gritzv1.ListTasksRequest{}))
 	tests := []struct {
 		name string
@@ -662,7 +678,7 @@ func TestSendA2AMessage_Invalid(t *testing.T) {
 			code: connect.CodeInvalidArgument,
 		},
 		{
-			name: "neither an agent nor an a2atask",
+			name: "no agent, context or a2atask",
 			req:  &gritzv1.SendA2AMessageRequest{Text: "Hi."},
 			code: connect.CodeInvalidArgument,
 		},
@@ -682,8 +698,38 @@ func TestSendA2AMessage_Invalid(t *testing.T) {
 			code: connect.CodeNotFound,
 		},
 		{
-			name: "invalid context_id",
-			req:  &gritzv1.SendA2AMessageRequest{AgentId: worker.Id, ContextId: "not a context", Text: "Hi."},
+			name: "malformed context_id",
+			req:  &gritzv1.SendA2AMessageRequest{ContextId: "not a context", Text: "Hi."},
+			code: connect.CodeNotFound,
+		},
+		{
+			name: "unknown context_id",
+			req:  &gritzv1.SendA2AMessageRequest{ContextId: uuid.NewString(), Text: "Hi."},
+			code: connect.CodeNotFound,
+		},
+		{
+			name: "context_id of another org's task",
+			req:  &gritzv1.SendA2AMessageRequest{ContextId: otherOrg.GetTask(&gritzv1.GetTaskRequest{Id: otherOrgs.ID}).ContextId, Text: "Hi."},
+			code: connect.CodeNotFound,
+		},
+		{
+			name: "context_id of an archived task",
+			req:  &gritzv1.SendA2AMessageRequest{ContextId: h.Org.GetTask(&gritzv1.GetTaskRequest{Id: archived.ID}).ContextId, Text: "Hi."},
+			code: connect.CodeFailedPrecondition,
+		},
+		{
+			name: "its own context_id",
+			req:  &gritzv1.SendA2AMessageRequest{ContextId: h.Org.GetTask(&gritzv1.GetTaskRequest{Id: caller.ID}).ContextId, Text: "Hi."},
+			code: connect.CodeInvalidArgument,
+		},
+		{
+			name: "agent_id with context_id",
+			req:  &gritzv1.SendA2AMessageRequest{AgentId: worker.Id, ContextId: open.ContextId, Text: "Hi."},
+			code: connect.CodeInvalidArgument,
+		},
+		{
+			name: "agent_id with a2a_task_id",
+			req:  &gritzv1.SendA2AMessageRequest{AgentId: worker.Id, A2ATaskId: open.Id, Text: "Hi."},
 			code: connect.CodeInvalidArgument,
 		},
 		{
@@ -1313,8 +1359,8 @@ func TestA2ACall_Waiting(t *testing.T) {
 
 // TestA2ACall_SettingsChanged asserts work under way survives its agents'
 // settings: after the called agent is unpublished and taken off the caller's
-// list, the caller can still message the a2atask it started, and can start
-// nothing new.
+// list, the caller can still message the a2atask it started, and send new
+// work to the task by its context ID, and can start no new task.
 func TestA2ACall_SettingsChanged(t *testing.T) {
 	t.Parallel()
 	// Arrange - the worker is published, and has work from the caller.
@@ -1366,14 +1412,16 @@ func TestA2ACall_SettingsChanged(t *testing.T) {
 	assert.Equal(t, answered.A2ATask.State, gritzv1.A2ATaskState_A2A_TASK_STATE_WORKING)
 	assert.NilError(t, doneErr)
 
-	// Act - new work, in the old context or a new one.
-	_, contextErr := callerToken.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{
-		TaskId: caller.ID, AgentId: worker.Id, ContextId: sent.ContextId, Text: "Review PR 8 too.",
+	// Act - new work, for the task that did the earlier work or for a new
+	// one.
+	followUp, contextErr := callerToken.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{
+		TaskId: caller.ID, ContextId: sent.ContextId, Text: "Review PR 8 too.",
 	})
 	_, newErr := callerToken.Client.SendA2AMessage(t.Context(), &gritzv1.SendA2AMessageRequest{TaskId: caller.ID, AgentId: worker.Id, Text: "Review PR 9."})
 
-	// Assert
-	assert.Equal(t, connect.CodeOf(contextErr), connect.CodePermissionDenied)
+	// Assert - the list limits only new tasks.
+	assert.NilError(t, contextErr)
+	assert.Equal(t, followUp.A2ATask.TaskId, sent.TaskId)
 	assert.Equal(t, connect.CodeOf(newErr), connect.CodePermissionDenied)
 }
 
@@ -1494,12 +1542,13 @@ func TestA2ACall_SendDoesNotWake(t *testing.T) {
 // TestA2ACall_Mutual has two agents that list each other, and a task of each
 // sending to the other at once, over and over, while the tasks that get the
 // work send back across, report on it and are answered at the same time.
-// Nothing deadlocks, every call goes through, each side's a2atasks in one
-// context land on one gritz task, and each caller gets one entry for every
-// report on an a2atask it started.
+// Nothing deadlocks, every call goes through, each side's a2atasks land on
+// the gritz task whose context ID it sent to, and each caller gets one entry
+// for every report on an a2atask it started.
 func TestA2ACall_Mutual(t *testing.T) {
 	t.Parallel()
-	// Arrange - ping and pong list each other.
+	// Arrange - ping and pong list each other, and each has a task that
+	// sends and a task the other sends to.
 	h := harness.New(t, nil)
 	ping := h.Org.CreateAgent(&gritzv1.CreateAgentRequest{Agent: &gritzv1.Agent{
 		Name: "ping", Workspace: harness.DefaultWorkspace, Runner: harness.DefaultRunner,
@@ -1515,17 +1564,30 @@ func TestA2ACall_Mutual(t *testing.T) {
 		token *harness.TaskToken
 		// agent is the task's agent, and peer the agent it calls.
 		agent, peer *gritzv1.Agent
+		// context is the context ID of the peer's task the side sends to.
+		context string
 	}
+	// Each side sends to a task of the other's agent: one older than the
+	// side's own task, and one newer, so the two sides lock their rows in
+	// opposite orders of caller and responsible task.
+	pongWorker := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "pong worker", AgentId: pong.Id})
 	pingTask := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "ping", AgentId: ping.Id})
 	pongTask := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "pong", AgentId: pong.Id})
+	pingWorker := h.Org.CreateTask(&gritzv1.CreateTaskRequest{Name: "ping worker", AgentId: ping.Id})
 	sides := []*side{
-		{task: pingTask.ID, token: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: pingTask.ID}), agent: ping, peer: pong},
-		{task: pongTask.ID, token: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: pongTask.ID}), agent: pong, peer: ping},
+		{
+			task: pingTask.ID, token: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: pingTask.ID}), agent: ping, peer: pong,
+			context: h.Org.GetTask(&gritzv1.GetTaskRequest{Id: pongWorker.ID}).ContextId,
+		},
+		{
+			task: pongTask.ID, token: h.Org.CreateTaskToken(&gritzv1.CreateTaskTokenRequest{TaskId: pongTask.ID}), agent: pong, peer: ping,
+			context: h.Org.GetTask(&gritzv1.GetTaskRequest{Id: pingWorker.ID}).ContextId,
+		},
 	}
 	const rounds = 8
 
-	// Act - each side, at once: sends to the other in one context of its
-	// own; the task that gets the work sends back across to the first
+	// Act - each side, at once: sends to the other's task by its context
+	// ID; the task that gets the work sends back across to the first
 	// side's agent, whose task rejects it, and asks a question, while its
 	// caller sends it more; then it completes the work.
 	var wg sync.WaitGroup
@@ -1539,7 +1601,7 @@ func TestA2ACall_Mutual(t *testing.T) {
 			wg.Go(func() {
 				ctx := t.Context()
 				sentResp, err := s.token.Client.SendA2AMessage(ctx, &gritzv1.SendA2AMessageRequest{
-					TaskId: s.task, AgentId: s.peer.Id, ContextId: "shared", Text: fmt.Sprintf("Round %d.", round),
+					TaskId: s.task, ContextId: s.context, Text: fmt.Sprintf("Round %d.", round),
 				})
 				if err != nil {
 					errs <- err
@@ -1661,9 +1723,8 @@ func TestA2ACall_Mutual(t *testing.T) {
 	// side's work landed on. Each one's timeline has every message it sent
 	// and was sent, and one entry for every report on an a2atask it started,
 	// in whatever order, and nothing else. Each is queued to run again.
-	// Which entry carries the wake isn't compared: an entry wakes only a
-	// task that can start, and these tasks are pending throughout, so it
-	// depends on which message created the task.
+	// The wake isn't compared: an entry wakes only a task that can start,
+	// and these tasks are pending throughout.
 	assert.Assert(t, cmp.Len(want, 4))
 	for task, events := range want {
 		for _, w := range events {
@@ -1685,8 +1746,8 @@ func TestA2ACall_Mutual(t *testing.T) {
 		)
 		assert.Equal(t, h.Org.GetTask(&gritzv1.GetTaskRequest{Id: task}).Command, gritzv1.TaskCommand_START, "task %d", task)
 	}
-	// Every side's a2atasks in the shared context are completed, on one
-	// gritz task.
+	// Every side's a2atasks in the context it sent to are completed, on
+	// one gritz task.
 	for _, s := range sides {
 		started, err := h.Org.Client.ListA2ATasks(t.Context(), &gritzv1.ListA2ATasksRequest{CallerTaskId: s.task})
 		assert.NilError(t, err)
@@ -1698,6 +1759,7 @@ func TestA2ACall_Mutual(t *testing.T) {
 		}
 		assert.Assert(t, cmp.Len(callees, 1))
 	}
+	assert.DeepEqual(t, slices.Sorted(maps.Keys(want)), []int64{pongWorker.ID, pingTask.ID, pongTask.ID, pingWorker.ID})
 }
 
 // TestA2ACall_MutualArchive archives a caller and the task working for it at

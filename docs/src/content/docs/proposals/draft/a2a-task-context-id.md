@@ -326,7 +326,8 @@ from reading the code.
    `TestA2ACall_Mutual`; the task-side rejections as cases in
    `TestSendA2AMessage_Invalid`; one new test, `TestA2ASendMessage_ContextRejected`,
    for the outside-client rejections; the store test of the old lookup
-   deleted along with the lookup.
+   deleted along with the lookup, and `TestA2ASendMessage_Concurrent`
+   along with the advisory lock whose race it exercised.
 4. **Prompt header.** Delivers: `GetTaskResponse.a2a_card_url`,
    `model.A2ACardURL`, `apiserver.GetTask` filling it, the driver passing it
    through, and the two header lines. From the prototype: `apiserver/task.go`,
@@ -352,7 +353,11 @@ from reading the code.
   removes. The only remaining query that filters by `context_id` is
   `ListA2ATasksPage`, and now it does so without `agent_id`. Layer 3 should
   check whether any query plan still uses the index, then drop it or replace
-  it with one on `context_id`, in a new migration.
+  it with one on `context_id`, in a new migration. Layer 3 replaced it with
+  `idx_a2a_tasks_context` on `(context_id, created_at DESC, id DESC)`:
+  without an index on `context_id`, listing by context scans the whole
+  org's a2atasks. Listing by `agent_id` also used the old index, and is as
+  fast with `idx_a2a_tasks_org_created`.
 - **The agent form's A2A hint** (`webui/src/components/agent-form.tsx`) still
   says a client's message "wakes the task already handling that A2A task or
   context". The prototype left it unchanged. Layer 5 rewrites it, and

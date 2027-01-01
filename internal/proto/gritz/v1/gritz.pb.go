@@ -547,8 +547,10 @@ type Task struct {
 	// and commands are added to the workspace's in its sandbox, and the last one
 	// with an agent config replaces the workspace's. Can't be changed.
 	Features []string `protobuf:"bytes,21,rep,name=features,proto3" json:"features,omitempty"`
-	// The task's A2A context ID: a UUID the server generates when it creates
-	// the task, which never changes.
+	// The task's A2A context ID: its permanent address for A2A work, a UUID
+	// the server generates. A gritz task of the org sends work to the task
+	// with it (SendA2AMessage), and so does an outside A2A client of the
+	// task's agent, if the agent is published over A2A.
 	ContextId     string `protobuf:"bytes,22,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2849,9 +2851,8 @@ type A2ATask struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// The agent the A2A client addressed.
 	AgentId int64 `protobuf:"varint,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	// The A2A context the task belongs to. Context IDs are chosen by whoever
-	// sends the work, so they are unique only within one agent and, for the
-	// A2A tasks a gritz task started, that task.
+	// The A2A context the task belongs to: the context ID of the gritz task
+	// responsible for it (Task.context_id).
 	ContextId string `protobuf:"bytes,3,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	// The gritz task responsible for the A2A task: the one its first message
 	// reached.
@@ -3099,10 +3100,8 @@ type ListA2ATasksRequest struct {
 	TaskId int64 `protobuf:"varint,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
 	// Only the A2A tasks of this agent; 0 for any.
 	AgentId int64 `protobuf:"varint,4,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	// Only the A2A tasks with this context ID; empty for any. Requires
-	// agent_id. A context belongs to whoever opened it, so one ID can match
-	// several contexts of the agent: its outside A2A clients', and each gritz
-	// task's that used the ID.
+	// Only the A2A tasks with this context ID, which are those one gritz task
+	// is responsible for; empty for any.
 	ContextId string `protobuf:"bytes,5,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	// Only the A2A tasks this gritz task started; 0 for any.
 	CallerTaskId int64 `protobuf:"varint,6,opt,name=caller_task_id,json=callerTaskId,proto3" json:"caller_task_id,omitempty"`
@@ -3593,17 +3592,15 @@ type SendA2AMessageRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The calling task.
 	TaskId int64 `protobuf:"varint,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	// The agent to send to, which the calling task's agent must list in its
-	// a2a_agents. Not needed with a2a_task_id.
+	// The agent to start a new gritz task of, which the calling task's agent
+	// must list in its a2a_agents. Not allowed with context_id or a2a_task_id.
 	AgentId int64 `protobuf:"varint,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	// An open A2A task the calling task started, to continue it: an answer to
 	// its question, or more to do. Empty starts a new A2A task.
 	A2ATaskId string `protobuf:"bytes,3,opt,name=a2a_task_id,json=a2aTaskId,proto3" json:"a2a_task_id,omitempty"`
-	// The context of a new A2A task: that of one of the calling task's earlier
-	// A2A tasks with the agent, to reach the gritz task that handled it. Empty
-	// starts a new context. Contexts are the calling task's own: no other task
-	// or A2A client shares them. With a2a_task_id, empty or the A2A task's
-	// own.
+	// The context ID (Task.context_id) of the gritz task a new A2A task goes
+	// to: any other unarchived task of the org, whatever a2a_agents lists.
+	// With a2a_task_id, empty or the A2A task's own.
 	ContextId     string `protobuf:"bytes,4,opt,name=context_id,json=contextId,proto3" json:"context_id,omitempty"`
 	Text          string `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -8671,9 +8668,10 @@ type Agent struct {
 	// Publishes the agent over A2A at /a2a/{org_id}/{agent_id}: an A2A
 	// client's message creates or wakes a task of the agent.
 	A2A bool `protobuf:"varint,14,opt,name=a2a,proto3" json:"a2a,omitempty"`
-	// The agents of the org its tasks may send A2A messages to, by ID. Empty by
-	// default. An agent listed here doesn't need a2a on, and an agent may list
-	// itself. A save drops the IDs of agents deleted since, and rejects an ID
+	// The agents of the org its tasks may start new tasks of over A2A, by ID.
+	// Empty by default. An agent listed here doesn't need a2a on, and an agent
+	// may list itself. It doesn't limit sending to an existing task by its
+	// context ID, which any task of the org may do. A save drops the IDs of agents deleted since, and rejects an ID
 	// that was never an agent of the org and one listed twice.
 	A2AAgents []int64 `protobuf:"varint,15,rep,packed,name=a2a_agents,json=a2aAgents,proto3" json:"a2a_agents,omitempty"`
 	// What the agent does, in free text; optional. It is what A2A shows of the

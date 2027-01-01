@@ -33,27 +33,6 @@ WHERE (task_id = sqlc.arg(task_id)::bigint OR caller_task_id = sqlc.arg(task_id)
 ORDER BY id
 FOR UPDATE;
 
--- name: LockA2AContext :exec
--- Takes the transaction-scoped advisory lock of an agent's context among
--- outside clients, which orders the first messages of its new a2atasks. A
--- caller task's contexts need none: its row lock orders its messages.
-SELECT pg_advisory_xact_lock(hashtextextended('a2a ' || sqlc.arg(agent_id)::BIGINT::TEXT || ' ' || sqlc.arg(context_id)::TEXT, 0));
-
--- name: GetA2AContextTaskForUpdate :one
--- Locks the unarchived gritz task that handles the agent's context: the
--- task of its newest a2atask. A task archived while this waits for its lock
--- no longer matches, and none is returned. A context belongs to who opened
--- it: a caller task's contexts are its own, apart from outside clients' (a
--- NULL caller) and other tasks' of the same ID.
-SELECT tasks.id FROM a2a_tasks
-JOIN tasks ON tasks.id = a2a_tasks.task_id
-WHERE a2a_tasks.agent_id = sqlc.arg(agent_id) AND a2a_tasks.context_id = sqlc.arg(context_id)
-  AND a2a_tasks.caller_task_id IS NOT DISTINCT FROM sqlc.narg(caller_task_id)::bigint
-  AND NOT tasks.archived
-ORDER BY a2a_tasks.created_at DESC
-LIMIT 1
-FOR UPDATE OF tasks;
-
 -- name: GetA2ATaskWithTaskVersion :one
 SELECT sqlc.embed(a2a_tasks), tasks.version AS task_version
 FROM a2a_tasks

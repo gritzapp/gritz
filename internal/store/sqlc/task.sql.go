@@ -129,6 +129,42 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 	return i, err
 }
 
+const getTaskByContextID = `-- name: GetTaskByContextID :one
+SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features, context_id
+FROM tasks
+WHERE context_id = $1 AND org_id = $2
+`
+
+type GetTaskByContextIDParams struct {
+	ContextID string `json:"context_id"`
+	OrgID     int64  `json:"org_id"`
+}
+
+func (q *Queries) GetTaskByContextID(ctx context.Context, arg GetTaskByContextIDParams) (Task, error) {
+	row := q.db.QueryRow(ctx, getTaskByContextID, arg.ContextID, arg.OrgID)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Runner,
+		&i.Workspace,
+		&i.Status,
+		&i.Command,
+		&i.Version,
+		&i.OrgID,
+		&i.Archived,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AutoArchive,
+		&i.ShellSession,
+		&i.Variables,
+		&i.AgentID,
+		&i.Features,
+		&i.ContextID,
+	)
+	return i, err
+}
+
 const getTaskForUpdate = `-- name: GetTaskForUpdate :one
 SELECT id, name, runner, workspace, status, command, version, org_id, archived, created_at, updated_at, auto_archive, shell_session, variables, agent_id, features, context_id
 FROM tasks
