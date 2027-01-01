@@ -131,9 +131,17 @@ func (s *Server) GetTask(ctx context.Context, req *gritzv1.GetTaskRequest) (*gri
 	if !caller.Scopes.Allow(authscope.OpTaskRead, task.ScopeAttr()...) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("cannot read task"))
 	}
-	return &gritzv1.GetTaskResponse{
-		Task: protoconv.TaskToProto(task, s.baseURL),
-	}, nil
+	resp := &gritzv1.GetTaskResponse{Task: protoconv.TaskToProto(task, s.baseURL)}
+	// Only an archived task's agent can be deleted, and then it has no card.
+	agent, err := s.store.GetAgent(ctx, nil, caller.OrgID, task.AgentID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return nil, connect.NewError(connect.CodeInternal, err)
+	case agent.A2A:
+		resp.A2ACardUrl = model.A2ACardURL(s.baseURL, agent.OrgID, agent.ID)
+	}
+	return resp, nil
 }
 
 func (s *Server) UpdateTask(ctx context.Context, req *gritzv1.UpdateTaskRequest) (*gritzv1.UpdateTaskResponse, error) {

@@ -2,6 +2,8 @@
 
 - Workspace: gritz
 - Task: https://gritz.dev/ui/tasks/1302?org=12
+- A2A context ID: 0b9d4c1e-0000-4000-8000-000000000000
+- A2A card: https://gritz.dev/a2a/12/7/.well-known/agent-card.json
 
 ## How to work this task
 If you have questions, problems, or take no action, respond where the most recent message or event came from: on the platform at its url, or with gritz:update_a2a_task for work an A2A client or another agent sent you.

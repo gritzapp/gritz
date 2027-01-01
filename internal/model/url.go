@@ -20,3 +20,8 @@ func TaskBadgeURL(baseURL string, taskID int64) string {
 	}
 	return fmt.Sprintf("https://img.shields.io/endpoint?url=%s/badge/%d.json", baseURL, taskID)
 }
+
+// A2ACardURL returns the URL of the A2A agent card of the org's agent.
+func A2ACardURL(baseURL string, orgID, agentID int64) string {
+	return fmt.Sprintf("%s/a2a/%d/%d/.well-known/agent-card.json", baseURL, orgID, agentID)
+}

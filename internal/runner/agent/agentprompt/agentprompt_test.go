@@ -54,6 +54,7 @@ func TestRenderGolden(t *testing.T) {
 		Workspace: "gritz",
 		Url:       "https://gritz.dev/ui/tasks/1302?org=12",
 		BadgeUrl:  "https://img.shields.io/endpoint?url=https://gritz.dev/badge/1302.json",
+		ContextId: "0b9d4c1e-0000-4000-8000-000000000000",
 	}
 	// A field-complete brief: named task with url, a message,
 	// an external event, an enabled link and a disabled one. Exercises every field the first-run brief
@@ -125,9 +126,11 @@ func TestRenderGolden(t *testing.T) {
 		{
 			// A first run with a workspace prompt: the prompt renders inside the
 			// how-to-work section, before the context dump. The prompt is init-only.
+			// The task's agent is published over A2A: the header has its card.
 			name: "first run renders the task brief with a workspace prompt",
 			opts: Options{
 				Task:      task,
+				A2ACard:   "https://gritz.dev/a2a/12/7/.well-known/agent-card.json",
 				Events:    briefEvents,
 				Links:     briefLinks,
 				LinkKinds: briefLinkKinds,

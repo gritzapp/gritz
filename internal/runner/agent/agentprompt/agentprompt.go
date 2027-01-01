@@ -14,16 +14,21 @@ import (
 )
 
 // renderHeader renders the task header block: the `# Task {id} · {name}` title
-// plus the workspace and task url lines. It deliberately omits status
+// plus the workspace, task url and A2A context ID lines, and the A2A card line
+// when the task's agent is published over A2A. It deliberately omits status
 // — a task reading this prompt is by definition running, so status is noise (see
 // docs/src/content/docs/proposals/implemented/hybrid-prompt-rendering.md). The
 // returned block has no trailing newline; callers join blocks with blank lines.
 // Nil-safe via the proto getters.
-func renderHeader(task *gritzv1.Task) string {
+func renderHeader(task *gritzv1.Task, a2aCard string) string {
 	var b strings.Builder
 	b.WriteString("# Task " + strconv.FormatInt(task.GetId(), 10) + " · " + task.GetName() + "\n\n")
 	b.WriteString("- Workspace: " + task.GetWorkspace() + "\n")
-	b.WriteString("- Task: " + task.GetUrl())
+	b.WriteString("- Task: " + task.GetUrl() + "\n")
+	b.WriteString("- A2A context ID: " + task.GetContextId())
+	if a2aCard != "" {
+		b.WriteString("\n- A2A card: " + a2aCard)
+	}
 	return b.String()
 }
 
@@ -81,6 +86,9 @@ type Options struct {
 	// needs an extra fetch. The proto getters are nil-safe, so a nil Task renders
 	// zero values rather than panicking.
 	Task *gritzv1.Task
+	// A2ACard is the URL of the A2A card of the task's agent; empty unless the
+	// agent is published over A2A. Only the first-run header renders it.
+	A2ACard string
 
 	// Events is the task's event stream, looped once by the shared template loop and
 	// rendered as markdown blocks via the renderEvent func. On a wake it is the
