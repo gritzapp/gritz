@@ -396,8 +396,11 @@ func TestRouteTriggerCreatesTask(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, cmp.Len(tasks, 1))
 	task := tasks[0]
+	// A task a trigger created has a context ID like any other.
+	assert.Assert(t, task.ContextID != "")
 	assert.DeepEqual(t, task, &model.Task{
 		ID:          task.ID,
+		ContextID:   task.ContextID,
 		Runner:      "r",
 		Workspace:   "w",
 		Status:      model.TaskStatusPending,

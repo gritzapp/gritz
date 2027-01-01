@@ -81,6 +81,9 @@ type Task struct {
 	// editing the agent doesn't move the task. Set at creation and never
 	// changed.
 	AgentID int64 `json:"agent_id"`
+	// ContextID is the task's A2A context ID, a UUID the database generates
+	// when the task is inserted: its permanent address for A2A work.
+	ContextID string `json:"context_id,omitempty"`
 	// AutoArchive controls auto-archive after the task reaches a terminal
 	// status. 0 = never (default); <0 = archive immediately; >0 = delay.
 	AutoArchive time.Duration `json:"auto_archive,omitempty"`

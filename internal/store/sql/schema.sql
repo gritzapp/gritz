@@ -365,7 +365,8 @@ CREATE TABLE public.tasks (
     shell_session text DEFAULT ''::text NOT NULL,
     variables jsonb DEFAULT '{}'::jsonb NOT NULL,
     agent_id bigint NOT NULL,
-    features jsonb DEFAULT '[]'::jsonb NOT NULL
+    features jsonb DEFAULT '[]'::jsonb NOT NULL,
+    context_id uuid DEFAULT gen_random_uuid() NOT NULL
 );
 
 
@@ -786,6 +787,13 @@ CREATE INDEX idx_tasks_archived ON public.tasks USING btree (archived);
 
 
 --
+-- Name: idx_tasks_context_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_tasks_context_id ON public.tasks USING btree (context_id);
+
+
+--
 -- Name: idx_tasks_org_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1110,4 +1118,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20270101000001'),
     ('20270102000001'),
     ('20270103000001'),
-    ('20270104000001');
+    ('20270104000001'),
+    ('20270105000001');
