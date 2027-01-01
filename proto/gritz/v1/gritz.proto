@@ -323,9 +323,6 @@ message GetTaskRequest {
 
 message GetTaskResponse {
   Task task = 1;
-  // The URL of the A2A card of the task's agent; empty unless the agent is
-  // published over A2A. The driver puts it in the task's first prompt.
-  string a2a_card_url = 2;
 }
 
 message UpdateTaskRequest {

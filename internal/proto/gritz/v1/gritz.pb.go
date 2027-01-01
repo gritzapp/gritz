@@ -1449,11 +1449,8 @@ func (x *GetTaskRequest) GetId() int64 {
 }
 
 type GetTaskResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Task  *Task                  `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
-	// The URL of the A2A card of the task's agent; empty unless the agent is
-	// published over A2A. The driver puts it in the task's first prompt.
-	A2ACardUrl    string `protobuf:"bytes,2,opt,name=a2a_card_url,json=a2aCardUrl,proto3" json:"a2a_card_url,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Task          *Task                  `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1493,13 +1490,6 @@ func (x *GetTaskResponse) GetTask() *Task {
 		return x.Task
 	}
 	return nil
-}
-
-func (x *GetTaskResponse) GetA2ACardUrl() string {
-	if x != nil {
-		return x.A2ACardUrl
-	}
-	return ""
 }
 
 type UpdateTaskRequest struct {
@@ -9839,11 +9829,9 @@ const file_gritz_v1_gritz_proto_rawDesc = "" +
 	"\x12CreateTaskResponse\x12\"\n" +
 	"\x04task\x18\x01 \x01(\v2\x0e.gritz.v1.TaskR\x04task\" \n" +
 	"\x0eGetTaskRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"W\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"5\n" +
 	"\x0fGetTaskResponse\x12\"\n" +
-	"\x04task\x18\x01 \x01(\v2\x0e.gritz.v1.TaskR\x04task\x12 \n" +
-	"\fa2a_card_url\x18\x02 \x01(\tR\n" +
-	"a2aCardUrl\"\xcc\x01\n" +
+	"\x04task\x18\x01 \x01(\v2\x0e.gritz.v1.TaskR\x04task\"\xcc\x01\n" +
 	"\x11UpdateTaskRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +

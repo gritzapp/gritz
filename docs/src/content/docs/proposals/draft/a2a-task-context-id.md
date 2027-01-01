@@ -127,8 +127,8 @@ the message was delivered or the target was archived.
 
 ### What the agent sees
 
-The header of a task's first-run prompt gains two lines, label and value only,
-like the lines above them:
+The header of a task's first-run prompt gains one line, label and value only,
+like the lines above it:
 
 ```
 # Task 1302 · Fix the login page
@@ -136,16 +136,11 @@ like the lines above them:
 - Workspace: gritz
 - Task: https://gritz.dev/ui/tasks/1302?org=12
 - A2A context ID: 0b9d4c1e-0000-4000-8000-000000000000
-- A2A card: https://gritz.dev/a2a/12/7/.well-known/agent-card.json
 ```
 
-`A2A card` only appears when the task's agent has A2A on. The card is where an
-A2A client starts: it already has the endpoint URL and says how to
-authenticate. The driver gets the URL from a new `GetTaskResponse.a2a_card_url`.
-It goes on the response rather than on `Task` because it belongs to the agent,
-and only the driver's one read needs it. A woken task doesn't get the header
-again, and the card line can go out of date if the agent's A2A setting changes.
-Both are acceptable.
+The driver already reads the task at the start of every run, and the context
+ID comes with it. A woken task doesn't get the header again, which is
+acceptable: the ID never changes.
 
 The `send_a2a_message` description explains the three selectors: pass
 `message` and exactly one of `agent_id`, `context_id` and `a2a_task_id`.
@@ -178,13 +173,6 @@ message Task {
   // task's agent, if the agent is published over A2A.
   string context_id = 22; // new
 }
-
-message GetTaskResponse {
-  Task task = 1;
-  // The URL of the A2A card of the task's agent; empty unless the agent is
-  // published over A2A. The driver puts it in the task's first prompt.
-  string a2a_card_url = 2; // new
-}
 ```
 
 The comments on `A2ATask.context_id`, `ListA2ATasksRequest.context_id`,
@@ -197,7 +185,7 @@ No compat number changes. `SendA2AMessageRequest.context_id` changes meaning,
 from "one of my own contexts with this agent" to "the address of any task",
 and the driver calls that RPC. Even so, the `driver` number stays at 1. The
 compat numbers aren't in any release yet, so there is no released `driver/1`
-to reject. `Task.context_id` and `GetTaskResponse.a2a_card_url` are additions.
+to reject. `Task.context_id` is an addition.
 If a release that carries compat numbers ships before layer 3 lands, layer 3
 bumps `driver`'s `Current` and `Min` instead.
 
@@ -210,9 +198,6 @@ type Task struct {
 	// ContextID is the task's A2A context ID, its permanent address. // new
 	ContextID string
 }
-
-// A2ACardURL returns the URL of the A2A agent card of the org's agent. // new
-func A2ACardURL(baseURL string, orgID, agentID int64) string
 
 // Details returns the a2atask's ID, for messages and events about it. // changed: no context_id
 func (t *A2ATask) Details() map[string]string
@@ -246,19 +231,10 @@ func (s *Service) Send(ctx context.Context, agent *model.Agent, m Message) (*mod
 func (s *Service) Call(ctx context.Context, c Call) (*model.A2ATask, error)
 ```
 
-```go
-package agentprompt // github.com/gritzapp/gritz/internal/runner/agent/agentprompt
-
-type Options struct {
-	// A2ACard is the URL of the A2A card of the task's agent, if it has one. // new
-	A2ACard string
-}
-```
-
 **How it fits:** `a2aserver` calls `Send` and `apiserver.SendA2AMessage` calls
 `Call`. Both go through the unexported `send`, `contextTask` and `lockTasks`.
-`apiserver.GetTask` fills `a2a_card_url` with `model.A2ACardURL`. The driver
-passes it to `agentprompt.Options.A2ACard`.
+`agentprompt`'s header prints `Task.context_id` from the task the driver
+already reads.
 
 ## Changes to agents calling agents
 
@@ -328,13 +304,11 @@ from reading the code.
    for the outside-client rejections; the store test of the old lookup
    deleted along with the lookup, and `TestA2ASendMessage_Concurrent`
    along with the advisory lock whose race it exercised.
-4. **Prompt header.** Delivers: `GetTaskResponse.a2a_card_url`,
-   `model.A2ACardURL`, `apiserver.GetTask` filling it, the driver passing it
-   through, and the two header lines. From the prototype: `apiserver/task.go`,
-   `model/url.go`, `runner/agent/driver.go`, `agentprompt/{agentprompt.go,PROMPT.md}`.
-   Depends on: (3), so the address in the prompt actually routes. Verifiable
-   by: the updated prompt goldens, the new scenario `TestStart_A2AAddress`,
-   and one run with a real agent (see below).
+4. **Prompt header.** Delivers: the context ID line of the header. From the
+   prototype: `agentprompt/{agentprompt.go,PROMPT.md}`, without the card
+   line. Depends on: (3), so the address in the prompt actually routes.
+   Verifiable by: the updated prompt goldens, and one run with a real agent
+   (see below).
 5. **Web UI.** Delivers: the context ID with a `CopyButton` on the task page's
    sidebar, and the agent form's A2A hint rewritten for the new behaviour. The
    prototype has neither: it only regenerated types. Depends on: (2) for the
@@ -366,7 +340,7 @@ from reading the code.
 - **Wording with a real agent.** The prototype never ran a model. In layer 4,
   run a real agent on `mise run dev` with two tasks: have one learn its context
   ID from the prompt header and pass it to the other, and have the other send
-  work back with `send_a2a_message`. Adjust the header labels and the tool
+  work back with `send_a2a_message`. Adjust the header label and the tool
   description if the agent misreads them.
 
 ## Trade-offs
@@ -378,6 +352,11 @@ Rejected along the way, in the prototype or its review:
   header, next to the task's ID and URL, costs no tool and no RPC. The cost is
   that a task whose first run came before the change never sees it, which the
   web UI covers.
+- **An `A2A card` line in the prompt header**, with the URL of the card of
+  the task's agent when the agent has A2A on. The prototype had it. It needed
+  a `GetTaskResponse.a2a_card_url` field, an agent lookup on every `GetTask`
+  and a parameter passed through the driver, all for one line of the prompt.
+  That isn't worth it.
 - **A composite foreign key on `a2a_tasks(task_id, context_id)`** referencing
   `tasks(id, context_id)`, with a `tasks_id_context_id_key` to support it.
   `a2a_tasks.context_id` is only ever set from the task, and neither side
